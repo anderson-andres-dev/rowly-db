@@ -236,6 +236,9 @@
 
   export function focus() { if (visible) term?.focus(); }
 
+  // Como si se pegara: un dialogo del CLI no lo toma por una respuesta.
+  export function insert(text: string) { term?.paste(text); }
+
   // Varias sesiones pueden verse a la vez; solo una recibe el teclado.
   $effect(() => {
     // Primero se traslada el nodo a su nuevo grupo. Enfocarlo antes hacia

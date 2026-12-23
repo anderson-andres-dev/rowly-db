@@ -4,6 +4,7 @@ import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { AGENT_NAMES, AgentActionError } from "$lib/agent/bridge";
 import type { AgentPrompts } from "$lib/agent/prompts";
+import { surfaces } from "$lib/report/reports";
 import { backendText } from "$lib/backend";
 import { activeProfile, databaseExplorer } from "$lib/stores/connection";
 import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
@@ -13,6 +14,7 @@ import {
   createQueryConsole,
   currentQueryConsole,
   executionForConsole,
+  isSqlConsole,
   openTableConsole,
   queryConsoles,
   updateQueryConsoleSql,
@@ -41,7 +43,7 @@ export function createAgentWorkspace(options: {
 
   // La consola a la vista o, si hay una tabla, la ultima que se abrio.
   function resultConsole(): string {
-    const consoles = tabs().filter((item) => !item.table);
+    const consoles = tabs().filter(isSqlConsole);
     const active = activeTab();
     return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId());
   }
@@ -101,6 +103,8 @@ export function createAgentWorkspace(options: {
     },
     confirmWrite: options.prompts.confirmWrite,
     shareRows: options.prompts.shareRows,
+    surfaces,
+    loadCharts: () => import("$lib/report/chart"),
   };
 }
 

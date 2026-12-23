@@ -14,10 +14,20 @@ use tokio_util::sync::CancellationToken;
 pub(crate) const INSTRUCTIONS: &str = "You operate Rowly DB, a desktop SQL client, for the user \
 typing in its terminal. Act only through these tools: results appear in Rowly DB tabs, not in your \
 reply. Answer in the user's language, in one short line. If a tool returns candidates, ask which \
-one; never guess.";
+one; never guess. To show data, create a report: it draws rows you never see, so do not read rows \
+first; the structure is enough. To explain, draw an explanation instead of writing it. «This» is the \
+selectedNode of the context. Read rows only when the answer depends on their values.";
 
 /// Una accion de interfaz es inmediata: mas que esto es una ventana colgada.
 const WINDOW_TIMEOUT: Duration = Duration::from_secs(10);
+/// Un reporte lee sus datasets antes de contestar.
+const REPORT_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// La forma de los reportes, la misma que comprueba la ventana
+/// (lib/report/validate.ts).
+const REPORT_SCHEMA: &str = include_str!("report_schema.json");
+/// Una definicion mas grande no se manda a la ventana.
+const MAX_DEFINITION: usize = 256 * 1024;
 
 pub(crate) struct Tool {
     pub(crate) name: &'static str,
@@ -25,6 +35,7 @@ pub(crate) struct Tool {
     schema: fn() -> Value,
     check: fn(Value) -> Result<Value, AgentError>,
     read_only: bool,
+    timeout: Duration,
 }
 
 impl Tool {
@@ -79,6 +90,42 @@ struct NewConsole {
     sql: Option<String>,
 }
 
+/// Un esquema de REPORT_SCHEMA con sus `$ref` puestos en su sitio: Codex no
+/// los sigue.
+fn report_schema(name: &str) -> Value {
+    fn inline(value: &Value, all: &Value) -> Value {
+        match value {
+            Value::Object(fields) => match fields.get("$ref").and_then(Value::as_str) {
+                Some(name) => inline(&all[name], all),
+                None => fields
+                    .iter()
+                    .map(|(key, value)| (key.clone(), inline(value, all)))
+                    .collect(),
+            },
+            Value::Array(items) => items.iter().map(|item| inline(item, all)).collect(),
+            other => other.clone(),
+        }
+    }
+    let all: Value = serde_json::from_str(REPORT_SCHEMA).expect("report_schema.json");
+    inline(&all[name], &all)
+}
+
+/// Aqui solo el tamaño y que lo de fuera cuadre; el contenido lo comprueba la
+/// ventana, que es quien lo dibuja, y devuelve todos los errores juntos.
+fn sized<T: DeserializeOwned + Serialize>(args: Value) -> Result<Value, AgentError> {
+    if args.to_string().len() > MAX_DEFINITION {
+        return Err(AgentError::new(
+            "too_large",
+            "The definition is over 256 KB.",
+            true,
+        ));
+    }
+    typed::<T>(args)
+}
+
+input!(Surface { surface_id as "surfaceId": String });
+input!(Definition { definition: Value });
+input!(Patch { surface_id as "surfaceId": String, base_revision as "baseRevision": u64, operations: Vec<Value> });
 input!(Nothing {});
 input!(Tab { tab_id as "tabId": String });
 input!(EditorSql { tab_id as "tabId": String, sql: String });
@@ -120,6 +167,7 @@ Never rows. Read it before acting on \"this\" or on something you have not seen.
         schema: || object(json!({}), &[]),
         check: typed::<Nothing>,
         read_only: true,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: "describe_table",
@@ -128,6 +176,7 @@ SQL: a column name is not evidence of its meaning or uniqueness.",
         schema: table_schema,
         check: typed::<Table>,
         read_only: true,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: "open_table",
@@ -137,6 +186,7 @@ candidates and opens nothing.",
         schema: table_schema,
         check: typed::<Table>,
         read_only: true,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: RUN_QUERY,
@@ -157,6 +207,83 @@ call has its own database session: BEGIN, SET, USE and temporary tables do not l
         },
         check: typed::<RunQuery>,
         read_only: false,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: "create_report",
+        description: "Creates a report in a Rowly DB tab: figures, a trend, rankings. Use it when the user \
+asks to see, compare or follow data. Rowly DB runs the datasets, draws them and lets the user change \
+the parameters without you: you get counts, never rows. Datasets use parameters as :id (a choice; \
+write (:city IS NULL OR c.city = :city)) or as :id_from and :id_to (a month: d >= :month_from AND \
+d < :month_to). Prefer one dataset grouped once for the metric, its figures and its ranking, and \
+another without the month for the trend. Filter what the title promises. A node of every type needs \
+its own fields: metric (dataset, value), figures (items), barList and stackedBar (dataset, category, \
+value), lineChart (dataset, x, value).",
+        schema: || {
+            object(
+                json!({ "definition": report_schema("report") }),
+                &["definition"],
+            )
+        },
+        check: sized::<Definition>,
+        read_only: true,
+        timeout: REPORT_TIMEOUT,
+    },
+    Tool {
+        name: "create_explanation",
+        description: "Draws an explanation in a Rowly DB tab instead of telling it in text: ideaSteps for \
+the idea in pictures, querySteps for what each part of a query does. For a query, give both and the \
+tabId of its console. To explain it again, update the same surface.",
+        schema: || {
+            object(
+                json!({ "definition": report_schema("explanation") }),
+                &["definition"],
+            )
+        },
+        check: sized::<Definition>,
+        read_only: true,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: "get_report",
+        description: "The definition, revision, parameter values and selected piece of an open report or \
+explanation. Read it before update_report.",
+        schema: || {
+            object(
+                json!({ "surfaceId": text("Id from get_workspace_context") }),
+                &["surfaceId"],
+            )
+        },
+        check: typed::<Surface>,
+        read_only: true,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: "update_report",
+        description: "Changes an open report or explanation in its tab, keeping the rest. All the operations \
+apply or none. With another revision it returns a conflict: read it again. The user can undo it.",
+        schema: || {
+            object(
+                json!({
+                    "surfaceId": { "type": "string" },
+                    "baseRevision": { "type": "integer" },
+                    "operations": { "type": "array", "minItems": 1, "maxItems": 20, "items": report_schema("operation") }
+                }),
+                &["surfaceId", "baseRevision", "operations"],
+            )
+        },
+        check: sized::<Patch>,
+        read_only: true,
+        timeout: REPORT_TIMEOUT,
+    },
+    Tool {
+        name: "get_drawing_guide",
+        description: "How to write the svg of a drawing node: size, colors and what is not allowed. Use a \
+drawing only for what the other pieces cannot show.",
+        schema: || object(json!({}), &[]),
+        check: typed::<Nothing>,
+        read_only: true,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: "create_console",
@@ -164,6 +291,7 @@ call has its own database session: BEGIN, SET, USE and temporary tables do not l
         schema: || object(json!({ "sql": { "type": "string" } }), &[]),
         check: typed::<NewConsole>,
         read_only: false,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: "set_editor_sql",
@@ -177,6 +305,7 @@ Prefer create_console unless the user asked to change that text.",
         },
         check: typed::<EditorSql>,
         read_only: false,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: "focus_tab",
@@ -189,6 +318,7 @@ Prefer create_console unless the user asked to change that text.",
         },
         check: typed::<Tab>,
         read_only: true,
+        timeout: WINDOW_TIMEOUT,
     },
     Tool {
         name: "show_terminal",
@@ -196,6 +326,7 @@ Prefer create_console unless the user asked to change that text.",
         schema: || object(json!({}), &[]),
         check: typed::<Nothing>,
         read_only: true,
+        timeout: WINDOW_TIMEOUT,
     },
 ];
 
@@ -211,16 +342,21 @@ pub(crate) async fn call(
         let args = parse(args)?;
         return agent_query::run_query(host, session, args, cancel).await;
     }
-    ask_window(
+    let answer = ask_window(
         host.app(),
         session,
         None,
         tool.name,
         args,
-        WINDOW_TIMEOUT,
+        tool.timeout,
         cancel,
     )
-    .await
+    .await;
+    // Un reporte lee la base con el SQL del agente: queda en el registro.
+    if matches!(tool.name, "create_report" | "update_report") {
+        agent_query::audit_report(host, session, tool.name, &answer);
+    }
+    answer
 }
 
 #[cfg(test)]
@@ -238,5 +374,26 @@ mod tests {
             tool.describe();
         }
         assert!(INSTRUCTIONS.len() < 4096);
+    }
+
+    /// Codex no sigue `$ref`: los esquemas van enteros.
+    #[test]
+    fn report_schemas_have_no_references_left() {
+        for name in ["report", "explanation", "operation"] {
+            let schema = report_schema(name);
+            assert_eq!(schema["type"], "object", "{name}");
+            assert!(!schema.to_string().contains("$ref"), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_oversized_definition_does_not_reach_the_window() {
+        let definition = json!({ "definition": { "title": "x".repeat(MAX_DEFINITION) } });
+        assert_eq!(
+            sized::<Definition>(definition).unwrap_err().code,
+            "too_large"
+        );
+        let extra = json!({ "definition": {}, "window": "otra" });
+        assert!(sized::<Definition>(extra).is_err());
     }
 }

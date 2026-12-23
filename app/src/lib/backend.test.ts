@@ -87,6 +87,7 @@ const OWNERS: Record<string, string> = {
   preview_result_changes: "lib/results/resultEditing.ts",
   prune_console_texts: "lib/stores/queryConsoles.ts",
   read_console_text: "lib/stores/queryConsoles.ts",
+  read_report_dataset: "lib/report/reports.ts",
   read_sql_file: "lib/sqlFiles.ts",
   release_highlight: "lib/stores/updates.ts",
   remove_support_package: "lib/stores/supportPackages.ts",

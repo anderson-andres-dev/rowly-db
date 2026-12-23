@@ -76,7 +76,7 @@ flowchart TB
   driver_postgres --> engine
   engine --> definitions
   engine -.->|reads| line_data
-  frontend -->|IPC| backend
+  frontend -.->|IPC| backend
   frontend --> profiles
   profiles --> frontend
   profiles -.->|reads| line_data
@@ -281,6 +281,7 @@ Cada dato tiene un dueño. Donde una copia es inevitable, un test la mantiene ig
 | Grupos del resultado | `Workspace.svelte`, en memoria por consola | Al cerrar sus pestañas, la consola o la app |
 | Borradores del grid | `stores/resultEdits.ts` | Al aplicar, revertir o cerrar la pestaña |
 | Agente de IA: sesión, capacidad y acciones pendientes | `AppState.agents` en el backend | Con su sesión de terminal |
+| Agente de IA: reportes y explicaciones abiertos | `lib/report/surfaces.ts` | Con su pestaña |
 | Agente de IA: permiso para recibir filas | `AppState.agents.consent`; los recordados, en `idw/row-consent.json` | Con la sesión; al quitarlo o al editar el servidor o la base de la conexión |
 | Terminal: PTY y shell | `AppState.terminals` en el backend; el buffer de la salida es el de xterm | Al cerrar la sesión, `exit` en el shell, cerrar la ventana o salir de la app |
 
@@ -325,6 +326,8 @@ El agente es el CLI oficial (Claude Code o Codex) en una sesión de la terminal.
 - **Ejecutar SQL.** `run_query` (`services/agent_query.rs`) pasa por el mismo servicio que el editor, `services/query_execution.rs`; el origen cambia la política, no el camino. Decide el motor (`proposed_sql.rs`): una sola sentencia, sus valores `:nombre` escritos como literales con tipo, y es lectura o modificación. Corre en una conexión propia que se cierra al terminar: ni ve ni toca la sesión de la consola. Una lectura corre en una transacción de solo lectura que siempre se deshace; si por dentro llama a una función que escribe, falla y se pide como modificación. Los límites están en un solo lugar (`AGENT_LIMITS`): 30 segundos, 500 filas, 4 MB. Paginar, ordenar, contar o exportar después ese resultado corre igual (`isolated`), nunca en la sesión de la consola.
 - **Modificar datos.** Toda modificación, en cualquier entorno, espera al usuario. La aprobación es un ticket que crea y guarda Rust: lleva la huella del SQL exacto, la ventana, la generación de la conexión y los límites, dura dos minutos y se gasta al usarla. Ni el agente ni la ventana la ven. El diálogo dice a cuántas filas alcanza si se puede contar, y si no se puede, lo dice. Una vez aprobada, su desenlace llega siempre a la Salida, aunque la sesión se cierre; si la conexión se rompe tras enviarla, se dice que no se sabe.
 - **Enviar filas.** El resultado se muestra en Rowly y el agente recibe columnas, tipos y conteos. Las filas solo salen si el usuario lo permite (`services/agent_privacy.rs`), para la sesión o para ese agente en esa conexión; editar su servidor o su base lo anula, y se quita desde el selector. Como mucho 100 filas y 64 KB cada vez. De un error de la base el agente recibe el código, una explicación de Rowly y los nombres que él había escrito: el texto del servidor puede citar valores de las filas. `idw/audit.jsonl`, en la carpeta de datos de la app, registra qué se pidió y qué se decidió, sin SQL ni valores.
+- **Reportes y explicaciones.** `create_report` y `create_explanation` mandan una definición, nunca código: `services/report_schema.json` es a la vez el esquema de la herramienta y lo que comprueba `validate.ts`, entero y antes de que cambie nada a la vista. `lib/report/surfaces.ts` es dueño de los abiertos: definición, revisión, valores de los parámetros, datos e historial. Cada dataset es un `SELECT` que ejecuta Rowly por el mismo servicio, siempre como lectura aislada (`services/report_query.rs`), así que cambiar el mes o la ciudad no llama al agente. Lo que se ve cambia solo cuando la carga termina entera; si falla o se detiene, quedan los datos anteriores con un aviso. `update_report` parte de una revisión y aplica todas sus operaciones o ninguna; deshacer vuelve con los datos ya leídos. El agente recibe conteos, nunca filas ni un valor que el usuario eligió de la base. Los reportes no se conservan al cerrar la app.
+- **Dibujos.** El modelo nunca escribe scripts, y marcado solo en un `drawing`: SVG reescrito desde una lista permitida (`lib/report/drawing.ts`), con los colores del tema, dentro de un `iframe` con `sandbox` vacío y su propia CSP. Los gráficos pasan por un solo adaptador a Apache ECharts (`lib/report/chart.ts`), que se carga con el primero.
 - **Qué ve.** `lib/agent/context.ts`: el nombre de la conexión, su entorno, motor y base, las tablas visibles, las pestañas abiertas y el SQL de la consola activa. Nunca filas, comentarios, servidor, usuario, rutas de archivos, filtros, historial ni el SQL de otras consolas.
 
 La app tiene una CSP estricta (`tauri.conf.json`): solo sus propios scripts, ningún origen remoto. Los estilos admiten los que van en línea, que necesitan Svelte, CodeMirror y xterm. `tauri dev` carga la página desde Vite, sin ella.

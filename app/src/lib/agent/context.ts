@@ -2,6 +2,7 @@
 // abierto y a que base se esta conectado. Sin filas, credenciales, rutas,
 // historial ni el SQL de otras consolas.
 import type { AgentWorkspace } from "$lib/agent/actions";
+import { isSqlConsole } from "$lib/stores/queryConsoles";
 import type { ExplorerTable } from "$lib/types";
 
 // Un catalogo enorme no cabe en la ventana del modelo: pasado el limite se
@@ -21,7 +22,7 @@ export function workspaceContext(workspace: AgentWorkspace) {
     room -= tables.length;
     return { name: objects.schema, tables, ...(tables.length < objects.tables.length ? { totalTables: objects.tables.length } : {}) };
   });
-  const sql = current && !current.table ? workspace.sql(current.id) : null;
+  const sql = current && isSqlConsole(current) ? workspace.sql(current.id) : null;
   return {
     connection: explorer &&
       profile && {
@@ -35,15 +36,24 @@ export function workspaceContext(workspace: AgentWorkspace) {
     schemas,
     tabs: tabs.map((tab) => ({
       tabId: tab.id,
-      type: tab.table ? "table" : "console",
+      type: tab.surface ?? (tab.table ? "table" : "console"),
       title: workspace.title(tab),
       ...(tab.table ? { schema: tab.table.schema, table: tab.table.name } : {}),
+      ...surfaceOf(workspace, tab.id),
       ...(tab.id === active ? { active: true } : {}),
     })),
     // El de la consola que el usuario tiene delante, para que «esto» tenga
     // destino.
     activeSql: sql === null ? null : sql.length > MAX_SQL ? { text: cut(sql, MAX_SQL), truncated: true } : { text: sql },
   };
+}
+
+// La pieza que el usuario señalo es «esto».
+function surfaceOf(workspace: AgentWorkspace, id: string) {
+  const surface = workspace.surfaces.find(id);
+  if (!surface) return {};
+  const selected = surface.definition.nodes.find((node) => node.id === surface.selected);
+  return { surfaceId: id, revision: surface.revision, ...(selected ? { selectedNode: { id: selected.id, label: selected.label } } : {}) };
 }
 
 // Sin partir un caracter de dos unidades: la mitad suelta no es texto valido

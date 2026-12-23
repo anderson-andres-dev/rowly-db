@@ -1,0 +1,64 @@
+// Los reportes de la app: los lee del backend y los muestra como pestañas.
+import { get } from "svelte/store";
+import { backendText, invoke } from "$lib/backend";
+import { cancelQuery } from "$lib/queryExecution";
+import { activeEngine, activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { closeQueryConsole, openSurfaceConsole, queryConsoles, renameQueryConsole } from "$lib/stores/queryConsoles";
+import { STANDARD_LEXICAL } from "$lib/sqlStatements";
+import type { QueryColumn } from "$lib/types";
+import { createSurfaces, type DatasetFailure, type ReadDataset } from "./surfaces";
+
+type DatasetRun =
+  | { type: "rows"; columns: QueryColumn[]; rows: (string | null)[][]; truncated: boolean; total: number | null }
+  | ({ type: "failed"; message: unknown } & Omit<DatasetFailure, "message">);
+
+const readFrom = (generation: number | null): ReadDataset => async (sql, params, signal) => {
+  if (generation === null) {
+    return {
+      message: backendText({ key: "noActiveConnection" }),
+      offline: true,
+      agent: { code: "no_connection", message: "This window has no database connection." },
+    };
+  }
+  const executionId = crypto.randomUUID();
+  const stop = () => void cancelQuery(executionId);
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    const run = await invoke<DatasetRun>("read_report_dataset", { request: { sql, params, generation, executionId } });
+    if (run.type === "failed") return { message: backendText(run.message), offline: run.offline, agent: run.agent };
+    return { columns: run.columns.map((column) => column.name), rows: run.rows, truncated: run.truncated, total: run.total };
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+};
+
+// Una pestaña nueva pasa al frente salvo que el usuario este escribiendo en
+// un editor: ahi se crea detras y su loader avisa.
+const typing = () => !!document.activeElement?.closest(".cm-editor");
+
+let returnTo: string | undefined;
+
+export const surfaces = createSurfaces({
+  connect() {
+    const source = get(databaseExplorer)?.context.generation ?? null;
+    return { source, read: readFrom(source) };
+  },
+  lexical: () => get(activeEngine)?.lexical ?? STANDARD_LEXICAL,
+}, {
+  open(definition) {
+    const profileId = get(activeProfile)!.id;
+    returnTo = get(queryConsoles).activeByProfile[profileId];
+    return openSurfaceConsole(profileId, definition.title, definition.kind, !typing());
+  },
+  close(id) {
+    const item = get(queryConsoles).consoles.find((other) => other.id === id);
+    if (item) closeQueryConsole(item.profileId, id, returnTo);
+  },
+  rename: renameQueryConsole,
+});
+
+// Cerrada la pestaña, por donde sea, no queda nada suyo.
+queryConsoles.subscribe(({ consoles }) => {
+  const open = new Set(consoles.map((item) => item.id));
+  for (const id of Object.keys(get(surfaces))) if (!open.has(id)) surfaces.forget(id);
+});

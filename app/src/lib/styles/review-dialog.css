@@ -100,7 +100,7 @@
   overflow-wrap: anywhere;
 }
 
-.review-dialog .review-sql {
+.review-sql {
   min-height: 3rem;
   margin: 0;
   padding: var(--space-3);
@@ -114,24 +114,24 @@
   white-space: pre-wrap;
 }
 
-.review-dialog .review-sql:focus-visible {
+.review-sql:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.review-dialog .review-sql .s-kw {
+.review-sql .s-kw {
   color: var(--syntax-keyword, var(--text-primary));
 }
 
-.review-dialog .review-sql .s-str {
+.review-sql .s-str {
   color: var(--syntax-string, var(--text-primary));
 }
 
-.review-dialog .review-sql .s-num {
+.review-sql .s-num {
   color: var(--syntax-number, var(--text-primary));
 }
 
-.review-dialog .review-sql .s-com {
+.review-sql .s-com {
   color: var(--syntax-comment, var(--text-secondary));
   font-style: italic;
 }

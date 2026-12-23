@@ -100,7 +100,7 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 
 ### Formato del renderer
 
-**Abierta:** A2UI, subconjunto o formato propio. Se decide en F3 con seguridad, binding SQL, concurrencia, accesibilidad, exportación, coste y neutralidad de proveedor.
+**Resuelta en F3:** formato propio. Ver [Decisiones de F3](#decisiones-de-f3).
 
 ### Límites operativos
 
@@ -124,7 +124,7 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 
 ### Layout de diagramas
 
-**Abierta:** algoritmo propio o dependencia publicada. Debe cumplir límites, accesibilidad, exportación estática y coste en reposo.
+**Resuelta en F3:** ninguno. Los pasos los coloca Rowly DB y lo demás se dibuja en `drawing`.
 
 ### Decisiones de F2
 
@@ -143,6 +143,18 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 ### Decisiones de F3
 
 - **Aislamiento de `drawing` en WebKitGTK: pasa.** 28 ataques (scripts, eventos, navegación, formularios, `meta refresh`, SVG, CSS, fuentes, marcos y enlaces con clic) dentro de un `iframe` con `sandbox` vacío y CSP propia: ninguna petición a la red, ningún acceso a la app y ninguna navegación. En una página normal, 25 de ellos sí actuaban. WebView2 y WKWebView quedan sin verificar.
+- **Formato propio, no A2UI.** A2UI llegó a 1.0 en 2026 y sus renderers publicados son para React, Angular, Lit, Flutter, SwiftUI y Compose, no para Svelte. Tampoco define datasets SQL, parámetros con tipo, revisiones ni procedencia. Habría que escribir el renderer y además extender el protocolo. El formato propio es un catálogo cerrado de ocho piezas con un solo esquema para la herramienta y para la ventana.
+- **Lista plana.** Los nodos van en orden de importancia y Rowly DB los coloca. Sin árbol no hay ciclos ni profundidad que limitar.
+- **`drawing` es solo SVG.** El spec permitía también HTML. Con SVG se comprueba antes de montar que ningún texto se corte, se encime o use un color sin contraste.
+- **Parámetros.** Un mes, opciones (fijas o leídas de la base) y comparar con el mes anterior. Son los de la maqueta.
+- **Límites.** 12 piezas, 8 datasets, 3 parámetros, 36 meses, 256 KB por definición, 500 filas por dataset, 3 lecturas a la vez, 20 pasos de historial y 300 elementos por dibujo.
+- **Totales parciales.** Si no llegan todas las filas, Rowly DB cuenta cuántas hay, lo dice en la cifra y se lo dice al agente para que agregue en SQL.
+- **Deshacer** incluye los cambios de parámetros del usuario: es un solo historial de lo que se vio. Vuelve con los datos leídos entonces.
+- **Quién gana.** Si el usuario cambia un parámetro mientras el agente modifica, gana el usuario y el agente recibe un conflicto.
+- **Señalar una pieza** pega su nombre en la terminal del agente. Se pega, no se teclea: un diálogo del CLI no lo toma por una respuesta. «Explicar de nuevo» deja escrita la petición y la envía el usuario.
+- **Crear mientras se escribe.** Si el foco está en un editor, el reporte se crea detrás y su pestaña lo avisa.
+- **Procedencia.** Lo que explica una consulta tiene que estar en su SQL tal cual; Rowly DB lo comprueba. Lo demás lo declara el agente como simulado o deducido.
+- **Sin conexión** tarda hasta 10 s en saberse: es el plazo de conexión de la app.
 
 ## Contradicciones detectadas
 

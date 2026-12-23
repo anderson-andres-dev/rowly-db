@@ -33,6 +33,7 @@
     "@xterm/xterm": "6.0.0",
     "codemirror": "^6.0.2",
     "devicon": "^2.17.0",
+    "echarts": "6.1.0",
     "sql-formatter": "^15.8.2"
   },
   "devDependencies": {

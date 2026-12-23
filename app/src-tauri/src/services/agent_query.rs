@@ -93,6 +93,35 @@ fn target(state: &AppState, window: String, agent: Agent) -> Result<Target, Agen
     })
 }
 
+/// Que se creo o cambio un reporte, y si se pudo. Sin SQL ni valores.
+pub(crate) fn audit_report(
+    host: &dyn Host,
+    session: u64,
+    event: &str,
+    answer: &Result<Value, AgentError>,
+) {
+    let Some((window, agent, _)) = host.app().agents.owner(session) else {
+        return;
+    };
+    let target = target(host.app(), window, agent).ok();
+    let outcome = match answer {
+        Ok(_) => "ok",
+        Err(error) => error.code.as_str(),
+    };
+    agent_audit::record(
+        host.data_dir().as_deref(),
+        &Entry {
+            session,
+            agent,
+            connection: target
+                .as_ref()
+                .and_then(|target| target.destination.profile.as_deref()),
+            event,
+            details: json!({ "outcome": outcome }),
+        },
+    );
+}
+
 struct Run<'a> {
     host: &'a dyn Host,
     session: u64,
@@ -165,7 +194,7 @@ async fn run(
     run.answer(&sql, response, approved).await
 }
 
-fn unbound(error: BindError) -> AgentError {
+pub(crate) fn unbound(error: BindError) -> AgentError {
     let message = match error {
         BindError::Missing(name) => format!("There is no value in params for :{name}."),
         BindError::Unused(name) => format!("The statement does not use the parameter :{name}."),

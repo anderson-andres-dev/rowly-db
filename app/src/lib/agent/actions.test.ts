@@ -1,3 +1,4 @@
+import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import { describe, expect, it, vi } from "vitest";
 import { createAgentActions, type AgentWorkspace } from "./actions";
 import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
@@ -29,6 +30,8 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     showResult: vi.fn(async () => {}),
     confirmWrite: vi.fn(),
     shareRows: vi.fn(),
+    surfaces: { lexical: () => STANDARD_LEXICAL, find: vi.fn(), create: vi.fn(), update: vi.fn() },
+    loadCharts: vi.fn(async () => {}),
   };
   const run = createAgentActions({
     explorer: () => explorer,

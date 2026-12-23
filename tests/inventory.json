@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 167,
-    "tests": 1662,
+    "files": 173,
+    "tests": 1716,
     "ignored": 39,
     "byDecision": {
-      "keep": 167,
+      "keep": 173,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 159,
+      "pr": 165,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -273,7 +273,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 1,
+      "tests": 3,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -345,6 +345,22 @@
       "kind": "rust",
       "crate": "app/src-tauri",
       "tests": 2,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/report_query.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/report_query.rs",
+      "property": "Lectura de datasets de un reporte: sin conexion se dice, y un resultado cortado viaja con su total",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 4,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -506,6 +522,7 @@
       "environment": "node",
       "dependencies": [
         "actions",
+        "sqlStatements",
         "stores/connectionProfiles",
         "stores/queryConsoles",
         "types"
@@ -553,6 +570,31 @@
       ],
       "external": [
         "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/surfaceActions.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/agent/surfaceActions.ts",
+      "property": "Reportes y explicaciones del agente: recibe conteos y nunca filas ni valores elegidos, conflicto de revision y codigo explicado comprobado contra el SQL",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "actions",
+        "report/fixtures",
+        "report/surfaces",
+        "sqlStatements",
+        "stores/queryConsoles",
+        "types"
+      ],
+      "external": [
         "vitest"
       ],
       "durationMs": null
@@ -1817,6 +1859,98 @@
       "environment": "happy-dom",
       "dependencies": [
         "reorder"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/data.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/data.ts",
+      "property": "Cifras, categorias y series de un reporte: nulos, meses que faltan y columnas que no estan",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "data",
+        "fixtures",
+        "periods",
+        "schema"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/drawing.dom.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/drawing.ts",
+      "property": "Dibujo del agente: solo SVG de la lista permitida, sin cortes, choques ni colores ajenos al tema",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "drawing"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/surfaces.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/surfaces.ts",
+      "property": "Un reporte abierto conserva lo que se ve hasta que la carga termina: fallo, cancelacion, carreras, deshacer y cambios atomicos del agente",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 15,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "data",
+        "fixtures",
+        "sqlStatements",
+        "surfaces",
+        "validate"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/validate.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/validate.ts",
+      "property": "Definicion de reportes y explicaciones: se valida entera, sin propiedades desconocidas ni textos de control, y los cambios son todos o ninguno",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 16,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "../../../src-tauri/src/services/report_schema.json",
+        "fixtures",
+        "patch",
+        "schema",
+        "sqlStatements",
+        "validate"
       ],
       "external": [
         "vitest"

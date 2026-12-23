@@ -37,6 +37,14 @@ export interface QueryConsole {
   // tabla a pantalla completa, sin editor, con filtros WHERE / ORDER BY. En
   // una consola o un archivo es null.
   table: TableTab | null;
+  // Pestaña de un reporte o una explicacion del agente. Su contenido es de
+  // report/surfaces.ts; no se conserva al cerrar la app.
+  surface?: "report" | "explanation";
+}
+
+// Con editor y resultados: ni tabla ni reporte.
+export function isSqlConsole(item: QueryConsole): boolean {
+  return !item.table && !item.surface;
 }
 
 export interface TableTab {
@@ -408,7 +416,7 @@ function writeConsoles() {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ consoles: consoles.map(persistedConsole), activeByProfile, nextOrdinal }),
+      JSON.stringify({ consoles: consoles.filter((item) => !item.surface).map(persistedConsole), activeByProfile, nextOrdinal }),
     );
   } catch {
     // Una cuota llena no impide seguir editando durante esta sesion.
@@ -691,8 +699,8 @@ export function updateQueryConsoleSql(id: string, sql: string): void {
 // archivo (su contenido solo sobrevive dentro de la app mientras siga
 // abierta).
 export function isQueryConsoleDirty(item: QueryConsole): boolean {
-  // Una pestaña de tabla no tiene texto que guardar.
-  if (item.table) return false;
+  // Las de tabla y las de reporte no tienen texto que guardar.
+  if (!isSqlConsole(item)) return false;
   if (item.filePath === null) return item.sql.trim() !== "";
   return item.sql !== item.savedSql || fileEncoding(item) !== (item.savedEncoding ?? DEFAULT_TEXT_ENCODING);
 }
@@ -735,6 +743,23 @@ export function openTableConsole(profileId: string, schema: string, name: string
     ...state,
     consoles: [...state.consoles, item],
     activeByProfile: { ...state.activeByProfile, [profileId]: item.id },
+  });
+  return item.id;
+}
+
+// Una pestaña nueva para un reporte o una explicacion.
+export function openSurfaceConsole(
+  profileId: string,
+  title: string,
+  surface: NonNullable<QueryConsole["surface"]>,
+  activate: boolean,
+): string {
+  const state = get(queryConsoles);
+  const item: QueryConsole = { id: createId(), profileId, title, sql: "", filePath: null, savedSql: "", table: null, surface };
+  queryConsoles.set({
+    ...state,
+    consoles: [...state.consoles, item],
+    activeByProfile: activate ? { ...state.activeByProfile, [profileId]: item.id } : state.activeByProfile,
   });
   return item.id;
 }
@@ -853,7 +878,8 @@ export function renameQueryConsole(id: string, title: string): void {
   }));
 }
 
-export function closeQueryConsole(profileId: string, id: string): void {
+// `returnTo`: la pestaña a la que se vuelve, en vez de la vecina.
+export function closeQueryConsole(profileId: string, id: string, returnTo?: string): void {
   const state = withoutExecution(get(queryConsoles), id);
   const profileConsoles = state.consoles.filter((item) => item.profileId === profileId);
   const closedIndex = profileConsoles.findIndex((item) => item.id === id);
@@ -874,7 +900,7 @@ export function closeQueryConsole(profileId: string, id: string): void {
 
   const currentActive = state.activeByProfile[profileId];
   const nextActive = currentActive === id
-    ? remaining[Math.min(closedIndex, remaining.length - 1)].id
+    ? (remaining.find((item) => item.id === returnTo) ?? remaining[Math.min(closedIndex, remaining.length - 1)]).id
     : currentActive;
   queryConsoles.set({
     ...state,
