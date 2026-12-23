@@ -114,3 +114,27 @@ export function isBlank(data: Dataset): boolean {
   if (data.rows.length === 0) return true;
   return data.rows.length === 1 && data.rows[0].every((value) => value === null || numeric(value) === 0);
 }
+
+// Lo que se ve de un ranking antes de «+N mas».
+export const TOP = 5;
+const PARTS = 6;
+
+// Un ranking y, si se compara, lo del mes anterior a la misma escala.
+export function ranking(data: Dataset, previous: Dataset | null, node: CategoryNode) {
+  const all = categories(data, node);
+  const old = previous ? new Map(categories(previous, node).map((item) => [item.name, item.value])) : null;
+  const max = [...all.map((item) => item.value), ...(old?.values() ?? [])].reduce((a, b) => Math.max(a, b), 0) || 1;
+  return { all, old, share: (value: number) => Math.max(0, value / max) };
+}
+
+// Las partes de un total. Una negativa no es parte; las que sobran van juntas.
+// Un solo tono, repartido segun cuantas haya.
+export function partsOf(data: Dataset, node: CategoryNode) {
+  const positive = categories(data, node).filter((item) => item.value > 0);
+  const kept = positive.length <= PARTS ? positive : positive.slice(0, PARTS - 1);
+  const parts = kept.map((item) => ({ ...item, rest: false }));
+  if (kept.length < positive.length) {
+    parts.push({ name: null, value: positive.slice(PARTS - 1).reduce((sum, item) => sum + item.value, 0), rest: true });
+  }
+  return parts.map((part, index) => ({ ...part, opacity: parts.length <= 3 ? [1, 0.62, 0.34][index] : 1 - (index * 0.72) / (parts.length - 1) }));
+}

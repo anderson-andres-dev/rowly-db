@@ -221,6 +221,7 @@
         "app/src-tauri/src/commands/agent.rs",
         "app/src-tauri/src/services/agent_*.rs",
         "app/src-tauri/src/services/report_*",
+        "app/src-tauri/src/services/artifacts.rs",
         "app/src/lib/agent/**",
         "app/src/lib/report/**",
         "app/src/lib/terminal.ts",

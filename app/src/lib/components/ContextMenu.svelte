@@ -6,9 +6,12 @@
   let {
     x,
     y,
+    align = "start",
     items,
     onclose,
   }: {
+    // El borde del menu que cae en x: el derecho si sale de un boton.
+    align?: "start" | "end";
     x: number;
     y: number;
     items: ContextMenuItem[];
@@ -25,7 +28,7 @@
     await tick();
     if (!menu) return;
     const bounds = menu.getBoundingClientRect();
-    left = Math.max(8, Math.min(requestedX, window.innerWidth - bounds.width - 8));
+    left = Math.max(8, Math.min(align === "end" ? requestedX - bounds.width : requestedX, window.innerWidth - bounds.width - 8));
     top = Math.max(8, Math.min(requestedY, window.innerHeight - bounds.height - 8));
   }
 

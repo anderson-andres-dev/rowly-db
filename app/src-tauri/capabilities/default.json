@@ -13,6 +13,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:webview:allow-create-webview-window",
+    "core:webview:allow-print",
     "dialog:allow-open",
     "dialog:allow-save",
     "clipboard-manager:allow-read-text",

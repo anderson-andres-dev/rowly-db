@@ -1,20 +1,11 @@
 <script lang="ts">
-  import {
-    ArrowDownWideNarrow, Building2, Calendar, ChartColumn, CircleCheck, Clock, Coins, Combine, CreditCard, Database,
-    Funnel, KeyRound, Layers, Mail, MapPin, NotebookPen, Package, Search, ShoppingBag, Sigma, Table, Truck, User, Users,
-  } from "@lucide/svelte";
+  import { ICONS } from "./icons";
   import { highlightSql } from "$lib/editor/highlight";
-  import type { IdeaIcon, IdeaStepsNode, QueryStepsNode } from "$lib/report/schema";
+  import type { IdeaStepsNode, QueryStepsNode } from "$lib/report/schema";
 
   // Los pasos de una idea, en dibujos, o las partes de una consulta.
   let { node }: { node: IdeaStepsNode | QueryStepsNode } = $props();
 
-  const ICONS: Record<IdeaIcon, typeof User> = {
-    bag: ShoppingBag, note: NotebookPen, coins: Coins, check: CircleCheck, user: User, users: Users, package: Package,
-    truck: Truck, calendar: Calendar, clock: Clock, database: Database, table: Table, filter: Funnel, sum: Sigma,
-    join: Combine, sort: ArrowDownWideNarrow, search: Search, mail: Mail, card: CreditCard, building: Building2,
-    pin: MapPin, chart: ChartColumn, layers: Layers, key: KeyRound,
-  };
   const COLORS = ["--syntax-key", "--syntax-keyword", "--syntax-string", "--accent", "--syntax-number"];
 </script>
 

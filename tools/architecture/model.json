@@ -1330,6 +1330,9 @@
             "explicación",
             "gráfico",
             "dibujo",
+            "reportes guardados",
+            "exportar HTML",
+            "imprimir",
             "dataset",
             "tendencia",
             "ranking"
@@ -1339,6 +1342,9 @@
             "explanation",
             "chart",
             "drawing",
+            "saved reports",
+            "export HTML",
+            "print",
             "dataset",
             "trend",
             "ranking",
@@ -1350,7 +1356,9 @@
           "app/src/lib/components/report/",
           "app/src-tauri/src/services/report_query.rs",
           "app/src-tauri/src/services/report_schema.json",
-          "app/src-tauri/src/commands/report.rs"
+          "app/src-tauri/src/commands/report.rs",
+          "app/src-tauri/src/services/artifacts.rs",
+          "app/src-tauri/src/commands/artifacts.rs"
         ],
         "docs": [
           "docs/ARCHITECTURE.md#the-ai-agent"

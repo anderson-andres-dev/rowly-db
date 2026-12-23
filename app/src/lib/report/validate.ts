@@ -34,7 +34,8 @@ const MAX_ERRORS = 12;
 const MAX_MONTHS = 36;
 
 export class Invalid extends Error {
-  constructor(readonly errors: string[]) {
+  // Los parametros cuyo valor ya no esta en la base, si eso es todo.
+  constructor(readonly errors: string[], readonly gone: string[] = []) {
     super(errors.join("\n"));
   }
 }
@@ -44,6 +45,19 @@ export class Invalid extends Error {
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const MULTILINE = new Set(["sql", "svg", "code"]);
+
+const MAX_TITLE = 60;
+
+// Un titulo escrito por el usuario, dentro de lo que el esquema admite y sin
+// partir un emoji por la mitad.
+export function cleanTitle(text: string): string {
+  let title = "";
+  for (const char of text.replace(new RegExp(CONTROL, "g"), " ").trim()) {
+    if (title.length + char.length > MAX_TITLE) break;
+    title += char;
+  }
+  return title.trim();
+}
 
 function typeName(value: unknown): string {
   if (value === null) return "null";

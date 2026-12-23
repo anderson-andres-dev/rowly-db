@@ -6,7 +6,7 @@
   import { monthName } from "$lib/report/periods";
   import type { LineChartNode } from "$lib/report/schema";
   import { shellPalette } from "$lib/theming/theme";
-  import { formatNumber } from "./format";
+  import { formatNumber } from "$lib/report/labels";
 
   let { node, data, label: title, month, onmonth }: {
     label: string;

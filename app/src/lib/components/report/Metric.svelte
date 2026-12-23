@@ -2,30 +2,26 @@
   import { locale, t } from "$lib/i18n";
   import { measure, type Dataset } from "$lib/report/data";
   import type { FiguresNode, MetricNode } from "$lib/report/schema";
-  import { formatNumber, withUnit } from "./format";
+  import { formatNumber, variation, variationText, withUnit } from "$lib/report/labels";
 
   // La cifra protagonista, con su variacion, o las cifras menores.
-  let { node, data, previous, label, rowsLabel, before }: {
+  let { node, data, previous, label, rowsLabel, month }: {
     node: MetricNode | FiguresNode;
     data: Record<string, Dataset>;
     previous: Record<string, Dataset>;
     // Lo que dice de si misma: de que mes es, o que faltan filas.
     label: string;
     rowsLabel: (label: string, dataset: string) => string;
-    // El mes contra el que se compara, abreviado.
-    before: string | null;
+    // El mes que se ve: se compara con el anterior.
+    month: string | null;
   } = $props();
 
   const show = (value: number | null) => (value === null ? "–" : formatNumber(value, $locale));
   const value = $derived(node.type === "metric" ? measure(data[node.dataset], node) : null);
   const change = $derived.by(() => {
-    if (node.type !== "metric" || value === null || !before || !previous[node.dataset] || previous[node.dataset].truncated || data[node.dataset].truncated) return null;
-    const old = measure(previous[node.dataset], node);
-    return old === null || old <= 0 ? null : value / old - 1;
+    if (node.type !== "metric" || !month || !previous[node.dataset] || previous[node.dataset].truncated || data[node.dataset].truncated) return null;
+    return variation(value, measure(previous[node.dataset], node));
   });
-  const percent = $derived(
-    change === null ? "" : new Intl.NumberFormat($locale, { style: "percent", maximumFractionDigits: 0 }).format(Math.abs(change)),
-  );
 </script>
 
 {#if node.type === "metric"}
@@ -33,7 +29,7 @@
   <b class="hero">{show(value)}</b>
   {#if change !== null}
     <span class="delta" class:down={change < 0}>
-      {$t("report.versus", { change: `${change < 0 ? "▼" : "▲"} ${percent}`, month: before! })}
+      {variationText(change, month!, $t, $locale)}
     </span>
   {/if}
 {:else}

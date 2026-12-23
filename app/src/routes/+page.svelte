@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { get } from "svelte/store";
+  import { trashAllSaved } from "$lib/report/saved";
   import { connection, connectToProfile, deleteConnectionProfile, pendingEdit } from "$lib/stores/connection";
   import {
     connectionProfiles,
@@ -66,6 +67,7 @@
   async function confirmDelete(profile: ConnectionProfile) {
     deletingProfile = null;
     try {
+      await trashAllSaved(profile.id);
       await deleteConnectionProfile(profile.id);
       deleteError = null;
     } catch (error) {
