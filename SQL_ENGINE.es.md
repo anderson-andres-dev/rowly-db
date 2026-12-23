@@ -194,6 +194,8 @@ Cada fila es una propiedad que el motor debe tener **en cada línea soportada y 
 | S5 | Las reglas de los textos siguen el modo del servidor (`NO_BACKSLASH_ESCAPES`) |
 | S6 | La sintaxis que el parser no lee se juzga por su estructura, nunca se deja pasar sin más |
 | S7 | En producción cada escritura requiere confirmación explícita; el backend vuelve a clasificar antes de ejecutar y teclas repetidas o modificadas no la suplen |
+| S8 | El SQL que no escribió el usuario (el agente de IA) corre en una conexión propia, con tiempo, filas y bytes acotados: una lectura no puede modificar datos ni desde dentro de una función, y la sesión de la consola ni se ve ni se toca |
+| S9 | Los valores del SQL propuesto entran solo como literales con tipo, y el efecto anunciado antes de una modificación es el que tiene |
 
 ### 6.2 Análisis y diagnósticos
 
@@ -479,6 +481,8 @@ Generada desde `tests/sql/coverage.json`. *Cubierta*: cada motor al que aplica t
 | S5 | cubierta | — | real: `the_guard_reads_strings_like_a_server_in_no_backslash_escapes_mode` (safety.rs) |
 | S6 | cubierta | — | unit: `valid_statements_sqlparser_cannot_read_are_judged_by_their_structure` (execution_guard.rs)<br>unit: `destructive_statements_sqlparser_cannot_read_still_ask_for_confirmation` (execution_guard.rs) |
 | S7 | parcial | — | unit: `in_production_every_write_needs_confirmation` (query.rs)<br>unit: `production_writes_require_confirmation` (execution_guard.rs)<br>unit: `Enter confirma un modal de confirmacion` (dialogKeys.test.ts)<br>e2e: `produccion: una escritura pide confirmacion en la app real` (run.mjs) |
+| S8 | cubierta | — | real: `a_read_cannot_modify_even_from_inside_a_function` (isolated.rs)<br>real: `the_console_session_is_neither_seen_nor_touched` (isolated.rs)<br>real: `a_change_that_returns_many_rows_is_still_committed` (isolated.rs)<br>real: `cancelling_interrupts_the_server_not_only_the_wait` (isolated.rs)<br>real: `bytes_limit_the_result_too` (isolated.rs) |
+| S9 | cubierta | — | real: `typed_parameters_reach_the_server_as_their_value` (isolated.rs)<br>real: `the_announced_effect_matches_what_happens` (isolated.rs) |
 | A1 | cubierta | — | real: `the_analyzer_marks_nothing_in_sql_the_real_servers_accept` (analysis.rs)<br>real: `common_valid_ddl_and_dml_is_never_objected_to` (analysis.rs)<br>real: `the_mixed_console_corpus_runs_through_guard_and_server` (analysis.rs)<br>unit: `corpus` (corpus.rs)<br>real: `the_definitions_the_server_returns_for_sakila_and_pagila_are_accepted` (analysis.rs)<br>real: `the_routines_corpus_is_accepted_by_the_guard_and_created_by_every_server` (analysis.rs) |
 | A2 | cubierta | — | unit: `la_sintaxis_en_cada_motor` (diagnostics.rs)<br>unit: `el_catalogo_en_cada_motor` (diagnostics.rs)<br>unit: `errores_ordinarios_siguen_detectandose` (corpus.rs) |
 | A3 | cubierta | — | real: `typing_real_sql_shows_nothing_that_is_only_unfinished` (analysis.rs)<br>unit: `no_prefix_of_a_routine_panics` (diagnostics.rs) |

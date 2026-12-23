@@ -332,6 +332,59 @@ pub enum DriverError {
 #[derive(Debug, Clone, Copy)]
 pub struct QueryExecutionOptions {
     pub max_rows: usize,
+    /// Bytes of cell text that fit: a row that would cross it is not kept,
+    /// even the first one (same `truncated: true`).
+    pub max_bytes: usize,
+}
+
+impl QueryExecutionOptions {
+    pub const fn rows(max_rows: usize) -> Self {
+        Self {
+            max_rows,
+            max_bytes: usize::MAX,
+        }
+    }
+
+    /// Whether a row of `row` bytes fits after `rows` rows of `bytes`.
+    pub fn fits(&self, rows: usize, bytes: usize, row: usize) -> bool {
+        rows < self.max_rows && bytes.saturating_add(row) <= self.max_bytes
+    }
+}
+
+/// The bytes of cell text in a row.
+pub fn row_bytes(row: &[QueryValue]) -> usize {
+    row.iter().flatten().map(String::len).sum()
+}
+
+/// The code of a change nobody can tell whether it was applied.
+pub const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+
+/// The result of a statement already sent. An error without a server code is
+/// the connection breaking: a change may have been committed before that, so
+/// it is not a plain failure that can be retried.
+pub fn sent_result(result: QueryExecutionResult, access: IsolatedAccess) -> QueryExecutionResult {
+    match result {
+        QueryExecutionResult::Error {
+            code: None,
+            position,
+            ..
+        } if access == IsolatedAccess::ReadWrite => QueryExecutionResult::Error {
+            message: Message::key("query.outcomeUnknown"),
+            code: Some(OUTCOME_UNKNOWN.into()),
+            position,
+        },
+        other => other,
+    }
+}
+
+/// What a statement that runs on its own connection may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IsolatedAccess {
+    /// Inside a READ ONLY transaction that is always rolled back: whatever
+    /// the statement calls, the server refuses to modify data.
+    ReadOnly,
+    /// Autocommit, as typed.
+    ReadWrite,
 }
 
 /// A column produced by executing a query, as opposed to `ColumnInfo`, which
@@ -477,6 +530,18 @@ pub trait DbConnector: Send + Sync {
         self.execute_query(sql, options)
     }
 
+    /// Runs a statement on a connection of its own, closed when it ends: it
+    /// sees nothing of the console session (its transaction, `SET`s,
+    /// temporary tables) and leaves nothing behind (locks, settings). For
+    /// SQL the user did not type; `cancel` interrupts it.
+    fn execute_isolated<'a>(
+        &'a self,
+        sql: &'a str,
+        access: IsolatedAccess,
+        options: QueryExecutionOptions,
+        cancel: &'a QueryCancel,
+    ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>>;
+
     /// Rises each time the console connection (`ConsoleConnection`) opens or
     /// closes: `execute_query`, `stream_query` and what they leave in the
     /// session run on it. A driver without one stays at 0.
@@ -505,9 +570,13 @@ pub trait DbConnector: Send + Sync {
     /// exporting millions of rows costs the same memory as exporting ten.
     /// Returns the number of rows streamed. Errors (SQL, or the sink failing
     /// to write) come back as a readable message.
+    ///
+    /// `isolated`: on a connection of its own and read-only, like
+    /// `execute_isolated`, instead of the console session.
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
+        isolated: bool,
         sink: &'a mut dyn RowSink,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>>;
 }
@@ -575,6 +644,25 @@ impl TransactionError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_change_without_a_server_answer_is_unknown() {
+        let code = |access, code: Option<&str>| {
+            let result = QueryExecutionResult::Error {
+                message: "broken pipe".into(),
+                code: code.map(Into::into),
+                position: None,
+            };
+            match sent_result(result, access) {
+                QueryExecutionResult::Error { code, .. } => code,
+                _ => None,
+            }
+        };
+        use IsolatedAccess::{ReadOnly, ReadWrite};
+        assert_eq!(code(ReadWrite, None).as_deref(), Some(OUTCOME_UNKNOWN));
+        assert_eq!(code(ReadWrite, Some("23505")).as_deref(), Some("23505"));
+        assert_eq!(code(ReadOnly, None), None);
+    }
 
     #[test]
     fn table_info_serializes_to_camel_case() {

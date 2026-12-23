@@ -78,7 +78,7 @@ pub async fn test_connection(
 async fn report<C: DbConnector>(connector: C) -> Result<TestConnectionReport, DriverError> {
     let start = Instant::now();
     let ping = connector
-        .execute_query("SELECT 1", QueryExecutionOptions { max_rows: 1 })
+        .execute_query("SELECT 1", QueryExecutionOptions::rows(1))
         .await;
     let latency_ms = match ping {
         QueryExecutionResult::Error { .. } => None,

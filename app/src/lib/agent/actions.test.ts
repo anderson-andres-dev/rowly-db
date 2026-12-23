@@ -4,7 +4,7 @@ import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 import type { QueryConsole } from "$lib/stores/queryConsoles";
 import type { DatabaseExplorer } from "$lib/types";
 
-const column = { name: "id", dataType: "int", nullable: false, isPrimaryKey: true };
+const column = { name: "id", comment: "clave de ana@ejemplo.com", dataType: "int", nullable: false, isPrimaryKey: true };
 const table = (name: string) => ({ name, kind: "table", columns: [column], foreignKeys: [{ column: "user_id", referencedSchema: "auth", referencedTable: "users", referencedColumn: "id" }], keys: [{ columns: ["id"] }], indexes: [{ columns: ["email"], unique: true }] });
 const explorer = {
   context: { engineId: "postgres", generation: 1, server: { label: "PostgreSQL 18" } },
@@ -26,6 +26,9 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     focusTab: vi.fn(),
     setSql: vi.fn(async () => {}),
     showTerminal: vi.fn(),
+    showResult: vi.fn(async () => {}),
+    confirmWrite: vi.fn(),
+    shareRows: vi.fn(),
   };
   const run = createAgentActions({
     explorer: () => explorer,
@@ -41,7 +44,7 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     ...spies,
     ...overrides,
   });
-  return { ...spies, run: (name: string, args: unknown = {}) => run(name, args, new AbortController().signal) };
+  return { ...spies, run: (name: string, args: unknown = {}) => run(name, args, new AbortController().signal, "codex") };
 }
 
 describe("open_table", () => {
@@ -117,6 +120,8 @@ describe("contexto", () => {
       schema: "shop", columns: [{ name: "id", type: "int", primaryKey: true }], uniqueKeys: [["id"]],
       foreignKeys: [{ column: "user_id", references: "auth.users.id" }],
     });
+    // Un comentario es texto libre de la base.
+    expect(JSON.stringify(await workspace().run("describe_table", { table: "orders" }))).not.toContain("ana@");
   });
 });
 

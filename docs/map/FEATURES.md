@@ -57,8 +57,8 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Domain: `backend`
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
-- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/Loader.svelte`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/tasks.test.ts`
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -231,8 +231,8 @@ The guard that classifies a statement as destructive and asks for confirmation f
 - Domain: `engine`
 - Terms (es): sentencia destructiva, confirmación, producción, DELETE sin WHERE, guarda, modo seguro, confirmar
 - Terms (en): destructive statement, confirmation, production, DELETE without WHERE, guard, safe mode
-- Files: `crates/engine/src/execution_guard.rs`, `app/src/lib/components/ExecutionGuard.svelte`
-- Tests: `app/tests/e2e/run.mjs`, `crates/engine/src/execution_guard.rs`, `crates/server-tests/tests/safety.rs`
+- Files: `crates/engine/src/execution_guard.rs`, `crates/engine/src/proposed_sql.rs`, `app/src/lib/components/ExecutionGuard.svelte`
+- Tests: `app/tests/e2e/run.mjs`, `crates/engine/src/execution_guard.rs`, `crates/engine/src/proposed_sql.rs`, `crates/server-tests/tests/safety.rs`
 - Related: [`statement-execution`](#statement-execution), [`results-editing`](#results-editing)
 - Docs: [docs/ARCHITECTURE.md#how-sql-flows](../../docs/ARCHITECTURE.md#how-sql-flows)
 
@@ -312,7 +312,7 @@ Tests against real servers: the harness, the disposable MySQL, MariaDB and Postg
 - Terms (es): pruebas con servidor real, contrato, Sakila, Pagila, corpus SQL, matriz de pruebas
 - Terms (en): real-server tests, contract, Sakila, Pagila, SQL corpus, test matrix
 - Files: `crates/server-tests/`, `tools/test-dbs/`, `tests/sql/`
-- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/version_lines.rs`
+- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/version_lines.rs`
 - Related: [`version-lines`](#version-lines), [`driver-core`](#driver-core)
 - Docs: [SQL_ENGINE.md](../../SQL_ENGINE.md)
 
@@ -436,8 +436,8 @@ Running SQL: splitting statements, executing the selection or the statement unde
 - Domain: `frontend`
 - Terms (es): ejecutar, Ctrl+Enter, sentencia, consulta, cancelar, registro de ejecución, dividir sentencias
 - Terms (en): run, execute, statement, query, cancel, execution log, split statements
-- Files: `app/src/lib/workspace/executionSession.ts`, `app/src/lib/queryExecution.ts`, `app/src/lib/sqlStatements.ts`, `app/src/lib/editor/executionMarker.ts`, `app/src/lib/editor/statementIndex.ts`, `app/src/lib/stores/executionLog.ts`, `app/src-tauri/src/commands/query.rs`, `crates/driver-core/src/query_cancel.rs`
-- Tests: `app/src-tauri/src/commands/query.rs`, `app/src/lib/editor/blankLines.test.ts`, `app/src/lib/editor/executionMarker.test.ts`, `app/src/lib/editor/largeDocuments.test.ts`, `app/src/lib/editor/statementIndex.test.ts`, `app/src/lib/sqlMixedCorpus.test.ts`, `app/src/lib/sqlStatements.test.ts`, `app/src/lib/workspace/executionSession.test.ts`, `app/tests/e2e/run.mjs`, `crates/driver-core/src/query_cancel.rs`
+- Files: `app/src/lib/workspace/executionSession.ts`, `app/src/lib/queryExecution.ts`, `app/src/lib/sqlStatements.ts`, `app/src/lib/editor/executionMarker.ts`, `app/src/lib/editor/statementIndex.ts`, `app/src/lib/stores/executionLog.ts`, `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `crates/driver-core/src/query_cancel.rs`
+- Tests: `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `app/src/lib/editor/blankLines.test.ts`, `app/src/lib/editor/executionMarker.test.ts`, `app/src/lib/editor/largeDocuments.test.ts`, `app/src/lib/editor/statementIndex.test.ts`, `app/src/lib/sqlMixedCorpus.test.ts`, `app/src/lib/sqlStatements.test.ts`, `app/src/lib/workspace/executionSession.test.ts`, `app/tests/e2e/run.mjs`, `crates/driver-core/src/query_cancel.rs`
 - Related: [`execution-guard`](#execution-guard), [`query-parameters`](#query-parameters), [`result-tabs`](#result-tabs), [`sql-editor`](#sql-editor)
 - Docs: [docs/ARCHITECTURE.md#how-sql-flows](../../docs/ARCHITECTURE.md#how-sql-flows)
 

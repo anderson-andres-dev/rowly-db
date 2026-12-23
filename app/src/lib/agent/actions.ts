@@ -2,11 +2,12 @@
 // (workspace/commands.ts): cada accion recibe datos, los comprueba contra el
 // estado de ESTA ventana y llama al caso de uso que ya posee la operacion.
 // Rust ya valido la forma de la entrada (services/agent_tools.rs).
-import { AgentActionError, type AgentActionHandler } from "$lib/agent/bridge";
+import { AgentActionError, type AgentActionHandler, type AgentKind } from "$lib/agent/bridge";
 import { tableStructure, workspaceContext } from "$lib/agent/context";
+import type { AgentPrompts, RowsRequest, WriteRequest } from "$lib/agent/prompts";
 import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 import type { QueryConsole } from "$lib/stores/queryConsoles";
-import type { DatabaseExplorer } from "$lib/types";
+import type { DatabaseExplorer, ExecuteQueryResponse } from "$lib/types";
 
 // Lo que las acciones necesitan de la ventana.
 export interface AgentWorkspace {
@@ -25,6 +26,10 @@ export interface AgentWorkspace {
   // Como una edicion del editor, que el usuario puede deshacer.
   setSql(id: string, sql: string): Promise<void>;
   showTerminal(): void;
+  // El resultado de lo que ejecuto el agente, en la pestaña de la consola.
+  showResult(agent: AgentKind, sql: string, response: ExecuteQueryResponse): Promise<void>;
+  confirmWrite: AgentPrompts["confirmWrite"];
+  shareRows: AgentPrompts["shareRows"];
 }
 
 export interface TableCandidate {
@@ -62,7 +67,7 @@ export function resolveTable(explorer: DatabaseExplorer, table: string, schema?:
   throw new AgentActionError("not_found", "No table or view with that name is visible in the explorer.", true);
 }
 
-type Action = (args: never, signal: AbortSignal) => unknown;
+type Action = (args: never, signal: AbortSignal, agent: AgentKind) => unknown;
 
 export function createAgentActions(workspace: AgentWorkspace): AgentActionHandler {
   function connected(): DatabaseExplorer {
@@ -103,6 +108,12 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
       workspace.focusTab(tabId);
       return { status: "focused", tabId };
     },
+    // Las tres que siguen las pide Rust durante run_query, no el agente: no
+    // estan entre sus herramientas.
+    show_result: ({ sql, response }: { sql: string; response: ExecuteQueryResponse }, _signal, agent) =>
+      workspace.showResult(agent, sql, response),
+    confirm_write: (request: WriteRequest, signal, agent) => workspace.confirmWrite(agent, request, signal),
+    share_rows: (request: RowsRequest, signal, agent) => workspace.shareRows(agent, request, signal),
     show_terminal() {
       workspace.showTerminal();
       return { status: "shown" };
@@ -113,9 +124,9 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
     },
   };
 
-  return async (name, args, signal) => {
+  return async (name, args, signal, agent) => {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (!action) throw new AgentActionError("unknown_action", "This version of Rowly DB has no such action.");
-    return action(args as never, signal);
+    return action(args as never, signal, agent);
   };
 }

@@ -2,6 +2,7 @@
 //! entrada y quien la atiende. Son acciones del dominio, no comandos Tauri.
 
 use crate::services::agent_bridge::{AgentError, Host, ask_window};
+use crate::services::agent_query::{self, RunQuery};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,11 +37,15 @@ impl Tool {
     }
 }
 
+fn parse<T: DeserializeOwned>(args: Value) -> Result<T, AgentError> {
+    serde_json::from_value(args)
+        .map_err(|error| AgentError::new("invalid_arguments", error.to_string(), true))
+}
+
 /// Lee la entrada con su tipo (rechaza lo que sobra) y la devuelve igual para
 /// la ventana.
 fn typed<T: DeserializeOwned + Serialize>(args: Value) -> Result<Value, AgentError> {
-    serde_json::from_value::<T>(args)
-        .and_then(|args| serde_json::to_value(&args))
+    serde_json::to_value(parse::<T>(args)?)
         .map_err(|error| AgentError::new("invalid_arguments", error.to_string(), true))
 }
 
@@ -89,6 +94,23 @@ fn table_schema() -> Value {
     )
 }
 
+pub(crate) const RUN_QUERY: &str = "run_query";
+
+/// Los valores de `:nombre`, cada uno con su tipo (`proposed_sql::TypedValue`).
+fn params_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "Values for :name placeholders. A user's value always goes here, never inside the SQL.",
+        "additionalProperties": object(
+            json!({
+                "type": { "enum": ["text", "integer", "decimal", "boolean", "date", "time", "dateTime", "null"] },
+                "value": { "description": "Dates as 2026-01-31, date-times as 2026-01-31T10:00:00, decimals as text." }
+            }),
+            &["type"],
+        ),
+    })
+}
+
 pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_workspace_context",
@@ -115,6 +137,26 @@ candidates and opens nothing.",
         schema: table_schema,
         check: typed::<Table>,
         read_only: true,
+    },
+    Tool {
+        name: RUN_QUERY,
+        description: "Runs one SQL statement and shows its result in a Rowly DB tab. You get columns, \
+types and counts; rows only with includeRows, and only if the user allows it. Ask for rows only when \
+you must read them; for totals, aggregate in SQL. A statement that modifies anything waits for the \
+user to confirm it in Rowly DB: say what it will do before calling. If the user declines, stop. Each \
+call has its own database session: BEGIN, SET, USE and temporary tables do not last.",
+        schema: || {
+            object(
+                json!({
+                    "sql": { "type": "string", "description": "One statement, with schema-qualified tables." },
+                    "params": params_schema(),
+                    "includeRows": { "type": "boolean" }
+                }),
+                &["sql"],
+            )
+        },
+        check: typed::<RunQuery>,
+        read_only: false,
     },
     Tool {
         name: "create_console",
@@ -165,7 +207,20 @@ pub(crate) async fn call(
     cancel: &CancellationToken,
 ) -> Result<Value, AgentError> {
     let args = (tool.check)(args)?;
-    ask_window(host.app(), session, tool.name, args, WINDOW_TIMEOUT, cancel).await
+    if tool.name == RUN_QUERY {
+        let args = parse(args)?;
+        return agent_query::run_query(host, session, args, cancel).await;
+    }
+    ask_window(
+        host.app(),
+        session,
+        None,
+        tool.name,
+        args,
+        WINDOW_TIMEOUT,
+        cancel,
+    )
+    .await
 }
 
 #[cfg(test)]

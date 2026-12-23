@@ -3,7 +3,7 @@
   import { X } from "@lucide/svelte";
   import AgentLogo from "$lib/components/AgentLogo.svelte";
   import Loader from "$lib/components/Loader.svelte";
-  import { AGENT_NAMES, agentStatus, type AgentKind, type AgentState } from "$lib/agent/bridge";
+  import { AGENT_NAMES, agentRowAccess, agentStatus, revokeAgentRows, type AgentKind, type AgentState } from "$lib/agent/bridge";
   import { backendText } from "$lib/backend";
   import { t, type MessageKey } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
@@ -35,6 +35,8 @@
   let dialog: HTMLDialogElement;
   let tiles = $state<(HTMLButtonElement | undefined)[]>([]);
   let states = $state<Partial<Record<AgentKind, AgentState>>>({});
+  // Los que pueden recibir filas de esta conexion.
+  let receiving = $state<AgentKind[]>([]);
   let current = $state(0);
   let moved = false;
   let picked: AgentKind | null = null;
@@ -47,6 +49,10 @@
   onMount(() => {
     dialog.showModal();
     focusTile(0);
+    agentRowAccess().then(
+      (agents) => (receiving = agents),
+      (error) => onerror(backendText(error)),
+    );
     agentStatus().then(
       (list) => {
         for (const item of list) states[item.agent] = item.state;
@@ -65,6 +71,21 @@
     if (picked || !states[agent]) return;
     picked = agent;
     dialog.close();
+  }
+
+  async function revoke() {
+    try {
+      await revokeAgentRows();
+      receiving = [];
+      // El boton desaparece: el foco vuelve a las fichas.
+      focusTile(current);
+    } catch (error) {
+      onerror(backendText(error));
+    }
+  }
+
+  function stateText(agent: AgentKind, state: AgentState): MessageKey {
+    return state === "ready" && receiving.includes(agent) ? "agent.state.receivesRows" : STATE_TEXT[state];
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -114,7 +135,7 @@
         <AgentLogo {agent} />
         <b>{AGENT_NAMES[agent]}</b>
         <small>
-          {#if states[agent]}{$t(STATE_TEXT[states[agent]!])}{:else}<Loader size={12} label={$t("agent.state.checking")} />{/if}
+          {#if states[agent]}{$t(stateText(agent, states[agent]!))}{:else}<Loader size={12} label={$t("agent.state.checking")} />{/if}
         </small>
       </button>
     {/each}
@@ -126,6 +147,9 @@
       </button>
     {/each}
   </div>
+  {#if receiving.length > 0}
+    <button type="button" class="action-button danger-soft revoke" onclick={revoke}>{$t("agent.revoke")}</button>
+  {/if}
 </dialog>
 
 <style>
@@ -145,6 +169,10 @@
     position: absolute;
     top: var(--space-3);
     right: var(--space-3);
+  }
+
+  .revoke {
+    align-self: center;
   }
 
   .agents {

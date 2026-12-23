@@ -2,22 +2,25 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 160,
-    "tests": 1627,
-    "ignored": 32,
+    "files": 167,
+    "tests": 1662,
+    "ignored": 39,
     "byDecision": {
-      "keep": 160,
+      "keep": 167,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 153,
-      "engine-pr": 7,
+      "pr": 159,
+      "engine-pr": 8,
       "manual": 0,
       "release": 0
     },
-    "sqlEngineRowsWithoutTest": []
+    "sqlEngineRowsWithoutTest": [
+      "S8",
+      "S9"
+    ]
   },
   "tests": [
     {
@@ -229,6 +232,38 @@
       "durationMs": null
     },
     {
+      "path": "app/src-tauri/src/services/agent_privacy.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_privacy.rs",
+      "property": "El permiso de filas es por sesion o por agente y conexion, muere al cambiar el destino, se revoca entero y ante la duda es no",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/agent_query.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_query.rs",
+      "property": "El SQL del agente: una modificacion corre una vez y solo tras aprobarla; negada, vencida o con otra conexion no corre nada; las filas y los valores de un error no salen sin permiso; cerrar o vencer para al servidor",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 10,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "app/src-tauri/src/services/agent_tools.rs",
       "domain": "desktop",
       "owner": "app/src-tauri/src/services/agent_tools.rs",
@@ -298,6 +333,22 @@
       "environment": "none",
       "env": [],
       "durationMs": 0
+    },
+    {
+      "path": "app/src-tauri/src/services/query_execution.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/query_execution.rs",
+      "property": "La aprobacion vale una vez y solo para el SQL, la ventana, la conexion y los limites mostrados; la respuesta conserva la forma que lee el frontend",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
     },
     {
       "path": "app/src-tauri/src/services/result_editing.rs",
@@ -485,6 +536,28 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/agent/prompts.dom.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/prompts.ts",
+      "property": "Cada pregunta del agente se contesta a quien la hizo, y lo que el usuario venia tecleando no la contesta",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "promptDialog",
+        "prompts"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/agent/tasks.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/agent/tasks.ts",
@@ -500,6 +573,32 @@
         "tasks"
       ],
       "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/workspace.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/workspace.ts",
+      "property": "El resultado del agente reemplaza solo su propia pestaña, nunca una fijada, editada o del usuario, y no cambia lo que se esta mirando",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "prompts",
+        "stores/pinnedResults",
+        "stores/queryConsoles",
+        "types",
+        "workspace",
+        "workspace/executionSession"
+      ],
+      "external": [
+        "svelte",
         "vitest"
       ],
       "durationMs": null
@@ -2897,7 +2996,7 @@
       ],
       "kind": "rust",
       "crate": "crates/driver-core",
-      "tests": 11,
+      "tests": 12,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -3245,6 +3344,22 @@
       "durationMs": 300
     },
     {
+      "path": "crates/engine/src/proposed_sql.rs",
+      "domain": "sql-engine",
+      "owner": "crates/engine/src/proposed_sql.rs",
+      "property": "Lectura o modificacion segun lo que el motor ejecutaria, parametros solo como literales con tipo y un efecto que no se inventa",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/engine",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "crates/engine/tests/corpus.rs",
       "domain": "sql-engine",
       "owner": "crates/engine/src/diagnostics.rs",
@@ -3385,6 +3500,22 @@
         "ROWLY_ROUTINES_IN",
         "ROWLY_ROUTINES_OUT"
       ],
+      "durationMs": null
+    },
+    {
+      "path": "crates/server-tests/tests/isolated.rs",
+      "domain": "sql-engine",
+      "owner": "crates/server-tests/tests/isolated.rs",
+      "property": "En servidores reales: una lectura no modifica ni desde una funcion, la sesion de la consola no se ve ni se toca, cancelar para al servidor, los parametros llegan con su valor y el conteo anunciado es el real",
+      "risk": "P0",
+      "gate": "engine-pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/server-tests",
+      "tests": 7,
+      "ignored": 7,
+      "environment": "real-server",
+      "env": [],
       "durationMs": null
     },
     {

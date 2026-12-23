@@ -256,7 +256,7 @@
     attempted = true;
     persistenceError = null;
     testPopoverOpen = false;
-    const tableCount = await connect(driverDefinition.id, config, environment === "production");
+    const tableCount = await connect(driverDefinition.id, config, environment === "production", profileId);
     if (tableCount === null) return;
 
     saving = true;

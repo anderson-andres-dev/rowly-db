@@ -8,7 +8,7 @@ use khipu_driver_core::{
 };
 use rowly_server_tests::*;
 
-const OPTIONS: QueryExecutionOptions = QueryExecutionOptions { max_rows: 1000 };
+const OPTIONS: QueryExecutionOptions = QueryExecutionOptions::rows(1000);
 
 async fn connector(engine: Engine) -> Box<dyn DbConnector> {
     // Comprueba la version declarada y deja la evidencia.
@@ -175,7 +175,7 @@ async fn truncating_leaves_the_next_queries_complete() {
         for &pending in few_and_many {
             let epoch = connector.console_epoch();
             let truncated = connector
-                .execute_query(&series(pending), QueryExecutionOptions { max_rows: 2 })
+                .execute_query(&series(pending), QueryExecutionOptions::rows(2))
                 .await;
             assert!(
                 matches!(

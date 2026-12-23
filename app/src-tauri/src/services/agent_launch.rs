@@ -21,7 +21,7 @@ pub(crate) const TOKEN_VAR: &str = "ROWLY_AGENT_TOKEN";
 
 /// Una herramienta puede esperar a que el usuario confirme: mas que la vida de
 /// una confirmacion. Codex corta a los 60 s si no se le dice.
-const TOOL_TIMEOUT_SECS: u32 = 300;
+const TOOL_TIMEOUT_SECS: u32 = 900;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

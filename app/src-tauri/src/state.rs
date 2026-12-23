@@ -3,6 +3,7 @@
 //! que cambian los schemas) y las consultas en curso que se pueden cancelar.
 
 use crate::engine_context::{ConnectionEngineContext, SessionMode};
+use crate::services::agent_privacy::Destination;
 use crate::services::catalog;
 use khipu_driver_core::{
     DbConnector, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult, SchemaObjects,
@@ -25,6 +26,8 @@ pub(crate) struct ActiveConnection {
     /// The profile is marked as production: every write asks for
     /// confirmation (`DestructiveStatement::WriteInProduction`).
     pub(crate) production: bool,
+    /// Que base es, para los permisos de enviar filas a un agente.
+    pub(crate) destination: Destination,
     /// Motor, servidor, modo de sesion, linea y generacion, armados una vez
     /// al conectar (engine_context.rs). Solo `schema_epoch` cambia despues.
     pub(crate) context: ConnectionEngineContext,
@@ -62,7 +65,7 @@ pub(crate) async fn read_session_mode(
         return Some(SessionMode::default());
     };
     match connector
-        .execute_query(query, QueryExecutionOptions { max_rows: 1 })
+        .execute_query(query, QueryExecutionOptions::rows(1))
         .await
     {
         QueryExecutionResult::ResultSet { rows, .. } => Some(SessionMode {
@@ -288,6 +291,14 @@ impl ActiveConnection {
     pub(crate) fn guard_options(&self) -> GuardOptions {
         GuardOptions {
             no_backslash_escapes: self.context.session_mode.no_backslash_escapes,
+        }
+    }
+
+    /// Las de una conexion nueva del pool, que no hereda los `SET` de la
+    /// consola.
+    pub(crate) fn pool_options(&self) -> GuardOptions {
+        GuardOptions {
+            no_backslash_escapes: self.pool_mode.no_backslash_escapes,
         }
     }
 

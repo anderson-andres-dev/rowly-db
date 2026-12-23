@@ -217,13 +217,14 @@ export async function connect(
   kind: ConnectionDriver,
   config: ConnectionConfig,
   production = false,
+  profileId: string | null = null,
 ): Promise<number | null> {
   connectionGeneration += 1;
   explorerLoading.set(false);
   connection.update((state) => ({ ...state, connecting: true, error: null }));
 
   try {
-    const tableCount = await invoke<number>("connect", { kind, config, production });
+    const tableCount = await invoke<number>("connect", { kind, config, production, profileId });
     catalogTables.set(await invoke<CatalogTable[]>("list_tables"));
     const explorer = await invoke<DatabaseExplorer | null>("database_explorer");
     databaseExplorer.set(explorer && withTranslatedWarnings(explorer));
@@ -301,7 +302,7 @@ export async function connectToProfile(profile: ConnectionProfile): Promise<Conn
     password,
     tlsMode: profile.tlsMode,
     caCertificatePath: profile.caCertificatePath,
-  }, profile.environment === "production");
+  }, profile.environment === "production", profile.id);
   if (tableCount === null) {
     return { ok: false, reason: "connect-failed", error: get(connection).error ?? { kind: "other", detail: "" } };
   }

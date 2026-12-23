@@ -10,6 +10,9 @@ export type AgentKind = "claude" | "codex";
 // Los nombres de los productos: no se traducen.
 export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
 
+// Quien recibe lo que se le manda a cada uno.
+export const AGENT_COMPANIES: Record<AgentKind, string> = { claude: "Anthropic", codex: "OpenAI" };
+
 export type AgentState = "ready" | "signedOut" | "missing" | "unavailable";
 
 export interface AgentStatus {
@@ -32,11 +35,13 @@ export class AgentActionError extends Error {
 
 // Atiende una accion. `signal` se activa si el agente la cancelo o vencio:
 // lo que llegue despues no debe cambiar nada.
-export type AgentActionHandler = (action: string, args: unknown, signal: AbortSignal) => Promise<unknown>;
+export type AgentActionHandler = (action: string, args: unknown, signal: AbortSignal, agent: AgentKind) => Promise<unknown>;
 
 type AgentEvent =
   | { type: "ready" }
   | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
+  // Como acabo una modificacion aprobada; llega aunque la sesion se cerrara.
+  | { type: "finished"; args: unknown }
   | { type: "cancelled"; id: number };
 
 // Lo que la ventana pone para atender al agente.
@@ -83,7 +88,7 @@ export async function startAgentSession(
     // que el agente vio.
     const attended =
       generation === view.generation()
-        ? view.handle(action, args, controller.signal)
+        ? view.handle(action, args, controller.signal, agent)
         : Promise.reject(new AgentActionError("connection_changed", "The database connection changed. Read the context again.", true));
     const outcome = await attended.then(
       (value) => ({ ok: value ?? null }),
@@ -101,7 +106,9 @@ export async function startAgentSession(
   const events = new Channel<AgentEvent>((event) => {
     if (event.type === "ready") view.onready?.();
     else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
-    else {
+    else if (event.type === "finished") {
+      void view.handle("show_result", event.args, new AbortController().signal, agent).catch(() => {});
+    } else {
       running.get(event.id)?.abort();
       running.delete(event.id);
     }
@@ -114,6 +121,16 @@ export async function startAgentSession(
   });
   opened!(info.session);
   return info;
+}
+
+// Los agentes que pueden recibir filas de la conexion de esta ventana.
+export function agentRowAccess(): Promise<AgentKind[]> {
+  return invoke<AgentKind[]>("agent_row_access");
+}
+
+// Ninguno las recibe mas: ni las sesiones abiertas ni lo recordado.
+export function revokeAgentRows(): Promise<void> {
+  return invoke("revoke_agent_rows");
 }
 
 export function agentStatus(): Promise<AgentStatus[]> {

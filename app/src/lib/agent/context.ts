@@ -50,19 +50,18 @@ export function workspaceContext(workspace: AgentWorkspace) {
 // y el backend rechazaria la respuesta entera.
 const cut = (text: string, limit: number) => text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
 
-// La estructura de una tabla, como la tiene el explorador.
+// La estructura de una tabla, como la tiene el explorador. Sin comentarios:
+// son texto libre de la base, no estructura.
 export function tableStructure(schema: string, table: ExplorerTable) {
   return {
     schema,
     table: table.name,
     kind: table.kind,
-    ...(table.comment ? { comment: table.comment } : {}),
     columns: table.columns.map((column) => ({
       name: column.name,
       type: column.dataType,
       ...(column.nullable ? { nullable: true } : {}),
       ...(column.isPrimaryKey ? { primaryKey: true } : {}),
-      ...(column.comment ? { comment: column.comment } : {}),
     })),
     foreignKeys: table.foreignKeys.map((key) => ({ column: key.column, references: `${key.referencedSchema}.${key.referencedTable}.${key.referencedColumn}` })),
     // Solo las restricciones: un indice unico puede ser parcial y no lo dice.

@@ -10,7 +10,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 
 | Crate | Declared | Resolved | Used by | Docs |
 | :--- | :--- | :--- | :--- | :--- |
-| `async-trait` | `0.1` | **0.1.92** | `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/async-trait/0.1.92) |
+| `async-trait` | `0.1` | **0.1.92** | `khipu-desktop`, `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/async-trait/0.1.92) |
 | `base64` | `0.22.1` | **0.22.1** | `khipu-desktop` | [docs.rs](https://docs.rs/base64/0.22.1) |
 | `futures-util` | `0.3` | **0.3.34** | `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/futures-util/0.3.34) |
 | `http` | `1` | **1.5.0** | `khipu-desktop` | [docs.rs](https://docs.rs/http/1.5.0) |

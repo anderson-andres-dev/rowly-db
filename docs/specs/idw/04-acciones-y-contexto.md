@@ -60,7 +60,7 @@ F1 agrega:
 
 Decidido en F1: `focus_tab` cubre a `focus_console`, porque una consola es una pestaña y dos herramientas para lo mismo confunden al modelo. `describe_table` separa las columnas del contexto, que así cabe con catálogos grandes. `create_console` acepta el SQL para no necesitar dos llamadas.
 
-El movimiento de mosaicos se agrega solo después de extraer un caso de uso reversible de `Workspace.svelte`. F2 agrega `propose_query` y `run_query`. F3 y F4 agregan acciones de superficies y artefactos.
+El movimiento de mosaicos se agrega solo después de extraer un caso de uso reversible de `Workspace.svelte`. F2 agrega `run_query`; `create_console` con SQL cubre `propose_query`. F3 y F4 agregan acciones de superficies y artefactos.
 
 ### Contexto mínimo
 

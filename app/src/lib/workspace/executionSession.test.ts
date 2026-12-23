@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { get } from "svelte/store";
-import type { ExecuteQueryResponse } from "$lib/types";
+import type { ExecuteQueryResponse, QueryExecutionResult } from "$lib/types";
 import {
   createExecutionFlow,
   createExecutionSession,
@@ -171,6 +171,7 @@ function flowFixture(
     number: (value) => String(value),
     defaultPageSize: () => 100,
     showTab: (_consoleId, key) => shown.push(key),
+    shownTab: () => shown.at(-1) ?? OUTPUT_TAB,
     resultReady: (key) => ready.push(key),
     confirmDiscard: async () => discard,
     replaceableKeys: (id) => [id],
@@ -449,5 +450,35 @@ describe("createExecutionFlow", () => {
       { key: "zz", value: "zz", count: 0 },
     ]);
     expect(asked).toEqual([{ filters: [{ name: "id", dataType: undefined, excluded: ["zz"] }], column: "id" }]);
+  });
+
+  it("what ran elsewhere is logged with its source, shows its rows and refreshes the catalog after DDL", async () => {
+    const fixture = flowFixture({});
+    const run = { source: "Codex", page: null, tab: () => `${fixture.consoleId}#pin7` };
+    const read = (rows(1) as unknown as { result: QueryExecutionResult }).result;
+    await fixture.flow.external(fixture.consoleId, { ...run, sql: "SELECT 1", result: read });
+    expect(fixture.shown).toEqual([`${fixture.consoleId}#pin7`]);
+    expect(executionForConsole(get(queryConsoles), `${fixture.consoleId}#pin7`).resultSql).toBe("SELECT 1");
+
+    // Otra pagina se lee donde corrio: fuera de la sesion de la consola.
+    await fixture.flow.navigate(`${fixture.consoleId}#pin7`, 100, 100);
+    expect(fixture.pages.at(-1)).toMatchObject({ offset: 100, isolated: true });
+    // Mirando un resultado, otro nuevo no lo quita.
+    await fixture.flow.external(fixture.consoleId, { ...run, sql: "SELECT 2", result: read, tab: () => `${fixture.consoleId}#pin8` });
+    expect(fixture.shown.at(-1)).toBe(`${fixture.consoleId}#pin7`);
+    fixture.executed.length = 0;
+    fixture.shown.length = 1;
+
+    // Sin filas no se mueve nada de lo que el usuario mira.
+    const command = { type: "command", affectedRows: 0, executionTimeMs: 1 } as const;
+    await fixture.flow.external(fixture.consoleId, { ...run, sql: "CREATE TABLE a (id int)", result: command });
+    expect(fixture.shown).toHaveLength(1);
+    expect(fixture.refreshed).toEqual(["catalog"]);
+    expect(fixture.executed).toEqual([]);
+    const queries = get(executionLog)[fixture.consoleId].filter((entry) => entry.kind === "query");
+    expect([queries[0], queries.at(-1)]).toMatchObject([
+      { schema: "Codex core", text: "SELECT 1" },
+      { schema: "Codex core", text: "CREATE TABLE a (id int)" },
+    ]);
   });
 });

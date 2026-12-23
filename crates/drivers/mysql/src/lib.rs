@@ -5,10 +5,10 @@ mod version;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use khipu_driver_core::{
-    ConnectionConfig, ConnectionErrorKind, ConsoleConnection, DbConnector, DriverError, Message,
-    QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult, QueryRow, QueryValue,
-    RowSink, SchemaObjects, ServerIdentity, TlsMode, TlsStatus, TransactionError,
-    TransactionStatement, probe_tcp,
+    ConnectionConfig, ConnectionErrorKind, ConsoleConnection, DbConnector, DriverError,
+    IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult,
+    QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity, TlsMode, TlsStatus,
+    TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
@@ -315,6 +315,7 @@ impl DbConnector for MySqlConnector {
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
+        isolated: bool,
         sink: &'a mut dyn RowSink,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
         Box::pin(async move {
@@ -322,8 +323,19 @@ impl DbConnector for MySqlConnector {
                 QueryExecutionResult::Error { message, .. } => message,
                 _ => Message::key("export.readFailed"),
             };
-            let mut console = self.open_console().await.map_err(message)?;
-            let conn = console.connection();
+            // Propia, soltarla la cierra.
+            let (mut own, mut console) = (None, None);
+            let conn: &mut MySqlConnection = if isolated {
+                let conn = own.insert(self.pool.acquire().await.map_err(message)?.detach());
+                Executor::execute(&mut *conn, RawStatement("START TRANSACTION READ ONLY"))
+                    .await
+                    .map_err(message)?;
+                conn
+            } else {
+                console
+                    .insert(self.open_console().await.map_err(message)?)
+                    .connection()
+            };
             let describe = conn.describe(sql).await.map_err(message)?;
             if describe.columns().is_empty() {
                 return Err(Message::key("export.noRows"));
@@ -357,7 +369,7 @@ impl DbConnector for MySqlConnector {
                 Ok(())
             }
             .await;
-            if !finished {
+            if let Some(console) = console.filter(|_| !finished) {
                 // Quedaron filas sin leer: leerlas todas para seguir usando
                 // la conexion podria tardar sin limite. Se cierra.
                 console.discard();
@@ -430,6 +442,51 @@ impl DbConnector for MySqlConnector {
             .map_err(|error| DriverError::Query(error.to_string()))
     }
 
+    fn execute_isolated<'a>(
+        &'a self,
+        sql: &'a str,
+        access: IsolatedAccess,
+        options: QueryExecutionOptions,
+        cancel: &'a QueryCancel,
+    ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
+        Box::pin(async move {
+            // Fuera del pool: nunca vuelve a el, y soltarla la cierra.
+            let mut conn = match self.pool.acquire().await {
+                Ok(conn) => conn.detach(),
+                Err(error) => return mysql_error_to_result(error),
+            };
+            if access == IsolatedAccess::ReadOnly {
+                if let Err(error) =
+                    Executor::execute(&mut conn, RawStatement("START TRANSACTION READ ONLY")).await
+                {
+                    return mysql_error_to_result(error);
+                }
+            }
+            match sqlx::query_scalar::<_, u64>("SELECT CONNECTION_ID()")
+                .fetch_one(&mut conn)
+                .await
+            {
+                Ok(id) if !cancel.begin(id) => return cancelled_before_start(),
+                Ok(_) => {}
+                Err(error) => return mysql_error_to_result(error),
+            }
+            // Una modificacion se lee hasta el final: cortar el envio de un
+            // RETURNING antes de su commit la desharia.
+            let drain = match access {
+                IsolatedAccess::ReadOnly => MAX_ROWS_TO_DRAIN,
+                IsolatedAccess::ReadWrite => usize::MAX,
+            };
+            let outcome = execute_on_connection(&mut conn, sql, options, drain).await;
+            cancel.end();
+            // Cerrar termina la sesion y, con ella, la transaccion. Con filas
+            // sin leer, soltar el socket corta el envio.
+            if outcome.connection_reusable {
+                let _ = conn.close().await;
+            }
+            sent_result(outcome.result, access)
+        })
+    }
+
     fn console_epoch(&self) -> u64 {
         self.console.epoch()
     }
@@ -467,7 +524,7 @@ impl MySqlConnector {
             }
         }
 
-        let outcome = execute_on_connection(conn, sql, options).await;
+        let outcome = execute_on_connection(conn, sql, options, MAX_ROWS_TO_DRAIN).await;
         if let Some(cancel) = cancel {
             cancel.end();
         }
@@ -531,6 +588,7 @@ async fn execute_on_connection(
     conn: &mut MySqlConnection,
     sql: &str,
     options: QueryExecutionOptions,
+    drain: usize,
 ) -> ExecutionOutcome {
     let start = Instant::now();
 
@@ -545,7 +603,7 @@ async fn execute_on_connection(
     };
 
     let Some(describe) = describe.filter(|describe| !describe.columns().is_empty()) else {
-        return run_without_columns(conn, sql, options, start).await;
+        return run_without_columns(conn, sql, options, drain, start).await;
     };
 
     // El servidor deja de producir filas en max_rows + 1 (la extra es solo
@@ -565,7 +623,7 @@ async fn execute_on_connection(
     .await
     .is_ok();
 
-    let mut outcome = read_result_set(conn, sql, &describe, options, start).await;
+    let mut outcome = read_result_set(conn, sql, &describe, options, drain, start).await;
 
     // La sesion sigue: la sentencia siguiente no puede quedar limitada a
     // estas filas. Si no se pudo restaurar, no se reutiliza.
@@ -591,11 +649,13 @@ async fn run_without_columns(
     conn: &mut MySqlConnection,
     sql: &str,
     options: QueryExecutionOptions,
+    drain: usize,
     start: Instant,
 ) -> ExecutionOutcome {
     let mut stream = Executor::fetch_many(&mut *conn, RawStatement(sql));
     let mut columns: Option<Vec<QueryColumn>> = None;
     let mut rows: Vec<QueryRow> = Vec::new();
+    let mut bytes = 0;
     let mut affected_rows = 0;
     let mut first_set_done = false;
     let mut truncated = false;
@@ -632,10 +692,10 @@ async fn run_without_columns(
                         })
                         .collect()
                 });
-                if rows.len() >= options.max_rows {
+                if truncated || rows.len() >= options.max_rows {
                     truncated = true;
                     discarded += 1;
-                    if discarded > MAX_ROWS_TO_DRAIN {
+                    if discarded > drain {
                         break;
                     }
                     continue;
@@ -652,6 +712,13 @@ async fn run_without_columns(
                         }
                     }
                 }
+                let size = row_bytes(&query_row);
+                if !options.fits(rows.len(), bytes, size) {
+                    truncated = true;
+                    discarded += 1;
+                    continue;
+                }
+                bytes += size;
                 rows.push(query_row);
             }
         }
@@ -683,6 +750,7 @@ async fn read_result_set(
     sql: &str,
     describe: &sqlx::Describe<sqlx::MySql>,
     options: QueryExecutionOptions,
+    drain: usize,
     start: Instant,
 ) -> ExecutionOutcome {
     let columns: Vec<QueryColumn> = describe
@@ -698,6 +766,7 @@ async fn read_result_set(
 
     let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
     let mut rows: Vec<QueryRow> = Vec::new();
+    let mut bytes = 0;
     let mut truncated = false;
     let mut discarded = 0;
     let mut stream_finished = false;
@@ -716,10 +785,10 @@ async fn read_result_set(
             }
         };
 
-        if rows.len() >= options.max_rows {
+        if truncated || rows.len() >= options.max_rows {
             truncated = true;
             discarded += 1;
-            if discarded > MAX_ROWS_TO_DRAIN {
+            if discarded > drain {
                 break;
             }
             continue;
@@ -737,6 +806,13 @@ async fn read_result_set(
                 }
             }
         }
+        let size = row_bytes(&query_row);
+        if !options.fits(rows.len(), bytes, size) {
+            truncated = true;
+            discarded += 1;
+            continue;
+        }
+        bytes += size;
         rows.push(query_row);
     }
     drop(stream);

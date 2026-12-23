@@ -362,7 +362,7 @@ fn is_numeric_type(data_type: &str) -> bool {
         && !data_type.contains("point")
 }
 
-fn is_plain_number(text: &str) -> bool {
+pub(crate) fn is_plain_number(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
     let mut parts = digits.splitn(2, '.');
     let integer = parts.next().unwrap_or("");

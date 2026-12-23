@@ -50,13 +50,15 @@ import {
   requireQueryConfirmation,
   setQueryColumnFilters,
   setQueryCounting,
+  setQueryIsolated,
   setQuerySort,
   setQueryTotalRows,
   stopQueryExecution,
   takeQueryConfirmation,
 } from "$lib/stores/queryConsoles";
 import type { MessageKey, MessageParams } from "$lib/i18n";
-import type { DestructiveStatement, ExecuteQueryResponse, QueryExecutionResult } from "$lib/types";
+import type { DestructiveStatement, ExecuteQueryResponse, QueryExecutionResult,
+  ResultPage, } from "$lib/types";
 import { OUTPUT_TAB } from "./resultTabs";
 
 export interface ExecutionBackend {
@@ -176,6 +178,8 @@ export interface ExecutionView {
   number(value: number): string;
   defaultPageSize(): number;
   showTab(consoleId: string, key: string): void;
+  // La que se ve ahora (OUTPUT_TAB o su clave).
+  shownTab(consoleId: string): string;
   // Un resultado nuevo en `key`: la edicion arranca de cero.
   resultReady(key: string, sql: string, result: QueryExecutionResult): void;
   // Pregunta antes de descartar cambios pendientes; false = no seguir.
@@ -218,6 +222,19 @@ export interface ExecutionFlow {
   // filtra lo cargado (o la base no pudo): los cuenta el grid.
   columnValues(key: string, column: number): Promise<ValueCount[] | null>;
   firstPage(key: string): PageRequest;
+  // Algo que ya corrio por otro lado (el agente, en su propia conexion):
+  // queda en la Salida y, con filas, en su pestaña.
+  external(consoleId: string, run: ExternalRun): Promise<void>;
+}
+
+export interface ExternalRun {
+  // Quien lo ejecuto, para la Salida.
+  source: string;
+  sql: string;
+  result: QueryExecutionResult;
+  page: ResultPage | null;
+  // La pestaña que lo muestra; solo se pide si hay filas.
+  tab(): string;
 }
 
 // Las sentencias que cambian el catalogo: tras ellas se recarga.
@@ -230,11 +247,12 @@ export function createExecutionFlow(
   view: ExecutionView,
   session: ExecutionSession = createExecutionSession(),
   classify: (statements: string[]) => Promise<StatementCheck[]> = classifyStatements,
-  countRows: (sql: string, filters?: ColumnFilterRequest[]) => Promise<number> = countQueryRows,
+  countRows: (sql: string, filters?: ColumnFilterRequest[], isolated?: boolean) => Promise<number> = countQueryRows,
   readValues: (
     sql: string,
     filters: ColumnFilterRequest[],
     column: ColumnFilterRequest,
+    isolated?: boolean,
   ) => Promise<ServerColumnValues> = columnValues,
 ): ExecutionFlow {
   const execution = (key: string) => executionForConsole(get(queryConsoles), key);
@@ -274,7 +292,8 @@ export function createExecutionFlow(
   }
 
   // Consulta nueva: sin el orden ni los filtros de los encabezados.
-  function resetHeaders(key: string) {
+  function resetHeaders(key: string, isolated = false) {
+    setQueryIsolated(key, isolated);
     setQuerySort(key, []);
     setQueryColumnFilters(key, new Map());
   }
@@ -306,11 +325,12 @@ export function createExecutionFlow(
     key: string,
     sql: string,
     confirmed: DestructiveStatement | null,
-    page: PageRequest,
+    requested: PageRequest,
     paging = false,
     record = false,
   ) {
     const consoleId = consoleOfKey(key);
+    const page = execution(key).isolated ? { ...requested, isolated: true } : requested;
     const startedAt = Date.now();
     const started = performance.now();
     let { response, cancelled } = await session.run(consoleId, sql, confirmed, page);
@@ -460,6 +480,24 @@ export function createExecutionFlow(
     cancel: session.cancel,
     firstPage,
 
+    async external(consoleId, { source, sql, result, page, tab }) {
+      appendLog(consoleId, { kind: "query", schema: `${source} ${view.schema()}`, text: sql, at: Date.now() });
+      appendLog(consoleId, {
+        kind: result.type === "error" ? "error" : "info",
+        text: outcomeText(result, page?.offset ?? 0, result.type === "error" ? 0 : result.executionTimeMs),
+      });
+      if (result.type === "resultSet") {
+        const key = tab();
+        resetHeaders(key, true);
+        finishQueryExecution(key, sql, result, page);
+        view.resultReady(key, sql, result);
+        // Si mira otro resultado, el nuevo espera en su pestaña.
+        const shown = view.shownTab(consoleId);
+        if (shown === OUTPUT_TAB || execution(shown).result?.type !== "resultSet") view.showTab(consoleId, key);
+      }
+      await refreshAfterDdl(sql, result, false);
+    },
+
     // Solicita una ejecucion nueva. No hace nada si esa consola ya esta
     // ejecutando. Con una confirmacion pendiente, la ejecucion nueva la
     // reemplaza: confirmar ejecuta siempre lo ultimo que se pidio, nunca un
@@ -601,7 +639,7 @@ export function createExecutionFlow(
         text: `SELECT COUNT(*) FROM (${sql.trim()})${filters ? ` -- ${view.text("workspace.output.filteredSuffix")}` : ""}`,
       });
       try {
-        const total = await countRows(sql, filters);
+        const total = await countRows(sql, filters, current.isolated);
         // Si mientras contaba cambiaron los filtros, el total es de otras filas.
         if (execution(key).columnFilters === current.columnFilters) setQueryTotalRows(key, sql, total);
         else setQueryCounting(key, false);
@@ -658,7 +696,7 @@ export function createExecutionFlow(
           name: info.name,
           dataType: info.type,
           excluded: [],
-        });
+        }, current.isolated);
         return serverValueCounts(server, current.columnFilters.get(column) ?? new Set());
       } catch (error) {
         appendLog(consoleOfKey(key), { kind: "error", text: String(error) });

@@ -25,9 +25,12 @@
   import { shortcuts } from "$lib/stores/shortcuts";
   import { createAgentActions } from "$lib/agent/actions";
   import type { AgentConnection } from "$lib/agent/bridge";
+  import { createAgentPrompts } from "$lib/agent/prompts";
   import { taskFor, type SessionTask } from "$lib/agent/tasks";
   import { createAgentWorkspace } from "$lib/agent/workspace";
   import AgentPicker from "$lib/components/AgentPicker.svelte";
+  import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
+  import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
   import { extractFromContext } from "$lib/editor/completionSource";
   import { queryHistory } from "$lib/stores/queryHistory";
@@ -150,16 +153,15 @@
     return ($pinnedResults[consoleId] ?? []).some((item) => resultKey(consoleId, item.id) === tab);
   }
 
-  const selectedTab = $derived.by(() => {
-    if (!resultConsole) return OUTPUT_TAB;
-    const consoleId = resultConsole.id;
+  function shownTab(consoleId: string): string {
     return visibleTab(
       consoleId,
       selectedTabByConsole[consoleId],
       (tab) => tabExists(consoleId, tab),
-      liveExecution.result?.type === "resultSet",
+      executionForConsole($queryConsoles, consoleId).result?.type === "resultSet",
     );
-  });
+  }
+  const selectedTab = $derived(resultConsole ? shownTab(resultConsole.id) : OUTPUT_TAB);
 
   function selectTab(consoleId: string, tab: string) {
     selectedTabByConsole = { ...selectedTabByConsole, [consoleId]: tab };
@@ -474,12 +476,17 @@
   // Se elige en un modal y corre en una sesion de la terminal. Lo que puede
   // hacer en esta ventana esta en lib/agent/actions.ts.
   let agentPickerOpen = $state(false);
+  const agentPrompts = createAgentPrompts();
+  const agentPrompt = agentPrompts.current;
   const agentConnection: AgentConnection = {
     handle: createAgentActions(
       createAgentWorkspace({
         profileId: () => profileId,
         editor: (id) => editors[id],
         showTerminal: () => openTerminal(undefined, true),
+        results: () => executions,
+        pendingChanges: (key) => pendingEditsCount(key),
+        prompts: agentPrompts,
       }),
     ),
     generation: () => $databaseExplorer?.context.generation ?? null,
@@ -716,6 +723,7 @@
     number: (value) => $numberFormat.format(value),
     defaultPageSize: () => $defaultPageSize,
     showTab: selectTab,
+    shownTab,
     resultReady: prepareResultEditing,
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
@@ -748,6 +756,7 @@
       label: labelForKey(exportFor) ?? $t("workspace.result"),
       sql: source.resultSql,
       sort: source.sort,
+      isolated: source.isolated,
       result: source.result,
       tableName: exportTableName(exportFor),
     };
@@ -1688,6 +1697,17 @@
   />
 {/if}
 
+{#if $agentPrompt}
+  {@const prompt = $agentPrompt}
+  {#key prompt}
+    {#if prompt.kind === "write"}
+      <AgentWriteDialog {prompt} profile={activeProfile ?? null} />
+    {:else}
+      <AgentRowsDialog {prompt} profile={activeProfile ?? null} />
+    {/if}
+  {/key}
+{/if}
+
 {#if tableDefinitionRequest}
   <TableDefinitionModal
     dataSource={dataSourceLabel}
@@ -1733,6 +1753,7 @@
     source={exportSource.label}
     sql={exportSource.sql}
     sort={exportSource.sort}
+    isolated={exportSource.isolated}
     columns={exportSource.result.columns}
     rows={exportSource.result.rows}
     tableName={exportSource.tableName}

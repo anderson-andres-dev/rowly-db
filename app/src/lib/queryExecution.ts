@@ -12,6 +12,8 @@ export interface PageRequest {
   // Filtros del embudo de las columnas (se aplican en la base antes de
   // ordenar; la respuesta dice en page.filtered si se pudo).
   filters?: ColumnFilterRequest[];
+  // Releer un resultado que no salio de la sesion de la consola.
+  isolated?: boolean;
 }
 
 // Unico punto de invocacion del comando "execute_query": si el transporte de
@@ -81,8 +83,12 @@ export async function classifyStatements(statements: string[]): Promise<Statemen
 
 // Total de filas de la consulta (SELECT COUNT(*) FROM (...)), con los
 // filtros si los hay. Lanza un Error con el mensaje del servidor si falla.
-export async function countQueryRows(sql: string, filters: ColumnFilterRequest[] = []): Promise<number> {
-  return await invoke<number>("count_query_rows", { sql, filters });
+export async function countQueryRows(
+  sql: string,
+  filters: ColumnFilterRequest[] = [],
+  isolated = false,
+): Promise<number> {
+  return await invoke<number>("count_query_rows", { sql, filters, isolated });
 }
 
 // Los valores distintos de una columna en todo el resultado, con cuantas
@@ -91,6 +97,7 @@ export async function columnValues(
   sql: string,
   filters: ColumnFilterRequest[],
   column: ColumnFilterRequest,
+  isolated = false,
 ): Promise<ServerColumnValues> {
-  return await invoke<ServerColumnValues>("column_values", { sql, filters, column });
+  return await invoke<ServerColumnValues>("column_values", { sql, filters, column, isolated });
 }

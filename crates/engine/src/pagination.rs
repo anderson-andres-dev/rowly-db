@@ -308,7 +308,7 @@ fn written(query: &Query, dialect: Dialect) -> Option<String> {
 /// `text` solo si el guard lo lee como una sola lectura, con las opciones de
 /// la sesion y las reglas de produccion (igual o mas estricto que lo que
 /// paso el original): es el texto que llega al servidor.
-fn guarded(text: String, dialect: Dialect, options: GuardOptions) -> Option<String> {
+pub(crate) fn guarded(text: String, dialect: Dialect, options: GuardOptions) -> Option<String> {
     matches!(
         classify_sql_with(&text, dialect, true, options),
         Ok(DestructiveClassification::NotDestructive)
@@ -318,7 +318,7 @@ fn guarded(text: String, dialect: Dialect, options: GuardOptions) -> Option<Stri
 
 /// Sin desescapar las cadenas: el AST guarda su texto tal cual y al
 /// escribirlo sale igual (con desescape, `'\\'` volvia como `'\'`).
-fn parse(sql: &str, dialect: Dialect) -> Option<Vec<Statement>> {
+pub(crate) fn parse(sql: &str, dialect: Dialect) -> Option<Vec<Statement>> {
     Parser::new(&*dialect.as_sqlparser_dialect())
         .with_options(ParserOptions::new().with_unescape(false))
         .try_with_sql(sql)

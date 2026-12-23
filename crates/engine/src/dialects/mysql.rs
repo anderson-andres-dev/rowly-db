@@ -8,6 +8,9 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     statement_starters: STARTERS,
     unparsed_syntax: &[UNPARSED],
     unparsed_writes: UNPARSED_WRITES,
+    side_effect_functions: SIDE_EFFECT_FUNCTIONS,
+    read_only_error: "1792",
+    statement_errors: STATEMENT_ERRORS,
     system_tables: &["DUAL"],
     system_table_prefixes: &[],
     folds_unquoted_to_lowercase: false,
@@ -28,6 +31,56 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         password_env: "MYSQL_PWD",
     },
 };
+
+pub(super) const STATEMENT_ERRORS: &[(&str, &str)] = &[
+    ("1064", "There is a syntax error."),
+    ("1146", "That table does not exist."),
+    ("1051", "That table does not exist."),
+    ("1109", "That table is not in the statement."),
+    ("1049", "That database does not exist."),
+    ("1046", "Qualify the table with its database."),
+    ("1054", "That column does not exist."),
+    ("1052", "A column name is ambiguous. Qualify it."),
+    ("1066", "A table alias is repeated."),
+    ("1248", "A derived table needs an alias."),
+    (
+        "1055",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    (
+        "1140",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    ("1111", "An aggregate is used where it is not allowed."),
+    (
+        "1222",
+        "The SELECTs of a UNION have different column counts.",
+    ),
+    ("1241", "A subquery returns more than one column."),
+    ("1305", "That function does not exist."),
+    ("1582", "A function has the wrong number of arguments."),
+    (
+        "3065",
+        "ORDER BY refers to something not in the DISTINCT list.",
+    ),
+    ("1142", "The database user has no permission for that."),
+    ("1143", "The database user has no permission for that."),
+];
+
+// `sys_*`: las de lib_mysqludf_sys. Los candados con nombre los suelta la
+// conexion al cerrarse, pero mientras tanto frenan a otros.
+pub(super) const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
+    "load_file",
+    "sys_*",
+    "get_lock",
+    "release_lock",
+    "release_all_locks",
+    "master_pos_wait",
+    "source_pos_wait",
+    "wait_for_executed_gtid_set",
+    "group_replication_*",
+    "asynchronous_connection_failover_*",
+];
 
 // Por TCP, como la app: con `localhost` el cliente usaria el socket, que
 // puede ser otro servidor (uno en Docker publica solo el puerto).

@@ -9,6 +9,8 @@
 //! respuesta (`complete`). Lo que llega tarde, repetido, de otra ventana o de
 //! una conexion que ya cambio se descarta.
 
+use crate::services::agent_launch::Agent;
+use crate::services::agent_privacy::{Destination, RowConsent};
 use crate::services::agent_tools::{self, Tool};
 use crate::state::AppState;
 use rmcp::handler::server::ServerHandler;
@@ -40,6 +42,8 @@ const MAX_CONNECTIONS: usize = 32;
 /// `AppHandle`; en las pruebas, un `AppState` propio.
 pub(crate) trait Host: Send + Sync + 'static {
     fn app(&self) -> &AppState;
+    /// Donde guarda lo del agente: permisos y registro. `None`: no hay.
+    fn data_dir(&self) -> Option<std::path::PathBuf>;
 }
 
 /// Lo que la ventana recibe por el canal de su sesion.
@@ -56,6 +60,9 @@ pub(crate) enum AgentEvent {
         /// La conexion para la que se pidio: la ventana no la atiende con otra.
         generation: Option<u64>,
     },
+    /// Como acabo una modificacion aprobada. Sin respuesta, y aunque la sesion
+    /// ya se haya cerrado: el usuario la aprobo y tiene que saberlo.
+    Finished { args: Value },
     /// La accion ya no espera respuesta: la cancelo el CLI o vencio.
     Cancelled { id: u64 },
 }
@@ -93,7 +100,7 @@ pub(crate) enum Outcome {
     Error(AgentError),
 }
 
-type Send_ = Arc<dyn Fn(AgentEvent) -> bool + Send + Sync>;
+pub(crate) type Send_ = Arc<dyn Fn(AgentEvent) -> bool + Send + Sync>;
 
 struct Pending {
     reply: oneshot::Sender<Result<Value, AgentError>>,
@@ -102,6 +109,7 @@ struct Pending {
 
 struct Session {
     window: String,
+    agent: Agent,
     send: Send_,
     pending: HashMap<u64, Pending>,
     stop: CancellationToken,
@@ -113,6 +121,10 @@ struct Session {
 pub(crate) struct AgentBroker {
     sessions: Mutex<HashMap<u64, Session>>,
     next: AtomicU64,
+    /// Que filas puede recibir cada una.
+    pub(crate) consent: RowConsent,
+    /// El turno de los dialogos de cada ventana: de a uno.
+    dialogs: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// Lo que necesita el proceso del CLI para llegar a su sesion. La capacidad no
@@ -145,12 +157,48 @@ impl AgentBroker {
         self.lock().get(&session).map(|s| s.window.clone())
     }
 
+    /// La ventana y el agente de una sesion, y la señal de que termino.
+    pub(crate) fn owner(&self, session: u64) -> Option<(String, Agent, CancellationToken)> {
+        self.lock()
+            .get(&session)
+            .map(|s| (s.window.clone(), s.agent, s.stop.clone()))
+    }
+
+    /// Los agentes con permiso para recibir filas de `destination`.
+    pub(crate) fn receiving(
+        &self,
+        dir: Option<&std::path::Path>,
+        destination: &Destination,
+    ) -> Vec<Agent> {
+        let open: Vec<(u64, Agent)> = self.lock().iter().map(|(id, s)| (*id, s.agent)).collect();
+        [Agent::Claude, Agent::Codex]
+            .into_iter()
+            .filter(|&agent| {
+                // La sesion 0 no existe: solo mira lo recordado.
+                std::iter::once(0)
+                    .chain(open.iter().filter(|(_, a)| *a == agent).map(|(id, _)| *id))
+                    .any(|session| self.consent.allowed(dir, session, agent, destination))
+            })
+            .collect()
+    }
+
+    /// El canal hacia la ventana de `session`, que la sobrevive.
+    pub(crate) fn sender(&self, session: u64) -> Option<Send_> {
+        self.lock().get(&session).map(|open| Arc::clone(&open.send))
+    }
+
+    pub(crate) fn dialog_turn(&self, window: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut dialogs = self.dialogs.lock().expect("agent dialogs mutex poisoned");
+        Arc::clone(dialogs.entry(window.to_string()).or_default())
+    }
+
     /// Invalida la capacidad, corta el listener y resuelve lo pendiente.
     pub(crate) fn close(&self, session: u64) {
         let Some(closed) = self.lock().remove(&session) else {
             return;
         };
         closed.stop.cancel();
+        self.consent.forget(session);
         for (_, pending) in closed.pending {
             let _ = pending.reply.send(Err(session_closed()));
         }
@@ -166,6 +214,10 @@ impl AgentBroker {
         for id in ids {
             self.close(id);
         }
+        self.dialogs
+            .lock()
+            .expect("agent dialogs mutex poisoned")
+            .remove(window);
     }
 
     pub(crate) fn close_all(&self) {
@@ -221,7 +273,7 @@ impl AgentBroker {
     }
 }
 
-fn session_closed() -> AgentError {
+pub(crate) fn session_closed() -> AgentError {
     AgentError::new("session_closed", "The Rowly DB session ended.", false)
 }
 
@@ -267,9 +319,11 @@ impl Drop for Waiting<'_> {
 }
 
 /// Manda una accion a la ventana de la sesion y espera su respuesta.
+/// `expected`: la conexion para la que se preparo; con otra no se manda.
 pub(crate) async fn ask_window(
     app: &AppState,
     session: u64,
+    expected: Option<u64>,
     action: &'static str,
     args: Value,
     timeout: std::time::Duration,
@@ -278,6 +332,9 @@ pub(crate) async fn ask_window(
     let broker = &app.agents;
     let window = broker.window_of(session).ok_or_else(session_closed)?;
     let generation = generation(app, &window);
+    if expected.is_some() && expected != generation {
+        return Err(connection_changed());
+    }
     let request = broker.next_id();
     let (reply, answer) = oneshot::channel();
     let send = {
@@ -322,6 +379,7 @@ pub(crate) async fn ask_window(
 pub(crate) fn register(
     app: &AppState,
     window: &str,
+    agent: Agent,
     send: impl Fn(AgentEvent) -> bool + Send + Sync + 'static,
 ) -> u64 {
     let session = app.agents.next_id();
@@ -329,6 +387,7 @@ pub(crate) fn register(
         session,
         Session {
             window: window.to_string(),
+            agent,
             send: Arc::new(send),
             pending: HashMap::new(),
             stop: CancellationToken::new(),
@@ -514,6 +573,10 @@ pub(crate) mod tests {
         fn app(&self) -> &AppState {
             &self.0
         }
+
+        fn data_dir(&self) -> Option<std::path::PathBuf> {
+            None
+        }
     }
 
     /// Una sesion de prueba: su acceso y lo que recibe su ventana.
@@ -522,7 +585,9 @@ pub(crate) mod tests {
         window: &str,
     ) -> (Access, mpsc::UnboundedReceiver<AgentEvent>) {
         let (sender, events) = mpsc::unbounded_channel();
-        let id = register(&host.0, window, move |event| sender.send(event).is_ok());
+        let id = register(&host.0, window, Agent::Claude, move |event| {
+            sender.send(event).is_ok()
+        });
         let access = listen(Arc::clone(host) as Arc<dyn Host>, id).await.unwrap();
         (access, events)
     }
@@ -677,6 +742,7 @@ pub(crate) mod tests {
             ask_window(
                 &app.0,
                 session,
+                None,
                 "open_table",
                 Value::Null,
                 Duration::from_secs(30),
@@ -703,6 +769,7 @@ pub(crate) mod tests {
         let error = ask_window(
             &host.0,
             one.session,
+            None,
             "open_table",
             Value::Null,
             Duration::from_millis(30),

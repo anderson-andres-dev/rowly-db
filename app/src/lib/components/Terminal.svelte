@@ -88,9 +88,9 @@
   function sessionConnection(key: string): AgentConnection {
     return {
       ...agentConnection,
-      handle(action, args, signal) {
+      handle(action, args, signal, agent) {
         if (action === "show_terminal" && !visible && keys.includes(key)) layout = choose(layout, key);
-        return agentConnection.handle(action, args, signal);
+        return agentConnection.handle(action, args, signal, agent);
       },
     };
   }

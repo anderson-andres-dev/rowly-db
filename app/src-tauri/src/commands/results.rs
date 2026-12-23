@@ -112,6 +112,9 @@ pub(crate) struct ExportRequest {
     sql: String,
     #[serde(default)]
     sort: Vec<khipu_engine::pagination::SortKey>,
+    /// El resultado no salio de la sesion de la consola (PageRequest).
+    #[serde(default)]
+    isolated: bool,
     format: export::ExportFormat,
     headers: bool,
     table_name: String,
@@ -127,6 +130,7 @@ pub async fn export_query_to_file(
     let ExportRequest {
         sql,
         sort,
+        isolated,
         format,
         headers,
         table_name,
@@ -156,7 +160,9 @@ pub async fn export_query_to_file(
     })?;
     let start = std::time::Instant::now();
     let mut sink = export::FileSink::create(&path, format, headers, table_name, dialect)?;
-    let rows = connector.stream_query(&export_sql, &mut sink).await?;
+    let rows = connector
+        .stream_query(&export_sql, isolated, &mut sink)
+        .await?;
     Ok(ExportSummary {
         rows,
         path: path.to_string_lossy().into_owned(),

@@ -98,6 +98,7 @@
   /* Tipografía */
   --font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
   --font-size-base: 1rem;
 
   /* Nivel "heading": texto de énfasis/títulos cortos */
