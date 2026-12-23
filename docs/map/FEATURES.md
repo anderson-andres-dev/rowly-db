@@ -48,7 +48,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`ui-components`](#ui-components): Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, tooltips and notifications. One piece per control.
 - [`updates`](#updates): Updates and release highlights: the new-version prompt, the updates section, the signed download and the optional release highlight.
 - [`version-lines`](#version-lines): Version lines: which server releases are verified, their capabilities and the support data the app reads.
-- [`website`](#website): Public website and community pages, with screenshots taken from the real app.
+- [`website`](#website): Public website and community pages: also the screenshots taken from the real app.
 - [`workspace-tiles`](#workspace-tiles): The workspace: console tabs, tiled groups, drag to reorder and split, tab outline and the Workspace component that wires them.
 
 ## agent-reports
@@ -514,7 +514,7 @@ Version lines: which server releases are verified, their capabilities and the su
 
 ## website
 
-Public website and community pages, with screenshots taken from the real app.
+Public website and community pages: also the screenshots taken from the real app.
 
 - Terms (es): sitio web, web, landing, comunidad, capturas, SEO
 - Terms (en): website, site, landing page, community, screenshots, SEO

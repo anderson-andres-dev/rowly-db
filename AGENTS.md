@@ -97,7 +97,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `e2e-and-benchmarks` — End-to-end tests of the real app, resources and performance → `app/tests/e2e/`
 - `ci-release` — Continuous integration and releases → `.github/workflows/`
 - `repo-tooling` — Repository tooling → `tools/architecture/`
-- `website` — Public website and community pages, with screenshots taken from the real app → `site/`
+- `website` — Public website and community pages → `site/`
 - `build-config` — Project configuration files → `Cargo.toml`
 <!-- /generated: map -->
 
