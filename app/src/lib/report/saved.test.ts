@@ -135,6 +135,27 @@ it("si una ciudad guardada ya no existe, el mes guardado se conserva", async () 
   expect(Object.values(get(surfaces))[0].values).toEqual({ month: "2026-02", city: null });
 });
 
+it("si tampoco existe el valor inicial, se abre con todos", async () => {
+  const content = reportContent();
+  Object.assign(content.parameters[1], { value: "Quito" });
+  const { id } = await surfaces.create(readDefinition("report", content, STANDARD_LEXICAL));
+  await saveSurface(id, "p1");
+  surfaces.forget(id);
+  disk.saved.content.definition.parameters[1].value = "Perdida";
+  disk.saved.content.values.city = "Atlantida";
+  await openSaved(disk.saved.manifest);
+  expect(Object.values(get(surfaces))[0].values.city).toBeNull();
+});
+
+it("lo que cambio sin guardar no se anota como la version guardada", async () => {
+  const { id } = await create();
+  await saveSurface(id, "p1");
+  surfaces.rename(id, "Otro");
+  const before = uses().length;
+  await surfaces.setValues(id, { values: { month: "2026-02" } });
+  expect(uses()).toHaveLength(before);
+});
+
 it("deshacer vuelve con la hora de aquella lectura y no cuenta como otra", async () => {
   const { id, at } = await create();
   await saveSurface(id, "p1");

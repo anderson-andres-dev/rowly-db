@@ -123,6 +123,9 @@ export function previousOf(surface: Surface, dataset: string): Dataset | null {
   return surface.compare && previous && !previous.truncated && !surface.data[dataset].truncated ? previous : null;
 }
 
+// La definicion es la guardada, aunque se este viendo otro mes.
+export const isSavedDefinition = (surface: Surface) => surface.saved?.key.startsWith(`${JSON.stringify([surface.definition]).slice(0, -1)},`) ?? false;
+
 // Lo que se ve es lo que hay en disco.
 export const isSaved = (surface: Surface) => surface.saved?.key === contentKey(surface);
 
@@ -429,13 +432,16 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     try {
       const { prepare, signal } = options;
       const draw = prepare && (() => (change(id, { busy: { ...busy, drawing: true } }), prepare()));
-      const content = await run(id, target, { known: null, signal, prepare: draw }).catch((error: unknown) => {
-        // Lo que se habia elegido puede no estar ya en la base. Lo demas queda.
-        if (!stored || !(error instanceof Invalid) || error.gone.length === 0) throw error;
-        const initial = initialValues(definition);
-        const values = { ...target.values, ...Object.fromEntries(error.gone.map((name) => [name, target.values[name] === initial[name] ? null : initial[name]])) };
-        return run(id, { ...target, values }, { known: null, signal, prepare: draw });
-      });
+      const initial = initialValues(definition);
+      // Lo que se habia elegido puede no estar ya en la base: vuelve al inicial
+      // y, si tampoco esta, a todos. Lo demas queda.
+      const attempt = (values: Values): Promise<Content> =>
+        run(id, { ...target, values }, { known: null, signal, prepare: draw }).catch((error: unknown) => {
+          if (!stored || !(error instanceof Invalid) || error.gone.length === 0) throw error;
+          const next = Object.fromEntries(error.gone.map((name) => [name, values[name] === initial[name] ? null : initial[name]]));
+          return attempt({ ...values, ...next });
+        });
+      const content = await attempt(target.values);
       if (!find(id)) throw new Interrupted("closed");
       change(id, { ...content, busy: null, at: now(), full: isEmpty(content) ? null : content.values });
       return find(id)!;

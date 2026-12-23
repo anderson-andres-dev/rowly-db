@@ -163,7 +163,7 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 - **Límites.** 2 MB por versión, 50 versiones por reporte, 1 000 reportes, 256 KB de registro (más el anterior) y 16 MB por HTML.
 - **Borrar** manda la carpeta a la papelera del sistema, como los archivos SQL, con el título en el nombre. Al restaurarla vuelve a su sitio.
 - **Conflicto.** Si otra ventana guardó antes, no se sobrescribe nada: se avisa, y guardar de nuevo crea una copia.
-- **Un archivo dañado** no estorba a los demás. Se usa la última versión sana; si no hay ninguna, no aparece en la lista y su carpeta queda en disco.
+- **Un archivo dañado** no estorba a los demás. Se usa la última versión sana; si no hay ninguna, no aparece en la lista, o avisa al abrirlo, y su carpeta queda en disco. La lista no abre cada versión, así que puede mostrar el último título hasta que se abra.
 - **Al abrir** se comprueba la definición como si viniera del agente y se vuelve a consultar. Un valor elegido que ya no existe vuelve al inicial.
 - **Dónde se ven.** Bajo el explorador, solo los de esa conexión y solo si hay alguno. La maqueta no mostraba esta lista.
 - **Al eliminar una conexión**, sus reportes van a la papelera y el diálogo lo dice.

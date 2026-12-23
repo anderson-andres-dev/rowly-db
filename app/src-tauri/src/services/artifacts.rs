@@ -10,9 +10,10 @@ use khipu_driver_core::Message;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const FORMAT: u32 = 1;
@@ -123,21 +124,52 @@ fn version_file(dir: &Path, version: u32) -> PathBuf {
     dir.join(format!("v{version}.json"))
 }
 
-/// Entero o nada: un corte deja el temporal, nunca un archivo a medias.
-fn write_whole(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+/// Entero o nada: un corte deja el temporal, nunca un archivo a medias. El
+/// temporal es siempre nuevo: no pisa uno ajeno ni lo comparten dos escrituras.
+fn write_whole(path: &Path, contents: &[u8], replace: bool) -> std::io::Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".tmp");
+    name.push(format!(
+        ".{}-{}-{}.tmp",
+        std::process::id(),
+        now(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let temporary = path.with_file_name(name);
-    let written = (|| {
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(contents)?;
-        file.sync_all()?;
-        fs::rename(&temporary, path)
-    })();
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
+    let written = file
+        .write_all(contents)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| {
+            drop(file);
+            if replace {
+                fs::rename(&temporary, path)
+            } else {
+                publish_new(&temporary, path)
+            }
+        });
     if written.is_err() {
         let _ = fs::remove_file(&temporary);
     }
     written
+}
+
+/// Lo pone en su sitio solo si no hay nada, de una vez. Donde no hay enlaces
+/// duros (FAT) queda la comprobacion previa.
+fn publish_new(temporary: &Path, path: &Path) -> std::io::Result<()> {
+    match fs::hard_link(temporary, path) {
+        Ok(()) => {
+            let _ = fs::remove_file(temporary);
+            Ok(())
+        }
+        Err(error) if error.kind() == ErrorKind::AlreadyExists || path.exists() => {
+            Err(ErrorKind::AlreadyExists.into())
+        }
+        Err(_) => fs::rename(temporary, path),
+    }
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
@@ -246,7 +278,13 @@ fn trash_name(manifest: &Manifest) -> String {
 
 pub(crate) fn read(root: &Path, id: &str) -> Result<Version, Message> {
     let dir = folder(root, id)?;
-    open(&dir)?.ok_or_else(|| Message::key("report.missing"))
+    open(&dir)?.ok_or_else(|| {
+        Message::key(if manifest(&dir).is_some() {
+            "report.damaged"
+        } else {
+            "report.missing"
+        })
+    })
 }
 
 pub(crate) fn save(root: &Path, request: SaveRequest) -> Result<Manifest, Message> {
@@ -288,11 +326,12 @@ pub(crate) fn save(root: &Path, request: SaveRequest) -> Result<Manifest, Messag
     }
     fs::create_dir_all(&dir).map_err(|error| failure("files.saveFailed", &dir, error))?;
     let path = version_file(&dir, saved.manifest.version);
-    write_whole(&path, &bytes).map_err(|error| failure("files.saveFailed", &path, error))?;
+    write_whole(&path, &bytes, true).map_err(|error| failure("files.saveFailed", &path, error))?;
     // Ya esta guardado: con el manifest viejo o sin el, manda la version.
     let _ = write_whole(
         &dir.join(MANIFEST),
         json!(saved.manifest).to_string().as_bytes(),
+        true,
     );
     tidy(&dir, saved.manifest.version);
     Ok(saved.manifest)
@@ -367,14 +406,15 @@ pub(crate) fn write_html(path: &str, contents: &str, replace: bool) -> Result<()
     {
         return Err(Message::key("export.extensions").with("extensions", ".html"));
     }
-    if !replace && path.exists() {
-        return Err(Message::key("files.alreadyExists").with("path", path.display()));
-    }
     if contents.len() > MAX_HTML {
         return Err(Message::key("report.tooLarge"));
     }
-    write_whole(&path, contents.as_bytes())
-        .map_err(|error| failure("files.saveFailed", &path, error))
+    write_whole(&path, contents.as_bytes(), replace).map_err(|error| match error.kind() {
+        ErrorKind::AlreadyExists => {
+            Message::key("files.alreadyExists").with("path", path.display())
+        }
+        _ => failure("files.saveFailed", &path, error),
+    })
 }
 
 #[cfg(test)]
@@ -563,7 +603,15 @@ mod tests {
         write_html(&path.to_string_lossy(), "<p>hola", false).unwrap();
         assert!(write_html(&path.to_string_lossy(), "otro", false).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "<p>hola");
-        assert_eq!(fs::read_dir(&root.0).unwrap().count(), 1);
+        // Un .tmp del usuario no se toca.
+        fs::write(root.0.join("reporte.HTML.tmp"), "mio").unwrap();
+        write_html(&path.to_string_lossy(), "<p>dos", true).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "<p>dos");
+        assert_eq!(
+            fs::read_to_string(root.0.join("reporte.HTML.tmp")).unwrap(),
+            "mio"
+        );
+        assert_eq!(fs::read_dir(&root.0).unwrap().count(), 2);
     }
 
     /// Mil guardados se listan sin abrir una sola definicion.

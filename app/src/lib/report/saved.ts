@@ -10,7 +10,7 @@ import type { Page } from "./export";
 import { checkValue } from "./patch";
 import { surfaces } from "./reports";
 import type { SurfaceDefinition } from "./schema";
-import { Interrupted, isSaved, type Stored, type Surface } from "./surfaces";
+import { Interrupted, isSaved, isSavedDefinition, type Stored, type Surface } from "./surfaces";
 import { Invalid, validateDefinition } from "./validate";
 
 export interface SavedReport {
@@ -151,7 +151,7 @@ export async function trashAllSaved(profileId: string): Promise<void> {
 // Cada lectura y cada exportacion de una version guardada queda anotada junto
 // a ella, sin filas. Lo que aun no se guardo no se anota.
 function log(surface: Surface, event: "run" | "html" | "print", error: string | null = null) {
-  if (!surface.saved) return;
+  if (!surface.saved || !isSavedDefinition(surface)) return;
   const datasets = Object.entries(surface.data).map(([id, data]) => ({ id, rows: data.rows.length, truncated: data.truncated }));
   const used = { version: surface.saved.version, event, values: surface.values, datasets, error };
   // Un registro que falla no frena lo que se hacia.
