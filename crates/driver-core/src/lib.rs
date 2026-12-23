@@ -332,6 +332,38 @@ pub enum DriverError {
 #[derive(Debug, Clone, Copy)]
 pub struct QueryExecutionOptions {
     pub max_rows: usize,
+    /// Bytes of cell text after which no more rows are kept (the row that
+    /// crosses it still is): same `truncated: true`.
+    pub max_bytes: usize,
+}
+
+impl QueryExecutionOptions {
+    pub const fn rows(max_rows: usize) -> Self {
+        Self {
+            max_rows,
+            max_bytes: usize::MAX,
+        }
+    }
+
+    /// Whether what was kept already fills these limits.
+    pub fn is_full(&self, rows: usize, bytes: usize) -> bool {
+        rows >= self.max_rows || bytes >= self.max_bytes
+    }
+}
+
+/// The bytes of cell text in a row.
+pub fn row_bytes(row: &[QueryValue]) -> usize {
+    row.iter().flatten().map(String::len).sum()
+}
+
+/// What a statement that runs on its own connection may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IsolatedAccess {
+    /// Inside a READ ONLY transaction that is always rolled back: whatever
+    /// the statement calls, the server refuses to modify data.
+    ReadOnly,
+    /// Autocommit, as typed.
+    ReadWrite,
 }
 
 /// A column produced by executing a query, as opposed to `ColumnInfo`, which
@@ -476,6 +508,18 @@ pub trait DbConnector: Send + Sync {
         let _ = cancel;
         self.execute_query(sql, options)
     }
+
+    /// Runs a statement on a connection of its own, closed when it ends: it
+    /// sees nothing of the console session (its transaction, `SET`s,
+    /// temporary tables) and leaves nothing behind (locks, settings). For
+    /// SQL the user did not type; `cancel` interrupts it.
+    fn execute_isolated<'a>(
+        &'a self,
+        sql: &'a str,
+        access: IsolatedAccess,
+        options: QueryExecutionOptions,
+        cancel: &'a QueryCancel,
+    ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>>;
 
     /// Rises each time the console connection (`ConsoleConnection`) opens or
     /// closes: `execute_query`, `stream_query` and what they leave in the

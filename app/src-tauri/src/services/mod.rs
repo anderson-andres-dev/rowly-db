@@ -2,11 +2,15 @@
 //! guardar los textos de las consolas y los archivos .sql, exportar y editar
 //! resultados. Los comandos (commands/) adaptan argumentos y llaman aqui.
 
+pub(crate) mod agent_audit;
 pub(crate) mod agent_bridge;
 pub(crate) mod agent_launch;
+pub(crate) mod agent_privacy;
+pub(crate) mod agent_query;
 pub(crate) mod agent_tools;
 pub(crate) mod catalog;
 pub(crate) mod console_texts;
 pub(crate) mod export;
+pub(crate) mod query_execution;
 pub(crate) mod result_editing;
 pub(crate) mod sql_files;

@@ -8,6 +8,9 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     statement_starters: STARTERS,
     unparsed_syntax: &[UNPARSED],
     unparsed_writes: UNPARSED_WRITES,
+    side_effect_functions: SIDE_EFFECT_FUNCTIONS,
+    read_only_error: "1792",
+    statement_errors: STATEMENT_ERRORS,
     system_tables: &["DUAL"],
     system_table_prefixes: &[],
     folds_unquoted_to_lowercase: false,
@@ -28,6 +31,28 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         password_env: "MYSQL_PWD",
     },
 };
+
+// Base, tabla, columna, alias, funcion o agrupacion que no estan bien, y
+// permisos sobre ellas.
+pub(super) const STATEMENT_ERRORS: &[&str] = &[
+    "1046", "1049", "1051", "1052", "1054", "1055", "1056", "1060", "1064", "1066", "1109", "1111",
+    "1140", "1142", "1143", "1146", "1222", "1241", "1247", "1248", "1305", "1318", "1582", "3065",
+];
+
+// `sys_*`: las de lib_mysqludf_sys. Los candados con nombre los suelta la
+// conexion al cerrarse, pero mientras tanto frenan a otros.
+pub(super) const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
+    "load_file",
+    "sys_*",
+    "get_lock",
+    "release_lock",
+    "release_all_locks",
+    "master_pos_wait",
+    "source_pos_wait",
+    "wait_for_executed_gtid_set",
+    "group_replication_*",
+    "asynchronous_connection_failover_*",
+];
 
 // Por TCP, como la app: con `localhost` el cliente usaria el socket, que
 // puede ser otro servidor (uno en Docker publica solo el puerto).

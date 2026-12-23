@@ -62,6 +62,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::agent::agent_status,
+            commands::agent::agent_row_access,
+            commands::agent::revoke_agent_rows,
             commands::agent::complete_agent_request,
             commands::agent::start_agent_session,
             commands::catalog::list_tables,

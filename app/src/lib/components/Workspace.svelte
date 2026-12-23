@@ -25,9 +25,12 @@
   import { shortcuts } from "$lib/stores/shortcuts";
   import { createAgentActions } from "$lib/agent/actions";
   import type { AgentConnection } from "$lib/agent/bridge";
+  import { createAgentPrompts } from "$lib/agent/prompts";
   import { taskFor, type SessionTask } from "$lib/agent/tasks";
   import { createAgentWorkspace } from "$lib/agent/workspace";
   import AgentPicker from "$lib/components/AgentPicker.svelte";
+  import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
+  import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
   import { extractFromContext } from "$lib/editor/completionSource";
   import { queryHistory } from "$lib/stores/queryHistory";
@@ -474,12 +477,17 @@
   // Se elige en un modal y corre en una sesion de la terminal. Lo que puede
   // hacer en esta ventana esta en lib/agent/actions.ts.
   let agentPickerOpen = $state(false);
+  const agentPrompts = createAgentPrompts();
+  const agentPrompt = agentPrompts.current;
   const agentConnection: AgentConnection = {
     handle: createAgentActions(
       createAgentWorkspace({
         profileId: () => profileId,
         editor: (id) => editors[id],
         showTerminal: () => openTerminal(undefined, true),
+        results: () => executions,
+        pendingChanges: (key) => pendingEditsCount(key),
+        prompts: agentPrompts,
       }),
     ),
     generation: () => $databaseExplorer?.context.generation ?? null,
@@ -1686,6 +1694,17 @@
     onclose={() => (agentPickerOpen = false)}
     onerror={notifyError}
   />
+{/if}
+
+{#if $agentPrompt}
+  {@const prompt = $agentPrompt}
+  {#key prompt}
+    {#if prompt.kind === "write"}
+      <AgentWriteDialog {prompt} profile={activeProfile ?? null} />
+    {:else}
+      <AgentRowsDialog {prompt} profile={activeProfile ?? null} />
+    {/if}
+  {/key}
 {/if}
 
 {#if tableDefinitionRequest}

@@ -56,7 +56,8 @@ import {
   takeQueryConfirmation,
 } from "$lib/stores/queryConsoles";
 import type { MessageKey, MessageParams } from "$lib/i18n";
-import type { DestructiveStatement, ExecuteQueryResponse, QueryExecutionResult } from "$lib/types";
+import type { DestructiveStatement, ExecuteQueryResponse, QueryExecutionResult,
+  ResultPage, } from "$lib/types";
 import { OUTPUT_TAB } from "./resultTabs";
 
 export interface ExecutionBackend {
@@ -218,6 +219,19 @@ export interface ExecutionFlow {
   // filtra lo cargado (o la base no pudo): los cuenta el grid.
   columnValues(key: string, column: number): Promise<ValueCount[] | null>;
   firstPage(key: string): PageRequest;
+  // Algo que ya corrio por otro lado (el agente, en su propia conexion):
+  // queda en la Salida y, con filas, en su pestaña.
+  external(consoleId: string, run: ExternalRun): Promise<void>;
+}
+
+export interface ExternalRun {
+  // Quien lo ejecuto, para la Salida.
+  source: string;
+  sql: string;
+  result: QueryExecutionResult;
+  page: ResultPage | null;
+  // La pestaña que lo muestra; solo se pide si hay filas.
+  tab(): string;
 }
 
 // Las sentencias que cambian el catalogo: tras ellas se recarga.
@@ -459,6 +473,22 @@ export function createExecutionFlow(
     cancelling: session.cancelling,
     cancel: session.cancel,
     firstPage,
+
+    async external(consoleId, { source, sql, result, page, tab }) {
+      appendLog(consoleId, { kind: "query", schema: `${source} ${view.schema()}`, text: sql, at: Date.now() });
+      appendLog(consoleId, {
+        kind: result.type === "error" ? "error" : "info",
+        text: outcomeText(result, page?.offset ?? 0, result.type === "error" ? 0 : result.executionTimeMs),
+      });
+      if (result.type === "resultSet") {
+        const key = tab();
+        resetHeaders(key);
+        finishQueryExecution(key, sql, result, page);
+        view.resultReady(key, sql, result);
+        view.showTab(consoleId, key);
+      }
+      await refreshAfterDdl(sql, result, false);
+    },
 
     // Solicita una ejecucion nueva. No hace nada si esa consola ya esta
     // ejecutando. Con una confirmacion pendiente, la ejecucion nueva la

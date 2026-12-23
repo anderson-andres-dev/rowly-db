@@ -222,6 +222,76 @@
       ],
       "gap": "El recorrido integrado solo corre con MySQL 8.4.11 en Linux/WebKitGTK (§9)"
     },
+    "S8": {
+      "status": "covered",
+      "tests": [
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
+          "name": "a_read_cannot_modify_even_from_inside_a_function",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
+          "name": "the_console_session_is_neither_seen_nor_touched",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
+          "name": "cancelling_interrupts_the_server_not_only_the_wait",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
+          "name": "bytes_limit_the_result_too",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        }
+      ]
+    },
+    "S9": {
+      "status": "covered",
+      "tests": [
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
+          "name": "typed_parameters_reach_the_server_as_their_value",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
+          "name": "the_announced_effect_matches_what_happens",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        }
+      ]
+    },
     "A1": {
       "status": "covered",
       "tests": [

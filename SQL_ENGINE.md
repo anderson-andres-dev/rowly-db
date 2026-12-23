@@ -194,6 +194,8 @@ Each row is a property the engine must have **on every supported line and every 
 | S5 | String rules follow the server mode (`NO_BACKSLASH_ESCAPES`) |
 | S6 | Syntax the parser cannot read is judged by structure, never waved through |
 | S7 | Every production write requires explicit confirmation; the backend classifies again before execution, and repeated or modified keys cannot stand in for consent |
+| S8 | SQL the user did not write (the AI agent) runs on a connection of its own, bounded in time, rows and bytes: a read cannot modify data even from inside a function, and the console session is neither seen nor touched |
+| S9 | The values of proposed SQL enter only as typed literals, and the effect announced before a change is what the change does |
 
 ### 6.2 Analysis and diagnostics
 
@@ -479,6 +481,8 @@ Generated from `tests/sql/coverage.json`. *Covered*: every applicable engine has
 | S5 | covered | — | real: `the_guard_reads_strings_like_a_server_in_no_backslash_escapes_mode` (safety.rs) |
 | S6 | covered | — | unit: `valid_statements_sqlparser_cannot_read_are_judged_by_their_structure` (execution_guard.rs)<br>unit: `destructive_statements_sqlparser_cannot_read_still_ask_for_confirmation` (execution_guard.rs) |
 | S7 | partial | — | unit: `in_production_every_write_needs_confirmation` (query.rs)<br>unit: `production_writes_require_confirmation` (execution_guard.rs)<br>unit: `Enter confirma un modal de confirmacion` (dialogKeys.test.ts)<br>e2e: `produccion: una escritura pide confirmacion en la app real` (run.mjs) |
+| S8 | covered | — | real: `a_read_cannot_modify_even_from_inside_a_function` (isolated.rs)<br>real: `the_console_session_is_neither_seen_nor_touched` (isolated.rs)<br>real: `cancelling_interrupts_the_server_not_only_the_wait` (isolated.rs)<br>real: `bytes_limit_the_result_too` (isolated.rs) |
+| S9 | covered | — | real: `typed_parameters_reach_the_server_as_their_value` (isolated.rs)<br>real: `the_announced_effect_matches_what_happens` (isolated.rs) |
 | A1 | covered | — | real: `the_analyzer_marks_nothing_in_sql_the_real_servers_accept` (analysis.rs)<br>real: `common_valid_ddl_and_dml_is_never_objected_to` (analysis.rs)<br>real: `the_mixed_console_corpus_runs_through_guard_and_server` (analysis.rs)<br>unit: `corpus` (corpus.rs)<br>real: `the_definitions_the_server_returns_for_sakila_and_pagila_are_accepted` (analysis.rs)<br>real: `the_routines_corpus_is_accepted_by_the_guard_and_created_by_every_server` (analysis.rs) |
 | A2 | covered | — | unit: `la_sintaxis_en_cada_motor` (diagnostics.rs)<br>unit: `el_catalogo_en_cada_motor` (diagnostics.rs)<br>unit: `errores_ordinarios_siguen_detectandose` (corpus.rs) |
 | A3 | covered | — | real: `typing_real_sql_shows_nothing_that_is_only_unfinished` (analysis.rs)<br>unit: `no_prefix_of_a_routine_panics` (diagnostics.rs) |

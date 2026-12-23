@@ -81,3 +81,57 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+
+/* Lo que hay que saber antes de decidir: nombre y valor, sin adornos. */
+.review-dialog .review-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px var(--space-4);
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.review-dialog .review-facts dt {
+  color: var(--text-secondary);
+}
+
+.review-dialog .review-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-dialog .review-sql {
+  min-height: 3rem;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.review-dialog .review-sql:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.review-dialog .review-sql .s-kw {
+  color: var(--syntax-keyword, var(--text-primary));
+}
+
+.review-dialog .review-sql .s-str {
+  color: var(--syntax-string, var(--text-primary));
+}
+
+.review-dialog .review-sql .s-num {
+  color: var(--syntax-number, var(--text-primary));
+}
+
+.review-dialog .review-sql .s-com {
+  color: var(--syntax-comment, var(--text-secondary));
+  font-style: italic;
+}

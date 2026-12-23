@@ -30,6 +30,18 @@ pub struct EngineDefinition {
     /// Escrituras validas que sqlparser no lee y el guard reconoce por sus
     /// primeras palabras.
     pub unparsed_writes: &'static [&'static [&'static str]],
+    /// Funciones que, llamadas desde un SELECT, hacen algo que una transaccion
+    /// de solo lectura no frena: tocan archivos u otros servidores, terminan
+    /// sesiones o cambian el servidor. En minusculas; `*` al final es un
+    /// prefijo.
+    pub side_effect_functions: &'static [&'static str],
+    /// El codigo con que el servidor rechaza modificar en una transaccion de
+    /// solo lectura.
+    pub read_only_error: &'static str,
+    /// Los errores cuyo texto solo repite nombres de la sentencia (sintaxis,
+    /// una columna que no existe), nunca valores de las filas. `*` al final
+    /// es un prefijo.
+    pub statement_errors: &'static [&'static str],
     /// Tablas del sistema que se nombran sin schema y no estan en el
     /// catalogo: por nombre exacto o por prefijo.
     pub system_tables: &'static [&'static str],

@@ -126,6 +126,17 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 
 **Abierta:** algoritmo propio o dependencia publicada. Debe cumplir límites, accesibilidad, exportación estática y coste en reposo.
 
+### Decisiones de F2
+
+- **Conexión propia.** El SQL del agente corre en una conexión nueva que se cierra al terminar, no en la sesión de la consola: no puede confirmar ni abortar una transacción del usuario. A cambio, `BEGIN`, `SET` y `USE` no duran entre llamadas, y la herramienta lo dice.
+- **Lectura demostrada.** Una lectura corre en una transacción de solo lectura. Si el servidor la rechaza porque modifica por dentro, se pide como modificación. Las funciones que esa transacción no frena (archivos, otras sesiones, otros servidores) están declaradas por motor en `side_effect_functions` y cuentan como modificación. Queda fuera una función propia escrita en un lenguaje sin restricciones que toque algo ajeno a la base.
+- **Una sentencia por llamada.**
+- **Límites.** 30 s, 500 filas y 4 MB en la app; 100 filas y 64 KB hacia el agente. El ticket dura 2 minutos y el diálogo caducado espera 1 más.
+- **Efecto.** Se cuenta con la misma condición, en solo lectura y con 5 s de plazo. Si no se puede contar, se dice.
+- **Dónde se ve.** El resultado sale en una pestaña de resultado del agente, que se va reemplazando, detrás de la terminal: no se le quita al usuario lo que está mirando.
+- **Quitar el permiso.** Un solo botón para todos los agentes de esa conexión y para todas las ventanas.
+- **Teclas de camino.** Los diálogos ignoran Intro, Espacio y Escape durante medio segundo, porque aparecen mientras se escribe en la terminal.
+
 ## Contradicciones detectadas
 
 ### Concepto original y stack real

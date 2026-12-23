@@ -8,6 +8,10 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     statement_starters: STARTERS,
     unparsed_syntax: &[UNPARSED],
     unparsed_writes: UNPARSED_WRITES,
+    side_effect_functions: SIDE_EFFECT_FUNCTIONS,
+    read_only_error: "25006",
+    // Clase 42: sintaxis, nombres y permisos.
+    statement_errors: &["42*"],
     system_tables: &[],
     // pg_catalog esta siempre en el search_path.
     system_table_prefixes: &["pg_"],
@@ -41,6 +45,44 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         password_env: "PGPASSWORD",
     },
 };
+
+const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
+    "pg_terminate_backend",
+    "pg_cancel_backend",
+    "pg_reload_conf",
+    "pg_rotate_logfile",
+    "pg_promote",
+    "pg_switch_wal",
+    "pg_create_restore_point",
+    "pg_backup_start",
+    "pg_backup_stop",
+    "pg_start_backup",
+    "pg_stop_backup",
+    "pg_wal_replay_*",
+    "pg_create_physical_replication_slot",
+    "pg_create_logical_replication_slot",
+    "pg_drop_replication_slot",
+    "pg_replication_*",
+    "pg_logical_*",
+    "pg_stat_reset*",
+    "pg_stat_statements_reset",
+    "pg_log_backend_memory_contexts",
+    "pg_advisory_*",
+    "pg_try_advisory_*",
+    "pg_read_file",
+    "pg_read_binary_file",
+    "pg_file_*",
+    "pg_ls_*",
+    "pg_stat_file",
+    "pg_execute_server_program",
+    "lo_import",
+    "lo_export",
+    "dblink*",
+    "postgres_fdw_*",
+    // Ejecutan un SQL que llega como texto: el guard no lo ve.
+    "query_to_xml*",
+    "cursor_to_xml*",
+];
 
 const UNPARSED_WRITES: &[&[&str]] = &[
     &["ALTER", "FUNCTION"],

@@ -4,19 +4,29 @@
 
 use crate::services::agent_bridge::{self, AgentEvent, Host, Outcome};
 use crate::services::agent_launch::{Agent, AgentState, state as cli_state};
-use crate::state::AppState;
+use crate::state::{AppState, with_active_connection};
 use crate::terminal::{self, TerminalInfo};
 use khipu_driver_core::Message;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::Manager;
 use tauri::ipc::{Channel, InvokeResponseBody};
+
+/// Lo que IDW guarda en este equipo.
+fn data_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join("idw"))
+}
 
 struct TauriHost(tauri::AppHandle);
 
 impl Host for TauriHost {
     fn app(&self) -> &AppState {
         self.0.state::<AppState>().inner()
+    }
+
+    fn data_dir(&self) -> Option<PathBuf> {
+        data_dir(&self.0)
     }
 }
 
@@ -52,7 +62,9 @@ pub async fn start_agent_session(
     let app = window.app_handle().clone();
     let label = window.label().to_string();
     // Lo primero: desde aqui, cerrar la ventana cancela el arranque.
-    let session = agent_bridge::register(&state, &label, move |event| events.send(event).is_ok());
+    let session = agent_bridge::register(&state, &label, agent, move |event| {
+        events.send(event).is_ok()
+    });
     let started = launch(&app, session, &label, agent, (cols, rows), output, exit).await;
     if started.is_err() {
         state.agents.close(session);
@@ -132,6 +144,34 @@ pub fn complete_agent_request(
     state
         .agents
         .complete(window.label(), session, request, generation, outcome)
+}
+
+/// Los agentes que reciben filas de la conexion de esta ventana.
+#[tauri::command]
+pub fn agent_row_access(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<Agent>, Message> {
+    let destination =
+        with_active_connection(&window, &state, |active| Ok(active.destination.clone()))?;
+    let dir = data_dir(window.app_handle());
+    Ok(state.agents.receiving(dir.as_deref(), &destination))
+}
+
+/// Ningun agente recibe mas filas de la conexion de esta ventana.
+#[tauri::command]
+pub fn revoke_agent_rows(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), Message> {
+    let destination =
+        with_active_connection(&window, &state, |active| Ok(active.destination.clone()))?;
+    let dir = data_dir(window.app_handle());
+    state
+        .agents
+        .consent
+        .revoke(dir.as_deref(), &destination)
+        .map_err(|e| Message::key("agent.revokeFailed").with("error", e))
 }
 
 #[derive(Serialize)]

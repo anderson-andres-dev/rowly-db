@@ -54,3 +54,8 @@ http = "1"
 http-body-util = "0.1"
 rand = "0.10"
 tokio-util = "0.7"
+
+[dev-dependencies]
+async-trait.workspace = true
+# Reloj controlado: lo que vence se prueba sin esperar.
+tokio = { workspace = true, features = ["test-util"] }

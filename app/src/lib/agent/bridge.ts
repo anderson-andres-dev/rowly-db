@@ -10,6 +10,9 @@ export type AgentKind = "claude" | "codex";
 // Los nombres de los productos: no se traducen.
 export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
 
+// Quien recibe lo que se le manda a cada uno.
+export const AGENT_COMPANIES: Record<AgentKind, string> = { claude: "Anthropic", codex: "OpenAI" };
+
 export type AgentState = "ready" | "signedOut" | "missing" | "unavailable";
 
 export interface AgentStatus {
@@ -32,7 +35,7 @@ export class AgentActionError extends Error {
 
 // Atiende una accion. `signal` se activa si el agente la cancelo o vencio:
 // lo que llegue despues no debe cambiar nada.
-export type AgentActionHandler = (action: string, args: unknown, signal: AbortSignal) => Promise<unknown>;
+export type AgentActionHandler = (action: string, args: unknown, signal: AbortSignal, agent: AgentKind) => Promise<unknown>;
 
 type AgentEvent =
   | { type: "ready" }
@@ -83,7 +86,7 @@ export async function startAgentSession(
     // que el agente vio.
     const attended =
       generation === view.generation()
-        ? view.handle(action, args, controller.signal)
+        ? view.handle(action, args, controller.signal, agent)
         : Promise.reject(new AgentActionError("connection_changed", "The database connection changed. Read the context again.", true));
     const outcome = await attended.then(
       (value) => ({ ok: value ?? null }),
@@ -114,6 +117,16 @@ export async function startAgentSession(
   });
   opened!(info.session);
   return info;
+}
+
+// Los agentes que pueden recibir filas de la conexion de esta ventana.
+export function agentRowAccess(): Promise<AgentKind[]> {
+  return invoke<AgentKind[]>("agent_row_access");
+}
+
+// Ninguno las recibe mas: ni las sesiones abiertas ni lo recordado.
+export function revokeAgentRows(): Promise<void> {
+  return invoke("revoke_agent_rows");
 }
 
 export function agentStatus(): Promise<AgentStatus[]> {

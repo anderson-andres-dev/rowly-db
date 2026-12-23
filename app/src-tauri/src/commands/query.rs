@@ -1,9 +1,9 @@
-//! Ejecutar SQL: paginar y ordenar, clasificar con el guard antes de
-//! ejecutar, analizar mientras se escribe, cancelar y contar filas.
+//! Ejecutar SQL (el camino es services/query_execution.rs), analizar mientras
+//! se escribe, cancelar y contar filas.
 
-use crate::engine_context::ConnectionEngineContext;
-use crate::state::{AppState, RunningQuery, follow_console, with_active_connection};
-use khipu_driver_core::{Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult};
+use crate::services::query_execution::{self, ExecuteQueryResponse, Origin, PageRequest};
+use crate::state::{AppState, with_active_connection};
+use khipu_driver_core::{Message, QueryExecutionOptions, QueryExecutionResult};
 use khipu_engine::Dialect;
 use khipu_engine::execution_guard::{
     DestructiveClassification, DestructiveStatement, GuardOptions, classify_sql_with,
@@ -11,83 +11,6 @@ use khipu_engine::execution_guard::{
 use khipu_engine::pagination::ColumnFilter;
 use serde::Serialize;
 use std::sync::Arc;
-/// Page size when the frontend doesn't ask for one.
-pub(crate) const DEFAULT_QUERY_ROW_LIMIT: usize = 500;
-/// Upper bound for a requested page size ("Todas" included): the result grid
-/// mounts every row it receives, so this keeps a single page from freezing
-/// the WebView. Whatever the WebView asks for is clamped to this.
-pub(crate) const MAX_QUERY_ROW_LIMIT: usize = 10_000;
-
-/// Page requested by the frontend (row offset + page size).
-#[derive(Debug, Clone, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PageRequest {
-    offset: u64,
-    page_size: usize,
-    /// Orden pedido desde los encabezados del grid (vacio = el de la
-    /// consulta).
-    #[serde(default)]
-    sort: Vec<khipu_engine::pagination::SortKey>,
-    /// Filtros del embudo de las columnas (vacio = sin filtro). Se aplican
-    /// antes de ordenar y paginar; si no se pueden escribir, `PageInfo`
-    /// lo dice y la UI filtra lo cargado.
-    #[serde(default)]
-    filters: Vec<ColumnFilter>,
-}
-
-/// How the returned rows map onto the full result. `pageable: false` means
-/// the statement couldn't be rewritten with LIMIT/OFFSET (SHOW, FOR
-/// UPDATE, ...): only the first page is available.
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PageInfo {
-    offset: u64,
-    page_size: usize,
-    pageable: bool,
-    /// La sentencia se puede ordenar desde el grid (se puede reescribir su
-    /// ORDER BY). Si no, los encabezados no ofrecen ordenar.
-    sortable: bool,
-    /// Los filtros pedidos se aplicaron en la base: las filas, la pagina y
-    /// el total ya son los filtrados.
-    filtered: bool,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum ExecuteQueryResponse {
-    ConfirmationRequired {
-        statement: DestructiveStatement,
-    },
-    Completed {
-        result: QueryExecutionResult,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        page: Option<PageInfo>,
-        /// La sentencia cambio el modo de la sesion: el contexto nuevo, con
-        /// otra generacion (state::follow_console).
-        #[serde(skip_serializing_if = "Option::is_none")]
-        context: Option<Box<ConnectionEngineContext>>,
-        /// La sesion de la consola se perdio y la que sigue empieza limpia.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        session_reset: bool,
-    },
-}
-
-impl ExecuteQueryResponse {
-    /// Un resultado sin pagina ni cambios en la sesion.
-    fn completed(result: QueryExecutionResult) -> Self {
-        Self::Completed {
-            result,
-            page: None,
-            context: None,
-            session_reset: false,
-        }
-    }
-}
-
 #[tauri::command]
 pub async fn execute_query(
     sql: String,
@@ -97,159 +20,11 @@ pub async fn execute_query(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<ExecuteQueryResponse, Message> {
-    let sql = sql.trim();
-    if sql.is_empty() {
-        return Ok(ExecuteQueryResponse::completed(
-            QueryExecutionResult::Error {
-                message: Message::key("query.empty"),
-                code: None,
-                position: None,
-            },
-        ));
-    }
-
-    let (connector, dialect, production, guard_options) = {
-        let guard = state
-            .connections
-            .lock()
-            .expect("connections mutex poisoned");
-        match guard.get(window.label()) {
-            Some(active) => (
-                Arc::clone(&active.connector),
-                active.dialect,
-                active.production,
-                active.guard_options(),
-            ),
-            None => {
-                return Ok(ExecuteQueryResponse::completed(
-                    QueryExecutionResult::Error {
-                        message: Message::key("noActiveConnection"),
-                        code: None,
-                        position: None,
-                    },
-                ));
-            }
-        }
+    let origin = Origin::Manual {
+        confirmed: confirmed_statement,
+        execution_id,
     };
-
-    let classification = match classify_sql_with(sql, dialect, production, guard_options) {
-        Ok(classification) => classification,
-        Err(error) => {
-            return Ok(ExecuteQueryResponse::completed(
-                QueryExecutionResult::Error {
-                    message: error.to_string().into(),
-                    code: None,
-                    position: None,
-                },
-            ));
-        }
-    };
-
-    match (classification, confirmed_statement) {
-        (DestructiveClassification::NotDestructive, None) => {}
-        (DestructiveClassification::RequiresConfirmation(statement), Some(confirmed))
-            if confirmed == statement => {}
-        (DestructiveClassification::RequiresConfirmation(statement), _) => {
-            return Ok(ExecuteQueryResponse::ConfirmationRequired { statement });
-        }
-        (DestructiveClassification::NotDestructive, Some(_)) => {
-            return Ok(ExecuteQueryResponse::completed(
-                QueryExecutionResult::Error {
-                    message: Message::key("query.staleConfirmation"),
-                    code: None,
-                    position: None,
-                },
-            ));
-        }
-    }
-
-    let offset = page.as_ref().map_or(0, |page| page.offset);
-    let page_size = page
-        .as_ref()
-        .map_or(DEFAULT_QUERY_ROW_LIMIT, |page| page.page_size)
-        .clamp(1, MAX_QUERY_ROW_LIMIT);
-    // Se piden page_size + 1 filas: si llega la extra, hay pagina siguiente
-    // (el driver la descarta y marca `truncated`).
-    //
-    // Primero el filtro, despues el orden (sobre todas las filas que pasan)
-    // y por ultimo la pagina.
-    let sort = page
-        .as_ref()
-        .map(|page| page.sort.clone())
-        .unwrap_or_default();
-    let filtered_sql = page.as_ref().and_then(|page| {
-        khipu_engine::pagination::filter_sql(sql, dialect, guard_options, &page.filters)
-    });
-    let filtered = filtered_sql.is_some();
-    let source_sql = filtered_sql.as_deref().unwrap_or(sql);
-    let sortable = khipu_engine::pagination::sort_sql(
-        sql,
-        dialect,
-        guard_options,
-        &[khipu_engine::pagination::SortKey {
-            column: 0,
-            descending: false,
-        }],
-    )
-    .is_some();
-    let sorted_sql = khipu_engine::pagination::sort_sql(source_sql, dialect, guard_options, &sort);
-    let base_sql = sorted_sql.as_deref().unwrap_or(source_sql);
-    let paged_sql = khipu_engine::pagination::paginate_sql(
-        base_sql,
-        dialect,
-        guard_options,
-        offset,
-        page_size as u64 + 1,
-    );
-    let pageable = paged_sql.is_some();
-    let final_sql = paged_sql.as_deref().unwrap_or(base_sql);
-    let options = QueryExecutionOptions {
-        max_rows: page_size,
-    };
-    let result = match execution_id {
-        Some(id) => {
-            let cancel = Arc::new(QueryCancel::default());
-            state
-                .running
-                .lock()
-                .expect("running queries mutex poisoned")
-                .insert(id.clone(), Arc::clone(&cancel));
-            let _running = RunningQuery { state: &state, id };
-            connector
-                .execute_query_cancellable(final_sql, options, &cancel)
-                .await
-        }
-        None => connector.execute_query(final_sql, options).await,
-    };
-
-    // La posicion del error, referida al SQL del usuario y no al reescrito
-    // para ordenar o paginar (error_position.rs).
-    let result = match result {
-        QueryExecutionResult::Error {
-            message,
-            code,
-            position: Some(position),
-        } => QueryExecutionResult::Error {
-            message,
-            code,
-            position: khipu_engine::error_position::map_error_position(sql, final_sql, position),
-        },
-        other => other,
-    };
-    let page = matches!(result, QueryExecutionResult::ResultSet { .. }).then_some(PageInfo {
-        offset: if pageable { offset } else { 0 },
-        page_size,
-        pageable,
-        sortable,
-        filtered,
-    });
-    let change = follow_console(window.label(), &state, &connector, dialect, sql).await;
-    Ok(ExecuteQueryResponse::Completed {
-        result,
-        page,
-        context: change.context.map(Box::new),
-        session_reset: change.reset,
-    })
+    Ok(query_execution::execute(&state, window.label(), &sql, page, origin).await)
 }
 
 /// Lo que se vuelve a leer del servidor sin que el usuario lo ejecute de nuevo
@@ -464,7 +239,7 @@ pub async fn count_query_rows(
         Ok((Arc::clone(&active.connector), count_sql))
     })?;
     match connector
-        .execute_query(&count_sql, QueryExecutionOptions { max_rows: 1 })
+        .execute_query(&count_sql, QueryExecutionOptions::rows(1))
         .await
     {
         QueryExecutionResult::ResultSet { rows, .. } => rows
@@ -537,12 +312,7 @@ pub async fn column_values(
             .unwrap_or(0)
     };
     match connector
-        .execute_query(
-            &values_sql,
-            QueryExecutionOptions {
-                max_rows: MAX_COLUMN_VALUES,
-            },
-        )
+        .execute_query(&values_sql, QueryExecutionOptions::rows(MAX_COLUMN_VALUES))
         .await
     {
         QueryExecutionResult::ResultSet {
@@ -660,66 +430,9 @@ mod tests {
         assert!(select.confirmation.is_none());
     }
 
-    /// La forma que lee el frontend (queryExecution.ts): no cambia al mover
-    /// los comandos de sitio.
+    /// La forma que lee el frontend (queryExecution.ts).
     #[test]
-    fn execute_query_answers_keep_their_shape() {
-        let confirmation = ExecuteQueryResponse::ConfirmationRequired {
-            statement: DestructiveStatement::DeleteWithoutWhere,
-        };
-        assert_eq!(
-            serde_json::to_value(&confirmation).unwrap(),
-            serde_json::json!({ "type": "confirmationRequired", "statement": "deleteWithoutWhere" })
-        );
-        let completed = ExecuteQueryResponse::Completed {
-            result: QueryExecutionResult::Command {
-                affected_rows: 2,
-                execution_time_ms: 3,
-            },
-            page: Some(PageInfo {
-                offset: 0,
-                page_size: 500,
-                pageable: true,
-                sortable: false,
-                filtered: false,
-            }),
-            context: None,
-            session_reset: true,
-        };
-        let value = serde_json::to_value(&completed).unwrap();
-        assert_eq!(value["type"], "completed");
-        assert_eq!(
-            value["page"],
-            serde_json::json!({ "offset": 0, "pageSize": 500, "pageable": true, "sortable": false, "filtered": false })
-        );
-        assert_eq!(value["sessionReset"], true);
-        // La pagina que pide el frontend, con los filtros del embudo (NULL
-        // como null) y sin ellos.
-        let request: PageRequest = serde_json::from_value(serde_json::json!({
-            "offset": 0,
-            "pageSize": 100,
-            "filters": [{ "name": "estado", "dataType": "VARCHAR", "excluded": ["baja", null] }]
-        }))
-        .unwrap();
-        assert_eq!(
-            request.filters,
-            [ColumnFilter {
-                name: "estado".into(),
-                data_type: "VARCHAR".into(),
-                excluded: vec![Some("baja".into()), None],
-            }]
-        );
-        let request: PageRequest =
-            serde_json::from_value(serde_json::json!({ "offset": 0, "pageSize": 100 })).unwrap();
-        assert!(request.filters.is_empty());
-        let without_page = ExecuteQueryResponse::completed(QueryExecutionResult::Command {
-            affected_rows: 0,
-            execution_time_ms: 0,
-        });
-        let value = serde_json::to_value(&without_page).unwrap();
-        assert!(value.get("page").is_none());
-        assert!(value.get("context").is_none());
-        assert!(value.get("sessionReset").is_none());
+    fn a_check_keeps_its_shape() {
         let check = check_statement(
             "DELETE FROM t",
             Dialect::MySql,
@@ -730,8 +443,5 @@ mod tests {
             serde_json::to_value(&check).unwrap(),
             serde_json::json!({ "confirmation": "deleteWithoutWhere" })
         );
-        let page: PageRequest =
-            serde_json::from_value(serde_json::json!({ "offset": 100, "pageSize": 50 })).unwrap();
-        assert_eq!((page.offset, page.page_size, page.sort.len()), (100, 50, 0));
     }
 }

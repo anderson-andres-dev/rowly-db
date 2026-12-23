@@ -1,0 +1,964 @@
+//! `run_query`: el SQL que propone el agente, de punta a punta. Lee sin
+//! preguntar, pregunta antes de modificar, muestra el resultado en la ventana y
+//! al agente le contesta metadatos; las filas, solo con permiso.
+
+use crate::services::agent_audit::{self, Entry};
+use crate::services::agent_bridge::{AgentError, Host, ask_window, session_closed};
+use crate::services::agent_launch::Agent;
+use crate::services::agent_privacy::Destination;
+use crate::services::query_execution::{
+    AGENT_LIMITS, Approval, CANCELLED, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT,
+    ExecuteQueryResponse, OUTCOME_UNKNOWN, Origin, PageRequest, TIMED_OUT, UNREADABLE, execute,
+    isolated,
+};
+use crate::state::{ActiveConnection, AppState};
+use khipu_driver_core::{
+    IsolatedAccess, Message, QueryColumn, QueryExecutionOptions, QueryExecutionResult, QueryRow,
+};
+use khipu_engine::Dialect;
+use khipu_engine::execution_guard::{DestructiveStatement, GuardOptions};
+use khipu_engine::proposed_sql::{BindError, EffectRows, TypedValue, bind, effect};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+/// Lo mas que sale hacia el agente de una vez, aunque haya permiso. Una
+/// muestra de 100 filas basta para razonar; para totales, que agrupe en SQL.
+const MAX_SHARED_ROWS: usize = 100;
+const MAX_SHARED_BYTES: usize = 64 * 1024;
+
+/// Lo que dura una confirmacion a la vista.
+const APPROVAL_LIFETIME: Duration = Duration::from_secs(120);
+/// Tras vencer, lo que el dialogo sigue abierto para pedirla otra vez.
+const EXPIRED_GRACE: Duration = Duration::from_secs(60);
+/// Lo que se espera un permiso de filas.
+const ROWS_WAIT: Duration = Duration::from_secs(180);
+/// Con esto y la ejecucion, la llamada termina antes que el plazo del CLI
+/// (`agent_launch::TOOL_TIMEOUT_SECS`).
+const APPROVALS_BUDGET: Duration = Duration::from_secs(480);
+/// Contar a cuantas filas alcanza no puede tardar mas que leer el dialogo.
+const EFFECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Pintar un resultado es inmediato: mas que esto es una ventana colgada.
+const SHOW_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RunQuery {
+    sql: String,
+    #[serde(default)]
+    params: BTreeMap<String, TypedValue>,
+    /// El agente quiere las filas, no solo ver que corrio.
+    #[serde(default)]
+    include_rows: bool,
+}
+
+/// La conexion de la ventana al empezar: si cambia, nada de lo pedido sigue
+/// valiendo.
+struct Target {
+    window: String,
+    agent: Agent,
+    generation: u64,
+    dialect: Dialect,
+    options: GuardOptions,
+    default_schema: String,
+    destination: Destination,
+}
+
+fn no_connection() -> AgentError {
+    AgentError::new(
+        "no_connection",
+        "This window is not connected to a database.",
+        true,
+    )
+}
+
+fn target(state: &AppState, window: String, agent: Agent) -> Result<Target, AgentError> {
+    let connections = state
+        .connections
+        .lock()
+        .expect("connections mutex poisoned");
+    let active: &ActiveConnection = connections.get(&window).ok_or_else(no_connection)?;
+    Ok(Target {
+        agent,
+        generation: active.context.generation,
+        dialect: active.dialect,
+        options: active.pool_options(),
+        default_schema: active.default_schema.clone(),
+        destination: active.destination.clone(),
+        window,
+    })
+}
+
+struct Run<'a> {
+    host: &'a dyn Host,
+    session: u64,
+    target: Target,
+    cancel: &'a CancellationToken,
+    include_rows: bool,
+}
+
+pub(crate) async fn run_query(
+    host: &dyn Host,
+    session: u64,
+    args: RunQuery,
+    cancel: &CancellationToken,
+) -> Result<Value, AgentError> {
+    let (window, agent, closed) = host
+        .app()
+        .agents
+        .owner(session)
+        .ok_or_else(session_closed)?;
+    // La para el CLI al cancelar o Rowly al cerrar la sesion. En los dos casos
+    // se espera a que el servidor pare: soltarla dejaria la sentencia viva.
+    let stop = cancel.child_token();
+    let run = run(host, session, (window, agent), args, &stop);
+    tokio::pin!(run);
+    tokio::select! {
+        done = &mut run => return done,
+        () = closed.cancelled() => stop.cancel(),
+    }
+    run.await
+}
+
+async fn run(
+    host: &dyn Host,
+    session: u64,
+    (window, agent): (String, Agent),
+    args: RunQuery,
+    cancel: &CancellationToken,
+) -> Result<Value, AgentError> {
+    let target = target(host.app(), window, agent)?;
+    let sql = bind(&args.sql, &args.params, target.dialect, target.options).map_err(unbound)?;
+    let sql = sql.trim().to_string();
+    let run = Run {
+        host,
+        session,
+        target,
+        cancel,
+        include_rows: args.include_rows,
+    };
+    let response = run.execute(&sql).await?;
+    if matches!(response, ExecuteQueryResponse::Completed { .. }) {
+        // Primero en la app: el resultado es del usuario, tenga o no permiso
+        // el agente.
+        let shown = json!({ "sql": sql, "response": response });
+        let _ = run.ask("show_result", shown, SHOW_TIMEOUT).await;
+    }
+    run.answer(response).await
+}
+
+fn unbound(error: BindError) -> AgentError {
+    let message = match error {
+        BindError::Missing(name) => format!("There is no value in params for :{name}."),
+        BindError::Unused(name) => format!("The statement does not use the parameter :{name}."),
+        BindError::Invalid(name) => format!("The value of :{name} is not valid for its type."),
+        BindError::Unreadable => "The statement could not be read.".into(),
+    };
+    AgentError::new("invalid_arguments", message, true)
+}
+
+impl Run<'_> {
+    async fn ask(
+        &self,
+        action: &'static str,
+        args: Value,
+        timeout: Duration,
+    ) -> Result<Value, AgentError> {
+        ask_window(
+            self.host.app(),
+            self.session,
+            action,
+            args,
+            timeout,
+            self.cancel,
+        )
+        .await
+    }
+
+    fn audit(&self, event: &str, details: Value) {
+        agent_audit::record(
+            self.host.data_dir().as_deref(),
+            &Entry {
+                session: self.session,
+                agent: self.target.agent,
+                connection: self.target.destination.profile.as_deref(),
+                event,
+                details,
+            },
+        );
+    }
+
+    async fn step(
+        &self,
+        sql: &str,
+        approval: Option<Approval>,
+        modifies: bool,
+    ) -> Result<ExecuteQueryResponse, AgentError> {
+        let page = PageRequest {
+            offset: 0,
+            page_size: DEFAULT_QUERY_ROW_LIMIT,
+            sort: Vec::new(),
+            filters: Vec::new(),
+        };
+        let origin = Origin::Agent {
+            generation: self.target.generation,
+            approval,
+            modifies,
+            limits: AGENT_LIMITS,
+            cancel: self.cancel,
+        };
+        Ok(execute(
+            self.host.app(),
+            &self.target.window,
+            sql,
+            Some(page),
+            origin,
+        )
+        .await)
+    }
+
+    async fn execute(&self, sql: &str) -> Result<ExecuteQueryResponse, AgentError> {
+        let mut response = self.step(sql, None, false).await?;
+        // Una lectura que por dentro modifica: el servidor no la dejo correr.
+        let modifies = matches!(&response, ExecuteQueryResponse::Completed {
+            result: QueryExecutionResult::Error { code: Some(code), .. }, ..
+        } if code == self.target.dialect.definition().read_only_error);
+        if modifies {
+            response = self.step(sql, None, true).await?;
+        }
+        let ExecuteQueryResponse::ConfirmationRequired { statement } = response else {
+            return Ok(response);
+        };
+        let approval = self.approve(sql, statement).await?;
+        self.step(sql, Some(approval), modifies).await
+    }
+
+    /// Muestra la modificacion y espera al usuario. Vencida, puede pedir otra:
+    /// un ticket nuevo, con sus dos minutos.
+    async fn approve(
+        &self,
+        sql: &str,
+        statement: DestructiveStatement,
+    ) -> Result<Approval, AgentError> {
+        let started = Instant::now();
+        // Un dialogo a la vez en cada ventana: el plazo corre a la vista.
+        let turn = self.host.app().agents.dialog_turn(&self.target.window);
+        let _turn = tokio::select! {
+            turn = turn.lock() => turn,
+            () = self.cancel.cancelled() => return Err(cancelled()),
+        };
+        while started.elapsed() < APPROVALS_BUDGET {
+            let effect = effect(sql, self.target.dialect, self.target.options);
+            let rows = self.count(&effect.rows).await;
+            let approval = Approval::new(
+                sql,
+                statement,
+                &self.target.window,
+                self.target.generation,
+                AGENT_LIMITS,
+                APPROVAL_LIFETIME,
+            );
+            let details = json!({
+                "sql": sql,
+                "schema": self.target.default_schema,
+                "table": effect.table,
+                "rows": rows,
+                "timeoutMs": AGENT_LIMITS.timeout.as_millis() as u64,
+                // Con un segundo menos, el reloj de la ventana nunca promete
+                // un plazo que aqui ya vencio.
+                "expiresInMs": (APPROVAL_LIFETIME.as_millis() - 1000) as u64,
+                "sharesRows": self.include_rows && self.rows_allowed(),
+                "statement": statement,
+            });
+            let answer = self
+                .ask("confirm_write", details, APPROVAL_LIFETIME + EXPIRED_GRACE)
+                .await;
+            let decision = match &answer {
+                Ok(value) => value["decision"].as_str().unwrap_or("cancel"),
+                Err(error) if error.code == "timed_out" => "expired",
+                Err(error) => {
+                    self.audit("write", json!({ "decision": error.code }));
+                    return Err(error.clone());
+                }
+            };
+            let decision = match decision {
+                "approve" if approval.expired() => "expired",
+                "cancel" if approval.expired() => "expired",
+                other => other,
+            };
+            self.audit(
+                "write",
+                json!({ "decision": decision, "kind": statement, "table": effect.table }),
+            );
+            match decision {
+                "approve" => return Ok(approval),
+                "renew" => {}
+                "expired" => {
+                    return Err(AgentError::new(
+                        "expired",
+                        "The confirmation expired. Nothing was run. Ask the user before trying again.",
+                        false,
+                    ));
+                }
+                _ => {
+                    return Err(AgentError::new(
+                        "denied",
+                        "The user did not approve it. Nothing was run. Do not retry unless asked.",
+                        false,
+                    ));
+                }
+            }
+        }
+        Err(AgentError::new(
+            "expired",
+            "The confirmation expired. Nothing was run.",
+            false,
+        ))
+    }
+
+    async fn count(&self, rows: &EffectRows) -> Option<u64> {
+        let sql = match rows {
+            EffectRows::Unknown => return None,
+            EffectRows::Exactly(rows) => return Some(*rows),
+            EffectRows::Count(sql) => sql,
+        };
+        let connector = {
+            let connections = self
+                .host
+                .app()
+                .connections
+                .lock()
+                .expect("connections mutex poisoned");
+            let active = connections.get(&self.target.window)?;
+            Arc::clone(&active.connector)
+        };
+        let result = isolated(
+            &*connector,
+            sql,
+            IsolatedAccess::ReadOnly,
+            QueryExecutionOptions::rows(1),
+            EFFECT_TIMEOUT,
+            self.cancel,
+        )
+        .await;
+        match result {
+            QueryExecutionResult::ResultSet { rows, .. } => {
+                rows.first()?.first()?.as_deref()?.parse().ok()
+            }
+            _ => None,
+        }
+    }
+
+    /// Lo que sabe el agente de lo que paso.
+    async fn answer(&self, response: ExecuteQueryResponse) -> Result<Value, AgentError> {
+        let ExecuteQueryResponse::Completed { result, .. } = response else {
+            // La sentencia ya no se clasifica igual que al aprobarla.
+            return Err(AgentError::new(
+                "denied",
+                "The approval no longer matches the statement. Nothing was run.",
+                true,
+            ));
+        };
+        match result {
+            QueryExecutionResult::Command {
+                affected_rows,
+                execution_time_ms,
+            } => {
+                self.audit(
+                    "query",
+                    json!({ "outcome": "command", "affectedRows": affected_rows }),
+                );
+                Ok(
+                    json!({ "status": "done", "affectedRows": affected_rows, "ms": execution_time_ms }),
+                )
+            }
+            QueryExecutionResult::Error {
+                message,
+                code,
+                position,
+            } => {
+                self.audit("query", json!({ "outcome": "error", "code": code }));
+                Err(database_error(
+                    self.target.dialect,
+                    &message,
+                    code,
+                    position,
+                ))
+            }
+            QueryExecutionResult::ResultSet {
+                columns,
+                rows,
+                row_count,
+                execution_time_ms,
+                truncated,
+            } => {
+                self.audit(
+                    "query",
+                    json!({ "outcome": "rows", "columns": names(&columns), "rows": row_count }),
+                );
+                let mut answer = json!({
+                    "status": "done",
+                    "columns": columns.iter().map(|column| json!({ "name": column.name, "type": column.data_type })).collect::<Vec<_>>(),
+                    "rowCount": row_count,
+                    "moreRows": truncated,
+                    "ms": execution_time_ms,
+                    "shownIn": "the results panel, behind the terminal",
+                    "rowsShared": false,
+                });
+                if self.include_rows && !rows.is_empty() {
+                    let (sample, bytes) = shareable(&rows);
+                    if self
+                        .may_share(&columns, sample, bytes, row_count, truncated)
+                        .await?
+                    {
+                        answer["rowsShared"] = json!(true);
+                        answer["omittedRows"] = json!(rows.len() - sample.len());
+                        answer["rows"] = json!(sample);
+                    } else {
+                        answer["reason"] =
+                            json!("The user did not allow sending rows. Continue without them.");
+                    }
+                }
+                Ok(answer)
+            }
+        }
+    }
+
+    fn rows_allowed(&self) -> bool {
+        self.host.app().agents.consent.allowed(
+            self.host.data_dir().as_deref(),
+            self.session,
+            self.target.agent,
+            &self.target.destination,
+        )
+    }
+
+    async fn may_share(
+        &self,
+        columns: &[QueryColumn],
+        sample: &[QueryRow],
+        bytes: usize,
+        row_count: u64,
+        truncated: bool,
+    ) -> Result<bool, AgentError> {
+        let state = self.host.app();
+        let dir = self.host.data_dir();
+        let consent = &state.agents.consent;
+        let Target {
+            agent, destination, ..
+        } = &self.target;
+        let sizes = json!({ "columns": names(columns), "rows": sample.len(), "bytes": bytes });
+        if !self.rows_allowed() {
+            let turn = state.agents.dialog_turn(&self.target.window);
+            let _turn = tokio::select! {
+                turn = turn.lock() => turn,
+                () = self.cancel.cancelled() => return Err(cancelled()),
+            };
+            let details = json!({
+                "columns": names(columns),
+                "rows": sample,
+                "rowCount": row_count,
+                "moreRows": truncated,
+                "maxRows": MAX_SHARED_ROWS,
+                "maxBytes": MAX_SHARED_BYTES,
+                "canRemember": destination.profile.is_some() && dir.is_some(),
+            });
+            let answer = match self.ask("share_rows", details, ROWS_WAIT).await {
+                Ok(answer) => answer,
+                // Sin respuesta no hay permiso: la consulta ya corrio.
+                Err(error) if error.code == "timed_out" => Value::Null,
+                Err(error) => return Err(error),
+            };
+            if answer["share"] != json!(true) {
+                self.audit("rows", json!({ "decision": "denied", "asked": sizes }));
+                return Ok(false);
+            }
+            let remember = answer["remember"] == json!(true);
+            consent.grant(dir.as_deref(), self.session, *agent, destination, remember);
+            self.audit(
+                "rows",
+                json!({ "decision": if remember { "always" } else { "session" } }),
+            );
+        }
+        self.audit("rows", json!({ "decision": "sent", "sent": sizes }));
+        Ok(true)
+    }
+}
+
+fn cancelled() -> AgentError {
+    AgentError::new("cancelled", "The action was cancelled.", false)
+}
+
+fn names(columns: &[QueryColumn]) -> Vec<&str> {
+    columns.iter().map(|column| column.name.as_str()).collect()
+}
+
+/// Las primeras filas que caben, y cuanto ocupan ya escritas.
+fn shareable(rows: &[QueryRow]) -> (&[QueryRow], usize) {
+    let mut bytes = 0;
+    let mut kept = 0;
+    for row in rows.iter().take(MAX_SHARED_ROWS) {
+        let size = serde_json::to_string(row).map_or(usize::MAX, |text| text.len());
+        if bytes + size > MAX_SHARED_BYTES {
+            break;
+        }
+        bytes += size;
+        kept += 1;
+    }
+    (&rows[..kept], bytes)
+}
+
+/// El error que lee el agente. El texto del servidor puede llevar valores de
+/// las filas (`Key (email)=(ana@...) already exists`): solo pasa el de los
+/// errores que hablan de la sentencia; del resto, el codigo.
+pub(crate) fn database_error(
+    dialect: Dialect,
+    message: &Message,
+    code: Option<String>,
+    position: Option<u64>,
+) -> AgentError {
+    let own = |code: &str, text: &str| AgentError::new(code, text, true);
+    let text = match (message, code.as_deref()) {
+        (_, Some(TIMED_OUT)) => {
+            return own(
+                TIMED_OUT,
+                "The query took too long and was stopped. Make it cheaper.",
+            );
+        }
+        (_, Some(CANCELLED)) => return cancelled(),
+        (_, Some(CONNECTION_CHANGED)) => {
+            return own(
+                CONNECTION_CHANGED,
+                "The database connection changed. Nothing was run. Read the context again.",
+            );
+        }
+        (_, Some(OUTCOME_UNKNOWN)) => {
+            return AgentError::new(
+                OUTCOME_UNKNOWN,
+                "The server did not say whether the change was applied. Tell the user; do not retry.",
+                false,
+            );
+        }
+        (Message::Raw(text), Some(code)) if about_the_statement(dialect, code) => text.clone(),
+        // Lo dice el motor de Rowly, sin la base: solo habla del texto.
+        (Message::Raw(text), Some(UNREADABLE)) => {
+            format!("The statement could not be read: {text}")
+        }
+        (_, None) => "The database did not answer. The user can see why in Rowly DB.".into(),
+        _ => {
+            "The database rejected the statement. The user can see the message in Rowly DB.".into()
+        }
+    };
+    AgentError {
+        details: Some(json!({ "databaseCode": code, "position": position })),
+        ..own("database_error", &text)
+    }
+}
+
+fn about_the_statement(dialect: Dialect, code: &str) -> bool {
+    dialect
+        .definition()
+        .statement_errors
+        .iter()
+        .any(|known| match known.strip_suffix('*') {
+            Some(prefix) => code.starts_with(prefix),
+            None => code == *known,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine_context::{ConnectionEngineContext, SessionMode};
+    use crate::services::agent_bridge::tests::{TestHost, session};
+    use crate::services::agent_bridge::{AgentEvent, Outcome};
+    use khipu_driver_core::{
+        ConnectionConfig, DbConnector, DriverError, QueryCancel, RowSink, SchemaObjects,
+        ServerIdentity, TlsStatus, TransactionError, TransactionStatement,
+    };
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::Mutex;
+    use tokio::sync::mpsc::UnboundedReceiver;
+
+    type Ran = Arc<Mutex<Vec<(String, IsolatedAccess)>>>;
+
+    /// Un servidor que apunta lo que corre: una tabla de tres clientes.
+    struct Fake(Ran);
+
+    #[async_trait::async_trait]
+    impl DbConnector for Fake {
+        async fn connect(_: &ConnectionConfig) -> Result<Self, DriverError> {
+            unimplemented!()
+        }
+        fn server(&self) -> ServerIdentity {
+            unimplemented!()
+        }
+        fn tls_status(&self) -> TlsStatus {
+            TlsStatus::default()
+        }
+        async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
+            unimplemented!()
+        }
+        async fn current_schema(&self) -> Result<String, DriverError> {
+            unimplemented!()
+        }
+        async fn introspect_schema(&self, _: &str) -> Result<SchemaObjects, DriverError> {
+            unimplemented!()
+        }
+        async fn table_definition(&self, _: &str, _: &str) -> Result<String, DriverError> {
+            unimplemented!()
+        }
+        fn execute_query<'a>(
+            &'a self,
+            _: &'a str,
+            _: QueryExecutionOptions,
+        ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
+            panic!("el agente no usa la sesion de la consola")
+        }
+        fn execute_isolated<'a>(
+            &'a self,
+            sql: &'a str,
+            access: IsolatedAccess,
+            _: QueryExecutionOptions,
+            cancel: &'a QueryCancel,
+        ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
+            Box::pin(async move {
+                self.0.lock().unwrap().push((sql.to_string(), access));
+                if sql.contains("lenta") {
+                    while !cancel.is_requested() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    return QueryExecutionResult::Error {
+                        message: "canceling statement".into(),
+                        code: Some("57014".into()),
+                        position: None,
+                    };
+                }
+                if sql.contains("sneaky") && access == IsolatedAccess::ReadOnly {
+                    return QueryExecutionResult::Error {
+                        message: "read-only transaction".into(),
+                        code: Some("25006".into()),
+                        position: None,
+                    };
+                }
+                if access == IsolatedAccess::ReadWrite {
+                    return QueryExecutionResult::Command {
+                        affected_rows: 1,
+                        execution_time_ms: 2,
+                    };
+                }
+                let value = if sql.contains("COUNT(*)") {
+                    "1"
+                } else {
+                    "Emilia"
+                };
+                QueryExecutionResult::ResultSet {
+                    columns: vec![QueryColumn {
+                        name: "name".into(),
+                        data_type: "text".into(),
+                        nullable: None,
+                    }],
+                    rows: vec![vec![Some(value.into())]],
+                    row_count: 1,
+                    execution_time_ms: 2,
+                    truncated: false,
+                }
+            })
+        }
+        fn execute_in_transaction<'a>(
+            &'a self,
+            _: &'a [TransactionStatement],
+        ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>> {
+            unimplemented!()
+        }
+        fn stream_query<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a mut dyn RowSink,
+        ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
+            unimplemented!()
+        }
+    }
+
+    fn connect(state: &AppState, generation: u64) -> Ran {
+        let ran = Ran::default();
+        let server = ServerIdentity {
+            engine: "postgres",
+            version: vec![18, 6],
+            label: "PostgreSQL 18.6".into(),
+        };
+        let mode = SessionMode::default();
+        let connection = ActiveConnection {
+            connector: Arc::new(Fake(Arc::clone(&ran))),
+            dialect: Dialect::Postgres,
+            production: false,
+            destination: Destination::new(Some("p1".into()), "postgres", "db", 5432, "shop"),
+            context: ConnectionEngineContext::new(generation, Dialect::Postgres, server, mode),
+            pool_mode: mode,
+            console_epoch: 0,
+            tls: TlsStatus::default(),
+            default_schema: "shop".into(),
+            available_schemas: Vec::new(),
+            database: None,
+            available_databases: Vec::new(),
+            schemas: BTreeMap::new(),
+            catalog: crate::state::build_catalog(&BTreeMap::new()),
+        };
+        state
+            .connections
+            .lock()
+            .unwrap()
+            .insert("main".into(), connection);
+        ran
+    }
+
+    /// Corre `sql` con una ventana que contesta con `answers`, y devuelve lo
+    /// que recibio el agente, lo que vio la ventana y lo que corrio.
+    async fn play(
+        sql: &str,
+        include_rows: bool,
+        answers: impl Fn(&str, usize) -> Option<Value>,
+    ) -> (Result<Value, AgentError>, Vec<(&'static str, Value)>, Ran) {
+        let host = Arc::new(TestHost::default());
+        let ran = connect(&host.0, 1);
+        let (access, mut events) = session(&host, "main").await;
+        let asked = Mutex::new(Vec::new());
+        let cancel = CancellationToken::new();
+        let args = RunQuery {
+            sql: sql.into(),
+            params: BTreeMap::new(),
+            include_rows,
+        };
+        let result = tokio::select! {
+            result = run_query(&*host, access.session, args, &cancel) => result,
+            () = window(&host, access.session, &mut events, &asked, answers) => unreachable!(),
+        };
+        (result, asked.into_inner().unwrap(), ran)
+    }
+
+    async fn window(
+        host: &TestHost,
+        session: u64,
+        events: &mut UnboundedReceiver<AgentEvent>,
+        asked: &Mutex<Vec<(&'static str, Value)>>,
+        answers: impl Fn(&str, usize) -> Option<Value>,
+    ) {
+        while let Some(event) = events.recv().await {
+            let AgentEvent::Request {
+                id,
+                action,
+                args,
+                generation,
+            } = event
+            else {
+                continue;
+            };
+            let times = asked
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(a, _)| *a == action)
+                .count();
+            asked.lock().unwrap().push((action, args));
+            if let Some(answer) = answers(action, times) {
+                host.0
+                    .agents
+                    .complete("main", session, id, generation, Outcome::Ok(answer));
+            }
+        }
+        std::future::pending::<()>().await;
+    }
+
+    const UPDATE: &str = "UPDATE shop.orders SET paid = true WHERE id = 4821";
+
+    fn written(ran: &Ran) -> Vec<String> {
+        ran.lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, access)| *access == IsolatedAccess::ReadWrite)
+            .map(|(sql, _)| sql.clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_read_is_shown_and_the_agent_gets_no_rows() {
+        let (result, asked, _) = play("SELECT name FROM shop.customers", false, |_, _| {
+            Some(json!({}))
+        })
+        .await;
+        let result = result.unwrap();
+        assert_eq!(result["rowsShared"], false);
+        assert_eq!(result["columns"][0]["name"], "name");
+        assert!(!result.to_string().contains("Emilia"));
+        // La ventana si las tiene, y no se pregunto nada.
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].0, "show_result");
+        assert!(asked[0].1.to_string().contains("Emilia"));
+    }
+
+    #[tokio::test]
+    async fn rows_leave_only_when_the_user_says_so() {
+        for (answer, shared) in [
+            (json!({ "share": true, "remember": false }), true),
+            (json!({ "share": false }), false),
+            (json!({}), false),
+        ] {
+            let (result, asked, _) = play("SELECT name FROM shop.customers", true, |_, _| {
+                Some(answer.clone())
+            })
+            .await;
+            let result = result.unwrap();
+            assert_eq!(result["rowsShared"], shared);
+            assert_eq!(result.to_string().contains("Emilia"), shared);
+            assert_eq!(asked.last().unwrap().0, "share_rows");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_write_runs_once_and_only_after_approval() {
+        let approve = |action: &str, _| {
+            Some(if action == "confirm_write" {
+                json!({ "decision": "approve" })
+            } else {
+                json!({})
+            })
+        };
+        let (result, asked, ran) = play(UPDATE, false, approve).await;
+        assert_eq!(result.unwrap()["affectedRows"], 1);
+        assert_eq!(written(&ran), [UPDATE]);
+        let (action, details) = &asked[0];
+        assert_eq!(*action, "confirm_write");
+        assert_eq!(details["sql"], UPDATE);
+        assert_eq!(details["rows"], 1);
+        assert_eq!(details["schema"], "shop");
+
+        // Una lectura que por dentro modifica tambien pregunta.
+        let (result, asked, ran) = play("SELECT sneaky()", false, approve).await;
+        assert!(result.is_ok());
+        assert_eq!(asked[0].0, "confirm_write");
+        assert!(asked[0].1["rows"].is_null());
+        assert_eq!(written(&ran).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_or_an_unknown_answer_runs_nothing() {
+        for answer in [
+            json!({ "decision": "cancel" }),
+            json!({ "decision": true }),
+            json!(null),
+        ] {
+            let (result, _, ran) = play(UPDATE, false, |_, _| Some(answer.clone())).await;
+            assert_eq!(result.unwrap_err().code, "denied");
+            assert!(written(&ran).is_empty());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_confirmation_runs_nothing_and_can_be_asked_again() {
+        // Nadie contesta.
+        let (result, _, ran) = play(UPDATE, false, |_, _| None).await;
+        assert_eq!(result.unwrap_err().code, "expired");
+        assert!(written(&ran).is_empty());
+        // La pide otra vez y ahora si.
+        let (result, asked, ran) = play(UPDATE, false, |action, times| {
+            Some(match (action, times) {
+                ("confirm_write", 0) => json!({ "decision": "renew" }),
+                ("confirm_write", _) => json!({ "decision": "approve" }),
+                _ => json!({}),
+            })
+        })
+        .await;
+        assert!(result.is_ok());
+        assert_eq!(
+            asked.iter().filter(|(a, _)| *a == "confirm_write").count(),
+            2
+        );
+        assert_eq!(written(&ran).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn reconnecting_with_the_dialog_open_runs_nothing() {
+        let host = Arc::new(TestHost::default());
+        connect(&host.0, 1);
+        let (access, mut events) = session(&host, "main").await;
+        let cancel = CancellationToken::new();
+        let args = RunQuery {
+            sql: UPDATE.into(),
+            params: BTreeMap::new(),
+            include_rows: false,
+        };
+        let asked = Mutex::new(Vec::new());
+        let other = Mutex::new(Ran::default());
+        let result = tokio::select! {
+            result = run_query(&*host, access.session, args, &cancel) => result,
+            () = window(&host, access.session, &mut events, &asked, |_, _| {
+                *other.lock().unwrap() = connect(&host.0, 2);
+                Some(json!({ "decision": "approve" }))
+            }) => unreachable!(),
+        };
+        assert_eq!(result.unwrap_err().code, "connection_changed");
+        assert!(other.lock().unwrap().lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn closing_the_session_or_running_out_of_time_stops_the_server() {
+        let (result, _, _) = play("SELECT 'lenta'", false, |_, _| Some(json!({}))).await;
+        assert_eq!(result.unwrap_err().code, "timed_out");
+
+        let host = Arc::new(TestHost::default());
+        connect(&host.0, 1);
+        let (access, _events) = session(&host, "main").await;
+        let cancel = CancellationToken::new();
+        let args = RunQuery {
+            sql: "SELECT 'lenta'".into(),
+            params: BTreeMap::new(),
+            include_rows: false,
+        };
+        let (result, ()) = tokio::join!(run_query(&*host, access.session, args, &cancel), async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            host.0.agents.close(access.session);
+        });
+        assert_eq!(result.unwrap_err().code, "cancelled");
+    }
+
+    fn row(size: usize) -> QueryRow {
+        vec![Some("x".repeat(size)), None]
+    }
+
+    #[test]
+    fn what_leaves_is_capped_by_rows_and_by_bytes() {
+        let small: Vec<QueryRow> = (0..500).map(|_| row(1)).collect();
+        assert_eq!(shareable(&small).0.len(), MAX_SHARED_ROWS);
+        let large: Vec<QueryRow> = (0..50).map(|_| row(10_000)).collect();
+        let (kept, bytes) = shareable(&large);
+        assert_eq!(kept.len(), 6);
+        assert!(bytes <= MAX_SHARED_BYTES);
+        // Una sola fila enorme no sale a medias: no sale.
+        assert!(shareable(&[row(100_000)]).0.is_empty());
+    }
+
+    #[test]
+    fn a_database_error_never_carries_row_values() {
+        let text = "duplicate key: Key (email)=(ana@ejemplo.com) already exists";
+        for (dialect, code) in [(Dialect::Postgres, "23505"), (Dialect::MySql, "1062")] {
+            let error = database_error(dialect, &Message::from(text), Some(code.into()), None);
+            assert!(!error.message.contains("ana@"), "{}", error.message);
+            assert_eq!(error.details.unwrap()["databaseCode"], code);
+        }
+        for (dialect, code) in [(Dialect::Postgres, "42703"), (Dialect::MariaDb, "1054")] {
+            let message = Message::from("column \"nada\" does not exist");
+            let error = database_error(dialect, &message, Some(code.into()), Some(8));
+            assert!(error.message.contains("nada"));
+            assert_eq!(error.details.unwrap()["position"], 8);
+        }
+        // Un fallo de red trae servidor y puerto.
+        let network = Message::from("could not connect to db.interna:5432");
+        let error = database_error(Dialect::Postgres, &network, None, None);
+        assert!(!error.message.contains("interna"));
+    }
+}

@@ -59,6 +59,7 @@ describe("mensajes del backend", () => {
 // dueño.
 const OWNERS: Record<string, string> = {
   ack_terminal: "lib/terminal.ts",
+  agent_row_access: "lib/agent/bridge.ts",
   agent_status: "lib/agent/bridge.ts",
   analyze_sql: "lib/editor/analysisSession.ts",
   apply_result_changes: "lib/results/resultEditing.ts",
@@ -93,6 +94,7 @@ const OWNERS: Record<string, string> = {
   resize_terminal: "lib/terminal.ts",
   restart_app: "lib/stores/updates.ts",
   result_edit_info: "lib/results/resultEditing.ts",
+  revoke_agent_rows: "lib/agent/bridge.ts",
   save_connection_password: "lib/credentials.ts",
   set_support_line_enabled: "lib/stores/supportPackages.ts",
   set_visible_schemas: "lib/stores/connection.ts",

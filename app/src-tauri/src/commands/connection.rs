@@ -1,6 +1,7 @@
 //! Conectar, desconectar, probar una conexion y las contrasenas guardadas.
 
 use crate::engine_context::ConnectionEngineContext;
+use crate::services::agent_privacy::Destination;
 use crate::state::{ActiveConnection, AppState, build_catalog, read_session_mode};
 use crate::{credentials, drivers};
 use khipu_driver_core::{ConnectionConfig, ConnectionErrorKind, DriverError, Message};
@@ -34,6 +35,7 @@ pub async fn connect(
     kind: drivers::DatabaseKind,
     config: ConnectionConfig,
     production: Option<bool>,
+    profile_id: Option<String>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<usize, ConnectFailure> {
@@ -50,6 +52,13 @@ pub async fn connect(
         .await
         .unwrap_or_default();
     let console_epoch = connected.connector.console_epoch();
+    let destination = Destination::new(
+        profile_id,
+        connected.server.engine,
+        &config.host,
+        config.port,
+        &config.database,
+    );
     let generation = state.generations.fetch_add(1, Ordering::Relaxed) + 1;
     let context =
         ConnectionEngineContext::new(generation, kind.dialect(), connected.server, session_mode);
@@ -65,6 +74,7 @@ pub async fn connect(
                 connector: connected.connector,
                 dialect: kind.dialect(),
                 production: production.unwrap_or(false),
+                destination,
                 context,
                 pool_mode: session_mode,
                 console_epoch,

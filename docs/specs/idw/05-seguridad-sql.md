@@ -42,7 +42,7 @@ El servicio acepta un origen `manual` o `agent`, pero no crea dos caminos. El or
 
 ### Herramientas
 
-`propose_query` escribe SQL en una consola y enfoca el editor. No ejecuta.
+`propose_query` no existe como herramienta aparte: `create_console` con su SQL hace lo mismo y no ejecuta.
 
 `run_query` recibe SQL, parámetros tipados, límites solicitados y una referencia de sesión. El backend limita los valores solicitados antes de clasificar.
 

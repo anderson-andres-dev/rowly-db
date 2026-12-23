@@ -2,8 +2,11 @@
 // operaciones que ya son dueños de cada cosa, leidos en el momento.
 import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
-import { AgentActionError } from "$lib/agent/bridge";
+import { AGENT_NAMES, AgentActionError } from "$lib/agent/bridge";
+import type { AgentPrompts } from "$lib/agent/prompts";
+import { backendText } from "$lib/backend";
 import { activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
 import {
   activateQueryConsole,
   consoleDisplayTitle,
@@ -13,6 +16,8 @@ import {
   queryConsoles,
   updateQueryConsoleSql,
 } from "$lib/stores/queryConsoles";
+import type { QueryExecutionResult } from "$lib/types";
+import type { ExecutionFlow } from "$lib/workspace/executionSession";
 
 const EDITOR_WAIT_MS = 3000;
 
@@ -22,8 +27,36 @@ export function createAgentWorkspace(options: {
   // `replaceText` dice si pudo.
   editor: (id: string) => { replaceText: (text: string) => boolean } | undefined;
   showTerminal: () => void;
+  results: () => Pick<ExecutionFlow, "external">;
+  // Cambios sin aplicar en una pestaña de resultado.
+  pendingChanges: (key: string) => number;
+  prompts: AgentPrompts;
 }): AgentWorkspace {
   const { profileId } = options;
+  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId());
+  const activeTab = () => get(queryConsoles).activeByProfile[profileId()] ?? null;
+  // La pestaña de resultado que el agente viene usando.
+  let resultTab: string | null = null;
+
+  // La consola a la vista o, si hay una tabla, la ultima que se abrio.
+  function resultConsole(): string {
+    const consoles = tabs().filter((item) => !item.table);
+    const active = activeTab();
+    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId());
+  }
+
+  // Una sola que se va reemplazando, sin tocar las del usuario. Otra si fijo
+  // la anterior, la cerro o la esta editando.
+  function resultTabOf(consoleId: string): string {
+    const key = resultTab;
+    const reusable =
+      key !== null &&
+      consoleOfKey(key) === consoleId &&
+      unpinnedTabs(get(pinnedResults), consoleId).some((item) => resultKey(consoleId, item.id) === key) &&
+      options.pendingChanges(key) === 0;
+    resultTab = reusable ? key : resultKey(consoleId, addResultTab(consoleId, false));
+    return resultTab;
+  }
 
   // Una consola que no esta a la vista no tiene editor, y escribir en el
   // store perderia lo que tenia: se trae al frente y se edita ahi.
@@ -39,8 +72,8 @@ export function createAgentWorkspace(options: {
   return {
     explorer: () => get(databaseExplorer),
     profile: () => get(activeProfile),
-    tabs: () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId()),
-    activeTab: () => get(queryConsoles).activeByProfile[profileId()] ?? null,
+    tabs,
+    activeTab,
     title: (tab) => consoleDisplayTitle(tab.title),
     sql: (id) => currentQueryConsole(id)?.sql ?? "",
     openTable: (schema, table) => openTableConsole(profileId(), schema, table),
@@ -52,5 +85,26 @@ export function createAgentWorkspace(options: {
     focusTab: (id) => activateQueryConsole(profileId(), id),
     setSql,
     showTerminal: options.showTerminal,
+    async showResult(agent, sql, response) {
+      if (response.type !== "completed") return;
+      const consoleId = resultConsole();
+      await options.results().external(consoleId, {
+        source: AGENT_NAMES[agent],
+        sql,
+        result: readable(response.result),
+        page: response.page ?? null,
+        tab: () => resultTabOf(consoleId),
+      });
+    },
+    confirmWrite: options.prompts.confirmWrite,
+    shareRows: options.prompts.shareRows,
   };
+}
+
+// Lo que dice Rowly (vencio, se cancelo) llega como mensaje a traducir, con un
+// codigo interno que al usuario no le sirve; lo de la base, como texto.
+function readable(result: QueryExecutionResult): QueryExecutionResult {
+  if (result.type !== "error") return result;
+  const own = typeof (result.message as unknown) !== "string";
+  return { ...result, message: backendText(result.message), ...(own ? { code: undefined } : {}) };
 }
