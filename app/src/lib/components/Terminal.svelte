@@ -14,13 +14,13 @@
   import TilePicker from "$lib/components/TilePicker.svelte";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
   import { choose, emptyGroups, groupTabs, mergeGroup, moveTab, normalizeGroups, type TabGroups } from "$lib/workspace/tabGroups";
-  import { AGENT_NAMES, agentStatus, type AgentConnection, type AgentKind } from "$lib/agent/bridge";
-  import { backendText } from "$lib/backend";
+  import { AGENT_NAMES, type AgentConnection } from "$lib/agent/bridge";
+  import type { SessionTask } from "$lib/agent/tasks";
   import type { TerminalInfo } from "$lib/terminal";
   import { registerCommands } from "$lib/workspace/commands";
   import { registerTabCommands } from "$lib/workspace/tabCommands";
 
-  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", start = "shell", agentConnection }: {
+  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", agentKeys = "", start = { kind: "shell" }, agentConnection, onagent, quiet = false }: {
     visible: boolean;
     profileId: string;
     onerror: (message: string) => void;
@@ -28,14 +28,18 @@
     backKeys?: string;
     // El atajo de la terminal conectada, para su tooltip.
     databaseKeys?: string;
-    // La primera sesion al abrirse: el shell o el cliente de la base (#107).
-    start?: "shell" | "database";
+    agentKeys?: string;
+    // La primera sesion al abrirse.
+    start?: SessionTask;
     // Lo que atiende a los agentes de esta ventana (lib/agent/actions.ts).
     agentConnection: AgentConnection;
+    // Elegir un agente (AgentPicker.svelte).
+    onagent: () => void;
+    // A la vista sin tomar el teclado: la mostro un agente, no el usuario.
+    quiet?: boolean;
   } = $props();
 
-  // `database`: corre el cliente del motor conectado, no el shell (#107).
-  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; database?: boolean; agent?: AgentKind };
+  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; task: SessionTask };
   let sessions = $state<Session[]>([]);
   let layout = $state<TabGroups>(emptyGroups("t0"));
   let root: HTMLDivElement;
@@ -76,8 +80,20 @@
 
   export function focus() { if (active) views[active]?.focus(); }
 
-  // Otra sesion con el cliente de la base, en el grupo enfocado.
-  export function addDatabase() { add(layout.focus, true); }
+  // Otra sesion en el grupo enfocado.
+  export function openSession(task: SessionTask) { add(layout.focus, task); }
+
+  // La conexion de una sesion: mostrar la terminal trae la suya, sin cambiar
+  // la que el usuario ya este viendo.
+  function sessionConnection(key: string): AgentConnection {
+    return {
+      ...agentConnection,
+      handle(action, args, signal) {
+        if (action === "show_terminal" && !visible && keys.includes(key)) layout = choose(layout, key);
+        return agentConnection.handle(action, args, signal);
+      },
+    };
+  }
 
   function select(key: string) {
     if (!keys.includes(key)) return;
@@ -98,31 +114,30 @@
     return mosaic?.tileElement(next) ?? null;
   }
 
-  function add(group = layout.focus, database = false, agent?: AgentKind): string {
+  function add(group = layout.focus, task: SessionTask = { kind: "shell" }): string {
     opened = open.length === 0 ? 1 : opened + 1;
-    const name = agent ? AGENT_NAMES[agent] : $t(database ? "workspace.terminal.database" : "workspace.terminal.local");
-    const label = opened === 1 || (agent && !open.some((s) => s.agent === agent)) ? name : `${name} (${opened})`;
+    const agent = "agent" in task ? AGENT_NAMES[task.agent] : null;
+    const name = agent ?? $t(task.kind === "database" ? "workspace.terminal.database" : "workspace.terminal.local");
+    const label = opened === 1 || (agent && !open.some((s) => s.label === agent)) ? name : `${name} (${opened})`;
     const key = String(nextKey++);
-    sessions = [...sessions, { key, label, info: null, database, agent }];
+    sessions = [...sessions, { key, label, info: null, task }];
     arrange({ ...layout, focus: group, member: { ...layout.member, [key]: group }, selected: { ...layout.selected, [group]: key } });
     return key;
   }
 
-  // El primer agente con sesion iniciada, en el grupo dado.
-  let findingAgent = false;
-  async function addAgent(group: string) {
-    if (findingAgent) return;
-    findingAgent = true;
-    try {
-      const ready = (await agentStatus()).find((item) => item.state === "ready");
-      // El grupo pudo cerrarse mientras tanto.
-      if (ready) add(leaves(layout.tree).includes(group) ? group : layout.focus, false, ready.agent);
-      else onerror($t("agent.noneReady"));
-    } catch (error) {
-      onerror(backendText(error));
-    } finally {
-      findingAgent = false;
+  // Su programa termino. Un inicio de sesion que salio bien sigue con su
+  // agente; un agente que falla al arrancar lo dice, porque su pestaña se va.
+  const FAILED_START_MS = 5000;
+  // Desde cuando corre el programa de cada una (preparar un agente tarda).
+  const runningSince = new Map<string, number>();
+  function ended(session: Session, code: number | null) {
+    const { task } = session;
+    if (!session.closing && task.kind === "login" && code === 0) add(layout.member[session.key], { kind: "agent", agent: task.agent });
+    if (!session.closing && task.kind === "agent" && code && Date.now() - (runningSince.get(session.key) ?? 0) < FAILED_START_MS) {
+      onerror($t("agent.failedStart", { agent: AGENT_NAMES[task.agent] }));
     }
+    runningSince.delete(session.key);
+    close(session.key);
   }
 
   function reorderSessions(group: string, from: number, to: number) {
@@ -233,7 +248,7 @@
   });
 
   $effect(() => {
-    if (visible) untrack(() => open.length === 0 && add(layout.focus, start === "database"));
+    if (visible) untrack(() => open.length === 0 && add(layout.focus, start));
     else pickerOpen = false;
   });
 </script>
@@ -270,10 +285,10 @@
                     onblur={() => finishRename(true)} />
                 {:else}
                   <button type="button" role="tab" class="tab-select" aria-selected={session.key === layout.selected[group]}
-                    use:tooltip={session.info && !session.agent ? `${session.info.shell} · ${session.info.cwd}` : session.label}
+                    use:tooltip={session.info?.shell ? `${session.info.shell} · ${session.info.cwd}` : session.label}
                     onclick={() => select(session.key)} ondblclick={() => startRename(session)}
                     onkeydown={(event) => event.key === "F2" && startRename(session)}>
-                    <span class="prompt" aria-hidden="true">&gt;_</span><span>{session.label}</span>
+                    {#if "agent" in session.task}<Bot size={12} aria-hidden="true" />{:else}<span class="prompt" aria-hidden="true">&gt;_</span>{/if}<span>{session.label}</span>
                   </button>
                 {/if}
                 <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: session.label })} onclick={() => close(session.key)}>
@@ -286,11 +301,12 @@
             <Plus size={13} aria-hidden="true" />
           </button>
           <button type="button" class="strip-button" aria-label={$t("workspace.terminal.newDatabase")}
-            use:tooltip={{ label: $t("workspace.terminal.newDatabase"), shortcut: databaseKeys }} onclick={() => add(group, true)}>
+            use:tooltip={{ label: $t("workspace.terminal.newDatabase"), shortcut: databaseKeys }} onclick={() => add(group, { kind: "database" })}>
             <Database size={13} aria-hidden="true" />
           </button>
-          <button type="button" class="strip-button" aria-label={$t("agent.open")} use:tooltip={$t("agent.open")} onclick={() => addAgent(group)}>
-            <Bot size={13} aria-hidden="true" />
+          <button type="button" class="strip-button" aria-label={$t("agent.open")}
+            use:tooltip={{ label: $t("agent.open"), shortcut: agentKeys }} onclick={onagent}>
+            <Bot size={14} aria-hidden="true" />
           </button>
           <button type="button" class="strip-button back" aria-label={$t("workspace.terminal.back", { keys: backKeys })}
             use:tooltip={$t("workspace.terminal.back", { keys: backKeys })} onclick={onback}>
@@ -312,9 +328,8 @@
     <div class="session-slot" use:sessionMount={bodies[layout.member[session.key]]}>
       <TerminalSession bind:this={views[session.key]}
         visible={visible && !session.closing && layout.selected[layout.member[session.key]] === session.key}
-        focused={visible && active === session.key} {profileId} database={session.database}
-        agent={session.agent} connection={agentConnection}
-        oninfo={(info) => (session.info = info)} onexit={() => close(session.key)} {onerror} />
+        focused={visible && !quiet && active === session.key} {profileId} task={session.task} connection={sessionConnection(session.key)}
+        oninfo={(info) => { session.info = info; runningSince.set(session.key, Date.now()); }} onexit={(code) => ended(session, code)} {onerror} />
     </div>
   {/each}
 </div>

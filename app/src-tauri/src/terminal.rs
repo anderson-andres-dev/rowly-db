@@ -199,6 +199,8 @@ fn shell_command(cwd: Option<String>) -> (CommandBuilder, String, String) {
 pub struct TerminalStart {
     cwd: Option<String>,
     client: Option<ClientTarget>,
+    /// En vez del shell, el inicio de sesion oficial de un agente.
+    login: Option<crate::services::agent_launch::Agent>,
 }
 
 /// La conexion a la que abre el cliente una terminal conectada (#107). La
@@ -511,8 +513,18 @@ pub async fn create_terminal(
     output: Channel<InvokeResponseBody>,
     exit: Channel<Option<u32>>,
 ) -> Result<TerminalInfo, Message> {
-    let TerminalStart { cwd, client } = start;
+    let TerminalStart { cwd, client, login } = start;
     let (command, shell, cwd) = match client {
+        None if login.is_some() => {
+            let command = tauri::async_runtime::spawn_blocking(move || {
+                login.and_then(crate::services::agent_launch::Agent::login)
+            })
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| Message::key("agent.missing"))?;
+            (command, String::new(), String::new())
+        }
         None => shell_command(cwd),
         // El cliente es el del motor de la conexion de esta ventana.
         Some(target) => {

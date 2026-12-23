@@ -25,6 +25,9 @@
   import { shortcuts } from "$lib/stores/shortcuts";
   import { createAgentActions } from "$lib/agent/actions";
   import type { AgentConnection } from "$lib/agent/bridge";
+  import { taskFor, type SessionTask } from "$lib/agent/tasks";
+  import { createAgentWorkspace } from "$lib/agent/workspace";
+  import AgentPicker from "$lib/components/AgentPicker.svelte";
 
   import { extractFromContext } from "$lib/editor/completionSource";
   import { queryHistory } from "$lib/stores/queryHistory";
@@ -69,7 +72,6 @@
     activateQueryConsole,
     createQueryConsole,
     ensureQueryConsole,
-    openTableConsole,
     executionForConsole,
     isQueryConsoleDirty,
     queryConsoles,
@@ -444,36 +446,42 @@
     else openTerminal();
   }
 
-  // La primera sesion que crea la terminal al abrirse: el shell, o el
-  // cliente de la base si se abrio con la terminal conectada (#107).
-  let terminalStart = $state<"shell" | "database">("shell");
+  // La primera sesion que crea la terminal al abrirse.
+  let terminalStart = $state<SessionTask>({ kind: "shell" });
+  let terminalQuiet = $state(false);
 
-  // Ctrl+Shift+D: una sesion del cliente de la base; si la terminal estaba
-  // cerrada, esa es su primera sesion.
-  function openDatabaseTerminal() {
-    if (terminalActive && terminalView) {
-      terminalView.addDatabase();
+  // Una sesion nueva de lo que sea: con la terminal ya cargada se agrega a
+  // las suyas, a la vista o no; si no, es la primera al abrirse.
+  function openSession(task: SessionTask) {
+    if (terminalView) {
+      terminalView.openSession(task);
+      openTerminal();
       terminalView.focus();
-      return;
-    }
-    openTerminal("database");
+    } else openTerminal(task);
   }
 
   // El icono de la fila: siempre la abre (abierta, la fila queda tapada).
-  function openTerminal(start: "shell" | "database" = "shell") {
+  function openTerminal(start: SessionTask = { kind: "shell" }, quiet = false) {
     if (terminalActive) return;
+    terminalQuiet = quiet;
     terminalStart = start;
     terminalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     terminalActive = true;
     if (!TerminalDock) void import("$lib/components/Terminal.svelte").then((module) => (TerminalDock = module.default));
   }
 
-  // Lo que un agente puede hacer en esta ventana, con su conexion actual.
+  // --- Agente ----------------------------------------------------------------
+  // Se elige en un modal y corre en una sesion de la terminal. Lo que puede
+  // hacer en esta ventana esta en lib/agent/actions.ts.
+  let agentPickerOpen = $state(false);
   const agentConnection: AgentConnection = {
-    handle: createAgentActions({
-      explorer: () => $databaseExplorer,
-      openTable: (schema, table) => openTableConsole(profileId, schema, table),
-    }),
+    handle: createAgentActions(
+      createAgentWorkspace({
+        profileId: () => profileId,
+        editor: (id) => editors[id],
+        showTerminal: () => openTerminal(undefined, true),
+      }),
+    ),
     generation: () => $databaseExplorer?.context.generation ?? null,
   };
 
@@ -487,7 +495,14 @@
 
 
   $effect(() =>
-    registerCommands("global", { "toggle-terminal": toggleTerminal, "new-database-terminal": openDatabaseTerminal }),
+    registerCommands("global", {
+      "toggle-terminal": toggleTerminal,
+      "new-database-terminal": () => openSession({ kind: "database" }),
+      "open-agent": () => {
+        if (document.querySelector("dialog[open]")) return false;
+        agentPickerOpen = true;
+      },
+    }),
   );
 
   // Ctrl+Tab y Ctrl+1..9 fuera del panel inferior y de la terminal: las
@@ -1647,6 +1662,7 @@
           <TerminalDock
             bind:this={terminalView}
             visible={terminalActive}
+            quiet={terminalQuiet}
             {profileId}
             onerror={notifyError}
             onback={closeTerminal}
@@ -1654,6 +1670,8 @@
             databaseKeys={shortcutKeys("new-database-terminal")}
             start={terminalStart}
             {agentConnection}
+            agentKeys={shortcutKeys("open-agent")}
+            onagent={() => (agentPickerOpen = true)}
           />
         {/if}
       {/snippet}
@@ -1661,6 +1679,14 @@
   </section>
   {/if}
 </div>
+
+{#if agentPickerOpen}
+  <AgentPicker
+    onpick={(agent, state) => openSession(taskFor(agent, state))}
+    onclose={() => (agentPickerOpen = false)}
+    onerror={notifyError}
+  />
+{/if}
 
 {#if tableDefinitionRequest}
   <TableDefinitionModal

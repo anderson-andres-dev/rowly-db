@@ -3,13 +3,28 @@
 // estado de ESTA ventana y llama al caso de uso que ya posee la operacion.
 // Rust ya valido la forma de la entrada (services/agent_tools.rs).
 import { AgentActionError, type AgentActionHandler } from "$lib/agent/bridge";
+import { tableStructure, workspaceContext } from "$lib/agent/context";
+import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+import type { QueryConsole } from "$lib/stores/queryConsoles";
 import type { DatabaseExplorer } from "$lib/types";
 
 // Lo que las acciones necesitan de la ventana.
 export interface AgentWorkspace {
   // null sin conexion.
   explorer(): DatabaseExplorer | null;
+  profile(): ConnectionProfile | null;
+  // Las pestañas de esta conexion: consolas, archivos y tablas.
+  tabs(): QueryConsole[];
+  activeTab(): string | null;
+  title(tab: QueryConsole): string;
+  // El texto de una consola, con lo ultimo escrito.
+  sql(id: string): string;
   openTable(schema: string, table: string): string;
+  createConsole(sql: string | null): string;
+  focusTab(id: string): void;
+  // Como una edicion del editor, que el usuario puede deshacer.
+  setSql(id: string, sql: string): Promise<void>;
+  showTerminal(): void;
 }
 
 export interface TableCandidate {
@@ -56,7 +71,42 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
     return explorer;
   }
 
+  function tab(id: string): QueryConsole {
+    const found = workspace.tabs().find((item) => item.id === id);
+    if (!found) throw new AgentActionError("not_found", "No tab with that id is open. Read the context again.", true);
+    return found;
+  }
+
   const actions: Record<string, Action> = {
+    get_workspace_context: () => workspaceContext(workspace),
+    describe_table({ schema, table }: { schema?: string; table: string }) {
+      const explorer = connected();
+      const target = resolveTable(explorer, table, schema);
+      const found = explorer.schemas
+        .find((objects) => objects.schema === target.schema)!
+        .tables.find((item) => item.name === target.table)!;
+      return tableStructure(target.schema, found);
+    },
+    create_console({ sql }: { sql?: string }) {
+      connected();
+      return { status: "created", tabId: workspace.createConsole(sql ?? null) };
+    },
+    async set_editor_sql({ tabId, sql }: { tabId: string; sql: string }) {
+      const target = tab(tabId);
+      if (target.table) throw new AgentActionError("not_a_console", "That tab shows a table and has no SQL editor.");
+      if (target.textPending) throw new AgentActionError("not_ready", "The text of that console is still loading.", true);
+      await workspace.setSql(tabId, sql);
+      return { status: "written", tabId };
+    },
+    focus_tab({ tabId }: { tabId: string }) {
+      tab(tabId);
+      workspace.focusTab(tabId);
+      return { status: "focused", tabId };
+    },
+    show_terminal() {
+      workspace.showTerminal();
+      return { status: "shown" };
+    },
     open_table({ schema, table }: { schema?: string; table: string }) {
       const target = resolveTable(connected(), table, schema);
       return { status: "opened", tabId: workspace.openTable(target.schema, target.table), ...target };

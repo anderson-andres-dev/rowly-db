@@ -133,6 +133,9 @@ pub struct ColumnInfo {
 pub struct ForeignKeyInfo {
     pub name: String,
     pub column: String,
+    /// Where the referenced table lives: it can be another schema, with a
+    /// table of the same name in this one.
+    pub referenced_schema: String,
     pub referenced_table: String,
     pub referenced_column: String,
 }
@@ -584,6 +587,7 @@ mod tests {
         table.foreign_keys.push(ForeignKeyInfo {
             name: "fk_orders_user".to_string(),
             column: "user_id".to_string(),
+            referenced_schema: "auth".to_string(),
             referenced_table: "users".to_string(),
             referenced_column: "id".to_string(),
         });
@@ -591,6 +595,7 @@ mod tests {
         let value = serde_json::to_value(&table).unwrap();
 
         assert_eq!(value["kind"], "materializedView");
+        assert_eq!(value["foreignKeys"][0]["referencedSchema"], "auth");
         assert_eq!(value["foreignKeys"][0]["referencedTable"], "users");
         assert!(value["keys"].as_array().unwrap().is_empty());
     }

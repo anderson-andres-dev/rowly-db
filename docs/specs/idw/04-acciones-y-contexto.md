@@ -52,11 +52,13 @@ F0 expone solo:
 F1 agrega:
 
 - `get_workspace_context()`.
-- `create_console()`.
-- `focus_console(consoleId)`.
-- `set_editor_sql(consoleId, sql)`.
+- `describe_table(schema, table)`.
+- `create_console(sql)`.
+- `set_editor_sql(tabId, sql)`.
 - `show_terminal()`.
 - `focus_tab(tabId)`.
+
+Decidido en F1: `focus_tab` cubre a `focus_console`, porque una consola es una pestaña y dos herramientas para lo mismo confunden al modelo. `describe_table` separa las columnas del contexto, que así cabe con catálogos grandes. `create_console` acepta el SQL para no necesitar dos llamadas.
 
 El movimiento de mosaicos se agrega solo después de extraer un caso de uso reversible de `Workspace.svelte`. F2 agrega `propose_query` y `run_query`. F3 y F4 agregan acciones de superficies y artefactos.
 

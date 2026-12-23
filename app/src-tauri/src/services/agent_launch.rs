@@ -13,7 +13,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 /// La variable con la capacidad de la sesion. Los argumentos solo la nombran.
@@ -68,8 +68,22 @@ impl Agent {
         }
     }
 
+    /// Su inicio de sesion, en una terminal: lo hace el propio CLI. Sin la
+    /// capacidad de ninguna sesion.
+    pub(crate) fn login(self) -> Option<CommandBuilder> {
+        let mut command = CommandBuilder::new(self.find()?);
+        command.args(match self {
+            Agent::Claude => ["auth", "login"].as_slice(),
+            Agent::Codex => ["login"].as_slice(),
+        });
+        crate::terminal::prepare(&mut command, None);
+        command.env("PATH", user_path());
+        Some(command)
+    }
+
     pub(crate) fn find(self) -> Option<PathBuf> {
-        find_program(self.program(), Some(user_path()))
+        find_program(self.program(), Some(&user_path()))
+            .or_else(|| find_program(self.program(), Some(&refresh_user_path())))
     }
 
     fn arguments(self, port: u16, codex: &CodexSetup) -> Vec<String> {
@@ -171,7 +185,7 @@ impl CodexSetup {
         let output = |args: &[&str]| {
             let mut command = Command::new(program);
             command.args(args);
-            let output = run(command, Some(user_path()), Duration::from_secs(8))?;
+            let output = run(command, Some(&user_path()), Duration::from_secs(8))?;
             (output.code == Some(0)).then_some(output.stdout)
         };
         // Sin plugins, como la sesion: los servidores que traen no existen en
@@ -292,20 +306,27 @@ fn wait(child: &mut std::process::Child, limit: Duration) -> Option<Option<i32>>
     }
 }
 
+static USER_PATH: Mutex<Option<OsString>> = Mutex::new(None);
+
 /// El PATH con el que el usuario encuentra sus programas. Una app abierta
 /// desde el escritorio no hereda el de su shell, y ahi es donde los
 /// instaladores ponen los CLI (`~/.local/bin`, mise, nvm, Homebrew). Se
-/// pregunta una vez, al abrir el agente por primera vez.
-fn user_path() -> &'static OsStr {
-    static PATH: OnceLock<OsString> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let own = crate::terminal::outside_app_image()
-            .into_iter()
-            .find(|(name, _)| name == "PATH")
-            .map_or_else(|| std::env::var_os("PATH"), |(_, kept)| kept)
-            .unwrap_or_default();
-        merge_paths(login_shell_path().as_deref(), &own)
-    })
+/// pregunta al abrir el agente por primera vez, y otra vez si falta un CLI:
+/// el instalador pudo agregar su carpeta con la app abierta.
+fn user_path() -> OsString {
+    let known = USER_PATH.lock().expect("user path mutex poisoned").clone();
+    known.unwrap_or_else(refresh_user_path)
+}
+
+fn refresh_user_path() -> OsString {
+    let own = crate::terminal::outside_app_image()
+        .into_iter()
+        .find(|(name, _)| name == "PATH")
+        .map_or_else(|| std::env::var_os("PATH"), |(_, kept)| kept)
+        .unwrap_or_default();
+    let path = merge_paths(login_shell_path().as_deref(), &own);
+    *USER_PATH.lock().expect("user path mutex poisoned") = Some(path.clone());
+    path
 }
 
 fn merge_paths(shell: Option<&OsStr>, own: &OsStr) -> OsString {
@@ -370,7 +391,7 @@ fn state_of(agent: Agent, program: &Path) -> AgentState {
     let exit = |args: &[&str]| {
         let mut command = Command::new(program);
         command.args(args);
-        run(command, Some(user_path()), Duration::from_secs(8)).and_then(|output| output.code)
+        run(command, Some(&user_path()), Duration::from_secs(8)).and_then(|output| output.code)
     };
     match exit(agent.status_args()) {
         Some(0) => AgentState::Ready,

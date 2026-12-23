@@ -501,6 +501,10 @@ async fn mysql_family_objects(engine: Engine, connector: &dyn DbConnector) {
     let primary = orders.keys.iter().find(|key| key.primary).expect("PK");
     assert_eq!(primary.columns, vec!["id", "line"]);
     assert_eq!(orders.foreign_keys[0].name, "fk_orders_customer");
+    assert_eq!(
+        orders.foreign_keys[0].referenced_schema,
+        table("customers").schema
+    );
     assert!(orders.indexes.iter().any(|index| index.name == "idx_total"));
     assert_eq!(orders.triggers[0].timing, "BEFORE");
     assert_eq!(orders.triggers[0].events, vec!["INSERT"]);

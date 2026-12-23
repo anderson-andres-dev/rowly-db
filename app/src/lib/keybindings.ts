@@ -28,6 +28,7 @@ export const TERMINAL_COMMANDS = new Set([
   ...TAB_NUMBERS.map((n) => `go-to-tab-${n}`),
   "new-terminal-session",
   "new-database-terminal",
+  "open-agent",
   "close-terminal-session",
   "rename-query-console",
   "tile-console",

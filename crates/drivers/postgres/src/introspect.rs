@@ -281,11 +281,12 @@ fn balanced(text: &str) -> bool {
 // (constraint_column_usage) can't, and cross-joins multi-column keys.
 const FOREIGN_KEYS_SQL: &str = "\
     SELECT c.relname::text, con.conname::text, a.attname::text, \
-           rc.relname::text, ra.attname::text \
+           rc.relname::text, ra.attname::text, rn.nspname::text \
     FROM pg_constraint con \
     JOIN pg_class c ON c.oid = con.conrelid \
     JOIN pg_namespace n ON n.oid = c.relnamespace \
     JOIN pg_class rc ON rc.oid = con.confrelid \
+    JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
     CROSS JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY AS k(attnum, refattnum, ord) \
     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum \
     JOIN pg_attribute ra ON ra.attrelid = con.confrelid AND ra.attnum = k.refattnum \
@@ -298,6 +299,7 @@ fn foreign_key_row(row: &PgRow) -> Result<(String, ForeignKeyInfo), DriverError>
         ForeignKeyInfo {
             name: get(row, 1)?,
             column: get(row, 2)?,
+            referenced_schema: get(row, 5)?,
             referenced_table: get(row, 3)?,
             referenced_column: get(row, 4)?,
         },

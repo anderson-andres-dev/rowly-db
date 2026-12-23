@@ -1346,7 +1346,10 @@
           "app/src-tauri/src/services/agent_launch.rs",
           "app/src-tauri/src/services/agent_tools.rs",
           "app/src-tauri/src/commands/agent.rs",
-          "app/src/lib/agent/"
+          "app/src/lib/agent/",
+          "app/src/lib/components/AgentPicker.svelte",
+          "app/src/lib/components/AgentLogo.svelte",
+          "app/src/lib/components/Loader.svelte"
         ],
         "docs": [
           "docs/ARCHITECTURE.md#the-ai-agent"

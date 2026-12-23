@@ -206,7 +206,8 @@ fn key_row(row: &MySqlRow) -> Result<KeyColumnRow, DriverError> {
 
 const FOREIGN_KEYS_SQL: &str = "\
     SELECT table_name AS tbl, constraint_name AS name, column_name AS col, \
-           referenced_table_name AS ref_tbl, referenced_column_name AS ref_col \
+           referenced_table_name AS ref_tbl, referenced_column_name AS ref_col, \
+           referenced_table_schema AS ref_schema \
     FROM information_schema.key_column_usage \
     WHERE table_schema = ? AND referenced_table_name IS NOT NULL \
     ORDER BY table_name, constraint_name, ordinal_position";
@@ -217,6 +218,7 @@ fn foreign_key_row(row: &MySqlRow) -> Result<(String, ForeignKeyInfo), DriverErr
         ForeignKeyInfo {
             name: text(row, 1)?,
             column: text(row, 2)?,
+            referenced_schema: text(row, 5)?,
             referenced_table: text(row, 3)?,
             referenced_column: text(row, 4)?,
         },

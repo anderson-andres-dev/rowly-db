@@ -9,7 +9,8 @@
   import { databaseClientTarget } from "$lib/stores/connection";
   import type { EditorPalette } from "$lib/theming/palettes";
   import { backendText } from "$lib/backend";
-  import { startAgentSession, type AgentConnection, type AgentKind } from "$lib/agent/bridge";
+  import { startAgentSession, type AgentConnection } from "$lib/agent/bridge";
+  import type { SessionTask } from "$lib/agent/tasks";
   import { ackTerminal, closeTerminal, createTerminal, resizeTerminal, writeTerminal, type TerminalInfo } from "$lib/terminal";
 
   // Una sesion de la terminal: su xterm y su shell. Oculta (visible = false)
@@ -19,8 +20,7 @@
     visible,
     focused = visible,
     profileId,
-    database = false,
-    agent,
+    task,
     connection,
     oninfo,
     onexit,
@@ -30,14 +30,12 @@
     focused?: boolean;
     // El shell arranca en la carpeta SQL de este perfil; sin ella, en HOME.
     profileId: string;
-    // En vez del shell, el cliente del motor conectado a la base (#107).
-    database?: boolean;
-    // En vez del shell, el CLI de un agente, unido a esta ventana.
-    agent?: AgentKind;
-    connection?: AgentConnection;
+    // Lo que corre: el shell, el cliente de la base o el CLI de un agente.
+    task: SessionTask;
+    connection: AgentConnection;
     oninfo: (info: TerminalInfo) => void;
-    // El shell termino (exit): el dueño quita la sesion.
-    onexit: () => void;
+    // El programa termino: el dueño quita la sesion. Su codigo, si lo dio.
+    onexit: (code: number | null) => void;
     onerror: (message: string) => void;
   } = $props();
 
@@ -144,6 +142,31 @@
     return true;
   }
 
+  // Deja `text` escrito en el shell cuando ya dibujo su linea de entrada: lo
+  // que llega antes se pierde o se ve dos veces.
+  function typeAhead(id: number, text: string) {
+    const quiet = 250;
+    const started = Date.now();
+    let seen = -1;
+    // Si el usuario empieza a escribir, la linea es suya.
+    let typing = false;
+    const input = term?.onKey(() => (typing = true));
+    const timer = setInterval(() => {
+      const received = term?.buffer.active.cursorX ?? 0;
+      if (destroyed || typing) return stop();
+      if ((received === 0 || received !== seen) && Date.now() - started < 5000) {
+        seen = received;
+        return;
+      }
+      stop();
+      void writeTerminal(id, text).catch(() => {});
+    }, quiet);
+    const stop = () => {
+      clearInterval(timer);
+      input?.dispose();
+    };
+  }
+
   onMount(async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
       import("@xterm/xterm"),
@@ -166,18 +189,18 @@
     });
     const opened = term;
     try {
-      const callbacks = { output: enqueueOutput, exit: () => onexit() };
-      if (agent && connection) {
+      const callbacks = { output: enqueueOutput, exit: (code: number | null) => onexit(code) };
+      if (task.kind === "agent") {
         // Sin la contraseña de la base: el agente solo llega a sus herramientas.
-        info = (await startAgentSession(agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
+        info = (await startAgentSession(task.agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
       } else {
-        const client = database ? await databaseClientTarget(profileId) : null;
+        const client = task.kind === "database" ? await databaseClientTarget(profileId) : null;
         const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
-        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, client);
+        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null });
       }
     } catch (error) {
       onerror(backendText(error));
-      onexit();
+      onexit(null);
       return;
     }
     if (destroyed) {
@@ -186,6 +209,7 @@
     }
     oninfo(info);
     const id = info.id;
+    if (task.kind === "shell" && task.typed) typeAhead(id, task.typed);
     opened.onData((data) => void writeTerminal(id, data).catch(() => {}));
     opened.onBinary((data) => void writeTerminal(id, data, true).catch(() => {}));
     opened.attachCustomKeyEventHandler(clipboardKeys);
