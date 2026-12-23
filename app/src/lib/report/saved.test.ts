@@ -33,7 +33,7 @@ vi.mock("./reports", async () => {
   };
 });
 
-const { openSaved, readStored, savedReports, saveSurface } = await import("./saved");
+const { openSaved, readStored, refreshSaved, savedReports, saveSurface } = await import("./saved");
 const { surfaces } = await import("./reports");
 const { isSaved } = await import("./surfaces");
 
@@ -54,6 +54,12 @@ it("guarda la definicion y lo elegido, nunca una fila", async () => {
   expect(JSON.stringify(disk.calls)).not.toContain("Secreta");
   // Otra vez sin cambios no crea otra version.
   await saveSurface(id, "p1");
+  expect(disk.calls.filter((call) => call.command === "save_report")).toHaveLength(1);
+});
+
+it("dos guardados seguidos son uno", async () => {
+  const { id } = await create();
+  await Promise.all([saveSurface(id, "p1"), saveSurface(id, "p1")]);
   expect(disk.calls.filter((call) => call.command === "save_report")).toHaveLength(1);
 });
 
@@ -99,6 +105,60 @@ it("si otra ventana la cambio, lo de aqui queda para guardarlo como copia", asyn
   await saveSurface(id, "p1");
   expect(disk.saved.manifest).toMatchObject({ title: "Mio", version: 1 });
   expect(disk.saved.manifest.id).not.toBe(first);
+});
+
+it("lo que otra ventana quito deja de decir que esta guardado", async () => {
+  const { id } = await create();
+  await saveSurface(id, "p1");
+  disk.saved = null;
+  await refreshSaved("p1");
+  expect(surfaces.find(id)!.saved).toBeNull();
+  await saveSurface(id, "p1");
+  expect(isSaved(surfaces.find(id)!)).toBe(true);
+});
+
+it("abrir dos veces seguidas abre una pestaña", async () => {
+  const { id } = await create();
+  await saveSurface(id, "p1");
+  surfaces.forget(id);
+  await Promise.all([openSaved(disk.saved.manifest), openSaved(disk.saved.manifest)]);
+  expect(Object.keys(get(surfaces))).toHaveLength(1);
+});
+
+it("si una ciudad guardada ya no existe, el mes guardado se conserva", async () => {
+  const { id } = await create();
+  await surfaces.setValues(id, { values: { month: "2026-02", city: "Quito" } });
+  await saveSurface(id, "p1");
+  surfaces.forget(id);
+  disk.saved.content.values.city = "Atlantida";
+  await openSaved(disk.saved.manifest);
+  expect(Object.values(get(surfaces))[0].values).toEqual({ month: "2026-02", city: null });
+});
+
+it("deshacer vuelve con la hora de aquella lectura y no cuenta como otra", async () => {
+  const { id, at } = await create();
+  await saveSurface(id, "p1");
+  await surfaces.setValues(id, { values: { month: "2026-02" } });
+  const before = uses().length;
+  surfaces.undo(id);
+  expect(surfaces.find(id)!.at).toBe(at);
+  surfaces.redo(id);
+  expect(uses()).toHaveLength(before);
+});
+
+it("un nombre escrito por el usuario se puede volver a leer", async () => {
+  const { id } = await create();
+  surfaces.rename(id, `Cobros\t2026 ${"a".repeat(47)}😀 y mas`);
+  const { title } = surfaces.find(id)!.definition;
+  expect(title).toBe(`Cobros 2026 ${"a".repeat(47)}`);
+  await saveSurface(id, "p1");
+  expect(readStored(disk.saved.content, STANDARD_LEXICAL).definition.title).toBe(title);
+  // Mientras carga, el nombre nuevo espera y no se pierde.
+  const loading = surfaces.setValues(id, { values: { month: "2026-03" } });
+  surfaces.rename(id, "Mientras carga");
+  await loading;
+  await Promise.resolve();
+  expect(surfaces.find(id)!.definition.title).toBe("Mientras carga");
 });
 
 it("un archivo tocado a mano se comprueba como lo del agente", () => {

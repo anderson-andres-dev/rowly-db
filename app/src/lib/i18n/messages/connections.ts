@@ -24,7 +24,7 @@ export default defineMessages({
     "landing.deleteLabel": "Eliminar {name}",
     "landing.deleteTitle": "Eliminar conexión",
     "delete.title": "¿Eliminar «{name}»?",
-    "delete.message": "También se borran su contraseña y sus consolas.",
+    "delete.message": "También se borran su contraseña y sus consolas. Sus reportes van a la papelera.",
     "delete.confirm": "Eliminar",
     "delete.failed": "No se pudo eliminar la conexión: {error}",
 
@@ -173,7 +173,7 @@ export default defineMessages({
     "landing.deleteLabel": "Delete {name}",
     "landing.deleteTitle": "Delete connection",
     "delete.title": "Delete “{name}”?",
-    "delete.message": "Its password and consoles are deleted too.",
+    "delete.message": "Its password and consoles are deleted too. Its reports go to the Trash.",
     "delete.confirm": "Delete",
     "delete.failed": "Could not delete the connection: {error}",
 
@@ -321,7 +321,7 @@ export default defineMessages({
     "landing.deleteLabel": "Excluir {name}",
     "landing.deleteTitle": "Excluir conexão",
     "delete.title": "Excluir “{name}”?",
-    "delete.message": "A senha e os consoles também são excluídos.",
+    "delete.message": "A senha e os consoles também são excluídos. Os relatórios vão para a lixeira.",
     "delete.confirm": "Excluir",
     "delete.failed": "Não foi possível excluir a conexão: {error}",
 
@@ -469,7 +469,7 @@ export default defineMessages({
     "landing.deleteLabel": "Supprimer {name}",
     "landing.deleteTitle": "Supprimer la connexion",
     "delete.title": "Supprimer « {name} » ?",
-    "delete.message": "Son mot de passe et ses consoles sont aussi supprimés.",
+    "delete.message": "Son mot de passe et ses consoles sont aussi supprimés. Ses rapports vont à la corbeille.",
     "delete.confirm": "Supprimer",
     "delete.failed": "Impossible de supprimer la connexion : {error}",
 
@@ -618,7 +618,7 @@ export default defineMessages({
     "landing.deleteLabel": "{name} löschen",
     "landing.deleteTitle": "Verbindung löschen",
     "delete.title": "„{name}“ löschen?",
-    "delete.message": "Passwort und Konsolen werden ebenfalls gelöscht.",
+    "delete.message": "Passwort und Konsolen werden ebenfalls gelöscht. Die Berichte kommen in den Papierkorb.",
     "delete.confirm": "Löschen",
     "delete.failed": "Die Verbindung konnte nicht gelöscht werden: {error}",
 

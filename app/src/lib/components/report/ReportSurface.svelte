@@ -17,7 +17,7 @@
   import { logPrint, saveHtml } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
   import { datasetsOf, type Parameter, type SurfaceNode } from "$lib/report/schema";
-  import { isEmpty, isSaved, monthParameter, type Surface, type Values } from "$lib/report/surfaces";
+  import { isEmpty, isSaved, monthParameter, previousOf, type Surface, type Values } from "$lib/report/surfaces";
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { tooltip } from "$lib/tooltip";
@@ -252,7 +252,7 @@
         {node}
         data={surface.data[node.dataset]}
         label={withUnit(partLabel(node.label, node.dataset), node.unit)}
-        previous={surface.compare && node.type === "barList" && !surface.data[node.dataset].truncated && !surface.previous[node.dataset]?.truncated ? (surface.previous[node.dataset] ?? null) : null}
+        previous={previousOf(surface, node.dataset)}
         before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale) : null}
       />
     {:else if node.type === "lineChart"}

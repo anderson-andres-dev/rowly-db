@@ -592,7 +592,8 @@
 <style>
   .schema-tree {
     display: flex;
-    height: 100%;
+    min-height: 0;
+    flex: 1;
     flex-direction: column;
     font-size: 0.8rem;
   }

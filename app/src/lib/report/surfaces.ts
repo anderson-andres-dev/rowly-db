@@ -17,7 +17,7 @@ import {
   type ReportDefinition,
   type SurfaceDefinition,
 } from "./schema";
-import { Invalid, usedNames } from "./validate";
+import { cleanTitle, Invalid, usedNames } from "./validate";
 
 export type Values = Record<string, ParameterValue>;
 
@@ -62,6 +62,9 @@ interface Content {
   source: number | null;
 }
 
+// Lo que se vio, con la hora en que se leyo.
+type Seen = Content & { at: number | null };
+
 // Lo que se pide antes de leerlo.
 type Target = Omit<Content, "data" | "previous" | "source">;
 
@@ -94,18 +97,31 @@ export interface Surface extends Content {
   touched: string[];
   // Recien creada: entra animada una vez.
   fresh: boolean;
-  past: Content[];
-  future: Content[];
+  past: Seen[];
+  future: Seen[];
   // El ultimo mes o filtro con datos, para volver desde uno vacio.
   full: Values | null;
   // Lo guardado en disco del que viene, y como era (contentKey).
-  saved: { id: string; version: number; key: string } | null;
+  saved: (OnDisk & { key: string }) | null;
+}
+
+// Cual es en disco, y de que conexion.
+export interface OnDisk {
+  id: string;
+  version: number;
+  profile: string;
 }
 
 // Lo que se guarda de un reporte: la definicion y lo elegido, nunca los datos.
 export type Stored = Pick<Content, "definition" | "values" | "compare" | "sources">;
 
 const contentKey = ({ definition, values, compare }: Stored) => JSON.stringify([definition, values, compare]);
+
+// Lo del mes anterior, solo si se compara y las dos lecturas estan enteras.
+export function previousOf(surface: Surface, dataset: string): Dataset | null {
+  const previous = surface.previous[dataset];
+  return surface.compare && previous && !previous.truncated && !surface.data[dataset].truncated ? previous : null;
+}
 
 // Lo que se ve es lo que hay en disco.
 export const isSaved = (surface: Surface) => surface.saved?.key === contentKey(surface);
@@ -262,6 +278,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, jobs.length) }, worker));
 
     const errors = definition.nodes.flatMap((node) => bindingErrors(node, data));
+    const gone: string[] = [];
     for (const parameter of definition.parameters) {
       if (parameter.type !== "choice" || !parameter.optionsFrom) continue;
       const { dataset, column } = parameter.optionsFrom;
@@ -270,9 +287,10 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
         errors.push(`parameters.${parameter.id}: the dataset "${dataset}" has no column "${column}".`);
       } else if (value !== null && !optionValues(data[dataset], column).includes(value)) {
         errors.push(`parameters.${parameter.id}: the value is not one of its options.`);
+        gone.push(parameter.id);
       }
     }
-    if (errors.length > 0) throw new Invalid(errors);
+    if (errors.length > 0) throw new Invalid(errors, errors.length === gone.length ? gone : []);
     return { ...target, data, previous, source: known && source === null ? known.source : source };
   }
 
@@ -303,7 +321,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
   }
 
-  const contentOf = ({ definition, values, compare, data, previous, sources, lexical, source }: Surface): Content => ({ definition, values, compare, data, previous, sources, lexical, source });
+  const contentOf = ({ definition, values, compare, data, previous, sources, lexical, source, at }: Surface): Seen => ({ definition, values, compare, data, previous, sources, lexical, source, at });
 
   // Lo nuevo pasa a verse; lo anterior queda para deshacer.
   function apply(id: string, content: Content, extra: Partial<Surface> = {}) {
@@ -389,7 +407,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       sources?: Surface["sources"];
       prepare?: () => Promise<unknown>;
       // Una guardada se abre con lo que tenia elegido.
-      stored?: Omit<Stored, "definition" | "sources"> & { id: string; version: number };
+      stored?: Omit<Stored, "definition" | "sources"> & OnDisk;
     } = {},
   ): Promise<Surface> {
     const id = tabs.open(definition);
@@ -401,7 +419,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       sources: options.sources ?? {},
       lexical: from.lexical(),
     };
-    const saved = stored ? { id: stored.id, version: stored.version, key: contentKey(target) } : null;
+    const saved = stored ? { id: stored.id, version: stored.version, profile: stored.profile, key: contentKey(target) } : null;
     const busy = { what: "create" as const, drawing: false, nodes: [], values: target.values, compare: target.compare };
     const surface: Surface = {
       ...target, id, data: {}, previous: {}, source: null, revision: 1, busy, notice: null, at: null, selected: null, touched: [], fresh: true,
@@ -412,9 +430,11 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       const { prepare, signal } = options;
       const draw = prepare && (() => (change(id, { busy: { ...busy, drawing: true } }), prepare()));
       const content = await run(id, target, { known: null, signal, prepare: draw }).catch((error: unknown) => {
-        // Lo que se habia elegido puede no estar ya en la base.
-        if (!stored || !(error instanceof Invalid)) throw error;
-        return run(id, { ...target, values: initialValues(definition) }, { known: null, signal, prepare: draw });
+        // Lo que se habia elegido puede no estar ya en la base. Lo demas queda.
+        if (!stored || !(error instanceof Invalid) || error.gone.length === 0) throw error;
+        const initial = initialValues(definition);
+        const values = { ...target.values, ...Object.fromEntries(error.gone.map((name) => [name, target.values[name] === initial[name] ? null : initial[name]])) };
+        return run(id, { ...target, values }, { known: null, signal, prepare: draw });
       });
       if (!find(id)) throw new Interrupted("closed");
       change(id, { ...content, busy: null, at: now(), full: isEmpty(content) ? null : content.values });
@@ -469,8 +489,15 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   // El usuario le cambia el nombre: es un cambio como otro.
   function rename(id: string, title: string) {
     const surface = find(id);
-    const name = title.trim().slice(0, 60);
-    if (!surface || surface.busy || name === "" || name === surface.definition.title) return;
+    const name = cleanTitle(title);
+    if (!surface || name === "" || name === surface.definition.title) return;
+    if (surface.busy) {
+      // Lo que se carga trae su titulo: el del usuario va despues.
+      const stop = store.subscribe((all) => {
+        if (!all[id]?.busy) queueMicrotask(() => (stop(), rename(id, title)));
+      });
+      return;
+    }
     change(id, {
       definition: { ...surface.definition, title: name },
       revision: surface.revision + 1,
@@ -481,8 +508,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   }
 
   // Quedo guardada como estaba al pedirlo; null si ya no hay nada en disco.
-  function setSaved(id: string, saved: { id: string; version: number } | null, stored?: Stored) {
-    change(id, { saved: saved && stored ? { ...saved, key: contentKey(stored) } : null });
+  function setSaved(id: string, saved: OnDisk | null, stored?: Stored) {
+    change(id, { saved: saved && stored ? { id: saved.id, version: saved.version, profile: saved.profile, key: contentKey(stored) } : null });
   }
 
   // Deshacer y rehacer vuelven a lo que se vio, con sus datos: no consultan.

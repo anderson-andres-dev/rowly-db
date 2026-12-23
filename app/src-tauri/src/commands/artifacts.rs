@@ -53,6 +53,10 @@ pub async fn write_report_html(
     app: tauri::AppHandle,
     path: String,
     contents: String,
+    replace: bool,
 ) -> Result<(), Message> {
-    on_disk(&app, move |_| artifacts::write_html(&path, &contents)).await
+    on_disk(&app, move |_| {
+        artifacts::write_html(&path, &contents, replace)
+    })
+    .await
 }

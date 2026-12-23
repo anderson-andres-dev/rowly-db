@@ -11,7 +11,7 @@ import { DRAWING_COLORS, drawingMarkup } from "./drawing";
 import { formatNumber, rowsLabel, variation, variationText, withUnit } from "./labels";
 import { monthName, shiftMonth } from "./periods";
 import type { CategoryNode, FiguresNode, IdeaIcon, LineChartNode, MetricNode, SurfaceNode } from "./schema";
-import { isEmpty, monthParameter, type Surface } from "./surfaces";
+import { isEmpty, isSaved, monthParameter, previousOf, type Surface } from "./surfaces";
 
 export interface ExportContext {
   locale: string;
@@ -81,7 +81,7 @@ function figures(node: FiguresNode, surface: Surface, { t, locale }: ExportConte
 
 // Con el mes anterior escrito: en papel la marca no tiene ayuda al pasar.
 function rank(node: CategoryNode, surface: Surface, { t, locale }: ExportContext): string {
-  const { all, old, share } = ranking(surface.data[node.dataset], surface.previous[node.dataset] ?? null, node);
+  const { all, old, share } = ranking(surface.data[node.dataset], previousOf(surface, node.dataset), node);
   const month = monthParameter(surface.definition);
   const before = month && surface.values[month.id] ? monthName(shiftMonth(surface.values[month.id]!, -1), locale, "short") : "";
   const row = (item: (typeof all)[number]) => {
@@ -138,7 +138,12 @@ function drawing(svg: string, alt: string, t: ExportContext["t"]): string {
   const still = drawn.markup
     .replace(/<style[\s\S]*?<\/style>/g, "")
     .replace(/var\(--([\w-]+)\)/g, (whole, name: keyof typeof COLORS) => COLORS[name] ?? whole)
-    .replace("<svg", `<svg width="${drawn.width}" height="${drawn.height}" font-family="${escapeHtml(FONT)}"`);
+    // Como imagen necesita su espacio de nombres, y su tamaño una sola vez.
+    .replace(/^<svg\b[^>]*>/, (root) =>
+      root
+        .replace(/\s(?:xmlns|width|height|font-family)="[^"]*"/g, "")
+        .replace("<svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${drawn.width}" height="${drawn.height}" font-family="${escapeHtml(FONT)}"`),
+    );
   return image(still, alt, drawn.width);
 }
 
@@ -157,7 +162,7 @@ function piece(node: SurfaceNode, surface: Surface, context: ExportContext): str
         (node.type === "lineChart" ? trend(node, surface, context) : node.type === "barList" ? rank(node, surface, context) : parts(node, surface, context))
       );
     case "drawing":
-      return label(node.label) + drawing(node.svg, node.alt, t);
+      return drawing(node.svg, node.alt, t);
     case "ideaSteps":
       return (
         `<p class="idea">${escapeHtml(node.title)}</p><ol class="steps">` +
@@ -255,7 +260,7 @@ export function reportPage(surface: Surface, context: ExportContext): Page {
     return value ? [item.type === "month" ? monthName(value, locale, "long", true) : value] : [];
   });
   const read = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(surface.at ?? Date.now());
-  const facts = [context.connection, read, ...(surface.saved ? [t("report.version", { version: surface.saved.version })] : [])];
+  const facts = [context.connection, read, ...(surface.saved && isSaved(surface) ? [t("report.version", { version: surface.saved.version })] : [])];
   return {
     title: definition.title,
     style: STYLE,
@@ -288,14 +293,18 @@ export async function printPage({ title, style, body }: Page): Promise<void> {
   await Promise.all([...root.querySelectorAll("img")].map((item) => item.decode().catch(() => {})));
   // El nombre que propone el dialogo para el PDF.
   const before = document.title;
+  const clean = () => {
+    window.removeEventListener("afterprint", clean);
+    document.title = before;
+    sheet.remove();
+  };
   document.title = title;
-  window.addEventListener(
-    "afterprint",
-    () => {
-      document.title = before;
-      sheet.remove();
-    },
-    { once: true },
-  );
-  window.print();
+  window.addEventListener("afterprint", clean);
+  try {
+    // En macOS lo abre Tauri, que contesta despues y puede fallar.
+    await (window.print() as void | Promise<void>);
+  } catch (error) {
+    clean();
+    throw error;
+  }
 }

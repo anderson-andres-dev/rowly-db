@@ -166,17 +166,33 @@ fn versions(dir: &Path) -> Vec<u32> {
     found
 }
 
-/// El manifest o, si no se lee o su version no esta, el de la ultima version
-/// sana. Una carpeta sin ninguna no estorba a las demas.
+/// Lo vigente. La ultima version manda: si un corte la dejo escrita sin
+/// anunciarla en el manifest, sale de ella. Una carpeta sin ninguna sana no
+/// estorba a las demas.
 fn manifest(dir: &Path) -> Option<Manifest> {
-    if let Some(manifest) = read_json::<Manifest>(&dir.join(MANIFEST))
-        && (manifest.format > FORMAT || version_file(dir, manifest.version).is_file())
+    let announced = read_json::<Manifest>(&dir.join(MANIFEST));
+    let versions = versions(dir);
+    if let Some(manifest) = announced
+        && (manifest.format > FORMAT || versions.first() == Some(&manifest.version))
     {
         return Some(manifest);
     }
-    versions(dir).into_iter().find_map(|version| {
-        read_json::<Version>(&version_file(dir, version)).map(|found| found.manifest)
-    })
+    latest(dir, &versions).map(|found| found.manifest)
+}
+
+/// La ultima version que se deja leer.
+fn latest(dir: &Path, versions: &[u32]) -> Option<Version> {
+    versions
+        .iter()
+        .find_map(|version| read_json(&version_file(dir, *version)))
+}
+
+/// Un reporte entero, por su ultima version sana.
+fn open(dir: &Path) -> Result<Option<Version>, Message> {
+    if manifest(dir).is_some_and(|manifest| manifest.format > FORMAT) {
+        return Err(Message::key("report.newerFormat"));
+    }
+    Ok(latest(dir, &versions(dir)))
 }
 
 /// Los guardados de una conexion, el ultimo primero.
@@ -200,7 +216,13 @@ pub(crate) fn list(root: &Path, profile: &str) -> Vec<Manifest> {
 fn restore(root: &Path, dir: &Path, id: &str) -> bool {
     match folder(root, id) {
         Ok(own) if own == dir => true,
-        Ok(own) => !own.exists() && fs::rename(dir, own).is_ok(),
+        Ok(own) => {
+            // Con el candado: quizas otra ventana lo esta mandando a la papelera.
+            let _writing = WRITING
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            !own.exists() && fs::rename(dir, own).is_ok()
+        }
         Err(_) => false,
     }
 }
@@ -224,11 +246,7 @@ fn trash_name(manifest: &Manifest) -> String {
 
 pub(crate) fn read(root: &Path, id: &str) -> Result<Version, Message> {
     let dir = folder(root, id)?;
-    let manifest = manifest(&dir).ok_or_else(|| Message::key("report.missing"))?;
-    if manifest.format > FORMAT {
-        return Err(Message::key("report.newerFormat"));
-    }
-    read_json(&version_file(&dir, manifest.version)).ok_or_else(|| Message::key("report.damaged"))
+    open(&dir)?.ok_or_else(|| Message::key("report.missing"))
 }
 
 pub(crate) fn save(root: &Path, request: SaveRequest) -> Result<Manifest, Message> {
@@ -236,14 +254,8 @@ pub(crate) fn save(root: &Path, request: SaveRequest) -> Result<Manifest, Messag
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = folder(root, &request.id)?;
-    let current = manifest(&dir);
+    let current = open(&dir)?.map(|found| found.manifest);
     let version = current.as_ref().map_or(0, |manifest| manifest.version);
-    if current
-        .as_ref()
-        .is_some_and(|manifest| manifest.format > FORMAT)
-    {
-        return Err(Message::key("report.newerFormat"));
-    }
     if version != request.base_version {
         return Err(Message::key("report.savedElsewhere"));
     }
@@ -277,7 +289,7 @@ pub(crate) fn save(root: &Path, request: SaveRequest) -> Result<Manifest, Messag
     fs::create_dir_all(&dir).map_err(|error| failure("files.saveFailed", &dir, error))?;
     let path = version_file(&dir, saved.manifest.version);
     write_whole(&path, &bytes).map_err(|error| failure("files.saveFailed", &path, error))?;
-    // Ya esta guardado: sin manifest, se lee de la version.
+    // Ya esta guardado: con el manifest viejo o sin el, manda la version.
     let _ = write_whole(
         &dir.join(MANIFEST),
         json!(saved.manifest).to_string().as_bytes(),
@@ -344,7 +356,7 @@ pub(crate) fn log(root: &Path, id: &str, used: &Use) -> Result<(), Message> {
 
 /// Un reporte exportado. La ruta la elige el usuario en el dialogo nativo, pero
 /// aqui solo se escribe HTML.
-pub(crate) fn write_html(path: &str, contents: &str) -> Result<(), Message> {
+pub(crate) fn write_html(path: &str, contents: &str, replace: bool) -> Result<(), Message> {
     let path = PathBuf::from(path);
     if !path.is_absolute() {
         return Err(Message::key("files.pathNotAbsolute"));
@@ -354,6 +366,9 @@ pub(crate) fn write_html(path: &str, contents: &str) -> Result<(), Message> {
         .is_some_and(|kind| kind.eq_ignore_ascii_case("html"))
     {
         return Err(Message::key("export.extensions").with("extensions", ".html"));
+    }
+    if !replace && path.exists() {
+        return Err(Message::key("files.alreadyExists").with("path", path.display()));
     }
     if contents.len() > MAX_HTML {
         return Err(Message::key("report.tooLarge"));
@@ -438,6 +453,17 @@ mod tests {
         assert_eq!(save(&root.0, request("a", 1, "Tres")).unwrap().version, 3);
         assert_eq!(read(&root.0, "a").unwrap().content["title"], "Tres");
         assert!(!dir.join("v2.json.tmp").exists());
+        // Una version escrita que no llego a anunciarse en el manifest cuenta.
+        let old = fs::read(dir.join(MANIFEST)).unwrap();
+        assert_eq!(save(&root.0, request("a", 3, "Cuatro")).unwrap().version, 4);
+        fs::write(dir.join(MANIFEST), old).unwrap();
+        assert_eq!(list(&root.0, "p1").len(), 2);
+        assert_eq!(read(&root.0, "a").unwrap().content["title"], "Cuatro");
+        // Y si se daña la vigente, queda la anterior, y se puede seguir.
+        fs::write(version_file(&dir, 4), "{").unwrap();
+        assert_eq!(read(&root.0, "a").unwrap().manifest.version, 3);
+        assert_eq!(save(&root.0, request("a", 3, "Cinco")).unwrap().version, 5);
+        fs::remove_file(version_file(&dir, 5)).unwrap();
         // Sin nada que leer, no estorba a los demas.
         fs::remove_file(version_file(&dir, 3)).unwrap();
         fs::remove_file(version_file(&dir, 1)).unwrap();
@@ -529,12 +555,13 @@ mod tests {
         for id in ["", "..", "../a", "a/b", "a.b", "a\\b"] {
             assert!(save(&root.0, request(id, 0, "x")).is_err(), "{id}");
         }
-        assert!(write_html("reporte.html", "").is_err());
+        assert!(write_html("reporte.html", "", true).is_err());
         let path = root.0.join("reporte.sh");
-        assert!(write_html(&path.to_string_lossy(), "").is_err());
+        assert!(write_html(&path.to_string_lossy(), "", true).is_err());
         fs::create_dir_all(&root.0).unwrap();
         let path = root.0.join("reporte.HTML");
-        write_html(&path.to_string_lossy(), "<p>hola").unwrap();
+        write_html(&path.to_string_lossy(), "<p>hola", false).unwrap();
+        assert!(write_html(&path.to_string_lossy(), "otro", false).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "<p>hola");
         assert_eq!(fs::read_dir(&root.0).unwrap().count(), 1);
     }

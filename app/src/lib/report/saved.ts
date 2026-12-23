@@ -25,16 +25,33 @@ export interface SavedReport {
 
 export const savedReports = writable<{ profileId: string | null; items: SavedReport[] }>({ profileId: null, items: [] });
 
+// Una lista pedida antes de guardar no cuenta lo guardado: solo vale la ultima.
+let turn = 0;
+
 export async function refreshSaved(profileId: string): Promise<void> {
+  const mine = ++turn;
   if (get(savedReports).profileId !== profileId) savedReports.set({ profileId, items: [] });
   const items = await invoke<SavedReport[]>("list_saved_reports", { profile: profileId });
-  // Si mientras tanto cambio la conexion, esta lista ya no es la suya.
-  savedReports.update((state) => (state.profileId === profileId ? { profileId, items } : state));
+  if (mine !== turn) return;
+  savedReports.set({ profileId, items });
+  // Lo que otra ventana mando a la papelera ya no esta guardado.
+  for (const { id, saved } of Object.values(get(surfaces))) {
+    if (saved?.profile === profileId && !items.some((item) => item.id === saved.id)) surfaces.setSaved(id, null);
+  }
 }
 
 const storedOf = ({ definition, values, compare, sources }: Surface): Stored => ({ definition, values, compare, sources });
 
-export async function saveSurface(id: string, profileId: string): Promise<void> {
+// Un guardado a la vez por reporte: dos seguidos partirian de la misma version.
+const saving = new Map<string, Promise<void>>();
+
+export function saveSurface(id: string, profileId: string): Promise<void> {
+  const running = saving.get(id) ?? write(id, profileId).finally(() => saving.delete(id));
+  saving.set(id, running);
+  return running;
+}
+
+async function write(id: string, profileId: string): Promise<void> {
   const surface = surfaces.find(id);
   if (!surface || surface.busy?.what === "create" || isSaved(surface)) return;
   const stored = storedOf(surface);
@@ -49,6 +66,7 @@ export async function saveSurface(id: string, profileId: string): Promise<void> 
         content: stored,
       },
     });
+    turn++;
     surfaces.setSaved(id, saved, stored);
   } catch (error) {
     // Otra ventana lo guardo o lo quito: lo de aqui no se pierde, y volver a
@@ -80,7 +98,15 @@ export function readStored(content: unknown, lexical: SqlLexical): Stored {
   return { definition, values, compare: content.compare === true, sources: Object.fromEntries(sources) };
 }
 
-export async function openSaved(item: SavedReport): Promise<void> {
+const opening = new Map<string, Promise<void>>();
+
+export function openSaved(item: SavedReport): Promise<void> {
+  const running = opening.get(item.id) ?? readAndOpen(item).finally(() => opening.delete(item.id));
+  opening.set(item.id, running);
+  return running;
+}
+
+async function readAndOpen(item: SavedReport): Promise<void> {
   const open = Object.values(get(surfaces)).find((surface) => surface.saved?.id === item.id);
   if (open) {
     activateQueryConsole(item.profile, open.id);
@@ -98,7 +124,7 @@ export async function openSaved(item: SavedReport): Promise<void> {
   try {
     await surfaces.create(definition, {
       sources,
-      stored: { id: manifest.id, version: manifest.version, values, compare },
+      stored: { id: manifest.id, version: manifest.version, profile: item.profile, values, compare },
       prepare: charts ? () => import("./chart") : undefined,
     });
   } catch (error) {
@@ -112,8 +138,13 @@ export async function openSaved(item: SavedReport): Promise<void> {
 
 export async function trashSaved(item: SavedReport): Promise<void> {
   await invoke("trash_saved_report", { id: item.id });
-  for (const surface of Object.values(get(surfaces))) if (surface.saved?.id === item.id) surfaces.setSaved(surface.id, null);
   await refreshSaved(item.profile);
+}
+
+// Los de una conexion que se elimina: sin ella no hay desde donde abrirlos.
+export async function trashAllSaved(profileId: string): Promise<void> {
+  const items = await invoke<SavedReport[]>("list_saved_reports", { profile: profileId });
+  for (const { id } of items) await invoke("trash_saved_report", { id });
 }
 
 // --- Usos ------------------------------------------------------------------
@@ -127,13 +158,15 @@ function log(surface: Surface, event: "run" | "html" | "print", error: string | 
   invoke("log_report_use", { id: surface.saved.id, used }).catch(() => {});
 }
 
-const seen = new Map<string, { at: number | null; notice: unknown }>();
+// Deshacer vuelve a una hora anterior: solo cuenta una lectura mas nueva.
+const seen = new Map<string, { at: number; notice: unknown }>();
 surfaces.subscribe((all) => {
   for (const id of seen.keys()) if (!all[id]) seen.delete(id);
   for (const surface of Object.values(all)) {
     const last = seen.get(surface.id);
-    seen.set(surface.id, { at: surface.at, notice: surface.notice });
-    if (surface.at !== null && surface.at !== (last?.at ?? null)) log(surface, "run");
+    const at = Math.max(surface.at ?? 0, last?.at ?? 0);
+    seen.set(surface.id, { at, notice: surface.notice });
+    if (at > (last?.at ?? 0)) log(surface, "run");
     else if (surface.notice && surface.notice !== last?.notice) log(surface, "run", surface.notice.kind);
   }
 });
@@ -144,7 +177,9 @@ export async function saveHtml(surface: Surface, page: () => Promise<{ page: Pag
   const path = await save({ title: translate("report.saveHtml"), defaultPath: `${name}.html`, filters: [{ name: "HTML", extensions: ["html"] }] });
   if (!path) return false;
   const { html } = await page();
-  await invoke("write_report_html", { path: /\.html$/i.test(path) ? path : `${path}.html`, contents: html });
+  // El dialogo ya pregunto si se reemplaza, salvo que la extension la ponga yo.
+  const named = /\.html$/i.test(path);
+  await invoke("write_report_html", { path: named ? path : `${path}.html`, contents: html, replace: named });
   log(surface, "html");
   return true;
 }

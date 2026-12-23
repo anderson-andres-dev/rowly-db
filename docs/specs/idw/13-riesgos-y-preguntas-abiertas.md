@@ -166,10 +166,12 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 - **Un archivo dañado** no estorba a los demás. Se usa la última versión sana; si no hay ninguna, no aparece en la lista y su carpeta queda en disco.
 - **Al abrir** se comprueba la definición como si viniera del agente y se vuelve a consultar. Un valor elegido que ya no existe vuelve al inicial.
 - **Dónde se ven.** Bajo el explorador, solo los de esa conexión y solo si hay alguno. La maqueta no mostraba esta lista.
+- **Al eliminar una conexión**, sus reportes van a la papelera y el diálogo lo dice.
+- **Un reporte borrado en otra ventana** deja de decir «Guardado» en esta.
 - **Cerrar sin guardar** no pregunta: un reporte es una vista de datos que se puede volver a pedir.
-- **Exportar** toma lo que se ve, guardado o no. Va siempre en claro, con el nombre de la conexión, la fecha de lectura y la versión si la hay. No lleva SQL, host ni usuario.
+- **Exportar** toma lo que se ve, guardado o no. Va siempre en claro, con el nombre de la conexión, la fecha de lectura y la versión, si lo que se ve es lo guardado. Un reporte no lleva su SQL; la explicación de una consulta sí lleva los fragmentos que explica, porque son su contenido. Nunca host ni usuario.
 - **Ranking largo.** El HTML trae el resto plegado; en papel queda «+N más».
-- **Imprimir** usa `window.print()` en la misma ventana, con una hoja aparte que solo existe en papel. Una ventana dedicada necesitaría permisos propios. El PDF lo crea el diálogo del sistema.
+- **Imprimir** usa `window.print()` en la misma ventana, con una hoja aparte que solo existe en papel. Una ventana dedicada necesitaría permisos propios. En macOS lo abre Tauri con el permiso `core:webview:allow-print`. El PDF lo crea el diálogo del sistema.
 - **Registro de exportación.** Se anota junto al reporte guardado, sin la ruta del archivo: puede llevar nombres privados. Abrir el diálogo de impresión cuenta como impresión, porque el sistema no dice si se canceló.
 
 ## Contradicciones detectadas

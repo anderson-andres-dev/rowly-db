@@ -65,11 +65,16 @@ it("dice lo mismo que la pantalla: valores, periodo y lo que falta", async () =>
 });
 
 it("un dibujo va como imagen, quieto y con los colores claros", async () => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><style>.a{opacity:0}</style><rect class="a" x="10" y="10" width="80" height="40" fill="var(--accent)"/></svg>`;
+  for (const root of [`viewBox="0 0 400 200"`, `xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200"`]) {
+  const svg = `<svg ${root}><style>.a{opacity:0}</style><rect class="a" x="10" y="10" width="80" height="40" fill="var(--accent)"/></svg>`;
   const surface = await surfaceOf("explanation", { title: "Idea", nodes: [{ id: "d", type: "drawing", label: "Dibujo", svg, alt: "Una caja", evidence: "simulated" }] });
   const { page } = read(reportPage(surface, context).body);
   const source = decodeURIComponent(page.querySelector("img")!.getAttribute("src")!);
   expect(source).not.toMatch(/<style|var\(/);
   expect(source).toMatch(/fill="#/);
+  // Un SVG suelto sin espacio de nombres o con atributos repetidos no se ve.
+  const tag = source.match(/^data:[^,]+,(<svg[^>]*>)/)![1];
+  for (const name of ["xmlns", "width", "height", "viewBox"]) expect(tag.split(` ${name}="`)).toHaveLength(2);
   expect(page.querySelector(".note")!.textContent).toBe("Ejemplo simulado");
+  }
 });
