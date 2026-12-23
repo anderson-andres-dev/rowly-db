@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 159,
-    "tests": 1624,
+    "files": 160,
+    "tests": 1627,
     "ignored": 32,
     "byDecision": {
-      "keep": 159,
+      "keep": 160,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 152,
+      "pr": 153,
       "engine-pr": 7,
       "manual": 0,
       "release": 0
@@ -445,7 +445,7 @@
       "path": "app/src/lib/agent/actions.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/agent/actions.ts",
-      "property": "open_table abre la unica tabla visible con ese nombre; ambigua, oculta, inexistente o sin conexion no cambia nada",
+      "property": "las acciones del agente solo tocan pestañas de su ventana, un destino ambiguo no cambia nada y el contexto no lleva servidor, usuario, rutas, filtros ni SQL ajeno",
       "risk": "P1",
       "gate": "pr",
       "decision": "keep",
@@ -455,6 +455,8 @@
       "environment": "node",
       "dependencies": [
         "actions",
+        "stores/connectionProfiles",
+        "stores/queryConsoles",
         "types"
       ],
       "external": [
@@ -476,6 +478,26 @@
       "environment": "node",
       "dependencies": [
         "bridge"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/tasks.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/tasks.ts",
+      "property": "elegir un agente abre, inicia sesion o deja escrito el comando oficial, que nunca se ejecuta solo",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "tasks"
       ],
       "external": [
         "vitest"

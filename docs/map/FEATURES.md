@@ -57,8 +57,8 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Domain: `backend`
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
-- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/Loader.svelte`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/tasks.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 

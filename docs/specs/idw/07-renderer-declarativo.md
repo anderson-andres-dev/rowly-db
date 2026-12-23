@@ -14,7 +14,7 @@ Este spec cubre esquema, validación, catálogo, tokens, composición, diagramas
 - No existe todavía una dependencia de gráficos en `app/package.json:17-48`. El MVP agrega Apache ECharts 6.1.0 (Apache-2.0).
 - Los tokens semánticos, de espacio, radio, movimiento y tipografía existen en `app/src/lib/styles/tokens.css:26-114`.
 - `DataGrid` virtualiza filas y limita el DOM a lo visible más un margen en `app/src/lib/components/results/DataGrid.svelte:148-165`.
-- La CSP de la app está desactivada actualmente en `app/src-tauri/tauri.conf.json:27-29`. Por eso el MVP no ejecuta JavaScript del modelo y aísla su marcado.
+- La app tiene una CSP estricta desde F1. Aun así, el MVP no ejecuta JavaScript del modelo y aísla su marcado.
 
 ## Contrato
 

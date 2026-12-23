@@ -223,6 +223,7 @@
         "app/src/lib/agent/**",
         "app/src/lib/terminal.ts",
         "app/src/lib/components/Terminal*.svelte",
+        "app/src/lib/components/Agent*.svelte",
         "app/src/lib/sessionMount.ts",
         "app/src-tauri/Cargo.toml"
       ],

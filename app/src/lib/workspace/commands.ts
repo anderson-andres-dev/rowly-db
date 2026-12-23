@@ -75,6 +75,8 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "close-terminal-session", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+W" },
   // Abre la terminal si hace falta, con una sesion de psql/mysql conectada (#107).
   { id: "new-database-terminal", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+D" },
+  // El selector de agentes (AgentPicker.svelte).
+  { id: "open-agent", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+A" },
   { id: "execute-query", zone: "editor", group: "editor", defaultKeys: "Ctrl+Enter" },
   { id: "execute-script", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+Enter" },
   // Solo toma la tecla mientras corre una consulta; si no, Esc sigue su

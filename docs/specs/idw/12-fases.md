@@ -62,7 +62,7 @@ Convertir el circuito en un broker con ciclo de vida estable y acciones de works
 - Registro de sesiones y solicitudes pendientes.
 - Vínculo con ventana y generación de conexión.
 - Contexto mínimo.
-- `create_console`, `focus_console`, `set_editor_sql`, `show_terminal` y `focus_tab`.
+- `describe_table`, `create_console`, `set_editor_sql`, `show_terminal` y `focus_tab`.
 - Casos de uso extraídos de `Workspace.svelte`.
 - Respuesta única por solicitud, cancelación y timeout.
 - Revisión de CSP y capabilities por ventana.

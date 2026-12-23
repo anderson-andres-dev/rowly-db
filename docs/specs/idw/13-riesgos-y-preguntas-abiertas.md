@@ -54,7 +54,7 @@ Mitigación: fijar una release publicada en F0, elevar toolchains y ejecutar tod
 
 ### HTML y JavaScript generado
 
-La CSP actual es nula en `app/src-tauri/tauri.conf.json:27-29`. La capability por defecto permite WebViews, diálogos, portapapeles y apertura de URL en `app/src-tauri/capabilities/default.json:4-20`. Un iframe con scripts tampoco limita de forma fiable CPU y memoria.
+La CSP era nula; F1 la activó, sin scripts en línea ni orígenes remotos. La capability por defecto permite WebViews, diálogos, portapapeles y apertura de URL en `app/src-tauri/capabilities/default.json:4-20`. Un iframe con scripts tampoco limita de forma fiable CPU y memoria.
 
 Mitigación: el MVP no ejecuta JavaScript del modelo. HTML, CSS y SVG van solo en `drawing`, limpios y en un marco sin scripts, según [07](07-renderer-declarativo.md). JavaScript sigue en F5 con spec, CSP, capabilities mínimas y harness adversarial.
 

@@ -30,17 +30,18 @@ export interface ClientTarget {
 }
 
 // `cwd`: la carpeta SQL del perfil; sin ella (o si ya no existe), HOME.
-// Con `client`, en vez del shell corre el cliente del motor conectado.
+// `program`: en vez del shell, el cliente del motor conectado o el inicio de
+// sesion del CLI de un agente.
 export function createTerminal(
   cols: number,
   rows: number,
   cwd: string | null,
   callbacks: TerminalCallbacks,
-  client: ClientTarget | null = null,
+  program: { client: ClientTarget | null; login: string | null } = { client: null, login: null },
 ): Promise<TerminalInfo> {
   const output = new Channel<ArrayBuffer>((bytes) => callbacks.output(new Uint8Array(bytes)));
   const exit = new Channel<number | null>((code) => callbacks.exit(code));
-  return invoke<TerminalInfo>("create_terminal", { cols, rows, start: { cwd, client }, output, exit });
+  return invoke<TerminalInfo>("create_terminal", { cols, rows, start: { cwd, ...program }, output, exit });
 }
 
 // Lo que produce xterm, tal cual. `binary`: lo de `onBinary`, un byte por

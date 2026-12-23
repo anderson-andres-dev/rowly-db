@@ -323,6 +323,18 @@
     view.focus();
   }
 
+  // Cambia todo el texto sin tomar el foco (el agente escribe mientras el
+  // usuario esta en la terminal). Es una edicion mas: Ctrl+Z la deshace.
+  export function replaceText(text: string) {
+    if (!view) return;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+      selection: EditorSelection.cursor(0),
+      userEvent: "input.agent",
+    });
+    flushText();
+  }
+
   // El texto sale hacia `value`/onchange con un retraso, no en cada tecla:
   // convertir un documento de 30 MB a string cuesta ~100 ms. Antes de
   // guardar o cerrar, el store pide el texto ya (flushConsoleTexts).

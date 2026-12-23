@@ -68,6 +68,19 @@ impl Agent {
         }
     }
 
+    /// Su inicio de sesion, en una terminal: lo hace el propio CLI. Sin la
+    /// capacidad de ninguna sesion.
+    pub(crate) fn login(self) -> Option<CommandBuilder> {
+        let mut command = CommandBuilder::new(self.find()?);
+        command.args(match self {
+            Agent::Claude => ["auth", "login"].as_slice(),
+            Agent::Codex => ["login"].as_slice(),
+        });
+        crate::terminal::prepare(&mut command, None);
+        command.env("PATH", user_path());
+        Some(command)
+    }
+
     pub(crate) fn find(self) -> Option<PathBuf> {
         find_program(self.program(), Some(user_path()))
     }

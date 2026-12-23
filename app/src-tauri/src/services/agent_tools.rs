@@ -48,28 +48,114 @@ fn object(properties: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
 }
 
+/// Declara la entrada de una herramienta: lo que sobra se rechaza.
+macro_rules! input {
+    ($name:ident { $($field:ident $(as $wire:literal)? : $type:ty),* $(,)? }) => {
+        #[derive(Deserialize, Serialize)]
+        #[serde(deny_unknown_fields)]
+        struct $name {
+            $($(#[serde(rename = $wire)])? $field: $type,)*
+        }
+    };
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct OpenTable {
+struct Table {
     #[serde(skip_serializing_if = "Option::is_none")]
     schema: Option<String>,
     table: String,
 }
 
-pub(crate) const TOOLS: &[Tool] = &[Tool {
-    name: "open_table",
-    description: "Opens a table or view in a Rowly DB tab, or focuses the tab that already shows it. \
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct NewConsole {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sql: Option<String>,
+}
+
+input!(Nothing {});
+input!(Tab { tab_id as "tabId": String });
+input!(EditorSql { tab_id as "tabId": String, sql: String });
+
+fn text(description: &str) -> Value {
+    json!({ "type": "string", "description": description })
+}
+
+fn table_schema() -> Value {
+    object(
+        json!({ "schema": { "type": "string" }, "table": { "type": "string" } }),
+        &["table"],
+    )
+}
+
+pub(crate) const TOOLS: &[Tool] = &[
+    Tool {
+        name: "get_workspace_context",
+        description: "What this window has open: the connection (engine, database, environment), the \
+visible schemas with their table names, the tabs with their ids, and the SQL of the active console. \
+Never rows. Read it before acting on \"this\" or on something you have not seen.",
+        schema: || object(json!({}), &[]),
+        check: typed::<Nothing>,
+        read_only: true,
+    },
+    Tool {
+        name: "describe_table",
+        description: "Columns, types, keys and foreign keys of a table or view. Read it before writing \
+SQL: a column name is not evidence of its meaning or uniqueness.",
+        schema: table_schema,
+        check: typed::<Table>,
+        read_only: true,
+    },
+    Tool {
+        name: "open_table",
+        description: "Opens a table or view in a Rowly DB tab, or focuses the tab that already shows it. \
 Returns the tab id, never rows. Without a schema, a name that exists in several schemas returns the \
 candidates and opens nothing.",
-    schema: || {
-        object(
-            json!({ "schema": { "type": "string" }, "table": { "type": "string" } }),
-            &["table"],
-        )
+        schema: table_schema,
+        check: typed::<Table>,
+        read_only: true,
     },
-    check: typed::<OpenTable>,
-    read_only: true,
-}];
+    Tool {
+        name: "create_console",
+        description: "Creates a SQL console, optionally with SQL written in it. It does not run it.",
+        schema: || object(json!({ "sql": { "type": "string" } }), &[]),
+        check: typed::<NewConsole>,
+        read_only: false,
+    },
+    Tool {
+        name: "set_editor_sql",
+        description: "Replaces the SQL of an open console. It does not run it, and the user can undo it. \
+Prefer create_console unless the user asked to change that text.",
+        schema: || {
+            object(
+                json!({ "tabId": text("Id from get_workspace_context"), "sql": { "type": "string" } }),
+                &["tabId", "sql"],
+            )
+        },
+        check: typed::<EditorSql>,
+        read_only: false,
+    },
+    Tool {
+        name: "focus_tab",
+        description: "Brings an open tab to the front: a console, a file or a table.",
+        schema: || {
+            object(
+                json!({ "tabId": text("Id from get_workspace_context") }),
+                &["tabId"],
+            )
+        },
+        check: typed::<Tab>,
+        read_only: true,
+    },
+    Tool {
+        name: "show_terminal",
+        description: "Shows the terminal panel where the user talks to you.",
+        schema: || object(json!({}), &[]),
+        check: typed::<Nothing>,
+        read_only: true,
+    },
+];
 
 pub(crate) async fn call(
     tool: &Tool,
