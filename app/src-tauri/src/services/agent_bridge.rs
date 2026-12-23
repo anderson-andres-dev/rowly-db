@@ -33,6 +33,8 @@ use tokio_util::sync::CancellationToken;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 /// Acciones esperando a la ventana a la vez, por sesion.
 const MAX_PENDING: usize = 16;
+/// Conexiones abiertas a la vez, por sesion: un CLI usa dos o tres.
+const MAX_CONNECTIONS: usize = 32;
 
 /// El estado de la app visto desde una tarea del servidor MCP. En la app es el
 /// `AppHandle`; en las pruebas, un `AppState` propio.
@@ -51,6 +53,8 @@ pub(crate) enum AgentEvent {
         id: u64,
         action: &'static str,
         args: Value,
+        /// La conexion para la que se pidio: la ventana no la atiende con otra.
+        generation: Option<u64>,
     },
     /// La accion ya no espera respuesta: la cancelo el CLI o vencio.
     Cancelled { id: u64 },
@@ -298,6 +302,7 @@ pub(crate) async fn ask_window(
         id: request,
         action,
         args,
+        generation,
     }) {
         return Err(session_closed());
     }
@@ -312,12 +317,29 @@ pub(crate) async fn ask_window(
     }
 }
 
-/// Abre una sesion para `window`: su listener, su capacidad y su canal.
-pub(crate) async fn open(
-    host: Arc<dyn Host>,
+/// Registra una sesion de `window`, antes de buscar nada para ella: si la
+/// ventana se cierra mientras el CLI arranca, `close_window` ya la encuentra.
+pub(crate) fn register(
+    app: &AppState,
     window: &str,
     send: impl Fn(AgentEvent) -> bool + Send + Sync + 'static,
-) -> std::io::Result<Access> {
+) -> u64 {
+    let session = app.agents.next_id();
+    app.agents.lock().insert(
+        session,
+        Session {
+            window: window.to_string(),
+            send: Arc::new(send),
+            pending: HashMap::new(),
+            stop: CancellationToken::new(),
+            ready: false,
+        },
+    );
+    session
+}
+
+/// Abre la puerta de una sesion registrada: su listener y su capacidad.
+pub(crate) async fn listen(host: Arc<dyn Host>, session: u64) -> std::io::Result<Access> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let port = listener.local_addr()?.port();
     let token: String = rand::random::<[u8; 32]>()
@@ -325,18 +347,13 @@ pub(crate) async fn open(
         .map(|byte| format!("{byte:02x}"))
         .collect();
     let expected: [u8; 32] = Sha256::digest(token.as_bytes()).into();
-    let stop = CancellationToken::new();
-    let session = host.app().agents.next_id();
-    host.app().agents.lock().insert(
-        session,
-        Session {
-            window: window.to_string(),
-            send: Arc::new(send),
-            pending: HashMap::new(),
-            stop: stop.clone(),
-            ready: false,
-        },
-    );
+    let stop = host
+        .app()
+        .agents
+        .lock()
+        .get(&session)
+        .map(|open| open.stop.clone())
+        .ok_or(std::io::ErrorKind::NotConnected)?;
     tokio::spawn(serve(listener, host, session, expected, stop));
     Ok(Access {
         session,
@@ -380,6 +397,7 @@ async fn serve(
             .with_max_request_body_bytes(MAX_REQUEST_BYTES)
             .with_cancellation_token(stop.child_token()),
     );
+    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     loop {
         let stream = tokio::select! {
             () = stop.cancelled() => return,
@@ -393,9 +411,14 @@ async fn serve(
                 }
             },
         };
+        // Llenas, la que sobra se cierra.
+        let Ok(slot) = Arc::clone(&slots).try_acquire_owned() else {
+            continue;
+        };
         let service = service.clone();
         let stop = stop.clone();
         tokio::spawn(async move {
+            let _slot = slot;
             let handler = hyper::service::service_fn(move |request: http::Request<_>| {
                 let service = service.clone();
                 async move {
@@ -499,11 +522,8 @@ pub(crate) mod tests {
         window: &str,
     ) -> (Access, mpsc::UnboundedReceiver<AgentEvent>) {
         let (sender, events) = mpsc::unbounded_channel();
-        let access = open(Arc::clone(host) as Arc<dyn Host>, window, move |event| {
-            sender.send(event).is_ok()
-        })
-        .await
-        .unwrap();
+        let id = register(&host.0, window, move |event| sender.send(event).is_ok());
+        let access = listen(Arc::clone(host) as Arc<dyn Host>, id).await.unwrap();
         (access, events)
     }
 

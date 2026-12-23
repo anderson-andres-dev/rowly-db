@@ -31,7 +31,7 @@ describe("puente con el agente", () => {
 
   it("contesta cada accion una vez, con la generacion de la conexion", async () => {
     const { events } = await open(async (action, args) => ({ action, args }));
-    events.onmessage({ type: "request", id: 1, action: "open_table", args: { table: "cobros" } });
+    events.onmessage({ type: "request", id: 1, action: "open_table", args: { table: "cobros" }, generation: 4 });
     await settle();
     expect(answers()).toEqual([
       { session: 7, request: 1, generation: 4, outcome: { ok: { action: "open_table", args: { table: "cobros" } } } },
@@ -43,12 +43,21 @@ describe("puente con el agente", () => {
       if (action === "open_table") throw new AgentActionError("ambiguous", "Several", true, { candidates: [] });
       throw new Error("valor secreto de la base");
     });
-    events.onmessage({ type: "request", id: 1, action: "open_table", args: {} });
-    events.onmessage({ type: "request", id: 2, action: "otra", args: {} });
+    events.onmessage({ type: "request", id: 1, action: "open_table", args: {}, generation: 4 });
+    events.onmessage({ type: "request", id: 2, action: "otra", args: {}, generation: 4 });
     await settle();
     expect(answers()[0].outcome.error).toMatchObject({ code: "ambiguous", details: { candidates: [] } });
     expect(answers()[1].outcome.error.code).toBe("failed");
     expect(JSON.stringify(answers())).not.toContain("secreto");
+  });
+
+  it("una accion pedida para otra conexion no se atiende", async () => {
+    const handle = vi.fn(async () => null);
+    const { events } = await open(handle);
+    events.onmessage({ type: "request", id: 1, action: "open_table", args: {}, generation: 3 });
+    await settle();
+    expect(handle).not.toHaveBeenCalled();
+    expect(answers()[0].outcome.error.code).toBe("connection_changed");
   });
 
   it("una accion cancelada, o de un CLI que termino, no contesta", async () => {
@@ -58,8 +67,8 @@ describe("puente con el agente", () => {
       signals.push(signal);
       return new Promise((resolve) => release.push(() => resolve(null)));
     });
-    events.onmessage({ type: "request", id: 1, action: "a", args: {} });
-    events.onmessage({ type: "request", id: 2, action: "a", args: {} });
+    events.onmessage({ type: "request", id: 1, action: "a", args: {}, generation: 4 });
+    events.onmessage({ type: "request", id: 2, action: "a", args: {}, generation: 4 });
     events.onmessage({ type: "cancelled", id: 1 });
     exit.onmessage(0);
     release.forEach((run) => run());

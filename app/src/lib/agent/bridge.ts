@@ -36,7 +36,7 @@ export type AgentActionHandler = (action: string, args: unknown, signal: AbortSi
 
 type AgentEvent =
   | { type: "ready" }
-  | { type: "request"; id: number; action: string; args: unknown }
+  | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
   | { type: "cancelled"; id: number };
 
 // Lo que la ventana pone para atender al agente.
@@ -76,10 +76,16 @@ export async function startAgentSession(
   let opened: (session: number) => void;
   const session = new Promise<number>((resolve) => (opened = resolve));
 
-  async function answer(id: number, action: string, args: unknown) {
+  async function answer(id: number, action: string, args: unknown, generation: number | null) {
     const controller = new AbortController();
     running.set(id, controller);
-    const outcome = await view.handle(action, args, controller.signal).then(
+    // Pedida para otra conexion: la tabla del mismo nombre en esta no es la
+    // que el agente vio.
+    const attended =
+      generation === view.generation()
+        ? view.handle(action, args, controller.signal)
+        : Promise.reject(new AgentActionError("connection_changed", "The database connection changed. Read the context again.", true));
+    const outcome = await attended.then(
       (value) => ({ ok: value ?? null }),
       outcomeOf,
     );
@@ -94,7 +100,7 @@ export async function startAgentSession(
 
   const events = new Channel<AgentEvent>((event) => {
     if (event.type === "ready") view.onready?.();
-    else if (event.type === "request") void answer(event.id, event.action, event.args).catch(() => {});
+    else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
     else {
       running.get(event.id)?.abort();
       running.delete(event.id);

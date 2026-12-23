@@ -250,8 +250,10 @@ fn client_command(
 
 /// `name` en alguna carpeta de `path` (en Windows, tambien `name.exe`).
 pub(crate) fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+    // npm deja en Windows un `.cmd` junto a un guion de Unix sin extension,
+    // que Windows no puede ejecutar.
     let candidates: &[String] = if cfg!(windows) {
-        &[format!("{name}.exe"), name.to_string()]
+        &[format!("{name}.exe"), format!("{name}.cmd")]
     } else {
         &[name.to_string()]
     };
@@ -284,17 +286,31 @@ pub(crate) fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> Stri
     // Dentro de una AppImage, AppRun apunta PYTHONHOME, LD_LIBRARY_PATH,
     // GTK_PATH, PATH... a la carpeta montada de la app, y con eso python3 ni
     // arranca. El shell es del usuario: se le quitan esas entradas.
-    #[cfg(not(windows))]
-    if let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
-        for (name, value) in std::env::vars_os() {
-            match outside_appdir(&value, Path::new(&appdir)) {
-                Outside::Unchanged => {}
-                Outside::Kept(kept) => command.env(name, kept),
-                Outside::Empty => command.env_remove(name),
-            }
+    for (name, value) in outside_app_image() {
+        match value {
+            Some(kept) => command.env(name, kept),
+            None => command.env_remove(name),
         }
     }
     shown_dir(dir.as_deref(), home.as_deref())
+}
+
+/// Las variables que la AppImage cambio, con el valor que deben tener en un
+/// programa del usuario. `None`: quitarla. Vacia fuera de una AppImage.
+pub(crate) fn outside_app_image() -> Vec<(std::ffi::OsString, Option<std::ffi::OsString>)> {
+    #[cfg(not(windows))]
+    if let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
+        return std::env::vars_os()
+            .filter_map(
+                |(name, value)| match outside_appdir(&value, Path::new(&appdir)) {
+                    Outside::Unchanged => None,
+                    Outside::Kept(kept) => Some((name, Some(kept))),
+                    Outside::Empty => Some((name, None)),
+                },
+            )
+            .collect();
+    }
+    Vec::new()
 }
 
 fn shown_dir(dir: Option<&Path>, home: Option<&Path>) -> String {
@@ -455,7 +471,7 @@ fn ack(registry: &Registry, window: &str, id: u32, bytes: usize) -> Result<(), M
     }
 }
 
-fn close(registry: &Registry, window: &str, id: u32) -> Result<(), Message> {
+pub(crate) fn close(registry: &Registry, window: &str, id: u32) -> Result<(), Message> {
     match lock(registry).get(&id) {
         Some(session) if session.window == window => {}
         _ => return Err(not_found()),

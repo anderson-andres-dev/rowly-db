@@ -115,7 +115,8 @@
     findingAgent = true;
     try {
       const ready = (await agentStatus()).find((item) => item.state === "ready");
-      if (ready) add(group, false, ready.agent);
+      // El grupo pudo cerrarse mientras tanto.
+      if (ready) add(leaves(layout.tree).includes(group) ? group : layout.focus, false, ready.agent);
       else onerror($t("agent.noneReady"));
     } catch (error) {
       onerror(backendText(error));

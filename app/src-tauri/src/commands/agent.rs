@@ -50,6 +50,29 @@ pub async fn start_agent_session(
 ) -> Result<AgentSessionInfo, Message> {
     let AgentStart { agent, cols, rows } = start;
     let app = window.app_handle().clone();
+    let label = window.label().to_string();
+    // Lo primero: desde aqui, cerrar la ventana cancela el arranque.
+    let session = agent_bridge::register(&state, &label, move |event| events.send(event).is_ok());
+    let started = launch(&app, session, &label, agent, (cols, rows), output, exit).await;
+    if started.is_err() {
+        state.agents.close(session);
+    }
+    started.map(|id| AgentSessionInfo {
+        session,
+        terminal: TerminalInfo::agent(id),
+    })
+}
+
+/// Encuentra el CLI, abre la puerta de su sesion y lo arranca en su terminal.
+async fn launch(
+    app: &tauri::AppHandle,
+    session: u64,
+    label: &str,
+    agent: Agent,
+    (cols, rows): (u16, u16),
+    output: Channel<InvokeResponseBody>,
+    exit: Channel<Option<u32>>,
+) -> Result<u32, Message> {
     let dir = app
         .path()
         .app_data_dir()
@@ -62,41 +85,37 @@ pub async fn start_agent_session(
         .ok_or_else(|| Message::key("agent.missing"))?;
 
     let host: Arc<dyn Host> = Arc::new(TauriHost(app.clone()));
-    let label = window.label().to_string();
-    let access = agent_bridge::open(host, &label, move |event| events.send(event).is_ok())
+    let access = agent_bridge::listen(host, session)
         .await
         .map_err(|e| failed(&e))?;
-    let session = access.session;
     let command =
-        tauri::async_runtime::spawn_blocking(move || agent.command(&program, &access, &dir)).await;
+        tauri::async_runtime::spawn_blocking(move || agent.command(&program, &access, &dir))
+            .await
+            .map_err(|e| failed(&e))?
+            .ok_or_else(|| Message::key("agent.notIsolated"))?;
+    let state = app.state::<AppState>();
     let ended = app.clone();
-    let opened = command.map_err(|e| failed(&e)).and_then(|command| {
-        terminal::open(
-            &state.terminals,
-            &label,
-            cols,
-            rows,
-            command,
-            move |bytes| {
-                let _ = output.send(InvokeResponseBody::Raw(bytes));
-            },
-            move |code| {
-                // El CLI termino: su capacidad ya no abre nada.
-                ended.state::<AppState>().agents.close(session);
-                let _ = exit.send(code);
-            },
-        )
-    });
-    match opened {
-        Ok(id) => Ok(AgentSessionInfo {
-            session,
-            terminal: TerminalInfo::agent(id),
-        }),
-        Err(error) => {
-            state.agents.close(session);
-            Err(error)
-        }
+    let id = terminal::open(
+        &state.terminals,
+        label,
+        cols,
+        rows,
+        command,
+        move |bytes| {
+            let _ = output.send(InvokeResponseBody::Raw(bytes));
+        },
+        move |code| {
+            // El CLI termino: su capacidad ya no abre nada.
+            ended.state::<AppState>().agents.close(session);
+            let _ = exit.send(code);
+        },
+    )?;
+    // La ventana se cerro mientras arrancaba y su limpieza no vio este
+    // proceso. Si es que el CLI ya termino, no hay nada que cerrar.
+    if state.agents.window_of(session).is_none() {
+        let _ = terminal::close(&state.terminals, label, id);
     }
+    Ok(id)
 }
 
 /// La unica respuesta de la ventana a una accion. `generation`: la de la

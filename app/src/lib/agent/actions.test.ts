@@ -7,7 +7,7 @@ const explorer = {
   availableSchemas: ["shop", "archive", "oculto"],
   schemas: [
     { schema: "shop", tables: [table("cobros"), table("orders"), table("Clientes")] },
-    { schema: "archive", tables: [table("cobros")] },
+    { schema: "archive", tables: [table("cobros"), table("Pagos"), table("pagos")] },
   ],
 } as unknown as DatabaseExplorer;
 
@@ -35,6 +35,14 @@ describe("open_table", () => {
     });
     expect(openTable).not.toHaveBeenCalled();
     expect(await run("open_table", { schema: "archive", table: "cobros" })).toMatchObject({ schema: "archive" });
+  });
+
+  it("un nombre que solo cambia en mayusculas entre esquemas tambien es ambiguo", async () => {
+    const other = { ...explorer, schemas: [...explorer.schemas, { schema: "viejo", tables: [table("Orders")] }] } as unknown as DatabaseExplorer;
+    const { run, openTable } = workspace({ explorer: () => other });
+    await expect(run("open_table", { table: "orders" })).rejects.toMatchObject({ code: "ambiguous" });
+    expect(openTable).not.toHaveBeenCalled();
+    expect(await run("open_table", { table: "Pagos" })).toMatchObject({ schema: "archive", table: "Pagos" });
   });
 
   it("sin conexion, sin la tabla o con el esquema oculto no cambia nada", async () => {

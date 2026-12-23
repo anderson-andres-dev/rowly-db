@@ -18,16 +18,18 @@ export interface TableCandidate {
   kind: string;
 }
 
-// Una tabla o vista de lo que se ve en el explorador. Con el nombre exacto; si
-// no hay, sin distinguir mayusculas. Varias: no se elige ninguna.
+// Una tabla o vista de lo que se ve en el explorador. No distingue mayusculas,
+// salvo entre las de un mismo esquema. Varias: no se elige ninguna.
 export function resolveTable(explorer: DatabaseExplorer, table: string, schema?: string): TableCandidate {
   const all = explorer.schemas
     .filter((objects) => schema === undefined || objects.schema.toLowerCase() === schema.toLowerCase())
     .flatMap((objects) =>
       objects.tables.map((item) => ({ schema: objects.schema, table: item.name, kind: item.kind as string })),
     );
-  const exact = all.filter((item) => item.table === table && (schema === undefined || item.schema === schema));
-  const found = exact.length > 0 ? exact : all.filter((item) => item.table.toLowerCase() === table.toLowerCase());
+  const named = all.filter((item) => item.table.toLowerCase() === table.toLowerCase());
+  const found = named.filter(
+    (item) => item.table === table || !named.some((other) => other.schema === item.schema && other.table === table),
+  );
   if (found.length === 1) return found[0];
   if (found.length > 1) {
     throw new AgentActionError("ambiguous", "Several tables match. Ask the user which one.", true, {
