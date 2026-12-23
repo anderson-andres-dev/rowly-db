@@ -80,7 +80,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `agent-reports` — Reports and explanations the AI agent creates → `app/src/lib/report/`
 - `ai-agent` — The AI agent → `app/src-tauri/src/services/agent_bridge.rs`
 - `keyboard-shortcuts` — Keyboard first → `app/src/lib/keybindings.ts`
-- `settings-theming` — Settings panel, colour palettes and themes, icon optics and motion → `app/src/lib/components/SettingsPanel.svelte`
+- `settings-theming` — Settings panel, themes, icons and motion → `app/src/lib/components/SettingsPanel.svelte`
 - `i18n` — Interface languages → `app/src/lib/i18n/`
 - `updates` — Updates and release highlights → `app/src/lib/components/UpdatePrompt.svelte`
 - `support-packs` — Version support packs → `app/src/lib/stores/supportPackages.ts`
@@ -94,10 +94,10 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `version-lines` — Version lines → `support/`
 - `language-server` — The engine language server, a stub for now → `crates/engine-lsp/src/`
 - `real-server-tests` — Tests against real servers → `crates/server-tests/`
-- `e2e-and-benchmarks` — End-to-end tests of the real app, resource cycles and performance baselines → `app/tests/e2e/`
+- `e2e-and-benchmarks` — End-to-end tests of the real app, resources and performance → `app/tests/e2e/`
 - `ci-release` — Continuous integration and releases → `.github/workflows/`
 - `repo-tooling` — Repository tooling → `tools/architecture/`
-- `website` — The public website and its community pages, with the screenshots taken from t… → `site/`
+- `website` — Public website and community pages, with screenshots taken from the real app → `site/`
 - `build-config` — Project configuration files → `Cargo.toml`
 <!-- /generated: map -->
 

@@ -18,7 +18,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`driver-core`](#driver-core): The driver contract: the connector trait, sessions and consoles, query cancel, connection errors and result assembly shared by every driver.
 - [`driver-mysql`](#driver-mysql): The MySQL and MariaDB driver: connection, TLS, version detection and introspection.
 - [`driver-postgres`](#driver-postgres): The PostgreSQL driver: connection, TLS, version detection, introspection and listing databases.
-- [`e2e-and-benchmarks`](#e2e-and-benchmarks): End-to-end tests of the real app, resource cycles and performance baselines.
+- [`e2e-and-benchmarks`](#e2e-and-benchmarks): End-to-end tests of the real app, resources and performance.
 - [`editor-completion`](#editor-completion): Autocompletion in the editor: catalog tables and columns, call hints, relations, tables created in the script and go-to-definition.
 - [`editor-formatting`](#editor-formatting): Formatting SQL: the formatter, its line layout and the preview of generated SQL.
 - [`editor-search`](#editor-search): Find and replace inside the editor.
@@ -39,7 +39,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`results-filter-sort`](#results-filter-sort): Filtering and sorting results: the filter builder, per-column filters and sort keys, run on the server.
 - [`results-grid`](#results-grid): The results grid: virtual scrolling, cell navigation and selection, drag-select autoscroll, find in results, JSON cells and grid settings.
 - [`results-paging`](#results-paging): Paging and counting rows: the pager, page size, total count and the pagination the engine writes.
-- [`settings-theming`](#settings-theming): Settings panel, colour palettes and themes, icon optics and motion.
+- [`settings-theming`](#settings-theming): Settings panel, themes, icons and motion.
 - [`sql-diagnostics`](#sql-diagnostics): Static analysis of SQL while typing: parser, diagnostics, error positions, popup and error help. Informs; never gates execution.
 - [`sql-editor`](#sql-editor): The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
 - [`statement-execution`](#statement-execution): Running SQL: splitting statements, executing the selection or the statement under the cursor, cancelling and the execution log.
@@ -48,7 +48,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`ui-components`](#ui-components): Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, tooltips and notifications. One piece per control.
 - [`updates`](#updates): Updates and release highlights: the new-version prompt, the updates section, the signed download and the optional release highlight.
 - [`version-lines`](#version-lines): Version lines: which server releases are verified, their capabilities and the support data the app reads.
-- [`website`](#website): The public website and its community pages, with the screenshots taken from the real app.
+- [`website`](#website): Public website and community pages, with screenshots taken from the real app.
 - [`workspace-tiles`](#workspace-tiles): The workspace: console tabs, tiled groups, drag to reorder and split, tab outline and the Workspace component that wires them.
 
 ## agent-reports
@@ -171,7 +171,7 @@ The PostgreSQL driver: connection, TLS, version detection, introspection and lis
 
 ## e2e-and-benchmarks
 
-End-to-end tests of the real app, resource cycles and performance baselines.
+End-to-end tests of the real app, resources and performance.
 
 - Domain: `tooling`
 - Terms (es): pruebas E2E, recursos, fugas, rendimiento, línea base
@@ -410,7 +410,7 @@ Paging and counting rows: the pager, page size, total count and the pagination t
 
 ## settings-theming
 
-Settings panel, colour palettes and themes, icon optics and motion.
+Settings panel, themes, icons and motion.
 
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento
@@ -514,7 +514,7 @@ Version lines: which server releases are verified, their capabilities and the su
 
 ## website
 
-The public website and its community pages, with the screenshots taken from the real app.
+Public website and community pages, with screenshots taken from the real app.
 
 - Terms (es): sitio web, web, landing, comunidad, capturas, SEO
 - Terms (en): website, site, landing page, community, screenshots, SEO

@@ -1450,7 +1450,7 @@
       },
       {
         "id": "settings-theming",
-        "summary": "Settings panel, colour palettes and themes, icon optics and motion.",
+        "summary": "Settings panel, themes, icons and motion.",
         "domain": "frontend",
         "terms": {
           "es": [
@@ -1968,7 +1968,7 @@
       },
       {
         "id": "e2e-and-benchmarks",
-        "summary": "End-to-end tests of the real app, resource cycles and performance baselines.",
+        "summary": "End-to-end tests of the real app, resources and performance.",
         "domain": "tooling",
         "terms": {
           "es": [
@@ -2089,7 +2089,7 @@
       },
       {
         "id": "website",
-        "summary": "The public website and its community pages, with the screenshots taken from the real app.",
+        "summary": "Public website and community pages, with screenshots taken from the real app.",
         "terms": {
           "es": [
             "sitio web",
