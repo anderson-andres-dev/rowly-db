@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 // Las suites que corre cada job de version y cada job de lineas (sql-engine.yml).
-export const SUITES = ["safety", "analysis", "generated", "contract", "filters"];
+export const SUITES = ["safety", "analysis", "generated", "contract", "filters", "isolated"];
 export const LINE_SUITES = ["version_lines"];
 const ENGINE = { mysql: "MySql", mariadb: "MariaDb", postgres: "Postgres" };
 // Las semillas del fuzz que exige la release (SQL_ENGINE §7).
