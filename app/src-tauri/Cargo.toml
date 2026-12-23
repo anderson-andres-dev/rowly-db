@@ -4,7 +4,8 @@ version.workspace = true
 description = "Rowly DB desktop shell (Tauri), built on the Khipu engine"
 authors.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# rmcp pide 1.88; el resto del workspace sigue en su minimo.
+rust-version = "1.88"
 license.workspace = true
 repository.workspace = true
 
@@ -44,3 +45,12 @@ base64 = "0.22.1"
 url = "2"
 tauri-plugin-window-state = "~2.4.1"
 portable-pty = "=0.9.0"
+# El servidor MCP de la sesion de agente (services/agent_bridge.rs): HTTP en
+# loopback, solo mientras hay una sesion abierta.
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
+http = "1"
+http-body-util = "0.1"
+rand = "0.10"
+tokio-util = "0.7"

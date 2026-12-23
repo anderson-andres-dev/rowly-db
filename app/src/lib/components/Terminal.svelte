@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { ArrowLeft, Database, Plus, X } from "@lucide/svelte";
+  import { ArrowLeft, Bot, Database, Plus, X } from "@lucide/svelte";
   import { tabScroll } from "$lib/tabScroll";
   import { moveItem, reorderable } from "$lib/reorder";
   import { tabEnter, tabExit } from "$lib/motion";
@@ -14,11 +14,13 @@
   import TilePicker from "$lib/components/TilePicker.svelte";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
   import { choose, emptyGroups, groupTabs, mergeGroup, moveTab, normalizeGroups, type TabGroups } from "$lib/workspace/tabGroups";
+  import { AGENT_NAMES, agentStatus, type AgentConnection, type AgentKind } from "$lib/agent/bridge";
+  import { backendText } from "$lib/backend";
   import type { TerminalInfo } from "$lib/terminal";
   import { registerCommands } from "$lib/workspace/commands";
   import { registerTabCommands } from "$lib/workspace/tabCommands";
 
-  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", start = "shell" }: {
+  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", start = "shell", agentConnection }: {
     visible: boolean;
     profileId: string;
     onerror: (message: string) => void;
@@ -28,10 +30,12 @@
     databaseKeys?: string;
     // La primera sesion al abrirse: el shell o el cliente de la base (#107).
     start?: "shell" | "database";
+    // Lo que atiende a los agentes de esta ventana (lib/agent/actions.ts).
+    agentConnection: AgentConnection;
   } = $props();
 
   // `database`: corre el cliente del motor conectado, no el shell (#107).
-  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; database?: boolean };
+  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; database?: boolean; agent?: AgentKind };
   let sessions = $state<Session[]>([]);
   let layout = $state<TabGroups>(emptyGroups("t0"));
   let root: HTMLDivElement;
@@ -94,14 +98,30 @@
     return mosaic?.tileElement(next) ?? null;
   }
 
-  function add(group = layout.focus, database = false): string {
+  function add(group = layout.focus, database = false, agent?: AgentKind): string {
     opened = open.length === 0 ? 1 : opened + 1;
-    const name = $t(database ? "workspace.terminal.database" : "workspace.terminal.local");
-    const label = opened === 1 ? name : `${name} (${opened})`;
+    const name = agent ? AGENT_NAMES[agent] : $t(database ? "workspace.terminal.database" : "workspace.terminal.local");
+    const label = opened === 1 || (agent && !open.some((s) => s.agent === agent)) ? name : `${name} (${opened})`;
     const key = String(nextKey++);
-    sessions = [...sessions, { key, label, info: null, database }];
+    sessions = [...sessions, { key, label, info: null, database, agent }];
     arrange({ ...layout, focus: group, member: { ...layout.member, [key]: group }, selected: { ...layout.selected, [group]: key } });
     return key;
+  }
+
+  // El primer agente con sesion iniciada, en el grupo dado.
+  let findingAgent = false;
+  async function addAgent(group: string) {
+    if (findingAgent) return;
+    findingAgent = true;
+    try {
+      const ready = (await agentStatus()).find((item) => item.state === "ready");
+      if (ready) add(group, false, ready.agent);
+      else onerror($t("agent.noneReady"));
+    } catch (error) {
+      onerror(backendText(error));
+    } finally {
+      findingAgent = false;
+    }
   }
 
   function reorderSessions(group: string, from: number, to: number) {
@@ -249,7 +269,7 @@
                     onblur={() => finishRename(true)} />
                 {:else}
                   <button type="button" role="tab" class="tab-select" aria-selected={session.key === layout.selected[group]}
-                    use:tooltip={session.info ? `${session.info.shell} · ${session.info.cwd}` : session.label}
+                    use:tooltip={session.info && !session.agent ? `${session.info.shell} · ${session.info.cwd}` : session.label}
                     onclick={() => select(session.key)} ondblclick={() => startRename(session)}
                     onkeydown={(event) => event.key === "F2" && startRename(session)}>
                     <span class="prompt" aria-hidden="true">&gt;_</span><span>{session.label}</span>
@@ -267,6 +287,9 @@
           <button type="button" class="strip-button" aria-label={$t("workspace.terminal.newDatabase")}
             use:tooltip={{ label: $t("workspace.terminal.newDatabase"), shortcut: databaseKeys }} onclick={() => add(group, true)}>
             <Database size={13} aria-hidden="true" />
+          </button>
+          <button type="button" class="strip-button" aria-label={$t("agent.open")} use:tooltip={$t("agent.open")} onclick={() => addAgent(group)}>
+            <Bot size={13} aria-hidden="true" />
           </button>
           <button type="button" class="strip-button back" aria-label={$t("workspace.terminal.back", { keys: backKeys })}
             use:tooltip={$t("workspace.terminal.back", { keys: backKeys })} onclick={onback}>
@@ -289,6 +312,7 @@
       <TerminalSession bind:this={views[session.key]}
         visible={visible && !session.closing && layout.selected[layout.member[session.key]] === session.key}
         focused={visible && active === session.key} {profileId} database={session.database}
+        agent={session.agent} connection={agentConnection}
         oninfo={(info) => (session.info = info)} onexit={() => close(session.key)} {onerror} />
     </div>
   {/each}

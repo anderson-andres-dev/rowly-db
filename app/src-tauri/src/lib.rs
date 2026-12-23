@@ -44,22 +44,26 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                if let Some(state) = window.try_state::<AppState>() {
-                    state
-                        .connections
-                        .lock()
-                        .expect("connections mutex poisoned")
-                        .remove(window.label());
-                    // Esperar a sus shells puede tardar: fuera del hilo de
-                    // la interfaz.
-                    let terminals = std::sync::Arc::clone(&state.terminals);
-                    let label = window.label().to_string();
-                    std::thread::spawn(move || terminal::close_window(&terminals, &label));
-                }
+            if let tauri::WindowEvent::Destroyed = event
+                && let Some(state) = window.try_state::<AppState>()
+            {
+                state
+                    .connections
+                    .lock()
+                    .expect("connections mutex poisoned")
+                    .remove(window.label());
+                state.agents.close_window(window.label());
+                // Esperar a sus shells puede tardar: fuera del hilo de
+                // la interfaz.
+                let terminals = std::sync::Arc::clone(&state.terminals);
+                let label = window.label().to_string();
+                std::thread::spawn(move || terminal::close_window(&terminals, &label));
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::agent::agent_status,
+            commands::agent::complete_agent_request,
+            commands::agent::start_agent_session,
             commands::catalog::list_tables,
             commands::catalog::database_explorer,
             commands::catalog::set_visible_schemas,
@@ -109,7 +113,9 @@ pub fn run() {
         .expect("error while running tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                terminal::close_all(&app.state::<AppState>().terminals);
+                let state = app.state::<AppState>();
+                state.agents.close_all();
+                terminal::close_all(&state.terminals);
             }
         });
 }

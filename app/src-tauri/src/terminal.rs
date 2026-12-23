@@ -150,6 +150,17 @@ pub struct TerminalInfo {
     cwd: String,
 }
 
+impl TerminalInfo {
+    /// La de una sesion de agente: su nombre lo pone la interfaz.
+    pub(crate) fn agent(id: u32) -> Self {
+        Self {
+            id,
+            shell: String::new(),
+            cwd: String::new(),
+        }
+    }
+}
+
 /// El shell del usuario. Linux y macOS: `$SHELL` si es ejecutable, si no el
 /// de passwd, si no `/bin/sh`, como shell de login (lo resuelve
 /// portable-pty). Windows: PowerShell sin logo, o ComSpec. Devuelve también
@@ -238,7 +249,7 @@ fn client_command(
 }
 
 /// `name` en alguna carpeta de `path` (en Windows, tambien `name.exe`).
-fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
     let candidates: &[String] = if cfg!(windows) {
         &[format!("{name}.exe"), name.to_string()]
     } else {
@@ -251,7 +262,7 @@ fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
 
 /// Lo comun a toda sesion: la carpeta y el entorno. Devuelve la carpeta
 /// para la cabecera.
-fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
+pub(crate) fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
     // La carpeta SQL del perfil; si no hay o ya no existe, HOME.
     let home = command
         .get_env(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -307,7 +318,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 
 /// Abre el PTY, lanza `command` y deja corriendo el lector y el que espera.
-fn open(
+pub(crate) fn open(
     registry: &Registry,
     window: &str,
     cols: u16,

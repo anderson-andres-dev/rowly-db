@@ -8,6 +8,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 
 ## Index
 
+- [`ai-agent`](#ai-agent): The AI agent: an official CLI in a terminal session, its local MCP server and its actions.
 - [`app-shell`](#app-shell): The app shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.
 - [`build-config`](#build-config): Project configuration files: Cargo workspace and app manifests, Vite, Vitest, Svelte and TypeScript config, and the Tauri configuration.
 - [`ci-release`](#ci-release): Continuous integration and releases: the workflows, the area planner, release evidence, packaging and signing.
@@ -48,6 +49,18 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`version-lines`](#version-lines): Version lines: which server releases are verified, their capabilities and the support data the app reads.
 - [`website`](#website): The public website and its community pages, with the screenshots taken from the real app.
 - [`workspace-tiles`](#workspace-tiles): The workspace: console tabs, tiled groups, drag to reorder and split, tab outline and the Workspace component that wires them.
+
+## ai-agent
+
+The AI agent: an official CLI in a terminal session, its local MCP server and its actions.
+
+- Domain: `backend`
+- Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
+- Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`
+- Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
+- Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
 ## app-shell
 

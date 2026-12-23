@@ -20,9 +20,11 @@
   import TableDefinitionModal from "$lib/components/TableDefinitionModal.svelte";
   import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
   import type { ContextMenuItem } from "$lib/contextMenu";
-  import { activeEngine, catalogTables, connection, isProduction, refreshCatalog } from "$lib/stores/connection";
+  import { activeEngine, catalogTables, connection, databaseExplorer, isProduction, refreshCatalog } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
+  import { createAgentActions } from "$lib/agent/actions";
+  import type { AgentConnection } from "$lib/agent/bridge";
 
   import { extractFromContext } from "$lib/editor/completionSource";
   import { queryHistory } from "$lib/stores/queryHistory";
@@ -67,6 +69,7 @@
     activateQueryConsole,
     createQueryConsole,
     ensureQueryConsole,
+    openTableConsole,
     executionForConsole,
     isQueryConsoleDirty,
     queryConsoles,
@@ -464,6 +467,15 @@
     terminalActive = true;
     if (!TerminalDock) void import("$lib/components/Terminal.svelte").then((module) => (TerminalDock = module.default));
   }
+
+  // Lo que un agente puede hacer en esta ventana, con su conexion actual.
+  const agentConnection: AgentConnection = {
+    handle: createAgentActions({
+      explorer: () => $databaseExplorer,
+      openTable: (schema, table) => openTableConsole(profileId, schema, table),
+    }),
+    generation: () => $databaseExplorer?.context.generation ?? null,
+  };
 
   // La flecha de la terminal: siempre vuelve a los datos, este donde este el
   // foco (Ctrl+T, con el foco fuera, primero lleva a ella).
@@ -1641,6 +1653,7 @@
             backKeys={shortcutKeys("toggle-terminal")}
             databaseKeys={shortcutKeys("new-database-terminal")}
             start={terminalStart}
+            {agentConnection}
           />
         {/if}
       {/snippet}

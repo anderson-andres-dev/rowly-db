@@ -356,6 +356,8 @@ pub(crate) struct AppState {
     /// Las terminales integradas abiertas, cada una de su ventana
     /// (terminal.rs).
     pub(crate) terminals: crate::terminal::Registry,
+    /// Las sesiones de agente abiertas (services/agent_bridge.rs).
+    pub(crate) agents: crate::services::agent_bridge::AgentBroker,
 }
 
 /// Removes a running query from `AppState::running` when it ends, however

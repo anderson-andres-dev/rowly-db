@@ -13,10 +13,16 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `async-trait` | `0.1` | **0.1.92** | `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/async-trait/0.1.92) |
 | `base64` | `0.22.1` | **0.22.1** | `khipu-desktop` | [docs.rs](https://docs.rs/base64/0.22.1) |
 | `futures-util` | `0.3` | **0.3.34** | `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/futures-util/0.3.34) |
+| `http` | `1` | **1.5.0** | `khipu-desktop` | [docs.rs](https://docs.rs/http/1.5.0) |
+| `http-body-util` | `0.1` | **0.1.5** | `khipu-desktop` | [docs.rs](https://docs.rs/http-body-util/0.1.5) |
+| `hyper` | `1` | **1.11.1** | `khipu-desktop` | [docs.rs](https://docs.rs/hyper/1.11.1) |
+| `hyper-util` | `0.1` | **0.1.20** | `khipu-desktop` | [docs.rs](https://docs.rs/hyper-util/0.1.20) |
 | `keyring` | `4.2.0` | **4.2.0** | `khipu-desktop` | [docs.rs](https://docs.rs/keyring/4.2.0) |
 | `minisign-verify` | `0.2.5` | **0.2.5** | `khipu-desktop` | [docs.rs](https://docs.rs/minisign-verify/0.2.5) |
 | `portable-pty` | `=0.9.0` | **0.9.0** | `khipu-desktop` | [docs.rs](https://docs.rs/portable-pty/0.9.0) |
+| `rand` | `0.10` | **0.10.5** | `khipu-desktop` | [docs.rs](https://docs.rs/rand/0.10.5) |
 | `reqwest` | `0.13` | **0.13.5** | `khipu-desktop` | [docs.rs](https://docs.rs/reqwest/0.13.5) |
+| `rmcp` | `3.17` | **3.17.0** | `khipu-desktop` | [docs.rs](https://docs.rs/rmcp/3.17.0) |
 | `rustls` | `0.23` | **0.23.45** | `khipu-desktop` | [docs.rs](https://docs.rs/rustls/0.23.45) |
 | `semver` | `1` | **1.0.28** | `khipu-desktop` | [docs.rs](https://docs.rs/semver/1.0.28) |
 | `serde` | `1` | **1.0.229** | `khipu-desktop`, `khipu-driver-core`, `khipu-engine` | [docs.rs](https://docs.rs/serde/1.0.229) |
@@ -33,6 +39,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `tauri-plugin-window-state` | `~2.4.1` | **2.4.1** | `khipu-desktop` | [docs.rs](https://docs.rs/tauri-plugin-window-state/2.4.1) |
 | `thiserror` | `1` | **1.0.69** | `khipu-driver-core` | [docs.rs](https://docs.rs/thiserror/1.0.69) |
 | `tokio` | `1` | **1.53.1** | `khipu-desktop`, `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres`, `khipu-lsp`, `rowly-server-tests` | [docs.rs](https://docs.rs/tokio/1.53.1) · [Tokio guide](https://tokio.rs/tokio/tutorial) |
+| `tokio-util` | `0.7` | **0.7.19** | `khipu-desktop` | [docs.rs](https://docs.rs/tokio-util/0.7.19) |
 | `tower-lsp` | `0.20` | **0.20.0** | `khipu-lsp` | [docs.rs](https://docs.rs/tower-lsp/0.20.0) |
 | `trash` | `5` | **5.2.9** | `khipu-desktop` | [docs.rs](https://docs.rs/trash/5.2.9) |
 | `url` | `2` | **2.5.8** | `khipu-desktop` | [docs.rs](https://docs.rs/url/2.5.8) |
