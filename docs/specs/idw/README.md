@@ -1,6 +1,6 @@
 # Intent-Driven Workspace
 
-**Estado:** diseño del MVP aprobado con su maqueta, sin implementación. Para implementar, empieza en [IMPLEMENTAR.md](IMPLEMENTAR.md).
+**Estado:** MVP implementado (F0 a F4), pendiente de que se acepte. Lo vigente ya está en su documento dueño: [ARCHITECTURE](../../ARCHITECTURE.md#the-ai-agent) y [SQL_ENGINE](../../../SQL_ENGINE.md) (regla S8).
 
 **Fecha de referencia:** 2026-12-22.
 
@@ -58,15 +58,13 @@ Cada spec temático contiene propósito, alcance, contrato, diseño, casos de er
 - Rowly DB debe conservar todas sus funciones cuando no hay agente, CLI o red disponible.
 - Se acepta elevar el MSRV del workspace. `Cargo.toml:16` declara Rust 1.85 y la publicación consultada de [`rmcp`](https://crates.io/crates/rmcp) declara Rust 1.88.
 
-## Decisiones abiertas
+## Lo que sigue abierto
 
-- **Abierta:** adoptar A2UI, adoptar un subconjunto o definir un formato propio. La decisión se toma en F3 con los criterios de [renderer declarativo](07-renderer-declarativo.md).
-- **Abierta:** dónde se listan y abren los artefactos guardados.
-- **Abierta:** límites numéricos de tiempo, filas, bytes, nodos, puntos, artefactos y almacenamiento.
-- Arranque de cada CLI: comprobado con Claude Code 2.1.357 y Codex 0.180.0 en Linux. Codex solo arranca si se puede limitar a las herramientas de Rowly. **No verificado:** estabilidad futura de sus flags, Windows y macOS.
-- **Abierta:** retención y cifrado opcional de resultados si en el futuro se permiten instantáneas de filas.
+- **Sin verificar en Windows y macOS:** arranque de los CLI, aislamiento del bloque de dibujo en WebView2 y WKWebView, e impresión.
+- **Estabilidad de los CLI.** Comprobado en Linux con Claude Code 2.1.357 y Codex 0.180.0. Codex solo arranca si se puede limitar a las herramientas de Rowly.
+- **Instantáneas de filas.** Si algún día se guardan resultados, hacen falta retención, cifrado y consentimiento propios.
 
-El detalle y las compuertas de estas decisiones están en [riesgos y preguntas abiertas](13-riesgos-y-preguntas-abiertas.md).
+Lo demás se decidió al implementar: [decisiones de cada fase](13-riesgos-y-preguntas-abiertas.md).
 
 ## Glosario
 
