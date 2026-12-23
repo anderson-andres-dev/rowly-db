@@ -148,16 +148,23 @@
     const quiet = 250;
     const started = Date.now();
     let seen = -1;
+    // Si el usuario empieza a escribir, la linea es suya.
+    let typing = false;
+    const input = term?.onKey(() => (typing = true));
     const timer = setInterval(() => {
       const received = term?.buffer.active.cursorX ?? 0;
-      if (destroyed) return clearInterval(timer);
+      if (destroyed || typing) return stop();
       if ((received === 0 || received !== seen) && Date.now() - started < 5000) {
         seen = received;
         return;
       }
-      clearInterval(timer);
+      stop();
       void writeTerminal(id, text).catch(() => {});
     }, quiet);
+    const stop = () => {
+      clearInterval(timer);
+      input?.dispose();
+    };
   }
 
   onMount(async () => {

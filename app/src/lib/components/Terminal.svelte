@@ -20,7 +20,7 @@
   import { registerCommands } from "$lib/workspace/commands";
   import { registerTabCommands } from "$lib/workspace/tabCommands";
 
-  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", agentKeys = "", start = { kind: "shell" }, agentConnection, onagent }: {
+  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", agentKeys = "", start = { kind: "shell" }, agentConnection, onagent, quiet = false }: {
     visible: boolean;
     profileId: string;
     onerror: (message: string) => void;
@@ -35,9 +35,11 @@
     agentConnection: AgentConnection;
     // Elegir un agente (AgentPicker.svelte).
     onagent: () => void;
+    // A la vista sin tomar el teclado: la mostro un agente, no el usuario.
+    quiet?: boolean;
   } = $props();
 
-  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; task: SessionTask; startedAt: number };
+  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; task: SessionTask };
   let sessions = $state<Session[]>([]);
   let layout = $state<TabGroups>(emptyGroups("t0"));
   let root: HTMLDivElement;
@@ -81,6 +83,18 @@
   // Otra sesion en el grupo enfocado.
   export function openSession(task: SessionTask) { add(layout.focus, task); }
 
+  // La conexion de una sesion: mostrar la terminal trae la suya, sin cambiar
+  // la que el usuario ya este viendo.
+  function sessionConnection(key: string): AgentConnection {
+    return {
+      ...agentConnection,
+      handle(action, args, signal) {
+        if (action === "show_terminal" && !visible && keys.includes(key)) layout = choose(layout, key);
+        return agentConnection.handle(action, args, signal);
+      },
+    };
+  }
+
   function select(key: string) {
     if (!keys.includes(key)) return;
     layout = choose(layout, key);
@@ -106,7 +120,7 @@
     const name = agent ?? $t(task.kind === "database" ? "workspace.terminal.database" : "workspace.terminal.local");
     const label = opened === 1 || (agent && !open.some((s) => s.label === agent)) ? name : `${name} (${opened})`;
     const key = String(nextKey++);
-    sessions = [...sessions, { key, label, info: null, task, startedAt: Date.now() }];
+    sessions = [...sessions, { key, label, info: null, task }];
     arrange({ ...layout, focus: group, member: { ...layout.member, [key]: group }, selected: { ...layout.selected, [group]: key } });
     return key;
   }
@@ -114,12 +128,15 @@
   // Su programa termino. Un inicio de sesion que salio bien sigue con su
   // agente; un agente que falla al arrancar lo dice, porque su pestaña se va.
   const FAILED_START_MS = 5000;
+  // Desde cuando corre el programa de cada una (preparar un agente tarda).
+  const runningSince = new Map<string, number>();
   function ended(session: Session, code: number | null) {
     const { task } = session;
     if (!session.closing && task.kind === "login" && code === 0) add(layout.member[session.key], { kind: "agent", agent: task.agent });
-    if (!session.closing && task.kind === "agent" && code && Date.now() - session.startedAt < FAILED_START_MS) {
+    if (!session.closing && task.kind === "agent" && code && Date.now() - (runningSince.get(session.key) ?? 0) < FAILED_START_MS) {
       onerror($t("agent.failedStart", { agent: AGENT_NAMES[task.agent] }));
     }
+    runningSince.delete(session.key);
     close(session.key);
   }
 
@@ -311,8 +328,8 @@
     <div class="session-slot" use:sessionMount={bodies[layout.member[session.key]]}>
       <TerminalSession bind:this={views[session.key]}
         visible={visible && !session.closing && layout.selected[layout.member[session.key]] === session.key}
-        focused={visible && active === session.key} {profileId} task={session.task} connection={agentConnection}
-        oninfo={(info) => (session.info = info)} onexit={(code) => ended(session, code)} {onerror} />
+        focused={visible && !quiet && active === session.key} {profileId} task={session.task} connection={sessionConnection(session.key)}
+        oninfo={(info) => { session.info = info; runningSince.set(session.key, Date.now()); }} onexit={(code) => ended(session, code)} {onerror} />
     </div>
   {/each}
 </div>

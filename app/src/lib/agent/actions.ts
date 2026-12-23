@@ -22,7 +22,8 @@ export interface AgentWorkspace {
   openTable(schema: string, table: string): string;
   createConsole(sql: string | null): string;
   focusTab(id: string): void;
-  setSql(id: string, sql: string): void;
+  // Como una edicion del editor, que el usuario puede deshacer.
+  setSql(id: string, sql: string): Promise<void>;
   showTerminal(): void;
 }
 
@@ -90,9 +91,11 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
       connected();
       return { status: "created", tabId: workspace.createConsole(sql ?? null) };
     },
-    set_editor_sql({ tabId, sql }: { tabId: string; sql: string }) {
-      if (tab(tabId).table) throw new AgentActionError("not_a_console", "That tab shows a table and has no SQL editor.");
-      workspace.setSql(tabId, sql);
+    async set_editor_sql({ tabId, sql }: { tabId: string; sql: string }) {
+      const target = tab(tabId);
+      if (target.table) throw new AgentActionError("not_a_console", "That tab shows a table and has no SQL editor.");
+      if (target.textPending) throw new AgentActionError("not_ready", "The text of that console is still loading.", true);
+      await workspace.setSql(tabId, sql);
       return { status: "written", tabId };
     },
     focus_tab({ tabId }: { tabId: string }) {

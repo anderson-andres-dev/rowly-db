@@ -42,9 +42,13 @@ export function workspaceContext(workspace: AgentWorkspace) {
     })),
     // El de la consola que el usuario tiene delante, para que «esto» tenga
     // destino.
-    activeSql: sql === null ? null : sql.length > MAX_SQL ? { text: sql.slice(0, MAX_SQL), truncated: true } : { text: sql },
+    activeSql: sql === null ? null : sql.length > MAX_SQL ? { text: cut(sql, MAX_SQL), truncated: true } : { text: sql },
   };
 }
+
+// Sin partir un caracter de dos unidades: la mitad suelta no es texto valido
+// y el backend rechazaria la respuesta entera.
+const cut = (text: string, limit: number) => text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
 
 // La estructura de una tabla, como la tiene el explorador.
 export function tableStructure(schema: string, table: ExplorerTable) {
@@ -60,7 +64,8 @@ export function tableStructure(schema: string, table: ExplorerTable) {
       ...(column.isPrimaryKey ? { primaryKey: true } : {}),
       ...(column.comment ? { comment: column.comment } : {}),
     })),
-    foreignKeys: table.foreignKeys.map((key) => ({ column: key.column, references: `${key.referencedTable}.${key.referencedColumn}` })),
-    uniqueKeys: [...table.keys.map((key) => key.columns), ...table.indexes.filter((index) => index.unique).map((index) => index.columns)],
+    foreignKeys: table.foreignKeys.map((key) => ({ column: key.column, references: `${key.referencedSchema}.${key.referencedTable}.${key.referencedColumn}` })),
+    // Solo las restricciones: un indice unico puede ser parcial y no lo dice.
+    uniqueKeys: table.keys.map((key) => key.columns),
   };
 }

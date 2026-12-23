@@ -5,7 +5,7 @@ import type { QueryConsole } from "$lib/stores/queryConsoles";
 import type { DatabaseExplorer } from "$lib/types";
 
 const column = { name: "id", dataType: "int", nullable: false, isPrimaryKey: true };
-const table = (name: string) => ({ name, kind: "table", columns: [column], foreignKeys: [], keys: [], indexes: [{ columns: ["id"], unique: true }] });
+const table = (name: string) => ({ name, kind: "table", columns: [column], foreignKeys: [{ column: "user_id", referencedSchema: "auth", referencedTable: "users", referencedColumn: "id" }], keys: [{ columns: ["id"] }], indexes: [{ columns: ["email"], unique: true }] });
 const explorer = {
   context: { engineId: "postgres", generation: 1, server: { label: "PostgreSQL 18" } },
   database: "shop",
@@ -24,7 +24,7 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     openTable: vi.fn(() => "tab-1"),
     createConsole: vi.fn(() => "nueva"),
     focusTab: vi.fn(),
-    setSql: vi.fn(),
+    setSql: vi.fn(async () => {}),
     showTerminal: vi.fn(),
   };
   const run = createAgentActions({
@@ -107,9 +107,15 @@ describe("contexto", () => {
     expect(JSON.stringify(context).length).toBeLessThan(40_000);
   });
 
-  it("describe_table da la estructura", async () => {
+  it("el corte no deja medio caracter", async () => {
+    const context = (await workspace({ sql: () => "x".repeat(19_999) + "😀" }).run("get_workspace_context")) as { activeSql: { text: string } };
+    expect(context.activeSql.text).toBe("x".repeat(19_999));
+  });
+
+  it("describe_table da la estructura, con el schema de cada referencia y sin prometer lo que un indice no garantiza", async () => {
     expect(await workspace().run("describe_table", { table: "orders" })).toMatchObject({
       schema: "shop", columns: [{ name: "id", type: "int", primaryKey: true }], uniqueKeys: [["id"]],
+      foreignKeys: [{ column: "user_id", references: "auth.users.id" }],
     });
   });
 });
@@ -121,6 +127,10 @@ describe("consolas y pestañas", () => {
     await expect(run("set_editor_sql", { tabId: "t1", sql: "x" })).rejects.toMatchObject({ code: "not_a_console" });
     await expect(run("set_editor_sql", { tabId: "de-otra-ventana", sql: "x" })).rejects.toMatchObject({ code: "not_found" });
     await expect(run("focus_tab", { tabId: "de-otra-ventana" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(workspace({ tabs: () => [tab("c3", { textPending: true })] }).run("set_editor_sql", { tabId: "c3", sql: "x" })).rejects.toMatchObject({
+      code: "not_ready",
+      retryable: true,
+    });
     expect(setSql).toHaveBeenCalledExactlyOnceWith("c2", "SELECT 1");
     expect(focusTab).not.toHaveBeenCalled();
   });

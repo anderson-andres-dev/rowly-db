@@ -50,6 +50,7 @@ export interface ExplorerColumn {
 export interface ExplorerForeignKey {
   name: string;
   column: string;
+  referencedSchema: string;
   referencedTable: string;
   referencedColumn: string;
 }

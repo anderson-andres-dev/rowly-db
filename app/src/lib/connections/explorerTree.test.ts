@@ -58,8 +58,8 @@ const core = schema("core", {
       ],
       keys: [{ name: "PRIMARY", columns: ["id"], primary: true }],
       foreignKeys: [
-        { name: "fk_customer", column: "customer_id", referencedTable: "customers", referencedColumn: "id" },
-        { name: "fk_customer", column: "region", referencedTable: "customers", referencedColumn: "region" },
+        { name: "fk_customer", column: "customer_id", referencedSchema: "public", referencedTable: "customers", referencedColumn: "id" },
+        { name: "fk_customer", column: "region", referencedSchema: "public", referencedTable: "customers", referencedColumn: "region" },
       ],
       triggers: [{ name: "audit", timing: "AFTER", events: ["INSERT", "UPDATE"] }],
     }),

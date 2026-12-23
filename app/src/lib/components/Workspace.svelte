@@ -448,6 +448,7 @@
 
   // La primera sesion que crea la terminal al abrirse.
   let terminalStart = $state<SessionTask>({ kind: "shell" });
+  let terminalQuiet = $state(false);
 
   // Una sesion nueva de lo que sea: con la terminal ya cargada se agrega a
   // las suyas, a la vista o no; si no, es la primera al abrirse.
@@ -460,8 +461,9 @@
   }
 
   // El icono de la fila: siempre la abre (abierta, la fila queda tapada).
-  function openTerminal(start: SessionTask = { kind: "shell" }) {
+  function openTerminal(start: SessionTask = { kind: "shell" }, quiet = false) {
     if (terminalActive) return;
+    terminalQuiet = quiet;
     terminalStart = start;
     terminalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     terminalActive = true;
@@ -477,7 +479,7 @@
       createAgentWorkspace({
         profileId: () => profileId,
         editor: (id) => editors[id],
-        showTerminal: () => openTerminal(),
+        showTerminal: () => openTerminal(undefined, true),
       }),
     ),
     generation: () => $databaseExplorer?.context.generation ?? null,
@@ -1660,6 +1662,7 @@
           <TerminalDock
             bind:this={terminalView}
             visible={terminalActive}
+            quiet={terminalQuiet}
             {profileId}
             onerror={notifyError}
             onback={closeTerminal}
