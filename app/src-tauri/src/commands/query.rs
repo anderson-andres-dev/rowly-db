@@ -26,7 +26,8 @@ pub async fn execute_query(
     state: tauri::State<'_, AppState>,
 ) -> Result<ExecuteQueryResponse, Message> {
     let origin = if page.as_ref().is_some_and(|page| page.isolated) {
-        Origin::Reread {
+        Origin::Read {
+            generation: None,
             limits: AGENT_LIMITS,
             execution_id,
         }

@@ -8,6 +8,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 
 ## Index
 
+- [`agent-reports`](#agent-reports): Reports and explanations the AI agent creates: validated definition, datasets read by Rowly, their tab and the isolated drawing.
 - [`ai-agent`](#ai-agent): The AI agent: an official CLI in a terminal session, its local MCP server and its actions.
 - [`app-shell`](#app-shell): The app shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.
 - [`build-config`](#build-config): Project configuration files: Cargo workspace and app manifests, Vite, Vitest, Svelte and TypeScript config, and the Tauri configuration.
@@ -23,7 +24,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`editor-search`](#editor-search): Find and replace inside the editor.
 - [`engine-core`](#engine-core): The engine core: the public API of the SQL engine crate and the version-line data it reads.
 - [`engine-registration`](#engine-registration): How an engine is registered and described: driver registry, frontend profile, dialect. The path to add an engine.
-- [`execution-guard`](#execution-guard): The guard that classifies a statement as destructive and asks for confirmation first; also covers SQL the app generates.
+- [`execution-guard`](#execution-guard): Guard that confirms destructive statements: classifies each one and asks first; also covers SQL the app generates.
 - [`explorer-tree`](#explorer-tree): The database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.
 - [`i18n`](#i18n): Interface languages: the message catalogs by area, the locale, and the translation of backend error keys.
 - [`keyboard-shortcuts`](#keyboard-shortcuts): Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.
@@ -38,7 +39,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`results-filter-sort`](#results-filter-sort): Filtering and sorting results: the filter builder, per-column filters and sort keys, run on the server.
 - [`results-grid`](#results-grid): The results grid: virtual scrolling, cell navigation and selection, drag-select autoscroll, find in results, JSON cells and grid settings.
 - [`results-paging`](#results-paging): Paging and counting rows: the pager, page size, total count and the pagination the engine writes.
-- [`settings-theming`](#settings-theming): The settings panel, colour palettes and themes, icon optics and motion.
+- [`settings-theming`](#settings-theming): Settings panel, colour palettes and themes, icon optics and motion.
 - [`sql-diagnostics`](#sql-diagnostics): Static analysis of SQL while typing: parser, diagnostics, error positions, popup and error help. Informs; never gates execution.
 - [`sql-editor`](#sql-editor): The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
 - [`statement-execution`](#statement-execution): Running SQL: splitting statements, executing the selection or the statement under the cursor, cancelling and the execution log.
@@ -50,6 +51,18 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`website`](#website): The public website and its community pages, with the screenshots taken from the real app.
 - [`workspace-tiles`](#workspace-tiles): The workspace: console tabs, tiled groups, drag to reorder and split, tab outline and the Workspace component that wires them.
 
+## agent-reports
+
+Reports and explanations the AI agent creates: validated definition, datasets read by Rowly, their tab and the isolated drawing.
+
+- Domain: `frontend`
+- Terms (es): reporte, informe, explicación, gráfico, dibujo, dataset, tendencia, ranking
+- Terms (en): report, explanation, chart, drawing, dataset, trend, ranking, ECharts
+- Files: `app/src/lib/report/`, `app/src/lib/components/report/`, `app/src-tauri/src/services/report_query.rs`, `app/src-tauri/src/services/report_schema.json`, `app/src-tauri/src/commands/report.rs`
+- Tests: `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
+- Related: [`ai-agent`](#ai-agent), [`statement-execution`](#statement-execution)
+- Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
+
 ## ai-agent
 
 The AI agent: an official CLI in a terminal session, its local MCP server and its actions.
@@ -58,7 +71,7 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
 - Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -226,7 +239,7 @@ How an engine is registered and described: driver registry, frontend profile, di
 
 ## execution-guard
 
-The guard that classifies a statement as destructive and asks for confirmation first; also covers SQL the app generates.
+Guard that confirms destructive statements: classifies each one and asks first; also covers SQL the app generates.
 
 - Domain: `engine`
 - Terms (es): sentencia destructiva, confirmación, producción, DELETE sin WHERE, guarda, modo seguro, confirmar
@@ -397,7 +410,7 @@ Paging and counting rows: the pager, page size, total count and the pagination t
 
 ## settings-theming
 
-The settings panel, colour palettes and themes, icon optics and motion.
+Settings panel, colour palettes and themes, icon optics and motion.
 
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento

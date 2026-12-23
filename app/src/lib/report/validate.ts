@@ -1,0 +1,221 @@
+// Comprueba lo que manda el agente antes de tocar nada: primero la forma
+// (report_schema.json, el mismo que ve el agente), despues lo que un esquema no dice (que las referencias
+// existan, que cada tipo traiga lo suyo). Devuelve todos los errores juntos,
+// en ingles, porque los lee el modelo.
+import { checkDrawing } from "./drawing";
+import { isMonth, monthsBetween } from "./periods";
+import schemas from "../../../src-tauri/src/services/report_schema.json";
+import {
+  SCHEMA_VERSION,
+  datasetsOf,
+  type ExplanationDefinition,
+  type ReportDefinition,
+  type SurfaceDefinition,
+  type SurfaceNode,
+} from "./schema";
+
+type Schema = {
+  $ref?: string;
+  type?: string | string[];
+  enum?: string[];
+  properties?: Record<string, Schema>;
+  required?: string[];
+  additionalProperties?: boolean | Schema;
+  items?: Schema;
+  minItems?: number;
+  maxItems?: number;
+  maxLength?: number;
+  pattern?: string;
+};
+const SCHEMAS = schemas as unknown as Record<string, Schema>;
+const MAX_ERRORS = 12;
+const MAX_MONTHS = 36;
+
+export class Invalid extends Error {
+  constructor(readonly errors: string[]) {
+    super(errors.join("\n"));
+  }
+}
+
+// Un salto de linea o un escape en un texto corto acabaria escrito en la
+// terminal al señalar la pieza.
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+const MULTILINE = new Set(["sql", "svg", "code"]);
+
+function typeName(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+function checkShape(value: unknown, given: Schema, path: string, errors: string[]): void {
+  if (errors.length >= MAX_ERRORS) return;
+  const schema = given.$ref ? SCHEMAS[given.$ref] : given;
+  if (schema.enum && !schema.enum.includes(value as string)) {
+    errors.push(`${path}: must be one of ${schema.enum.join(", ")}.`);
+    return;
+  }
+  const types = schema.type === undefined ? null : [schema.type].flat();
+  if (types && !types.includes(typeName(value))) {
+    errors.push(`${path}: must be ${types.join(" or ")}.`);
+    return;
+  }
+  if (typeof value === "string") {
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) errors.push(`${path}: over ${schema.maxLength} characters.`);
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) errors.push(`${path}: does not match ${schema.pattern}.`);
+    if (!MULTILINE.has(path.split(".").at(-1)!) && CONTROL.test(value)) errors.push(`${path}: control characters are not allowed.`);
+  } else if (Array.isArray(value)) {
+    if (value.length < (schema.minItems ?? 0)) errors.push(`${path}: needs at least ${schema.minItems}.`);
+    if (value.length > (schema.maxItems ?? Infinity)) {
+      errors.push(`${path}: at most ${schema.maxItems}.`);
+      return;
+    }
+    if (schema.items) value.forEach((item, index) => checkShape(item, schema.items!, `${path}[${index}]`, errors));
+  } else if (value !== null && typeof value === "object") {
+    for (const name of schema.required ?? []) if (!Object.hasOwn(value, name)) errors.push(`${path}: "${name}" is missing.`);
+    for (const [name, field] of Object.entries(value)) {
+      const known = schema.properties && Object.hasOwn(schema.properties, name) ? schema.properties[name] : undefined;
+      if (known) checkShape(field, known, `${path}.${name}`, errors);
+      else if (schema.additionalProperties === false) errors.push(`${path}: unknown property "${name}".`);
+      else if (typeof schema.additionalProperties === "object") checkShape(field, schema.additionalProperties, `${path}.${name}`, errors);
+    }
+  }
+}
+
+export function assertShape(value: unknown, schema: string, path: string): void {
+  const errors: string[] = [];
+  checkShape(value, SCHEMAS[schema], path, errors);
+  if (errors.length > 0) throw new Invalid(errors);
+}
+
+// Lo que lleva cada tipo ademas de id, type y label: [obligatorio, opcional].
+const FIELDS: Record<SurfaceNode["type"], [string[], string[]]> = {
+  metric: [["dataset"], ["value", "aggregate", "unit"]],
+  figures: [["items"], []],
+  barList: [["dataset", "category", "value"], ["unit"]],
+  stackedBar: [["dataset", "category", "value"], ["unit"]],
+  lineChart: [["dataset", "x", "value"], ["unit", "parameter"]],
+  ideaSteps: [["title", "evidence", "steps"], ["tabId"]],
+  querySteps: [["tabId", "steps"], []],
+  drawing: [["svg", "alt"], ["evidence", "tabId"]],
+};
+
+function checkNode(node: SurfaceNode, path: string, errors: string[]) {
+  const [required, optional] = FIELDS[node.type];
+  for (const name of required) if (!Object.hasOwn(node, name)) errors.push(`${path}: ${node.type} needs "${name}".`);
+  for (const name of Object.keys(node)) {
+    if (!["id", "type", "label", ...required, ...optional].includes(name)) errors.push(`${path}: ${node.type} does not use "${name}".`);
+  }
+  if (errors.length > 0) return;
+  const measures = node.type === "metric" ? [node] : node.type === "figures" ? node.items : [];
+  for (const measure of measures) {
+    if (measure.aggregate !== "count" && !measure.value) errors.push(`${path}: "value" is missing (only aggregate "count" can omit it).`);
+  }
+  if (node.type === "ideaSteps") {
+    if (node.steps.length > 5) errors.push(`${path}.steps: at most 5 in ideaSteps.`);
+    if (node.steps.some((step) => !step.icon || "code" in step)) errors.push(`${path}.steps: each one needs an icon and no code.`);
+  }
+  if (node.type === "querySteps" && node.steps.some((step) => !step.code || "icon" in step)) {
+    errors.push(`${path}.steps: each one needs code and no icon.`);
+  }
+  if (node.type === "drawing") errors.push(...checkDrawing(node.svg).map((problem) => `${path}.svg: ${problem}`));
+}
+
+function unique(items: { id: string }[], path: string, errors: string[]) {
+  const seen = new Set<string>();
+  for (const { id } of items) {
+    if (seen.has(id)) errors.push(`${path}: the id "${id}" is repeated.`);
+    seen.add(id);
+  }
+}
+
+// Los nombres que un parametro pone al alcance del SQL.
+export function boundNames(parameter: { id: string; type: string }): string[] {
+  return parameter.type === "month" ? [`${parameter.id}_from`, `${parameter.id}_to`] : [parameter.id];
+}
+
+// Los `:nombre` de un texto; `::tipo` no lo es.
+export function usedNames(sql: string): Set<string> {
+  const code = sql.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/|"[^"]*"|`[^`]*`/g, " ");
+  return new Set([...code.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)].map((match) => match[1]));
+}
+
+function checkReport(report: ReportDefinition, errors: string[]) {
+  unique(report.parameters, "parameters", errors);
+  unique(report.datasets, "datasets", errors);
+  unique(report.nodes, "nodes", errors);
+  const datasets = new Map(report.datasets.map((item) => [item.id, item]));
+  const names = report.parameters.flatMap(boundNames);
+  if (new Set(names).size !== names.length) errors.push("parameters: two of them give the same :name.");
+
+  for (const parameter of report.parameters) {
+    const path = `parameters.${parameter.id}`;
+    if (parameter.type === "month") {
+      for (const name of ["from", "to", "value"] as const) {
+        if (typeof parameter[name] !== "string" || !isMonth(parameter[name])) errors.push(`${path}: month needs "${name}" as 2026-01.`);
+      }
+      if ("options" in parameter || "optionsFrom" in parameter) errors.push(`${path}: a month has no options.`);
+      if (errors.length > 0) continue;
+      if (parameter.to < parameter.from || monthsBetween(parameter.from, parameter.to).length > MAX_MONTHS) {
+        errors.push(`${path}: from and to must span 1 to ${MAX_MONTHS} months.`);
+      } else if (parameter.value < parameter.from || parameter.value > parameter.to) errors.push(`${path}: value is outside from and to.`);
+      continue;
+    }
+    if ("from" in parameter || "to" in parameter) errors.push(`${path}: a choice has no from or to.`);
+    if (!!parameter.options === !!parameter.optionsFrom) errors.push(`${path}: choice needs either options or optionsFrom.`);
+    if (parameter.options && parameter.value !== undefined && !parameter.options.includes(parameter.value)) {
+      errors.push(`${path}: value is not one of its options.`);
+    }
+    if (parameter.optionsFrom) {
+      const source = datasets.get(parameter.optionsFrom.dataset);
+      if (!source) errors.push(`${path}: there is no dataset "${parameter.optionsFrom.dataset}".`);
+      else if (usedNames(source.sql).size > 0) errors.push(`${path}: the dataset of its options cannot use parameters.`);
+    }
+  }
+
+  for (const dataset of report.datasets) {
+    for (const name of usedNames(dataset.sql)) {
+      if (!names.includes(name)) errors.push(`datasets.${dataset.id}: no parameter gives :${name}. Available: ${names.map((item) => `:${item}`).join(", ") || "none"}.`);
+    }
+  }
+  const month = report.parameters.filter((item) => item.type === "month");
+  if (month.length > 1) errors.push("parameters: only one month.");
+  if (report.compare !== undefined && month.length === 0) errors.push("compare: needs a month parameter.");
+  for (const node of report.nodes) {
+    checkNode(node, `nodes.${node.id}`, errors);
+    for (const id of errors.length > 0 ? [] : datasetsOf(node)) if (!datasets.has(id)) errors.push(`nodes.${node.id}: there is no dataset "${id}".`);
+    if (node.type === "lineChart" && node.parameter && !month.some((item) => item.id === node.parameter)) {
+      errors.push(`nodes.${node.id}: "${node.parameter}" is not a month parameter.`);
+    }
+  }
+  if (report.nodes.filter((node) => node.type === "metric").length > 1) errors.push("nodes: one metric; the others go in figures.");
+}
+
+function checkExplanation(explanation: ExplanationDefinition, errors: string[]) {
+  unique(explanation.nodes, "nodes", errors);
+  for (const node of explanation.nodes) {
+    checkNode(node, `nodes.${node.id}`, errors);
+    if (node.type === "drawing" && !node.evidence) errors.push(`nodes.${node.id}: a drawing that explains needs "evidence".`);
+  }
+}
+
+// La definicion completa, ya con su sobre. Lanza Invalid.
+export function validateDefinition(definition: SurfaceDefinition): SurfaceDefinition {
+  const { schemaVersion, kind, ...content } = definition;
+  if (schemaVersion !== SCHEMA_VERSION) throw new Invalid([`schemaVersion: this Rowly DB reads version ${SCHEMA_VERSION}.`]);
+  if (kind !== "report" && kind !== "explanation") throw new Invalid(["kind: must be report or explanation."]);
+  assertShape(content, kind, "definition");
+  const errors: string[] = [];
+  if (definition.kind === "report") checkReport(definition, errors);
+  else checkExplanation(definition, errors);
+  if (errors.length > 0) throw new Invalid(errors.slice(0, MAX_ERRORS));
+  return definition;
+}
+
+// Lo que manda el agente al crear, sin sobre.
+export function readDefinition(kind: SurfaceDefinition["kind"], content: unknown): SurfaceDefinition {
+  assertShape(content, kind, "definition");
+  const body = structuredClone(content) as object;
+  return validateDefinition({ schemaVersion: SCHEMA_VERSION, kind, ...(kind === "report" ? { parameters: [] } : {}), ...body } as SurfaceDefinition);
+}

@@ -18,7 +18,7 @@ Este spec cubre esquema, validación, catálogo, tokens, composición, diagramas
 
 ## Contrato
 
-- El modelo produce una definición de datos. No produce Svelte, JavaScript ni nombres de componentes importables. Solo el nodo `drawing` contiene HTML, CSS y SVG.
+- El modelo produce una definición de datos. No produce Svelte, JavaScript ni nombres de componentes importables. Solo el nodo `drawing` contiene marcado: SVG y su CSS.
 - Solo se montan tipos registrados y propiedades conocidas.
 - La definición completa se valida antes de cambiar la superficie visible.
 - Las piezas usan tokens y variantes semánticas. El modelo no elige sus colores, fuentes ni posiciones.
@@ -112,9 +112,7 @@ Solo una revisión validada se vuelve visible y se puede guardar. Deshacer y reh
 
 ### Formato A2UI o propio
 
-**Abierta:** adoptar A2UI, un subconjunto compatible o un esquema propio de Rowly DB.
-
-F3 debe comparar:
+**Resuelta:** esquema propio. La razón está en [Decisiones de F3](13-riesgos-y-preguntas-abiertas.md#decisiones-de-f3). Se comparó:
 
 - Catálogo cerrado y validación estricta.
 - Versionado y migración.

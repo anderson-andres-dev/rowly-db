@@ -1,0 +1,111 @@
+// De las filas de un dataset a lo que pinta cada pieza. Los numeros llegan
+// como texto; un nulo no cuenta.
+import { isMonth, monthsBetween } from "./periods";
+import type { Aggregate, CategoryNode, LineChartNode, Measure, ReportNode } from "./schema";
+
+export interface Dataset {
+  columns: string[];
+  rows: (string | null)[][];
+  // Llegaron solo las primeras; `total`, cuantas hay, si se pudo contar.
+  truncated: boolean;
+  total: number | null;
+}
+
+function column(data: Dataset, name: string): number {
+  const exact = data.columns.indexOf(name);
+  return exact !== -1 ? exact : data.columns.findIndex((other) => other.toLowerCase() === name.toLowerCase());
+}
+
+function numeric(value: string | null): number | null {
+  if (value === null || value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function measure(data: Dataset, { value, aggregate = "sum" }: { value?: string; aggregate?: Aggregate }): number | null {
+  if (aggregate === "count" && value === undefined) return data.rows.length;
+  const at = column(data, value!);
+  if (aggregate === "count") return data.rows.filter((row) => row[at] !== null).length;
+  const numbers = data.rows.map((row) => numeric(row[at])).filter((item): item is number => item !== null);
+  if (numbers.length === 0) return null;
+  if (aggregate === "max") return numbers.reduce((a, b) => Math.max(a, b));
+  if (aggregate === "min") return numbers.reduce((a, b) => Math.min(a, b));
+  const sum = numbers.reduce((a, b) => a + b, 0);
+  return aggregate === "average" ? sum / numbers.length : sum;
+}
+
+export interface Category {
+  // null: la fila no tenia categoria.
+  name: string | null;
+  value: number;
+}
+
+export function categories(data: Dataset, node: Pick<CategoryNode, "category" | "value">): Category[] {
+  const [name, value] = [column(data, node.category), column(data, node.value)];
+  const sums = new Map<string | null, number>();
+  for (const row of data.rows) sums.set(row[name], (sums.get(row[name]) ?? 0) + (numeric(row[value]) ?? 0));
+  return [...sums].map(([key, sum]) => ({ name: key, value: sum })).sort((a, b) => b.value - a.value);
+}
+
+export interface Point {
+  // El valor tal cual; `month` si es un mes, para rotularlo y elegirlo.
+  x: string;
+  month: string | null;
+  value: number | null;
+}
+
+// Meses seguidos aunque falten filas: un hueco no se dibuja como si los
+// extremos fueran vecinos.
+export function points(data: Dataset, node: Pick<LineChartNode, "x" | "value">): Point[] {
+  const [x, value] = [column(data, node.x), column(data, node.value)];
+  const found = data.rows
+    .filter((row) => row[x] !== null)
+    .map((row) => ({ x: row[x]!, value: numeric(row[value]) }));
+  const months = found.map((point) => {
+    const match = /^(\d{4}-\d{2})(?:-01(?:[ T]00:00(?::00)?.*)?)?$/.exec(point.x);
+    return match && isMonth(match[1]) ? match[1] : null;
+  });
+  if (found.length === 0 || months.some((month) => month === null) || new Set(months).size !== months.length) {
+    return found.map((point) => ({ ...point, month: null }));
+  }
+  const values = new Map(found.map((point, index) => [months[index]!, point.value]));
+  const sorted = [...values.keys()].sort();
+  return monthsBetween(sorted[0], sorted.at(-1)!).map((month) => ({ x: month, month, value: values.get(month) ?? null }));
+}
+
+export function options(data: Dataset, name: string): string[] {
+  const at = column(data, name);
+  return [...new Set(data.rows.map((row) => row[at]).filter((value): value is string => value !== null && value !== ""))];
+}
+
+// Lo que un nodo pide de su dataset y no esta, o no es un numero.
+export function bindingErrors(node: ReportNode, data: Record<string, Dataset>): string[] {
+  const errors: string[] = [];
+  const check = (dataset: string, name: string, needsNumber: boolean) => {
+    const found = data[dataset];
+    if (!found) return;
+    const at = column(found, name);
+    if (at === -1) errors.push(`nodes.${node.id}: the dataset "${dataset}" has no column "${name}". It returned: ${found.columns.join(", ")}.`);
+    // Sin decir el valor: el agente no tiene permiso para verlo.
+    else if (needsNumber && found.rows.some((row) => row[at] !== null && numeric(row[at]) === null)) {
+      errors.push(`nodes.${node.id}: "${name}" is not a number in every row.`);
+    }
+  };
+  const measures: Measure[] = node.type === "metric" ? [node] : node.type === "figures" ? node.items : [];
+  for (const item of measures) if (item.value) check(item.dataset, item.value, item.aggregate !== "count");
+  if (node.type === "barList" || node.type === "stackedBar") {
+    check(node.dataset, node.category, false);
+    check(node.dataset, node.value, true);
+  } else if (node.type === "lineChart") {
+    check(node.dataset, node.x, false);
+    check(node.dataset, node.value, true);
+  }
+  return errors;
+}
+
+// Sin nada que mostrar: ni filas, ni un valor distinto de cero en una sola
+// fila de totales.
+export function isBlank(data: Dataset): boolean {
+  if (data.rows.length === 0) return true;
+  return data.rows.length === 1 && data.rows[0].every((value) => value === null || numeric(value) === 0);
+}

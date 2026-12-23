@@ -19,6 +19,7 @@
     id,
     wide = false,
     compact = false,
+    quiet = false,
     placeholder = "",
     searchable = false,
     searchPlaceholder = "",
@@ -34,6 +35,8 @@
     wide?: boolean;
     // 28 px, para barras (el campo compacto de controls.css).
     compact?: boolean;
+    // Sin borde y del ancho de su texto: varios juntos en una cabecera.
+    quiet?: boolean;
     // Texto tenue mientras ningun valor de la lista esta elegido.
     placeholder?: string;
     // Lista larga (p. ej. columnas): un campo arriba filtra mientras se
@@ -157,6 +160,7 @@
     type="button"
     class="ui-field trigger"
     class:compact
+    class:quiet
     class:open
     aria-haspopup="listbox"
     aria-expanded={open}
@@ -237,6 +241,16 @@
 
   .trigger.compact {
     min-width: 0;
+  }
+
+  .select:not(.wide) .trigger.quiet {
+    min-width: 0;
+    max-width: 14rem;
+    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  }
+
+  .trigger.quiet:not(:focus-visible) {
+    border-color: transparent;
   }
 
   .trigger:focus-visible {

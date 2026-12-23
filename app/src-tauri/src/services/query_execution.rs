@@ -134,9 +134,9 @@ const CANCEL_GRACE: Duration = Duration::from_secs(5);
 pub(crate) const TIMED_OUT: &str = "timed_out";
 pub(crate) const CANCELLED: &str = "cancelled";
 pub(crate) const CONNECTION_CHANGED: &str = "connection_changed";
-/// El motor no pudo leer la sentencia: no llego al servidor.
 /// Ni una fila cabe en el limite de bytes.
 pub(crate) const TOO_LARGE: &str = "too_large";
+/// El motor no pudo leer la sentencia: no llego al servidor.
 pub(crate) const UNREADABLE: &str = "unreadable";
 
 /// Una modificacion que espera al usuario. Es el ticket: nace en Rust al
@@ -201,9 +201,11 @@ pub(crate) enum Origin<'a> {
         confirmed: Option<DestructiveStatement>,
         execution_id: Option<String>,
     },
-    /// El usuario vuelve a leer algo del agente (otra pagina, otro orden). Solo
-    /// lecturas: lo demas se ejecuta desde una consola.
-    Reread {
+    /// Una lectura fuera de la consola: otra pagina u orden de un resultado
+    /// del agente, o un reporte. Lo que modifica se ejecuta desde una consola.
+    Read {
+        /// La conexion para la que se pidio, si solo vale con esa.
+        generation: Option<u64>,
         limits: Limits,
         execution_id: Option<String>,
     },
@@ -251,8 +253,12 @@ pub(crate) async fn execute(
                 None,
             ));
         };
-        if matches!(origin, Origin::Agent { generation, .. } if generation != active.context.generation)
-        {
+        let expected = match origin {
+            Origin::Manual { .. } => None,
+            Origin::Read { generation, .. } => generation,
+            Origin::Agent { generation, .. } => Some(generation),
+        };
+        if expected.is_some_and(|expected| expected != active.context.generation) {
             return ExecuteQueryResponse::completed(failure(
                 Message::key("query.connectionChanged"),
                 Some(CONNECTION_CHANGED),
@@ -265,7 +271,7 @@ pub(crate) async fn execute(
             match origin {
                 Origin::Manual { .. } => active.guard_options(),
                 // Corre en una conexion nueva, con el modo del pool.
-                Origin::Agent { .. } | Origin::Reread { .. } => active.pool_options(),
+                Origin::Agent { .. } | Origin::Read { .. } => active.pool_options(),
             },
             active.context.generation,
         )
@@ -298,7 +304,8 @@ pub(crate) async fn execute(
             }
             Run::Console { execution_id }
         }
-        Origin::Reread {
+        Origin::Read {
+            generation: _,
             limits,
             execution_id,
         } => match access(sql, dialect, guard_options) {

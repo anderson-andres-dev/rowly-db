@@ -6,4 +6,5 @@ pub mod catalog;
 pub mod connection;
 pub mod files;
 pub mod query;
+pub mod report;
 pub mod results;

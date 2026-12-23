@@ -5,8 +5,10 @@
 import { AgentActionError, type AgentActionHandler, type AgentKind } from "$lib/agent/bridge";
 import { tableStructure, workspaceContext } from "$lib/agent/context";
 import type { AgentPrompts, RowsRequest, WriteRequest } from "$lib/agent/prompts";
+import { surfaceActions } from "$lib/agent/surfaceActions";
+import type { Surfaces } from "$lib/report/surfaces";
 import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
-import type { QueryConsole } from "$lib/stores/queryConsoles";
+import { isSqlConsole, type QueryConsole } from "$lib/stores/queryConsoles";
 import type { DatabaseExplorer, ExecuteQueryResponse } from "$lib/types";
 
 // Lo que las acciones necesitan de la ventana.
@@ -30,6 +32,10 @@ export interface AgentWorkspace {
   showResult(agent: AgentKind, sql: string, response: ExecuteQueryResponse): Promise<void>;
   confirmWrite: AgentPrompts["confirmWrite"];
   shareRows: AgentPrompts["shareRows"];
+  // Los reportes y explicaciones abiertos.
+  surfaces: Pick<Surfaces, "find" | "create" | "update">;
+  // El dibujo de los graficos, que se descarga la primera vez.
+  loadCharts(): Promise<unknown>;
 }
 
 export interface TableCandidate {
@@ -83,6 +89,7 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
   }
 
   const actions: Record<string, Action> = {
+    ...surfaceActions(workspace),
     get_workspace_context: () => workspaceContext(workspace),
     describe_table({ schema, table }: { schema?: string; table: string }) {
       const explorer = connected();
@@ -98,7 +105,7 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
     },
     async set_editor_sql({ tabId, sql }: { tabId: string; sql: string }) {
       const target = tab(tabId);
-      if (target.table) throw new AgentActionError("not_a_console", "That tab shows a table and has no SQL editor.");
+      if (!isSqlConsole(target)) throw new AgentActionError("not_a_console", "That tab has no SQL editor.");
       if (target.textPending) throw new AgentActionError("not_ready", "The text of that console is still loading.", true);
       await workspace.setSql(tabId, sql);
       return { status: "written", tabId };

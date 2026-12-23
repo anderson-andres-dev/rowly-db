@@ -70,6 +70,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `@xterm/xterm` | `6.0.0` | **6.0.0** | normal | [npm](https://www.npmjs.com/package/@xterm/xterm/v/6.0.0) · [xterm.js guide](https://xtermjs.org/docs/) |
 | `codemirror` | `^6.0.2` | **6.0.2** | normal | [npm](https://www.npmjs.com/package/codemirror/v/6.0.2) · [CodeMirror guide](https://codemirror.net/docs/) |
 | `devicon` | `^2.17.0` | **2.17.0** | normal | [npm](https://www.npmjs.com/package/devicon/v/2.17.0) |
+| `echarts` | `6.1.0` | **6.1.0** | normal | [npm](https://www.npmjs.com/package/echarts/v/6.1.0) |
 | `happy-dom` | `^20.14.5` | **20.14.5** | dev | [npm](https://www.npmjs.com/package/happy-dom/v/20.14.5) |
 | `sql-formatter` | `^15.8.2` | **15.8.2** | normal | [npm](https://www.npmjs.com/package/sql-formatter/v/15.8.2) |
 | `svelte` | `^5.56.3` | **5.57.1** | dev | [npm](https://www.npmjs.com/package/svelte/v/5.57.1) · [Svelte guide](https://svelte.dev/docs/svelte/overview) |

@@ -873,7 +873,7 @@
       },
       {
         "id": "execution-guard",
-        "summary": "The guard that classifies a statement as destructive and asks for confirmation first; also covers SQL the app generates.",
+        "summary": "Guard that confirms destructive statements: classifies each one and asks first; also covers SQL the app generates.",
         "domain": "engine",
         "terms": {
           "es": [
@@ -1320,6 +1320,47 @@
         ]
       },
       {
+        "id": "agent-reports",
+        "summary": "Reports and explanations the AI agent creates: validated definition, datasets read by Rowly, their tab and the isolated drawing.",
+        "domain": "frontend",
+        "terms": {
+          "es": [
+            "reporte",
+            "informe",
+            "explicación",
+            "gráfico",
+            "dibujo",
+            "dataset",
+            "tendencia",
+            "ranking"
+          ],
+          "en": [
+            "report",
+            "explanation",
+            "chart",
+            "drawing",
+            "dataset",
+            "trend",
+            "ranking",
+            "ECharts"
+          ]
+        },
+        "entry": [
+          "app/src/lib/report/",
+          "app/src/lib/components/report/",
+          "app/src-tauri/src/services/report_query.rs",
+          "app/src-tauri/src/services/report_schema.json",
+          "app/src-tauri/src/commands/report.rs"
+        ],
+        "docs": [
+          "docs/ARCHITECTURE.md#the-ai-agent"
+        ],
+        "related": [
+          "ai-agent",
+          "statement-execution"
+        ]
+      },
+      {
         "id": "ai-agent",
         "summary": "The AI agent: an official CLI in a terminal session, its local MCP server and its actions.",
         "domain": "backend",
@@ -1409,7 +1450,7 @@
       },
       {
         "id": "settings-theming",
-        "summary": "The settings panel, colour palettes and themes, icon optics and motion.",
+        "summary": "Settings panel, colour palettes and themes, icon optics and motion.",
         "domain": "frontend",
         "terms": {
           "es": [

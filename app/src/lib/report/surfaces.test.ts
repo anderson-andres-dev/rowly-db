@@ -1,0 +1,190 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Dataset } from "./data";
+import { reportContent, rowsOf } from "./fixtures";
+import { Interrupted, ReadFailed, createSurfaces, isEmpty, type BoundValue, type DatasetFailure } from "./surfaces";
+import { readDefinition } from "./validate";
+
+const clients = (total: string) => rowsOf(["name", "total"], ["Ana", total], ["Luz", "5"]);
+const offline: DatasetFailure = { message: "sin red", offline: true, agent: { code: "sql_error", message: "x" } };
+
+function setup() {
+  // Lo que contesta la base: por mes, o lo que se le diga.
+  const answers = new Map<string, Dataset | DatasetFailure | Promise<Dataset>>();
+  const read = vi.fn(async (sql: string, params: Record<string, BoundValue>, _signal: AbortSignal): Promise<Dataset | DatasetFailure> => {
+    if (sql.includes("monthly")) return rowsOf(["month", "total"], ["2025-12", "90"], ["2026-01", "100"]);
+    if (sql.includes("customers")) return rowsOf(["city"], ["Quito"], ["Lima"]);
+    const from = params.month_from as { value: string };
+    return answers.get(from.value.slice(0, 7)) ?? clients("100");
+  });
+  const tabs = { open: vi.fn(() => "s1"), close: vi.fn(), rename: vi.fn() };
+  const surfaces = createSurfaces(read, tabs, () => 1000);
+  return { answers, read, tabs, surfaces, create: () => surfaces.create(readDefinition("report", reportContent())), now: () => surfaces.find("s1")! };
+}
+const months = (read: ReturnType<typeof setup>["read"]) =>
+  read.mock.calls.flatMap(([sql, params]) => (sql.includes("pay") ? [(params.month_from as { value: string }).value.slice(0, 7)] : []));
+
+describe("crear", () => {
+  it("lee cada dataset con sus parametros y el mes anterior de la cifra", async () => {
+    const { create, read, now } = setup();
+    await create();
+    expect(read.mock.calls.find(([sql]) => sql.includes("pay"))![1]).toEqual({
+      month_from: { type: "date", value: "2026-01-01" }, month_to: { type: "date", value: "2026-02-01" }, city: { type: "null" },
+    });
+    expect(months(read).sort()).toEqual(["2025-12", "2026-01"]);
+    expect(now()).toMatchObject({ busy: null, revision: 1, at: 1000, values: { month: "2026-01", city: null } });
+  });
+
+  it("si una lectura falla no queda pestaña", async () => {
+    const { create, answers, tabs, surfaces } = setup();
+    answers.set("2026-01", offline);
+    await expect(create()).rejects.toBeInstanceOf(ReadFailed);
+    expect(tabs.close).toHaveBeenCalledWith("s1");
+    expect(surfaces.find("s1")).toBeUndefined();
+  });
+
+  it("sin el mes anterior solo falta la variacion", async () => {
+    const { create, answers, now } = setup();
+    answers.set("2025-12", offline);
+    await create();
+    expect(now().previous).toEqual({});
+  });
+
+  it("detenerla cancela las lecturas y cierra la pestaña", async () => {
+    const { create, answers, surfaces, read, tabs } = setup();
+    answers.set("2026-01", new Promise(() => {}));
+    const creating = create();
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    // La lectura nunca contesta: se sigue sin esperarla.
+    answers.clear();
+    surfaces.cancel("s1");
+    expect(read.mock.calls[0][2].aborted).toBe(true);
+    void creating.catch(() => {});
+    surfaces.forget("s1");
+    expect(surfaces.find("s1")).toBeUndefined();
+    expect(tabs.open).toHaveBeenCalledOnce();
+  });
+});
+
+describe("cambiar un parametro", () => {
+  it("vuelve a leer solo lo que depende de el y deja ver lo anterior mientras", async () => {
+    const { create, surfaces, read, answers, now } = setup();
+    await create();
+    read.mockClear();
+    answers.set("2026-02", clients("200"));
+    const changing = surfaces.setValues("s1", { values: { month: "2026-02" } });
+    expect(now()).toMatchObject({ values: { month: "2026-01" }, busy: { nodes: ["paid", "rank"], values: { month: "2026-02" } } });
+    await changing;
+    expect(now()).toMatchObject({ values: { month: "2026-02", city: null }, busy: null, revision: 1 });
+    expect(read.mock.calls.every(([sql]) => sql.includes("pay"))).toBe(true);
+    expect(now().data.clients.rows[0][1]).toBe("200");
+  });
+
+  it("si falla queda lo que habia, con su aviso, y reintentar pide lo mismo", async () => {
+    const { create, surfaces, answers, now } = setup();
+    await create();
+    answers.set("2026-02", offline);
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    expect(now()).toMatchObject({ values: { month: "2026-01" }, notice: { kind: "offline", values: { month: "2026-02" } } });
+    answers.set("2026-02", { ...offline, offline: false });
+    surfaces.retry("s1");
+    await vi.waitFor(() => expect(now().notice?.kind).toBe("failed"));
+    answers.delete("2026-02");
+    surfaces.retry("s1");
+    await vi.waitFor(() => expect(now()).toMatchObject({ notice: null, values: { month: "2026-02" } }));
+  });
+
+  it("el ultimo cambio gana aunque el anterior llegue despues", async () => {
+    const { create, surfaces, answers, now } = setup();
+    await create();
+    let late!: (data: Dataset) => void;
+    answers.set("2026-02", new Promise((resolve) => (late = resolve)));
+    const first = surfaces.setValues("s1", { values: { month: "2026-02" } });
+    const second = surfaces.setValues("s1", { values: { city: "Lima", month: "2026-03" } });
+    late(clients("1"));
+    await Promise.all([first, second]);
+    expect(now()).toMatchObject({ values: { month: "2026-03", city: "Lima" }, busy: null, notice: null });
+    expect(now().past).toHaveLength(1);
+  });
+
+  it("volver a lo que se ve descarta lo pedido, sin aviso", async () => {
+    const { create, surfaces, now } = setup();
+    await create();
+    const first = surfaces.setValues("s1", { values: { month: "2026-02" } });
+    await surfaces.setValues("s1", { values: { month: "2026-01" } });
+    await first;
+    expect(now()).toMatchObject({ busy: null, notice: null, values: { month: "2026-01" } });
+  });
+
+  it("detener avisa y conserva los datos", async () => {
+    const { create, surfaces, now } = setup();
+    await create();
+    const changing = surfaces.setValues("s1", { values: { month: "2026-02" } });
+    surfaces.cancel("s1");
+    await changing;
+    expect(now()).toMatchObject({ busy: null, notice: { kind: "cancelled" }, values: { month: "2026-01" } });
+  });
+
+  it("un mes sin datos sabe volver al ultimo que los tuvo", async () => {
+    const { create, surfaces, answers, now } = setup();
+    await create();
+    answers.set("2026-02", rowsOf(["name", "total"]));
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    expect(isEmpty(now())).toBe(true);
+    expect(surfaces.fallback(now())).toEqual({ month: "2026-01", city: null });
+  });
+
+  it("recien creado y vacio, propone el ultimo mes con valor", async () => {
+    const { answers, surfaces, now } = setup();
+    answers.set("2026-03", rowsOf(["name", "total"]));
+    const content = reportContent();
+    content.parameters[0].value = "2026-03";
+    await surfaces.create(readDefinition("report", content));
+    expect(surfaces.fallback(now())).toMatchObject({ month: "2026-01" });
+  });
+});
+
+describe("cambios del agente", () => {
+  it("suben la revision, conservan lo elegido y se deshacen sin consultar", async () => {
+    const { create, surfaces, read, tabs, now } = setup();
+    await create();
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    read.mockClear();
+    await surfaces.update("s1", [{ op: "setCompare", compare: true }, { op: "setTitle", title: "Pagos" }]);
+    expect(now()).toMatchObject({ revision: 2, compare: true, values: { month: "2026-02" }, touched: ["rank"], definition: { title: "Pagos" } });
+    // Los datos ya estaban, tambien los del mes anterior.
+    expect(read).not.toHaveBeenCalled();
+    surfaces.undo("s1");
+    expect(now()).toMatchObject({ revision: 3, compare: false, definition: { title: "Cobros" }, values: { month: "2026-02" } });
+    expect(tabs.rename).toHaveBeenLastCalledWith("s1", "Cobros");
+    surfaces.redo("s1");
+    expect(now()).toMatchObject({ compare: true, definition: { title: "Pagos" } });
+    expect(read).not.toHaveBeenCalled();
+    surfaces.forget("s1");
+  });
+
+  it("una columna que no existe no cambia nada", async () => {
+    const { create, surfaces, now } = setup();
+    await create();
+    const node = { id: "paid", type: "metric", label: "Cobrado", dataset: "clients", value: "importe" };
+    await expect(surfaces.update("s1", [{ op: "putNode", node }])).rejects.toMatchObject({ errors: [expect.stringContaining('no column "importe"')] });
+    expect(now()).toMatchObject({ revision: 1, busy: null, touched: [], past: [] });
+  });
+
+  it("un valor que no es una opcion se rechaza sin decir cuales hay", async () => {
+    const { create, surfaces } = setup();
+    await create();
+    const failure = await surfaces.update("s1", [{ op: "setParameters", values: { city: "Cuenca" } }]).catch((error: Error) => error.message);
+    expect(failure).toContain("not one of its options");
+    expect(failure).not.toContain("Quito");
+  });
+
+  it("si el usuario cambia algo mientras tanto, gana el usuario", async () => {
+    const { create, surfaces, now } = setup();
+    await create();
+    const editing = surfaces.update("s1", [{ op: "setParameters", values: { month: "2025-10" } }]);
+    const chosen = surfaces.setValues("s1", { values: { month: "2026-02" } });
+    await expect(editing).rejects.toEqual(new Interrupted("replaced"));
+    await chosen;
+    expect(now()).toMatchObject({ revision: 1, values: { month: "2026-02" }, busy: null });
+  });
+});

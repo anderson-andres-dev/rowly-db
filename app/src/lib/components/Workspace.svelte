@@ -10,7 +10,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { CircleCheck, FileCode, Plus, SquareTerminal, Table, TriangleAlert, X } from "@lucide/svelte";
+  import { ChartBar, CircleCheck, FileCode, Plus, SquareTerminal, Table, TriangleAlert, Workflow, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -29,6 +29,9 @@
   import { taskFor, type SessionTask } from "$lib/agent/tasks";
   import { createAgentWorkspace } from "$lib/agent/workspace";
   import AgentPicker from "$lib/components/AgentPicker.svelte";
+  import Loader from "$lib/components/Loader.svelte";
+  import ReportSurface from "$lib/components/report/ReportSurface.svelte";
+  import { surfaces } from "$lib/report/reports";
   import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
@@ -77,6 +80,7 @@
     ensureQueryConsole,
     executionForConsole,
     isQueryConsoleDirty,
+    isSqlConsole,
     queryConsoles,
     reorderQueryConsoles,
     setTableFilters,
@@ -128,12 +132,12 @@
   let lastSqlConsole = $state<string | null>(null);
   $effect(() => {
     const item = activeConsole;
-    if (item && !item.table) lastSqlConsole = item.id;
+    if (item && isSqlConsole(item)) lastSqlConsole = item.id;
   });
   const resultConsole = $derived(
-    activeConsole && !activeConsole.table
+    activeConsole && isSqlConsole(activeConsole)
       ? activeConsole
-      : (consoles.find((item) => item.id === lastSqlConsole && !item.table) ?? consoles.find((item) => !item.table)),
+      : (consoles.find((item) => item.id === lastSqlConsole && isSqlConsole(item)) ?? consoles.find(isSqlConsole)),
   );
   // --- Pestañas de resultado ------------------------------------------
   // Cada pestaña tiene su propio estado (resultado, pagina, total, cambios,
@@ -319,8 +323,8 @@
         shortcut: shortcutKeys("rename-query-console"),
         action: () => startRename(item.id, item.title),
       },
-      // Una pestaña de tabla no tiene texto que guardar.
-      ...(item.table
+      // Una pestaña de tabla o de reporte no tiene texto que guardar.
+      ...(!isSqlConsole(item)
         ? []
         : [
             {
@@ -336,7 +340,7 @@
             },
           ]),
       {
-        label: $t(item.table ? "workspace.menu.closeTable" : item.filePath ? "workspace.menu.closeFile" : "workspace.menu.closeConsole"),
+        label: $t(item.surface ? "workspace.menu.closeReport" : item.table ? "workspace.menu.closeTable" : item.filePath ? "workspace.menu.closeFile" : "workspace.menu.closeConsole"),
         shortcut: shortcutKeys("close-query-console"),
         separatorBefore: true,
         action: () => requestClose(item.id),
@@ -492,6 +496,19 @@
     generation: () => $databaseExplorer?.context.generation ?? null,
   };
 
+  // Señalar una pieza o pedir otra explicacion: queda escrito en la terminal
+  // del agente, para que el usuario siga la frase. false sin agente.
+  function insertForAgent(text: string): boolean {
+    if (!terminalView?.insertForAgent(text)) return false;
+    openTerminal();
+    terminalView.focus();
+    return true;
+  }
+
+  function openReportSql(sql: string) {
+    updateQueryConsoleSql(createQueryConsole(profileId), sql);
+  }
+
   // La flecha de la terminal: siempre vuelve a los datos, este donde este el
   // foco (Ctrl+T, con el foco fuera, primero lleva a ella).
   function closeTerminal() {
@@ -541,12 +558,12 @@
       }),
       "save-query-console-as": whenIdle(() => {
         const item = activeConsole;
-        if (!item || item.table) return false;
+        if (!item || !isSqlConsole(item)) return false;
         void files.saveAs(item);
       }),
       "save-query-console": whenIdle(() => {
         const item = activeConsole;
-        if (!item || item.table) return false;
+        if (!item || !isSqlConsole(item)) return false;
         void files.save(item);
       }),
       "next-result-page": whenIdle(() => stepPage(1)),
@@ -556,7 +573,7 @@
       }),
       "cancel-query": whenIdle(() => !!activeConsole && cancelExecution(activeConsole.id)),
       "query-history": whenIdle(() => {
-        if (!activeConsole || activeConsole.table) return false;
+        if (!activeConsole || !isSqlConsole(activeConsole)) return false;
         if (historyOpen) closeHistory(true);
         else historyOpen = true;
       }),
@@ -961,7 +978,7 @@
       .map((item) => ({
         id: item.id,
         title: consoleDisplayTitle(item.title, $t),
-        icon: item.table ? ("result" as const) : item.filePath ? ("file" as const) : ("console" as const),
+        icon: item.table || item.surface ? ("result" as const) : item.filePath ? ("file" as const) : ("console" as const),
       }));
   });
 
@@ -1276,7 +1293,7 @@
         zone: "editor",
         focusDefault: (zone) => {
           const group = CSS.escape(editorLayout?.focus ?? "");
-          return focusIn(zone, `[data-tile-id="${group}"] .cm-content`) || focusIn(zone, `[data-tile-id="${group}"] [role="grid"]`) || focusIn(zone, ".cm-content");
+          return focusIn(zone, `[data-tile-id="${group}"] .cm-content`) || focusIn(zone, `[data-tile-id="${group}"] [role="grid"]`) || focusIn(zone, `[data-tile-id="${group}"] [data-surface]`) || focusIn(zone, ".cm-content");
         },
       }}
       style={`flex-basis: ${editorFraction * 100}%`}
@@ -1341,7 +1358,7 @@
                 class:dirty
                 data-console-id={item.id}
                 role="presentation"
-                style:--tab-active={item.table ? "var(--surface-content)" : $editorPalette.background}
+                style:--tab-active={!isSqlConsole(item) ? "var(--surface-content)" : $editorPalette.background}
                 oncontextmenu={(event) => openTabMenu(event, item.id)}
                 in:tabEnter
                 out:tabExit
@@ -1369,7 +1386,13 @@
                     aria-selected={item.id === chosen}
                     onclick={() => activateQueryConsole(profileId, item.id)}
                   >
-                    {#if item.table}
+                    {#if item.surface && item.id !== chosen && $surfaces[item.id]?.busy}
+                      <Loader size={12} label={$t("report.querying")} />
+                    {:else if item.surface === "report"}
+                      <ChartBar size={12} aria-hidden="true" />
+                    {:else if item.surface}
+                      <Workflow size={12} aria-hidden="true" />
+                    {:else if item.table}
                       <Table size={12} aria-hidden="true" />
                     {:else if item.filePath}
                       <FileCode size={12} aria-hidden="true" />
@@ -1413,7 +1436,14 @@
       {#snippet consoleBody(group: string)}
         {@const id = editorLayout?.selected[group] ?? activeId}
         {@const item = consoles.find((candidate) => candidate.id === id)}
-        {#if item?.table}
+        {#if item?.surface}
+          {@const surface = $surfaces[item.id]}
+          {#if surface}
+            {#key item.id}
+              <ReportSurface {surface} oninsert={insertForAgent} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
+            {/key}
+          {/if}
+        {:else if item?.table}
           <!-- Una tabla: sus datos en su grupo, con su constructor de
                filtros. Sus atajos del grid responden con el foco en el
                editor (commandZone). -->

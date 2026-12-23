@@ -1,0 +1,138 @@
+{
+  "report": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "datasets", "nodes"],
+    "properties": {
+      "title": { "type": "string", "maxLength": 60, "description": "Two or three words, in the user's language." },
+      "empty": { "type": "string", "maxLength": 60, "description": "Shown when a period has no data, e.g. \"No payments\"." },
+      "compare": { "type": "boolean", "description": "Include it to offer the switch that marks the previous month on bar lists. true turns it on. Needs a month parameter." },
+      "parameters": { "type": "array", "maxItems": 3, "items": { "$ref": "parameter" } },
+      "datasets": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "dataset" } },
+      "nodes": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "node" }, "description": "In order of importance. Rowly DB places them." }
+    }
+  },
+  "explanation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "nodes"],
+    "properties": {
+      "title": { "type": "string", "maxLength": 60 },
+      "nodes": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "explanationNode" }, "description": "One view each. With several, the user switches between them." }
+    }
+  },
+  "parameter": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "type", "label"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$" },
+      "type": { "enum": ["month", "choice"] },
+      "label": { "type": "string", "maxLength": 40 },
+      "value": { "type": "string", "maxLength": 200, "description": "Initial value: 2026-01 for a month. A choice without value means all." },
+      "from": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$", "description": "month: first one offered." },
+      "to": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$", "description": "month: last one offered, at most 36." },
+      "options": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 200 }, "description": "choice: fixed values." },
+      "optionsFrom": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dataset", "column"],
+        "properties": { "dataset": { "type": "string", "maxLength": 30 }, "column": { "type": "string", "maxLength": 128 } },
+        "description": "choice: values read from a dataset that uses no parameter."
+      }
+    }
+  },
+  "dataset": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "sql"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$" },
+      "sql": { "type": "string", "maxLength": 20000, "description": "One SELECT, with schema-qualified tables. At most 500 rows arrive." }
+    }
+  },
+  "node": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "type", "label"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$" },
+      "type": { "enum": ["metric", "figures", "barList", "stackedBar", "lineChart", "drawing"] },
+      "label": { "type": "string", "maxLength": 40, "description": "What it measures, one or two words." },
+      "dataset": { "type": "string", "maxLength": 30 },
+      "value": { "type": "string", "maxLength": 128, "description": "Numeric column." },
+      "aggregate": { "enum": ["sum", "average", "count", "max", "min"], "description": "metric: how to reduce the rows of the dataset. Default sum. count ignores value." },
+      "unit": { "type": "string", "maxLength": 12, "description": "Currency or unit, only if the schema or the user says it. Never guess it." },
+      "category": { "type": "string", "maxLength": 128, "description": "barList, stackedBar: text column. Rows with the same category are added." },
+      "x": { "type": "string", "maxLength": 128, "description": "lineChart: column with 2026-01, a date or a text, already in order." },
+      "parameter": { "type": "string", "maxLength": 30, "description": "lineChart: month parameter that a click changes and whose point is marked." },
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "description": "figures: small numbers.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "dataset"],
+          "properties": {
+            "label": { "type": "string", "maxLength": 40 },
+            "dataset": { "type": "string", "maxLength": 30 },
+            "value": { "type": "string", "maxLength": 128 },
+            "aggregate": { "enum": ["sum", "average", "count", "max", "min"] },
+            "unit": { "type": "string", "maxLength": 12 }
+          }
+        }
+      },
+      "svg": { "type": "string", "maxLength": 40000, "description": "drawing: read get_drawing_guide first." },
+      "alt": { "type": "string", "maxLength": 300, "description": "drawing: what it shows, for who cannot see it." }
+    }
+  },
+  "explanationNode": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "type", "label"],
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$" },
+      "type": { "enum": ["ideaSteps", "querySteps", "drawing"] },
+      "label": { "type": "string", "maxLength": 20, "description": "Name of the view, one word: Idea, Query." },
+      "title": { "type": "string", "maxLength": 80, "description": "ideaSteps: the idea in one short sentence." },
+      "evidence": { "enum": ["simulated", "inferred"], "description": "ideaSteps, drawing: an invented example, or your reading of the schema. Rowly DB shows it. Not for querySteps: Rowly DB checks those against the SQL." },
+      "tabId": { "type": "string", "maxLength": 100, "description": "Console whose SQL is explained. Required in querySteps. If that SQL changes, the explanation is marked as outdated." },
+      "steps": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 8,
+        "description": "ideaSteps: 2 to 5, each label with an icon. querySteps: each label (a verb) with code copied literally from the SQL.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label"],
+          "properties": {
+            "label": { "type": "string", "maxLength": 24 },
+            "icon": { "enum": ["bag", "note", "coins", "check", "user", "users", "package", "truck", "calendar", "clock", "database", "table", "filter", "sum", "join", "sort", "search", "mail", "card", "building", "pin", "chart", "layers", "key"] },
+            "code": { "type": "string", "maxLength": 400 }
+          }
+        }
+      },
+      "svg": { "type": "string", "maxLength": 40000 },
+      "alt": { "type": "string", "maxLength": 300 }
+    }
+  },
+  "operation": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["op"],
+    "properties": {
+      "op": { "enum": ["setTitle", "setCompare", "setParameters", "putNode", "removeNode", "putDataset", "removeDataset", "putParameter", "removeParameter"] },
+      "title": { "type": "string", "maxLength": 60, "description": "setTitle" },
+      "compare": { "type": "boolean", "description": "setCompare" },
+      "values": { "type": "object", "description": "setParameters: parameter id to value; null means all.", "additionalProperties": { "type": ["string", "null"], "maxLength": 200 } },
+      "id": { "type": "string", "maxLength": 30, "description": "remove*: what to remove." },
+      "after": { "type": "string", "maxLength": 30, "description": "putNode: place a new or existing node after this one." },
+      "node": { "type": "object", "description": "putNode: the whole node, as in create_report or create_explanation. Same id replaces it." },
+      "dataset": { "$ref": "dataset" },
+      "parameter": { "$ref": "parameter" }
+    }
+  }
+}

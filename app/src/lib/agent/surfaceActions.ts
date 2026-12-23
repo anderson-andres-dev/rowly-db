@@ -1,0 +1,134 @@
+// Las acciones del agente sobre reportes y explicaciones. El contenido y sus
+// reglas son de lib/report; aqui se traduce lo que falla a algo que el modelo
+// pueda corregir.
+import type { AgentWorkspace } from "$lib/agent/actions";
+import { AgentActionError } from "$lib/agent/bridge";
+import { DRAWING_GUIDE } from "$lib/report/drawing";
+import type { SurfaceDefinition } from "$lib/report/schema";
+import { Interrupted, ReadFailed, isEmpty, type Surface } from "$lib/report/surfaces";
+import { Invalid, readDefinition } from "$lib/report/validate";
+import { isSqlConsole } from "$lib/stores/queryConsoles";
+
+function agentError(error: unknown): unknown {
+  if (error instanceof Invalid) {
+    return new AgentActionError("invalid_definition", "Nothing changed. Fix these and send it again.", true, { errors: error.errors });
+  }
+  if (error instanceof ReadFailed) {
+    const { code, message, details } = error.failure.agent;
+    return new AgentActionError(code, `Nothing changed. Dataset "${error.dataset}": ${message}`, true, details);
+  }
+  if (error instanceof Interrupted) {
+    return error.reason === "replaced"
+      ? new AgentActionError("conflict", "The user changed the report meanwhile. Read it again with get_report.", true)
+      : new AgentActionError("cancelled", "The user stopped it. Do not try again unless they ask.");
+  }
+  return error;
+}
+
+async function translated<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw agentError(error);
+  }
+}
+
+// Que se leyo, sin una sola fila.
+function summary(surface: Surface) {
+  const datasets = Object.entries(surface.data).map(([id, data]) => ({
+    id,
+    rows: data.rows.length,
+    ...(data.truncated ? { truncated: true, totalRows: data.total, hint: "Only the first rows are drawn. Aggregate in SQL." } : {}),
+  }));
+  return {
+    surfaceId: surface.id,
+    revision: surface.revision,
+    ...(datasets.length > 0 ? { datasets } : {}),
+    ...(isEmpty(surface) ? { empty: true, hint: "No data for these values: the user sees an empty state." } : {}),
+  };
+}
+
+const flat = (sql: string) => sql.replace(/\s+/g, " ").trim();
+
+export function surfaceActions(workspace: AgentWorkspace) {
+  const { surfaces } = workspace;
+
+  function surface(id: string): Surface {
+    const found = surfaces.find(id);
+    if (!found || !workspace.tabs().some((tab) => tab.id === id)) {
+      throw new AgentActionError("not_found", "No report or explanation with that id is open. Read the context again.", true);
+    }
+    return found;
+  }
+
+  // El SQL de cada consola que se explica. Lo que dice explicar un trozo tiene
+  // que estar en ella, tal cual.
+  function sourcesOf(definition: SurfaceDefinition): Surface["sources"] {
+    const sources: Surface["sources"] = {};
+    if (definition.kind !== "explanation") return sources;
+    const errors: string[] = [];
+    for (const node of definition.nodes) {
+      if (!node.tabId) continue;
+      const tab = workspace.tabs().find((item) => item.id === node.tabId && isSqlConsole(item));
+      if (!tab) {
+        errors.push(`nodes.${node.id}: no console with the id "${node.tabId}" is open.`);
+        continue;
+      }
+      const sql = workspace.sql(tab.id);
+      sources[tab.id] = { sql, title: workspace.title(tab) };
+      if (node.type !== "querySteps") continue;
+      node.steps.forEach((step, index) => {
+        if (!flat(sql).includes(flat(step.code))) errors.push(`nodes.${node.id}.steps[${index}]: that code is not in the console. Copy it literally.`);
+      });
+    }
+    if (errors.length > 0) throw new Invalid(errors);
+    return sources;
+  }
+
+  return {
+    create_report: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
+      translated(async () => {
+        if (!workspace.explorer()) throw new AgentActionError("no_connection", "This window has no database connection.", true);
+        const report = readDefinition("report", definition);
+        const charts = report.nodes.some((node) => node.type === "lineChart");
+        const created = await surfaces.create(report, { signal, prepare: charts ? workspace.loadCharts : undefined });
+        return { status: "created", ...summary(created) };
+      }),
+    create_explanation: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
+      translated(async () => {
+        const explanation = readDefinition("explanation", definition);
+        const created = await surfaces.create(explanation, { signal, sources: sourcesOf(explanation) });
+        return { status: "created", ...summary(created) };
+      }),
+    get_report({ surfaceId }: { surfaceId: string }) {
+      const { definition, revision, values, compare, selected } = surface(surfaceId);
+      // Un valor que salio de la base no se cuenta: es dato, y nadie dio
+      // permiso para enviarlo.
+      const visible =
+        definition.kind === "report"
+          ? Object.fromEntries(
+              definition.parameters.map((item) => {
+                const value = values[item.id] ?? null;
+                const known = item.type === "month" || !item.optionsFrom || value === null || value === item.value;
+                return [item.id, known ? value : "(chosen by the user)"];
+              }),
+            )
+          : undefined;
+      return { surfaceId, revision, definition, ...(visible ? { values: visible, compare } : {}), selectedNode: selected };
+    },
+    update_report: (
+      { surfaceId, baseRevision, operations }: { surfaceId: string; baseRevision: number; operations: unknown[] },
+      signal: AbortSignal,
+    ) =>
+      translated(async () => {
+        const current = surface(surfaceId);
+        if (current.busy?.what === "create") throw new AgentActionError("not_ready", "It is still being created.", true);
+        if (current.busy?.what === "agent") throw new AgentActionError("busy", "Another change is running. Wait for it.", true);
+        if (current.revision !== baseRevision) {
+          throw new AgentActionError("conflict", `It is at revision ${current.revision}. Read it again with get_report.`, true, { revision: current.revision });
+        }
+        return { status: "updated", ...summary(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf })) };
+      }),
+    get_drawing_guide: () => DRAWING_GUIDE,
+  };
+}
