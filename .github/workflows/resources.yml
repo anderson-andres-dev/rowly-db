@@ -37,7 +37,9 @@ env:
 jobs:
   list:
     name: Escenarios pedidos
-    runs-on: ubuntu-latest
+    # 24.04: las lineas base se midieron ahi, y en 26.04 webkit2gtk-driver
+    # ya no existe con ese nombre.
+    runs-on: ubuntu-24.04
     outputs:
       scenarios: ${{ steps.list.outputs.scenarios }}
       mysql: ${{ steps.images.outputs.mysql }}
@@ -80,7 +82,7 @@ jobs:
   scenario:
     name: Recursos ${{ matrix.scenario }}
     needs: list
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # El escenario mas largo (1, 5 y 10 sesiones en reposo) tarda unos 9 min;
     # un runner con apt lento necesita margen.
     timeout-minutes: 30
@@ -156,7 +158,7 @@ jobs:
     name: Cada escenario corrio y paso
     needs: [list, scenario]
     if: always() && needs.list.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:

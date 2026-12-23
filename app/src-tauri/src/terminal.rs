@@ -797,8 +797,21 @@ mod tests {
             assert!(terminal.exit.recv_timeout(Duration::from_secs(5)).is_ok());
         }
         assert!(lock(&registry).is_empty());
-        let alive: Vec<u32> = pids.iter().copied().filter(|pid| alive(*pid)).collect();
-        assert!(gone(&pids), "siguen vivos: {alive:?}");
+        let all_gone = gone(&pids);
+        // Cual de los tres quedo, y que es, para poder explicarlo.
+        let left: Vec<(char, String)> = pids
+            .iter()
+            .zip("SJF".chars().cycle())
+            .filter(|(pid, _)| alive(**pid))
+            .map(|(pid, which)| {
+                let status = std::process::Command::new("ps")
+                    .args(["-o", "pid=,ppid=,stat=,args=", "-p", &pid.to_string()])
+                    .output()
+                    .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string());
+                (which, status.unwrap_or_default())
+            })
+            .collect();
+        assert!(all_gone, "siguen vivos: {left:?}");
     }
 
     /// Lo recibido hasta que pasan `quiet` sin nada nuevo.

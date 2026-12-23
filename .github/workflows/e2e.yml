@@ -28,7 +28,9 @@ env:
 jobs:
   linux:
     name: E2E (Linux, WebKitGTK)
-    runs-on: ubuntu-latest
+    # 24.04: las lineas base se midieron ahi, y en 26.04 webkit2gtk-driver
+    # ya no existe con ese nombre.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Imagenes de `verified` en tools/test-dbs/lines.json, con su digest: la
     # fuente unica de servidores de prueba (crates/server-tests lo comprueba).
