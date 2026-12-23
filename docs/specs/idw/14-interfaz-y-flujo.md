@@ -111,7 +111,7 @@ Sin probar: teclado completo, lector de pantalla, animaciones a simple vista, We
 
 ## Decisiones abiertas
 
-Están en [IMPLEMENTAR.md](IMPLEMENTAR.md#preguntar-al-usuario).
+Delegadas en quien implemente: [IMPLEMENTAR.md](IMPLEMENTAR.md#decisiones-delegadas).
 
 ## Specs relacionados
 

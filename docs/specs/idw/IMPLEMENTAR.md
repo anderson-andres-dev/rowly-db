@@ -9,14 +9,14 @@ Punto de entrada para quien implemente. La maqueta aprobada es el producto final
 3. La arquitectura y los contratos: specs 01 a 13.
 4. `AGENTS.md`, sus reglas y la skill `rowly-ui-discipline`.
 
-Si la maqueta y un spec se contradicen, pregunta al usuario antes de elegir.
+Si la maqueta y un spec se contradicen, gana la seguridad y, en lo demás, la maqueta. Corrige el spec en el mismo PR.
 
 ## Antes de escribir código
 
 1. Lee `AGENTS.md` y usa la herramienta `start` de `rowly-orient` en cada cambio.
 2. Lee este archivo, el [README](README.md), [14](14-interfaz-y-flujo.md) y [12](12-fases.md).
 3. Abre la maqueta y su mapa: `mockups/index.html?view=map`.
-4. Presenta al usuario el plan de la primera fase y espera su aprobación.
+4. Escribe el plan de la fase y ejecútalo. El usuario no aprueba planes intermedios.
 
 ## Cómo usar la maqueta
 
@@ -77,16 +77,20 @@ Cada fase va en su rama desde `develop`, con un PR hacia `develop`. Los detalles
 4. Graba las animaciones y revísalas cuadro a cuadro en WebKitGTK.
 5. Pasan las comprobaciones de [11](11-pruebas-y-aceptacion.md) y del playbook.
 
-## Preguntar al usuario
+## Decisiones delegadas
 
-No las decidas solo. Pregunta al llegar a la fase que las necesita.
+El usuario delegó estas decisiones. Elige lo habitual en productos comparables, prefiere la opción más segura, anota el motivo en el spec dueño y súmalo al informe final.
 
-- F1: ¿el foco va en Cancelar en las peticiones del agente? Los diálogos actuales lo ponen en confirmar.
-- F2: límites reales de tiempo, filas y bytes. La maqueta usa 30 s, 100 filas y 64 KB como ejemplo.
-- F2: ¿«Efecto: 1 fila» se calcula siempre? Exige una consulta previa.
-- F3: tamaños de texto y curvas nuevas como tokens. Hoy solo hay `--duration-fast`.
-- F3: la maqueta muestra «(USD)». La app no conoce la moneda de una columna.
-- F4: ¿dónde se listan y se abren los reportes guardados? La maqueta no lo dibuja.
+| Fase | Decisión | Criterio |
+|---|---|---|
+| F1 | Foco inicial en las peticiones del agente | La maqueta lo pone en Cancelar |
+| F2 | Límites de tiempo, filas y bytes | Medidos, finitos y en un solo lugar. 30 s, 100 filas y 64 KB son el punto de partida |
+| F2 | «Efecto: 1 fila» | No ejecutar nada antes de la confirmación que pueda tener efectos. Si no se conoce, se dice |
+| F3 | Tokens de texto y movimiento nuevos | Los mínimos para igualar la maqueta |
+| F3 | Moneda o unidad | Solo si se conoce. Nunca se inventa |
+| F4 | Dónde se listan los reportes guardados | Reutilizar un panel existente |
+
+Pregunta solo si hay que debilitar una regla de seguridad, borrar datos o trabajo del usuario, o gastar dinero.
 
 ## Límites conocidos de la maqueta
 
