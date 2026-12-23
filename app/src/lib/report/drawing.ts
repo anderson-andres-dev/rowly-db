@@ -106,7 +106,10 @@ function parse(svg: string): Element | string {
   const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = parsed.documentElement;
   if (!root || parsed.querySelector("parsererror") || root.localName !== "svg") return "it is not a well-formed <svg>.";
-  if (parsed.doctype || [...parsed.childNodes].some((node) => node.nodeType === 7)) return "no doctype or processing instructions.";
+  // Un comentario de XML no termina donde uno de HTML: lo de dentro se
+  // escaparia de la revision al montarlo.
+  const hidden = NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_CDATA_SECTION | NodeFilter.SHOW_PROCESSING_INSTRUCTION;
+  if (parsed.doctype || parsed.createTreeWalker(parsed, hidden).nextNode()) return "no doctype, comments, CDATA or processing instructions.";
   return root;
 }
 
@@ -172,7 +175,7 @@ export function drawingMarkup(svg: string): { width: number; height: number; mar
 }
 
 export const DRAWING_GUIDE = {
-  format: 'One <svg viewBox="0 0 width height"> of 200-1200 x 60-800 units. Rowly DB scales it to the width of the report. For a full-width piece, 960 x 320 reads well.',
+  format: 'One <svg viewBox="0 0 width height"> of 200-1200 x 60-800 units. Rowly DB scales it to the width of the report. No comments or CDATA. For a full-width piece, 960 x 320 reads well.',
   elements: [...ELEMENTS].join(", "),
   colors: `Only var(--name), so it follows the theme: ${DRAWING_COLORS.join(", ")}. Text uses text-primary, text-secondary or accent. For a soft fill, use fill-opacity 0.18.`,
   text: `font-size ${MIN_FONT} or more (14 is body text, 20 a heading); the font is the one of Rowly DB. Leave room: a translation or another font is wider. Rowly DB rejects text that is cut or overlaps.`,

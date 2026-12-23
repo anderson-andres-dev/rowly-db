@@ -6,14 +6,16 @@ use crate::services::agent_bridge::AgentError;
 use crate::services::agent_query::{database_error, unbound};
 use crate::services::query_execution::{
     AGENT_LIMITS, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT, ExecuteQueryResponse, Origin,
-    PageRequest, execute, isolated,
+    PageRequest, UNREADABLE, execute, isolated,
 };
-use crate::state::AppState;
+use crate::state::{AppState, RunningQuery};
 use khipu_driver_core::{
-    IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult,
-    QueryRow,
+    DbConnector, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
+    QueryExecutionResult, QueryRow,
 };
-use khipu_engine::proposed_sql::{TypedValue, bind};
+use khipu_engine::Dialect;
+use khipu_engine::execution_guard::GuardOptions;
+use khipu_engine::proposed_sql::{BindError, TypedValue, bind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -63,11 +65,15 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        connections
-            .get(window)
-            .map(|active| (active.dialect, active.pool_options()))
+        connections.get(window).map(|active| {
+            (
+                active.dialect,
+                active.pool_options(),
+                Arc::clone(&active.connector),
+            )
+        })
     };
-    let Some((dialect, options)) = found else {
+    let Some((dialect, options, connector)) = found else {
         return DatasetRun::Failed {
             message: Message::key("noActiveConnection"),
             offline: true,
@@ -78,7 +84,7 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             ),
         };
     };
-    let sql = match bind(&request.sql, &request.params, dialect, options) {
+    let sql = match bind_used(&request.sql, request.params, dialect, options) {
         Ok(sql) => sql,
         Err(error) => {
             let agent = unbound(error);
@@ -96,10 +102,11 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
         filters: Vec::new(),
         isolated: true,
     };
+    let execution_id = request.execution_id;
     let origin = Origin::Read {
         generation: Some(request.generation),
         limits: AGENT_LIMITS,
-        execution_id: Some(request.execution_id),
+        execution_id: Some(execution_id.clone()),
     };
     let response = execute(state, window, &sql, Some(page), origin).await;
     let ExecuteQueryResponse::Completed { result, .. } = response else {
@@ -113,7 +120,10 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             ..
         } => {
             let total = if truncated {
-                count(state, window, &sql).await
+                // En la misma conexion: la ventana pudo cambiar de base.
+                let query = Arc::new(QueryCancel::default());
+                let _running = RunningQuery::start(state, &execution_id, &query);
+                count(&*connector, &sql, dialect, options, &query).await
             } else {
                 None
             };
@@ -128,12 +138,12 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
         QueryExecutionResult::Error {
             message,
             code,
-            position,
+            position: _,
         } => {
             let offline = code.is_none() || code.as_deref() == Some(CONNECTION_CHANGED);
             let agent = match &message {
                 Message::Key { key, .. } if key == "query.rereadOnly" => return only_reads(),
-                _ => database_error(dialect, &sql, &message, code, position),
+                _ => dataset_error(dialect, &request.sql, &message, code),
             };
             DatasetRun::Failed {
                 message,
@@ -142,6 +152,20 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             }
         }
     }
+}
+
+/// El error para el agente. Lo que corrio lleva escritos los valores que eligio
+/// el usuario, y nadie permitio enviarlos: solo se habla del texto del agente.
+fn dataset_error(
+    dialect: Dialect,
+    written: &str,
+    message: &Message,
+    code: Option<String>,
+) -> AgentError {
+    if code.as_deref() == Some(UNREADABLE) {
+        return AgentError::new("database_error", "The statement could not be read.", true);
+    }
+    database_error(dialect, written, message, code, None)
 }
 
 fn only_reads() -> DatasetRun {
@@ -156,23 +180,37 @@ fn only_reads() -> DatasetRun {
     }
 }
 
-async fn count(state: &AppState, window: &str, sql: &str) -> Option<u64> {
-    let (connector, sql) = {
-        let connections = state
-            .connections
-            .lock()
-            .expect("connections mutex poisoned");
-        let active = connections.get(window)?;
-        let sql = khipu_engine::pagination::count_sql(sql, active.dialect, active.pool_options())?;
-        (Arc::clone(&active.connector), sql)
-    };
+/// La ventana manda los valores que ve en el texto; cual es parametro lo decide
+/// el motor, y lo que el no lea como uno se ignora.
+fn bind_used(
+    sql: &str,
+    mut params: BTreeMap<String, TypedValue>,
+    dialect: Dialect,
+    options: GuardOptions,
+) -> Result<String, BindError> {
+    loop {
+        match bind(sql, &params, dialect, options) {
+            Err(BindError::Unused(name)) if params.remove(&name).is_some() => {}
+            bound => return bound,
+        }
+    }
+}
+
+async fn count(
+    connector: &dyn DbConnector,
+    sql: &str,
+    dialect: Dialect,
+    options: GuardOptions,
+    query: &QueryCancel,
+) -> Option<u64> {
+    let sql = khipu_engine::pagination::count_sql(sql, dialect, options)?;
     let counted = isolated(
-        &*connector,
+        connector,
         &sql,
         IsolatedAccess::ReadOnly,
         QueryExecutionOptions::rows(1),
         COUNT_TIMEOUT,
-        (&CancellationToken::new(), &QueryCancel::default()),
+        (&CancellationToken::new(), query),
     )
     .await;
     match counted {
@@ -206,6 +244,33 @@ mod tests {
         assert_eq!(run["offline"], true);
         assert_eq!(run["agent"]["code"], "no_connection");
         assert_eq!(run["message"]["key"], "noActiveConnection");
+    }
+
+    #[test]
+    fn a_name_the_engine_does_not_read_as_a_parameter_is_ignored() {
+        let params = request("").params;
+        let sql = bind_used(
+            "SELECT a[(1):city] FROM t WHERE d >= :month_from",
+            params,
+            Dialect::Postgres,
+            GuardOptions::default(),
+        );
+        assert_eq!(
+            sql.unwrap(),
+            "SELECT a[(1):city] FROM t WHERE d >= DATE '2026-01-01'"
+        );
+    }
+
+    /// Un valor elegido de la base no sale dentro de un error.
+    #[test]
+    fn an_error_does_not_tell_the_agent_a_chosen_value() {
+        let written = "SELECT total FROM pay WHERE customer_id = :city";
+        for code in ["22P02", UNREADABLE] {
+            let message = Message::from("invalid input syntax for type integer: \"Quito\"");
+            let error = dataset_error(Dialect::Postgres, written, &message, Some(code.into()));
+            let sent = serde_json::to_string(&error).unwrap();
+            assert!(!sent.contains("Quito"), "{sent}");
+        }
     }
 
     #[test]

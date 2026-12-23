@@ -5,12 +5,13 @@
   import { formatNumber, withUnit } from "./format";
 
   // La cifra protagonista, con su variacion, o las cifras menores.
-  let { node, data, previous, label, before }: {
+  let { node, data, previous, label, rowsLabel, before }: {
     node: MetricNode | FiguresNode;
     data: Record<string, Dataset>;
     previous: Record<string, Dataset>;
     // Lo que dice de si misma: de que mes es, o que faltan filas.
     label: string;
+    rowsLabel: (label: string, dataset: string) => string;
     // El mes contra el que se compara, abreviado.
     before: string | null;
   } = $props();
@@ -39,7 +40,7 @@
   <div class="figures">
     {#each node.items as item, index (index)}
       <div>
-        <small>{withUnit(item.label, item.unit)}</small>
+        <small>{withUnit(rowsLabel(item.label, item.dataset), item.unit)}</small>
         <b>{show(measure(data[item.dataset], item))}</b>
       </div>
     {/each}

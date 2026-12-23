@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { Dataset } from "./data";
 import { reportContent, rowsOf } from "./fixtures";
 import { Interrupted, ReadFailed, createSurfaces, isEmpty, type BoundValue, type DatasetFailure } from "./surfaces";
@@ -16,9 +17,10 @@ function setup() {
     const from = params.month_from as { value: string };
     return answers.get(from.value.slice(0, 7)) ?? clients("100");
   });
+  const connection = { id: 1 };
   const tabs = { open: vi.fn(() => "s1"), close: vi.fn(), rename: vi.fn() };
-  const surfaces = createSurfaces(read, tabs, () => 1000);
-  return { answers, read, tabs, surfaces, create: () => surfaces.create(readDefinition("report", reportContent())), now: () => surfaces.find("s1")! };
+  const surfaces = createSurfaces({ connect: () => ({ source: connection.id, read }), lexical: () => STANDARD_LEXICAL }, tabs, () => 1000);
+  return { answers, connection, read, tabs, surfaces, create: () => surfaces.create(readDefinition("report", reportContent(), STANDARD_LEXICAL)), now: () => surfaces.find("s1")! };
 }
 const months = (read: ReturnType<typeof setup>["read"]) =>
   read.mock.calls.flatMap(([sql, params]) => (sql.includes("pay") ? [(params.month_from as { value: string }).value.slice(0, 7)] : []));
@@ -63,6 +65,41 @@ describe("crear", () => {
     expect(surfaces.find("s1")).toBeUndefined();
     expect(tabs.open).toHaveBeenCalledOnce();
   });
+});
+
+describe("una sola conexion", () => {
+  it("cada carga lee entera de la misma, y otra conexion no reutiliza lo leido", async () => {
+    const { create, surfaces, read, answers, connection, now } = setup();
+    await create();
+    expect(now().source).toBe(1);
+    read.mockClear();
+    connection.id = 2;
+    answers.set("2026-02", clients("200"));
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    // Tambien la tendencia y las ciudades, que no dependen del mes.
+    expect(read.mock.calls.some(([sql]) => sql.includes("monthly"))).toBe(true);
+    expect(read.mock.calls.some(([sql]) => sql.includes("customers"))).toBe(true);
+    expect(now().source).toBe(2);
+  });
+});
+
+it("detenerla mientras se prepara el dibujo tampoco deja pestaña", async () => {
+  const { surfaces, tabs } = setup();
+  const creating = surfaces.create(readDefinition("report", reportContent(), STANDARD_LEXICAL), { prepare: () => new Promise(() => {}) });
+  await vi.waitFor(() => expect(surfaces.find("s1")!.busy!.drawing).toBe(true));
+  surfaces.cancel("s1");
+  await expect(creating).rejects.toBeInstanceOf(Interrupted);
+  expect(tabs.close).toHaveBeenCalledWith("s1");
+});
+
+it("el cambio del usuario no arrastra lo que pedia el agente", async () => {
+  const { create, surfaces, now } = setup();
+  await create();
+  const agent = surfaces.update("s1", [{ op: "setParameters", values: { month: "2026-02" } }]);
+  const user = surfaces.setValues("s1", { values: { city: "Lima" } });
+  await expect(agent).rejects.toBeInstanceOf(Interrupted);
+  await user;
+  expect(now()).toMatchObject({ values: { month: "2026-01", city: "Lima" }, revision: 1 });
 });
 
 describe("cambiar un parametro", () => {
@@ -138,7 +175,7 @@ describe("cambiar un parametro", () => {
     answers.set("2026-03", rowsOf(["name", "total"]));
     const content = reportContent();
     content.parameters[0].value = "2026-03";
-    await surfaces.create(readDefinition("report", content));
+    await surfaces.create(readDefinition("report", content, STANDARD_LEXICAL));
     expect(surfaces.fallback(now())).toMatchObject({ month: "2026-01" });
   });
 });

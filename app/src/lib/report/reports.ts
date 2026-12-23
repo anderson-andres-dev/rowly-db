@@ -2,18 +2,18 @@
 import { get } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
 import { cancelQuery } from "$lib/queryExecution";
-import { activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { activeEngine, activeProfile, databaseExplorer } from "$lib/stores/connection";
 import { closeQueryConsole, openSurfaceConsole, queryConsoles, renameQueryConsole } from "$lib/stores/queryConsoles";
+import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { QueryColumn } from "$lib/types";
-import { createSurfaces, type BoundValue, type DatasetFailure, type ReadDataset } from "./surfaces";
+import { createSurfaces, type DatasetFailure, type ReadDataset } from "./surfaces";
 
 type DatasetRun =
   | { type: "rows"; columns: QueryColumn[]; rows: (string | null)[][]; truncated: boolean; total: number | null }
   | ({ type: "failed"; message: unknown } & Omit<DatasetFailure, "message">);
 
-const readDataset: ReadDataset = async (sql: string, params: Record<string, BoundValue>, signal) => {
-  const generation = get(databaseExplorer)?.context.generation;
-  if (generation === undefined) {
+const readFrom = (generation: number | null): ReadDataset => async (sql, params, signal) => {
+  if (generation === null) {
     return {
       message: backendText({ key: "noActiveConnection" }),
       offline: true,
@@ -38,7 +38,13 @@ const typing = () => !!document.activeElement?.closest(".cm-editor");
 
 let returnTo: string | undefined;
 
-export const surfaces = createSurfaces(readDataset, {
+export const surfaces = createSurfaces({
+  connect() {
+    const source = get(databaseExplorer)?.context.generation ?? null;
+    return { source, read: readFrom(source) };
+  },
+  lexical: () => get(activeEngine)?.lexical ?? STANDARD_LEXICAL,
+}, {
   open(definition) {
     const profileId = get(activeProfile)!.id;
     returnTo = get(queryConsoles).activeByProfile[profileId];

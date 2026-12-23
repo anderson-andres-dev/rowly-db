@@ -53,3 +53,8 @@ it("meses", () => {
   expect(monthsBetween("2025-12", "2026-02")).toEqual(["2025-12", "2026-01", "2026-02"]);
   expect([monthName("2026-01", "es"), monthName("2026-01", "es", "short"), monthName("2026-03", "de", "long", true), monthName("2026-01", "es", "inline"), monthName("2026-01", "de", "inline")]).toEqual(["Enero", "Ene", "März 2026", "enero", "Januar"]);
 });
+
+it("una fecha de relleno no se come los meses recientes", () => {
+  const found = points(rowsOf(["m", "v"], ["2026-02", "3"], ["1900-01", "1"], ["2026-01", "2"]), { x: "m", value: "v" });
+  expect(found.map((point) => point.month)).toEqual(["1900-01", "2026-01", "2026-02"]);
+});

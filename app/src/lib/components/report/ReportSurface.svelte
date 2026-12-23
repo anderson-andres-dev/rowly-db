@@ -76,17 +76,20 @@
     return id ? { id, count: surface.data[id].rows.length, total: surface.data[id].total } : null;
   });
 
+  const count = (value: number) => formatNumber(value, $locale);
+  // Lo que se suma o se ordena con filas de menos lo dice donde se lee.
+  function rowsLabel(label: string, dataset: string): string {
+    const data = surface.data[dataset];
+    if (!data?.truncated) return label;
+    const shown = data.rows.length;
+    return `${label}, ${data.total === null ? $t("report.partFirst", { count: count(shown) }) : $t("report.partOf", { count: count(shown), total: count(data.total) })}`;
+  }
+
   function leadLabel(node: SurfaceNode): string {
     if (node.type !== "metric") return node.label;
     // Tras un cambio que no llego, la cifra dice de que mes es.
     const label = surface.notice && month && shownMonth ? $t("report.inMonth", { label: node.label, month: monthName(shownMonth, $locale, "inline", years) }) : node.label;
-    const part =
-      partial?.id !== node.dataset
-        ? ""
-        : partial.total === null
-          ? $t("report.partFirst", { count: formatNumber(partial.count, $locale) })
-          : $t("report.partOf", { count: formatNumber(partial.count, $locale), total: formatNumber(partial.total, $locale) });
-    return withUnit(part ? `${label}, ${part}` : label, node.unit);
+    return withUnit(rowsLabel(label, node.dataset), node.unit);
   }
 
   const notice = $derived.by(() => {
@@ -112,14 +115,14 @@
   // --- Explicaciones ---------------------------------------------------------
   // La consulta explicada cambio desde entonces. Cerrada, no se sabe.
   const stale = $derived(
-    Object.entries(surface.sources).some(([id, source]) => {
-      const now = $queryConsoles.consoles.find((item) => item.id === id);
+    Object.values(surface.sources).some((source) => {
+      const now = $queryConsoles.consoles.find((item) => item.id === source.tabId);
       return !!now && now.sql.trim() !== source.sql.trim();
     }),
   );
   const provenance = $derived.by(() => {
     if (!shownNode) return "";
-    if (shownNode.type === "querySteps") return $t("report.fromSql", { title: surface.sources[shownNode.tabId]?.title ?? "" });
+    if (shownNode.type === "querySteps") return $t("report.fromSql", { title: surface.sources[shownNode.id]?.title ?? "" });
     return "evidence" in shownNode && shownNode.evidence ? $t(shownNode.evidence === "simulated" ? "report.simulated" : "report.inferred") : "";
   });
 
@@ -206,17 +209,19 @@
         data={surface.data}
         previous={surface.previous}
         label={leadLabel(node)}
+        {rowsLabel}
         before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale, "short") : null}
       />
     {:else if node.type === "barList" || node.type === "stackedBar"}
       <Categories
         {node}
         data={surface.data[node.dataset]}
-        previous={surface.compare && node.type === "barList" ? (surface.previous[node.dataset] ?? null) : null}
+        label={withUnit(rowsLabel(node.label, node.dataset), node.unit)}
+        previous={surface.compare && node.type === "barList" && !surface.data[node.dataset].truncated && !surface.previous[node.dataset]?.truncated ? (surface.previous[node.dataset] ?? null) : null}
         before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale) : null}
       />
     {:else if node.type === "lineChart"}
-      <Trend {node} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
+      <Trend {node} label={withUnit(rowsLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
     {:else if node.type === "drawing"}
       <Drawing {node} />
     {/if}

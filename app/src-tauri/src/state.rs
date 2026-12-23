@@ -374,8 +374,22 @@ pub(crate) struct AppState {
 /// Removes a running query from `AppState::running` when it ends, however
 /// it ends.
 pub(crate) struct RunningQuery<'a> {
-    pub(crate) state: &'a AppState,
-    pub(crate) id: String,
+    state: &'a AppState,
+    id: String,
+}
+
+impl<'a> RunningQuery<'a> {
+    pub(crate) fn start(state: &'a AppState, id: &str, query: &Arc<QueryCancel>) -> Self {
+        state
+            .running
+            .lock()
+            .expect("running queries mutex poisoned")
+            .insert(id.into(), Arc::clone(query));
+        Self {
+            state,
+            id: id.into(),
+        }
+    }
 }
 
 impl Drop for RunningQuery<'_> {

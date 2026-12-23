@@ -53,3 +53,9 @@ describe("dibujo del agente", () => {
     expect(problems("<g/>".repeat(301))).toContain("over 300");
   });
 });
+
+it("no admite comentarios ni CDATA, que HTML lee de otra forma", () => {
+  for (const hidden of ["<!-- nota -->", "<!--><style>*{color:red}</style><div>x</div>-->", "<style><![CDATA[ .a{fill:red} ]]></style>", "<g><?xml-stylesheet y?></g>"]) {
+    expect(checkDrawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">${hidden}</svg>`)).toHaveLength(1);
+  }
+});

@@ -54,6 +54,8 @@ export interface Point {
   value: number | null;
 }
 
+const MAX_YEARS = 30;
+
 // Meses seguidos aunque falten filas: un hueco no se dibuja como si los
 // extremos fueran vecinos.
 export function points(data: Dataset, node: Pick<LineChartNode, "x" | "value">): Point[] {
@@ -70,6 +72,9 @@ export function points(data: Dataset, node: Pick<LineChartNode, "x" | "value">):
   }
   const values = new Map(found.map((point, index) => [months[index]!, point.value]));
   const sorted = [...values.keys()].sort();
+  const years = Number(sorted.at(-1)!.slice(0, 4)) - Number(sorted[0].slice(0, 4));
+  // Una fecha de relleno (1900-01) no llena la linea de siglos vacios.
+  if (years > MAX_YEARS) return sorted.map((month) => ({ x: month, month, value: values.get(month)! }));
   return monthsBetween(sorted[0], sorted.at(-1)!).map((month) => ({ x: month, month, value: values.get(month) ?? null }));
 }
 

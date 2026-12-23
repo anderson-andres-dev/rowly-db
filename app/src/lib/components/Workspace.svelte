@@ -879,10 +879,10 @@
       const previous = get(editorGroups)[profile] ?? null;
       let groups = normalizeGroups(previous ?? emptyGroups(FIRST_EDITOR_GROUP), ids);
       // La elegida del grupo enfocado se cerro: la reemplaza otra de su
-      // grupo (o la de su hermano), no la pestaña vecina que eligio cerrar.
+      // grupo (o la de su hermano), salvo que la que eligio cerrar sea del mismo.
       const lost = previous && previous.selected[previous.focus] && !ids.includes(previous.selected[previous.focus]);
       const replacement = groups.selected[groups.focus];
-      if (lost && replacement && replacement !== chosen) {
+      if (lost && replacement && replacement !== chosen && (!chosen || groups.member[chosen] !== groups.focus)) {
         setEditorGroups(profile, groups);
         activateQueryConsole(profile, replacement);
         return;
@@ -901,7 +901,18 @@
     await tick();
     const holder = document.activeElement?.closest<HTMLElement>('[data-focus-zone="editor"] [data-tile-id]');
     const group = get(editorGroups)[profileId]?.member[id];
-    if (holder && group && holder.dataset.tileId !== group) editors[id]?.focus();
+    if (holder && group && holder.dataset.tileId !== group) focusTab(id);
+  }
+
+  // El foco del teclado, a lo que muestra la pestaña: su editor o su reporte.
+  function focusTab(id: string) {
+    if (editors[id]) {
+      editors[id]?.focus();
+      return;
+    }
+    const group = get(editorGroups)[profileId]?.member[id];
+    const tile = group ? editorMosaic?.tileElement(group) : null;
+    tile?.querySelector<HTMLElement>('[role="grid"], [data-surface]')?.focus({ preventScroll: true });
   }
 
   // Cambiar los grupos y activar una consola en el mismo paso: el efecto de
@@ -910,7 +921,7 @@
     setEditorGroups(profileId, normalizeGroups(groups, consoleIds));
     if (focus) activateQueryConsole(profileId, focus);
     await tick();
-    if (focus) editors[focus]?.focus();
+    if (focus) focusTab(focus);
   }
 
   function focusEditorGroup(group: string) {
@@ -995,7 +1006,7 @@
     const ids = consoleIds.includes(chosen) ? consoleIds : [...consoleIds, chosen];
     setEditorGroups(profileId, normalizeGroups(moveTab({ ...editorLayout, tree }, chosen, group, ids), ids));
     activateQueryConsole(profileId, chosen);
-    void tick().then(() => editors[chosen]?.focus());
+    void tick().then(() => focusTab(chosen));
   }
 
   function closePicker(refocus: boolean) {
@@ -1031,8 +1042,7 @@
       if (!next || !id) return null;
       activateQueryConsole(profileId, id);
       const element = editorMosaic?.tileElement(next) ?? null;
-      if (editors[id]) editors[id]?.focus();
-      else element?.querySelector<HTMLElement>('[role="grid"]')?.focus({ preventScroll: true });
+      focusTab(id);
       return element;
     }),
   );

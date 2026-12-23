@@ -1,3 +1,4 @@
+import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import { describe, expect, it, vi } from "vitest";
 import { reportContent } from "./fixtures";
 import { applyOperations } from "./patch";
@@ -20,7 +21,7 @@ function errorsOf(run: () => unknown): string {
 function broken(edit: (content: any) => void): string {
   const content = reportContent();
   edit(content);
-  return errorsOf(() => readDefinition("report", content));
+  return errorsOf(() => readDefinition("report", content, STANDARD_LEXICAL));
 }
 const explanation = (nodes: unknown[]) => ({ title: "Los cobros", nodes });
 const idea = { id: "idea", type: "ideaSteps", label: "Idea", title: "Pedir no es pagar", evidence: "simulated", steps: [{ label: "Pides", icon: "bag" }, { label: "Pagas", icon: "coins" }] };
@@ -28,8 +29,8 @@ const query = { id: "sql", type: "querySteps", label: "Consulta", tabId: "c1", s
 
 describe("definicion de un reporte", () => {
   it("la valida entera y le pone su version", () => {
-    expect(readDefinition("report", reportContent())).toMatchObject({ schemaVersion: 1, kind: "report", title: "Cobros" });
-    expect(readDefinition("explanation", explanation([idea, query])).nodes).toHaveLength(2);
+    expect(readDefinition("report", reportContent(), STANDARD_LEXICAL)).toMatchObject({ schemaVersion: 1, kind: "report", title: "Cobros" });
+    expect(readDefinition("explanation", explanation([idea, query]), STANDARD_LEXICAL).nodes).toHaveLength(2);
   });
 
   it("rechaza lo desconocido, tambien en lo mas hondo", () => {
@@ -70,7 +71,7 @@ describe("definicion de un reporte", () => {
 
   it("no se rompe con cualquier cosa", () => {
     for (const value of [null, 3, "x", [], {}, { title: null }, { title: "a", nodes: [null], datasets: [[]] }, JSON.parse('{"__proto__":{"a":1},"title":"a"}')]) {
-      expect(errorsOf(() => readDefinition("report", value))).not.toBe("");
+      expect(errorsOf(() => readDefinition("report", value, STANDARD_LEXICAL))).not.toBe("");
     }
   });
 
@@ -82,40 +83,40 @@ describe("definicion de un reporte", () => {
 describe("definicion de una explicacion", () => {
   it("dice de donde sale cada cosa", () => {
     const { evidence: _evidence, ...unmarked } = idea;
-    expect(errorsOf(() => readDefinition("explanation", explanation([unmarked])))).toContain('needs "evidence"');
-    expect(errorsOf(() => readDefinition("explanation", explanation([{ id: "d", type: "drawing", label: "D", svg: "<svg/>", alt: "x" }])))).toContain('needs "evidence"');
+    expect(errorsOf(() => readDefinition("explanation", explanation([unmarked]), STANDARD_LEXICAL))).toContain('needs "evidence"');
+    expect(errorsOf(() => readDefinition("explanation", explanation([{ id: "d", type: "drawing", label: "D", svg: "<svg/>", alt: "x" }]), STANDARD_LEXICAL))).toContain('needs "evidence"');
   });
   it("cada tipo de paso lleva lo suyo", () => {
-    expect(errorsOf(() => readDefinition("explanation", explanation([{ ...query, steps: idea.steps }])))).toContain("needs code");
-    expect(errorsOf(() => readDefinition("explanation", explanation([{ ...idea, steps: query.steps }])))).toContain("needs an icon");
+    expect(errorsOf(() => readDefinition("explanation", explanation([{ ...query, steps: idea.steps }]), STANDARD_LEXICAL))).toContain("needs code");
+    expect(errorsOf(() => readDefinition("explanation", explanation([{ ...idea, steps: query.steps }]), STANDARD_LEXICAL))).toContain("needs an icon");
   });
   it("un dibujo pasa por su validador", () => {
     const drawing = { id: "d", type: "drawing", label: "D", svg: "<svg><script/></svg>", alt: "x", evidence: "simulated" };
-    expect(errorsOf(() => readDefinition("explanation", explanation([drawing])))).toContain("<script> is not allowed");
+    expect(errorsOf(() => readDefinition("explanation", explanation([drawing]), STANDARD_LEXICAL))).toContain("<script> is not allowed");
   });
 });
 
 describe("cambios sobre una revision", () => {
-  const base = readDefinition("report", reportContent());
+  const base = readDefinition("report", reportContent(), STANDARD_LEXICAL);
 
   it("cambia lo que nombra y conserva lo demas", () => {
     const { definition, touched, compare, values } = applyOperations(base, [
       { op: "putNode", node: { id: "rank", type: "stackedBar", label: "Clientes", dataset: "clients", category: "name", value: "total" } },
       { op: "setCompare", compare: true },
       { op: "setParameters", values: { month: "2026-02" } },
-    ]);
+    ], STANDARD_LEXICAL);
     expect(definition.nodes.map((node) => `${node.id}:${node.type}`)).toEqual(["paid:metric", "trend:lineChart", "rank:stackedBar"]);
     expect(definition.nodes[0]).toEqual(base.nodes[0]);
     expect([touched, compare, values]).toEqual([["rank"], true, { month: "2026-02" }]);
   });
 
   it("un dataset nuevo marca las piezas que lo usan", () => {
-    const { touched } = applyOperations(base, [{ op: "putDataset", dataset: { id: "clients", sql: "SELECT name, total FROM pay" } }]);
+    const { touched } = applyOperations(base, [{ op: "putDataset", dataset: { id: "clients", sql: "SELECT name, total FROM pay" } }], STANDARD_LEXICAL);
     expect(touched).toEqual(["paid", "rank"]);
   });
 
   it("mueve una pieza sin duplicarla", () => {
-    const { definition } = applyOperations(base, [{ op: "putNode", node: base.nodes[1], after: "rank" }]);
+    const { definition } = applyOperations(base, [{ op: "putNode", node: base.nodes[1], after: "rank" }], STANDARD_LEXICAL);
     expect(definition.nodes.map((node) => node.id)).toEqual(["paid", "rank", "trend"]);
   });
 
@@ -128,11 +129,11 @@ describe("cambios sobre una revision", () => {
       [{ op: "setParameters", values: { month: "2030-01" } }],
       [{ op: "setParameters", values: { otro: "a" } }],
       [{ op: "replaceAll" }],
-    ]) expect(errorsOf(() => applyOperations(base, operations))).not.toBe("");
+    ]) expect(errorsOf(() => applyOperations(base, operations, STANDARD_LEXICAL))).not.toBe("");
     expect(base).toEqual(before);
   });
 });
 
 it("los nombres se leen fuera de textos, comentarios y tipos", () => {
-  expect([...usedNames("SELECT ':a', x::date, \":b\" -- :c\n FROM t /* :d */ WHERE x = :e AND y > :f_to")]).toEqual(["e", "f_to"]);
+  expect([...usedNames("SELECT ':a', x::date, \":b\" -- :c\n FROM t /* :d */ WHERE x = :e AND y > :f_to AND z = a[1:n]", STANDARD_LEXICAL)]).toEqual(["e", "f_to"]);
 });

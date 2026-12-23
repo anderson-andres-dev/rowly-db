@@ -3,10 +3,11 @@
   import { categories, type Dataset } from "$lib/report/data";
   import type { CategoryNode } from "$lib/report/schema";
   import { tooltip } from "$lib/tooltip";
-  import { formatNumber, withUnit } from "./format";
+  import { formatNumber } from "./format";
 
   // Un ranking con barras, o las partes de un total con su leyenda.
-  let { node, data, previous, before }: {
+  let { node, data, label, previous, before }: {
+    label: string;
     node: CategoryNode;
     data: Dataset;
     // El mes anterior, solo si se compara.
@@ -36,7 +37,7 @@
   const name = (item: { name: string | null }) => item.name?.trim() || $t("report.noName");
 </script>
 
-<span class="report-label">{withUnit(node.label, node.unit)}</span>
+<span class="report-label">{label}</span>
 {#if node.type === "barList"}
   <div class="rank">
     {#each rows as item, index (index)}

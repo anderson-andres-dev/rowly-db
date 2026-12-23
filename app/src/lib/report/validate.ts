@@ -2,6 +2,8 @@
 // (report_schema.json, el mismo que ve el agente), despues lo que un esquema no dice (que las referencias
 // existan, que cada tipo traiga lo suyo). Devuelve todos los errores juntos,
 // en ingles, porque los lee el modelo.
+import type { SqlLexical } from "$lib/sqlStatements";
+import { findParameters } from "$lib/workspace/parameters";
 import { checkDrawing } from "./drawing";
 import { isMonth, monthsBetween } from "./periods";
 import schemas from "../../../src-tauri/src/services/report_schema.json";
@@ -135,13 +137,12 @@ export function boundNames(parameter: { id: string; type: string }): string[] {
   return parameter.type === "month" ? [`${parameter.id}_from`, `${parameter.id}_to`] : [parameter.id];
 }
 
-// Los `:nombre` de un texto; `::tipo` no lo es.
-export function usedNames(sql: string): Set<string> {
-  const code = sql.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/|"[^"]*"|`[^`]*`/g, " ");
-  return new Set([...code.matchAll(/(?<![:\w]):([A-Za-z_]\w*)/g)].map((match) => match[1]));
+// Los `:nombre` de una consulta, con las reglas del motor.
+export function usedNames(sql: string, lexical: SqlLexical): Set<string> {
+  return new Set(findParameters(sql, lexical).map((found) => found.name));
 }
 
-function checkReport(report: ReportDefinition, errors: string[]) {
+function checkReport(report: ReportDefinition, lexical: SqlLexical, errors: string[]) {
   unique(report.parameters, "parameters", errors);
   unique(report.datasets, "datasets", errors);
   unique(report.nodes, "nodes", errors);
@@ -170,12 +171,12 @@ function checkReport(report: ReportDefinition, errors: string[]) {
     if (parameter.optionsFrom) {
       const source = datasets.get(parameter.optionsFrom.dataset);
       if (!source) errors.push(`${path}: there is no dataset "${parameter.optionsFrom.dataset}".`);
-      else if (usedNames(source.sql).size > 0) errors.push(`${path}: the dataset of its options cannot use parameters.`);
+      else if (usedNames(source.sql, lexical).size > 0) errors.push(`${path}: the dataset of its options cannot use parameters.`);
     }
   }
 
   for (const dataset of report.datasets) {
-    for (const name of usedNames(dataset.sql)) {
+    for (const name of usedNames(dataset.sql, lexical)) {
       if (!names.includes(name)) errors.push(`datasets.${dataset.id}: no parameter gives :${name}. Available: ${names.map((item) => `:${item}`).join(", ") || "none"}.`);
     }
   }
@@ -201,21 +202,21 @@ function checkExplanation(explanation: ExplanationDefinition, errors: string[]) 
 }
 
 // La definicion completa, ya con su sobre. Lanza Invalid.
-export function validateDefinition(definition: SurfaceDefinition): SurfaceDefinition {
+export function validateDefinition(definition: SurfaceDefinition, lexical: SqlLexical): SurfaceDefinition {
   const { schemaVersion, kind, ...content } = definition;
   if (schemaVersion !== SCHEMA_VERSION) throw new Invalid([`schemaVersion: this Rowly DB reads version ${SCHEMA_VERSION}.`]);
   if (kind !== "report" && kind !== "explanation") throw new Invalid(["kind: must be report or explanation."]);
   assertShape(content, kind, "definition");
   const errors: string[] = [];
-  if (definition.kind === "report") checkReport(definition, errors);
+  if (definition.kind === "report") checkReport(definition, lexical, errors);
   else checkExplanation(definition, errors);
   if (errors.length > 0) throw new Invalid(errors.slice(0, MAX_ERRORS));
   return definition;
 }
 
 // Lo que manda el agente al crear, sin sobre.
-export function readDefinition(kind: SurfaceDefinition["kind"], content: unknown): SurfaceDefinition {
+export function readDefinition(kind: SurfaceDefinition["kind"], content: unknown, lexical: SqlLexical): SurfaceDefinition {
   assertShape(content, kind, "definition");
   const body = structuredClone(content) as object;
-  return validateDefinition({ schemaVersion: SCHEMA_VERSION, kind, ...(kind === "report" ? { parameters: [] } : {}), ...body } as SurfaceDefinition);
+  return validateDefinition({ schemaVersion: SCHEMA_VERSION, kind, ...(kind === "report" ? { parameters: [] } : {}), ...body } as SurfaceDefinition, lexical);
 }

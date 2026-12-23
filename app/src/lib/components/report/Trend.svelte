@@ -6,9 +6,10 @@
   import { monthName } from "$lib/report/periods";
   import type { LineChartNode } from "$lib/report/schema";
   import { shellPalette } from "$lib/theming/theme";
-  import { formatNumber, withUnit } from "./format";
+  import { formatNumber } from "./format";
 
-  let { node, data, month, onmonth }: {
+  let { node, data, label: title, month, onmonth }: {
+    label: string;
     node: LineChartNode;
     data: Dataset;
     // El mes elegido, si el grafico lo marca.
@@ -17,7 +18,7 @@
   } = $props();
 
   const MAX_POINTS = 500;
-  const series = $derived(points(data, node).slice(0, MAX_POINTS));
+  const series = $derived(points(data, node).slice(-MAX_POINTS));
   const years = $derived(new Set(series.map((point) => point.month?.slice(0, 4))).size > 1);
   const label = (point: { x: string; month: string | null }, style: "long" | "short") =>
     point.month ? monthName(point.month, $locale, style, years) : point.x;
@@ -35,7 +36,7 @@
   });
   // Lo mismo que se ve, para quien no lo ve.
   const spoken = $derived(
-    `${withUnit(node.label, node.unit)}: ${series
+    `${title}: ${series
       .slice(0, 36)
       .map((point) => `${label(point, "long")} ${point.value === null ? "–" : formatNumber(point.value, $locale)}`)
       .join(", ")}`,
@@ -62,7 +63,7 @@
   });
 </script>
 
-<span class="report-label">{withUnit(node.label, node.unit)}</span>
+<span class="report-label">{title}</span>
 <!-- El clic en un punto cambia el mes; en el resto, señala la pieza. Con el
      teclado, el mes se elige en la cabecera. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->

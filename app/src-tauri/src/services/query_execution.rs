@@ -414,19 +414,9 @@ pub(crate) async fn execute(
     // Con id, `cancel_query` la encuentra mientras corre.
     let query = Arc::new(QueryCancel::default());
     let _running = match &run {
-        Run::Console { execution_id } | Run::Isolated { execution_id, .. } => {
-            execution_id.as_ref().map(|id| {
-                state
-                    .running
-                    .lock()
-                    .expect("running queries mutex poisoned")
-                    .insert(id.clone(), Arc::clone(&query));
-                RunningQuery {
-                    state,
-                    id: id.clone(),
-                }
-            })
-        }
+        Run::Console { execution_id } | Run::Isolated { execution_id, .. } => execution_id
+            .as_ref()
+            .map(|id| RunningQuery::start(state, id, &query)),
     };
     let result = match &run {
         Run::Console { execution_id } => {

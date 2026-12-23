@@ -33,7 +33,7 @@ export interface AgentWorkspace {
   confirmWrite: AgentPrompts["confirmWrite"];
   shareRows: AgentPrompts["shareRows"];
   // Los reportes y explicaciones abiertos.
-  surfaces: Pick<Surfaces, "find" | "create" | "update">;
+  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update">;
   // El dibujo de los graficos, que se descarga la primera vez.
   loadCharts(): Promise<unknown>;
 }

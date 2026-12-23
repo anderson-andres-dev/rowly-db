@@ -63,19 +63,25 @@ export function surfaceActions(workspace: AgentWorkspace) {
 
   // El SQL de cada consola que se explica. Lo que dice explicar un trozo tiene
   // que estar en ella, tal cual.
-  function sourcesOf(definition: SurfaceDefinition): Surface["sources"] {
+  function sourcesOf(definition: SurfaceDefinition, current?: Surface): Surface["sources"] {
     const sources: Surface["sources"] = {};
     if (definition.kind !== "explanation") return sources;
     const errors: string[] = [];
     for (const node of definition.nodes) {
       if (!node.tabId) continue;
+      // La que no cambio sigue explicando el SQL de entonces.
+      const same = current?.definition.nodes.some((old) => JSON.stringify(old) === JSON.stringify(node));
+      if (same && current?.sources[node.id]) {
+        sources[node.id] = current.sources[node.id];
+        continue;
+      }
       const tab = workspace.tabs().find((item) => item.id === node.tabId && isSqlConsole(item));
       if (!tab) {
         errors.push(`nodes.${node.id}: no console with the id "${node.tabId}" is open.`);
         continue;
       }
       const sql = workspace.sql(tab.id);
-      sources[tab.id] = { sql, title: workspace.title(tab) };
+      sources[node.id] = { tabId: tab.id, sql, title: workspace.title(tab) };
       if (node.type !== "querySteps") continue;
       node.steps.forEach((step, index) => {
         if (!flat(sql).includes(flat(step.code))) errors.push(`nodes.${node.id}.steps[${index}]: that code is not in the console. Copy it literally.`);
@@ -89,14 +95,14 @@ export function surfaceActions(workspace: AgentWorkspace) {
     create_report: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
         if (!workspace.explorer()) throw new AgentActionError("no_connection", "This window has no database connection.", true);
-        const report = readDefinition("report", definition);
+        const report = readDefinition("report", definition, surfaces.lexical());
         const charts = report.nodes.some((node) => node.type === "lineChart");
         const created = await surfaces.create(report, { signal, prepare: charts ? workspace.loadCharts : undefined });
         return { status: "created", ...summary(created) };
       }),
     create_explanation: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
-        const explanation = readDefinition("explanation", definition);
+        const explanation = readDefinition("explanation", definition, surfaces.lexical());
         const created = await surfaces.create(explanation, { signal, sources: sourcesOf(explanation) });
         return { status: "created", ...summary(created) };
       }),
@@ -124,6 +130,7 @@ export function surfaceActions(workspace: AgentWorkspace) {
         const current = surface(surfaceId);
         if (current.busy?.what === "create") throw new AgentActionError("not_ready", "It is still being created.", true);
         if (current.busy?.what === "agent") throw new AgentActionError("busy", "Another change is running. Wait for it.", true);
+        if (current.busy?.what === "values") throw new AgentActionError("busy", "The user is changing its month or filters. Wait and read it again.", true);
         if (current.revision !== baseRevision) {
           throw new AgentActionError("conflict", `It is at revision ${current.revision}. Read it again with get_report.`, true, { revision: current.revision });
         }

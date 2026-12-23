@@ -1,5 +1,6 @@
 // Los cambios que pide el agente sobre una revision, por id y todos o ninguno.
 import type { DatasetDefinition, Parameter, ParameterValue, ReportDefinition, SurfaceDefinition, SurfaceNode } from "./schema";
+import type { SqlLexical } from "$lib/sqlStatements";
 import { Invalid, assertShape, validateDefinition } from "./validate";
 import { isMonth } from "./periods";
 
@@ -56,7 +57,7 @@ export function checkValue(parameter: Parameter, value: ParameterValue): string 
   return value === null || !parameter.options || parameter.options.includes(value) ? null : `${parameter.id}: is not one of its options.`;
 }
 
-export function applyOperations(current: SurfaceDefinition, input: unknown[]): Patched {
+export function applyOperations(current: SurfaceDefinition, input: unknown[], lexical: SqlLexical): Patched {
   let next = structuredClone(current);
   const values: Record<string, ParameterValue> = {};
   let compare: boolean | null = null;
@@ -109,7 +110,7 @@ export function applyOperations(current: SurfaceDefinition, input: unknown[]): P
         break;
     }
   });
-  const definition = validateDefinition(next);
+  const definition = validateDefinition(next, lexical);
   if (definition.kind === "report") {
     const wrong = Object.entries(values).flatMap(([id, value]) => {
       const parameter = definition.parameters.find((item) => item.id === id);

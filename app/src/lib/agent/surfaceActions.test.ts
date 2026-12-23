@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createAgentActions, type AgentWorkspace } from "./actions";
 import { reportContent, rowsOf } from "$lib/report/fixtures";
 import { createSurfaces, type ReadDataset } from "$lib/report/surfaces";
+import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { QueryConsole } from "$lib/stores/queryConsoles";
 import type { DatabaseExplorer } from "$lib/types";
 
@@ -11,7 +12,7 @@ const read: ReadDataset = async (text) =>
 
 function setup(reader: ReadDataset = read) {
   const tabs = [{ id: "c1", title: "consola_1", table: null }] as QueryConsole[];
-  const surfaces = createSurfaces(reader, {
+  const surfaces = createSurfaces({ connect: () => ({ source: 1, read: reader }), lexical: () => STANDARD_LEXICAL }, {
     open: (definition) => (tabs.push({ id: "s1", title: definition.title, table: null, surface: definition.kind } as QueryConsole), "s1"),
     close: () => void tabs.pop(),
     rename: () => {},
@@ -90,6 +91,15 @@ describe("explicaciones del agente", () => {
     await expect(run("create_explanation", steps("LEFT JOIN orders"))).rejects.toMatchObject({ details: { errors: [expect.stringContaining("not in the console")] } });
     await expect(run("create_explanation", steps("JOIN orders o", "t9"))).rejects.toMatchObject({ code: "invalid_definition" });
     await run("create_explanation", steps("SUM(o.total) FROM customers c"));
-    expect(surfaces.find("s1")!.sources).toEqual({ c1: { sql, title: "consola_1" } });
+    expect(surfaces.find("s1")!.sources).toEqual({ q: { tabId: "c1", sql, title: "consola_1" } });
+  });
+
+  it("cambiar otra cosa no da por actual lo que ya no lo es", async () => {
+    const { run, surfaces, tabs } = setup();
+    await run("create_explanation", steps("JOIN orders o"));
+    // La consola se cierra; el titulo se puede cambiar igual.
+    tabs.splice(0, 1);
+    await run("update_report", { surfaceId: "s1", baseRevision: 1, operations: [{ op: "setTitle", title: "Otro" }] });
+    expect(surfaces.find("s1")).toMatchObject({ revision: 2, sources: { q: { tabId: "c1", sql } } });
   });
 });
