@@ -14,6 +14,8 @@
   import "$lib/styles/native.css";
   import "$lib/styles/alert-dialog.css";
   import "$lib/styles/review-dialog.css";
+  import "$lib/styles/side-tree.css";
+  import "$lib/styles/print.css";
   import "$lib/styles/tooltip.css";
   import {
     connection,
@@ -53,6 +55,7 @@
   import RowlyMark from "$lib/components/RowlyMark.svelte";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
+  import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
   import { flushConsolePersistence, flushConsoleTexts, openTableConsole } from "$lib/stores/queryConsoles";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
@@ -506,6 +509,7 @@
           onschemaschange={(schemas) => void setVisibleSchemas(schemas).catch(() => {})}
           ondatabasechange={activeProfile && !activeProfile.database.trim() ? handleDatabaseChange : undefined}
         />
+        <SavedReports {profileId} />
         </div>
         {#if sqlFolder}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -820,8 +824,10 @@
   }
 
   .schema-pane {
+    display: flex;
     min-height: 0;
     flex: 1;
+    flex-direction: column;
   }
 
   /* Misma curva y duracion que el sidebar al ocultarse (.sidebar). */

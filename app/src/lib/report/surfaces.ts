@@ -98,7 +98,17 @@ export interface Surface extends Content {
   future: Content[];
   // El ultimo mes o filtro con datos, para volver desde uno vacio.
   full: Values | null;
+  // Lo guardado en disco del que viene, y como era (contentKey).
+  saved: { id: string; version: number; key: string } | null;
 }
+
+// Lo que se guarda de un reporte: la definicion y lo elegido, nunca los datos.
+export type Stored = Pick<Content, "definition" | "values" | "compare" | "sources">;
+
+const contentKey = ({ definition, values, compare }: Stored) => JSON.stringify([definition, values, compare]);
+
+// Lo que se ve es lo que hay en disco.
+export const isSaved = (surface: Surface) => surface.saved?.key === contentKey(surface);
 
 // La carga no llego a aplicarse: el usuario la detuvo u otra la reemplazo.
 export class Interrupted extends Error {
@@ -374,20 +384,38 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   // La abre y la llena. Si no llega a tener datos, no queda pestaña.
   async function create(
     definition: SurfaceDefinition,
-    options: { signal?: AbortSignal; sources?: Surface["sources"]; prepare?: () => Promise<unknown> } = {},
+    options: {
+      signal?: AbortSignal;
+      sources?: Surface["sources"];
+      prepare?: () => Promise<unknown>;
+      // Una guardada se abre con lo que tenia elegido.
+      stored?: Omit<Stored, "definition" | "sources"> & { id: string; version: number };
+    } = {},
   ): Promise<Surface> {
     const id = tabs.open(definition);
-    const target = { definition, values: initialValues(definition), compare: (definition.kind === "report" && definition.compare) || false, sources: options.sources ?? {}, lexical: from.lexical() };
+    const { stored } = options;
+    const target = {
+      definition,
+      values: stored?.values ?? initialValues(definition),
+      compare: stored?.compare ?? ((definition.kind === "report" && definition.compare) || false),
+      sources: options.sources ?? {},
+      lexical: from.lexical(),
+    };
+    const saved = stored ? { id: stored.id, version: stored.version, key: contentKey(target) } : null;
     const busy = { what: "create" as const, drawing: false, nodes: [], values: target.values, compare: target.compare };
     const surface: Surface = {
       ...target, id, data: {}, previous: {}, source: null, revision: 1, busy, notice: null, at: null, selected: null, touched: [], fresh: true,
-      past: [], future: [], full: null,
+      past: [], future: [], full: null, saved,
     };
     store.update((all) => ({ ...all, [id]: surface }));
     try {
       const { prepare, signal } = options;
       const draw = prepare && (() => (change(id, { busy: { ...busy, drawing: true } }), prepare()));
-      const content = await run(id, target, { known: null, signal, prepare: draw });
+      const content = await run(id, target, { known: null, signal, prepare: draw }).catch((error: unknown) => {
+        // Lo que se habia elegido puede no estar ya en la base.
+        if (!stored || !(error instanceof Invalid)) throw error;
+        return run(id, { ...target, values: initialValues(definition) }, { known: null, signal, prepare: draw });
+      });
       if (!find(id)) throw new Interrupted("closed");
       change(id, { ...content, busy: null, at: now(), full: isEmpty(content) ? null : content.values });
       return find(id)!;
@@ -438,6 +466,25 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
   }
 
+  // El usuario le cambia el nombre: es un cambio como otro.
+  function rename(id: string, title: string) {
+    const surface = find(id);
+    const name = title.trim().slice(0, 60);
+    if (!surface || surface.busy || name === "" || name === surface.definition.title) return;
+    change(id, {
+      definition: { ...surface.definition, title: name },
+      revision: surface.revision + 1,
+      past: [...surface.past, contentOf(surface)].slice(-MAX_HISTORY),
+      future: [],
+    });
+    tabs.rename(id, name);
+  }
+
+  // Quedo guardada como estaba al pedirlo; null si ya no hay nada en disco.
+  function setSaved(id: string, saved: { id: string; version: number } | null, stored?: Stored) {
+    change(id, { saved: saved && stored ? { ...saved, key: contentKey(stored) } : null });
+  }
+
   // Deshacer y rehacer vuelven a lo que se vio, con sus datos: no consultan.
   function travel(id: string, from: "past" | "future", to: "past" | "future") {
     const surface = find(id);
@@ -484,6 +531,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     undo: (id: string) => travel(id, "past", "future"),
     redo: (id: string) => travel(id, "future", "past"),
     select: (id: string, node: string | null) => change(id, { selected: node }),
+    rename,
+    setSaved,
     settled: (id: string) => change(id, { fresh: false }),
   };
 }

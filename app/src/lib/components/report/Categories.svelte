@@ -1,9 +1,9 @@
 <script lang="ts">
   import { locale, t } from "$lib/i18n";
-  import { categories, type Dataset } from "$lib/report/data";
+  import { partsOf, ranking, TOP, type Dataset } from "$lib/report/data";
   import type { CategoryNode } from "$lib/report/schema";
   import { tooltip } from "$lib/tooltip";
-  import { formatNumber } from "./format";
+  import { formatNumber } from "$lib/report/labels";
 
   // Un ranking con barras, o las partes de un total con su leyenda.
   let { node, data, label, previous, before }: {
@@ -15,25 +15,11 @@
     before: string | null;
   } = $props();
 
-  const TOP = 5;
-  const PARTS = 6;
   let expanded = $state(false);
 
-  const all = $derived(categories(data, node));
-  const old = $derived(previous ? new Map(categories(previous, node).map((item) => [item.name, item.value])) : null);
-  const max = $derived([...all.map((item) => item.value), ...(old?.values() ?? [])].reduce((a, b) => Math.max(a, b), 0) || 1);
+  const { all, old, share } = $derived(ranking(data, previous, node));
   const rows = $derived(expanded ? all : all.slice(0, TOP));
-  const share = (value: number) => Math.max(0, value / max);
-
-  // Una parte negativa no es parte de un total.
-  const parts = $derived.by(() => {
-    const positive = all.filter((item) => item.value > 0);
-    if (positive.length <= PARTS) return positive.map((item) => ({ ...item, rest: false }));
-    const rest = positive.slice(PARTS - 1).reduce((sum, item) => sum + item.value, 0);
-    return [...positive.slice(0, PARTS - 1).map((item) => ({ ...item, rest: false })), { name: null, value: rest, rest: true }];
-  });
-  // Un solo tono, repartido segun cuantas partes haya.
-  const opacity = (index: number) => (parts.length <= 3 ? [1, 0.62, 0.34][index] : 1 - (index * 0.72) / (parts.length - 1));
+  const parts = $derived(partsOf(data, node));
   const name = (item: { name: string | null }) => item.name?.trim() || $t("report.noName");
 </script>
 
@@ -62,13 +48,13 @@
 {:else}
   <div class="stack" aria-hidden="true">
     {#each parts as item, index (index)}
-      <i style:flex-grow={item.value / (parts[0]?.value || 1)} style:opacity={opacity(index)}></i>
+      <i style:flex-grow={item.value / (parts[0]?.value || 1)} style:opacity={item.opacity}></i>
     {/each}
   </div>
   <div class="legend">
     {#each parts as item, index (index)}
       <div>
-        <i style:opacity={opacity(index)}></i>
+        <i style:opacity={item.opacity}></i>
         <span class="name">{item.rest ? $t("report.others") : name(item)}</span>
         <em>{formatNumber(item.value, $locale)}</em>
       </div>

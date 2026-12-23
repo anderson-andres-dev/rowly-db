@@ -98,6 +98,15 @@ function optionOf({ points, marked, palette, font, format }: LineChartView, stil
   };
 }
 
+// El mismo grafico, quieto y sin pagina: para exportarlo.
+export function drawLineChart(view: LineChartView, width: number, height: number): string {
+  const chart = init(null, null, { renderer: "svg", ssr: true, width, height });
+  chart.setOption(optionOf(view, true));
+  const svg = chart.renderToSVGString();
+  chart.dispose();
+  return svg;
+}
+
 export function mountLineChart(element: HTMLElement, first: LineChartView, onpick: (index: number) => void) {
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   let view = first;

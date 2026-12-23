@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { Code, Inbox, RefreshCw, Square, Undo2, WifiOff } from "@lucide/svelte";
+  import { Check, Code, Download, Inbox, RefreshCw, Save, Square, Undo2, WifiOff } from "@lucide/svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
   import Loader from "$lib/components/Loader.svelte";
   import Select from "$lib/components/Select.svelte";
   import Categories from "./Categories.svelte";
@@ -8,22 +9,29 @@
   import Metric from "./Metric.svelte";
   import Steps from "./Steps.svelte";
   import Trend from "./Trend.svelte";
-  import { formatNumber, withUnit } from "./format";
+  import { formatNumber, rowsLabel, rowsNote, valueName, withUnit } from "$lib/report/labels";
   import { highlightSql } from "$lib/editor/highlight";
   import { locale, t } from "$lib/i18n";
   import { options as optionValues } from "$lib/report/data";
   import { monthName, monthsBetween, shiftMonth } from "$lib/report/periods";
+  import { logPrint, saveHtml } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
   import { datasetsOf, type Parameter, type SurfaceNode } from "$lib/report/schema";
-  import { isEmpty, monthParameter, type Surface, type Values } from "$lib/report/surfaces";
+  import { isEmpty, isSaved, monthParameter, type Surface, type Values } from "$lib/report/surfaces";
   import { queryConsoles } from "$lib/stores/queryConsoles";
+  import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { tooltip } from "$lib/tooltip";
+  import { iconMarkup } from "./icons";
 
   // Un reporte o una explicacion del agente en su pestaña. Rowly coloca las
   // piezas: la cifra protagonista y las menores arriba, los graficos a todo el
   // ancho y los rankings de a dos.
-  let { surface, oninsert, onexplain, onopensql }: {
+  let { surface, saveKeys, connection, onsave, oninsert, onexplain, onopensql }: {
     surface: Surface;
+    // El atajo de guardar y el nombre de la conexion, para rotularlos.
+    saveKeys: string;
+    connection: string;
+    onsave: () => void;
     // Deja un texto escrito en la terminal del agente, sin enviarlo.
     oninsert: (text: string) => void;
     // Lo mismo, pero sin agente abierto pide elegir uno.
@@ -63,11 +71,6 @@
   const shownNode = $derived(definition.kind === "explanation" ? definition.nodes[Math.min(view, definition.nodes.length - 1)] : null);
 
   // --- Textos ----------------------------------------------------------------
-  function valueName(parameter: Parameter, value: string | null, style: "long" | "inline" = "long"): string {
-    if (value === null) return parameter.label;
-    return parameter.type === "month" ? monthName(value, $locale, style, years) : value;
-  }
-
   // La primera consulta cuyas filas no llegaron todas: la de la cifra, si es
   // una de ellas.
   const partial = $derived.by(() => {
@@ -76,20 +79,13 @@
     return id ? { id, count: surface.data[id].rows.length, total: surface.data[id].total } : null;
   });
 
-  const count = (value: number) => formatNumber(value, $locale);
-  // Lo que se suma o se ordena con filas de menos lo dice donde se lee.
-  function rowsLabel(label: string, dataset: string): string {
-    const data = surface.data[dataset];
-    if (!data?.truncated) return label;
-    const shown = data.rows.length;
-    return `${label}, ${data.total === null ? $t("report.partFirst", { count: count(shown) }) : $t("report.partOf", { count: count(shown), total: count(data.total) })}`;
-  }
+  const partLabel = (label: string, dataset: string) => rowsLabel(label, surface.data[dataset], $t, $locale);
 
   function leadLabel(node: SurfaceNode): string {
     if (node.type !== "metric") return node.label;
     // Tras un cambio que no llego, la cifra dice de que mes es.
     const label = surface.notice && month && shownMonth ? $t("report.inMonth", { label: node.label, month: monthName(shownMonth, $locale, "inline", years) }) : node.label;
-    return withUnit(rowsLabel(label, node.dataset), node.unit);
+    return withUnit(partLabel(label, node.dataset), node.unit);
   }
 
   const notice = $derived.by(() => {
@@ -102,14 +98,14 @@
     if (failed.kind === "cancelled") return { ...failed, text: $t("report.cancelled") };
     const changed = report.parameters.find((item) => failed.values[item.id] !== surface.values[item.id]);
     const value = changed ? failed.values[changed.id] : null;
-    return { ...failed, text: changed && value !== null ? $t("report.failed", { value: valueName(changed, value) }) : $t("report.failedOther") };
+    return { ...failed, text: changed && value !== null ? $t("report.failed", { value: valueName(surface, changed, value, $locale) }) : $t("report.failedOther") };
   });
 
   const fallback = $derived(empty ? surfaces.fallback(surface) : null);
   function fallbackText(target: Values): string {
     const changed = report?.parameters.find((item) => target[item.id] !== surface.values[item.id]);
     const value = changed ? target[changed.id] : null;
-    return changed && value !== null ? $t("report.back", { value: valueName(changed, value, "inline") }) : $t("report.backOther");
+    return changed && value !== null ? $t("report.back", { value: valueName(surface, changed, value, $locale, "inline") }) : $t("report.backOther");
   }
 
   // --- Explicaciones ---------------------------------------------------------
@@ -163,6 +159,45 @@
     event.stopPropagation();
   }
 
+  // --- Guardar y exportar ----------------------------------------------------
+  const saved = $derived(isSaved(surface));
+  let menu = $state<{ x: number; y: number } | null>(null);
+  let exportButton = $state<HTMLButtonElement>();
+
+  // Lo que se ve ahora, aunque el reporte cambie mientras se elige el archivo.
+  async function exported(shown: Surface) {
+    const { htmlDocument, reportPage } = await import("$lib/report/export");
+    const charts = shown.definition.nodes.some((node) => node.type === "lineChart");
+    const chart = charts ? (await import("$lib/report/chart")).drawLineChart : null;
+    const page = reportPage(shown, { locale: $locale, t: $t, connection, icon: iconMarkup, chart });
+    return { page, html: htmlDocument(page, $locale) };
+  }
+
+  async function toHtml() {
+    const shown = surface;
+    try {
+      if (await saveHtml(shown, () => exported(shown))) notifySuccess($t("report.exported"));
+    } catch (error) {
+      notifyError(error);
+    }
+  }
+
+  async function print() {
+    const shown = surface;
+    try {
+      const { printPage } = await import("$lib/report/export");
+      await printPage((await exported(shown)).page);
+      logPrint(shown);
+    } catch (error) {
+      notifyError(error);
+    }
+  }
+
+  function openExport() {
+    const box = exportButton!.getBoundingClientRect();
+    menu = { x: box.right, y: box.bottom + 4 };
+  }
+
   // La entrada animada, una sola vez.
   $effect(() => {
     if (creating || !surface.fresh) return;
@@ -209,19 +244,19 @@
         data={surface.data}
         previous={surface.previous}
         label={leadLabel(node)}
-        {rowsLabel}
-        before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale, "short") : null}
+        rowsLabel={partLabel}
+        month={shownMonth}
       />
     {:else if node.type === "barList" || node.type === "stackedBar"}
       <Categories
         {node}
         data={surface.data[node.dataset]}
-        label={withUnit(rowsLabel(node.label, node.dataset), node.unit)}
+        label={withUnit(partLabel(node.label, node.dataset), node.unit)}
         previous={surface.compare && node.type === "barList" && !surface.data[node.dataset].truncated && !surface.previous[node.dataset]?.truncated ? (surface.previous[node.dataset] ?? null) : null}
         before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale) : null}
       />
     {:else if node.type === "lineChart"}
-      <Trend {node} label={withUnit(rowsLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
+      <Trend {node} label={withUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
     {:else if node.type === "drawing"}
       <Drawing {node} />
     {/if}
@@ -348,6 +383,31 @@
                 <Code size={15} aria-hidden="true" />
               </button>
             {/if}
+            {#if saved}
+              <span class="saved" role="status"><Check size={15} aria-hidden="true" />{$t("report.saved")}</span>
+            {:else}
+              <button
+                type="button"
+                class="ui-icon-button"
+                aria-label={$t("common.save")}
+                use:tooltip={{ label: $t("common.save"), shortcut: saveKeys }}
+                onclick={onsave}
+              >
+                <Save size={15} aria-hidden="true" />
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="ui-icon-button"
+              bind:this={exportButton}
+              aria-label={$t("report.export")}
+              aria-haspopup="menu"
+              aria-expanded={menu !== null}
+              use:tooltip={$t("report.export")}
+              onclick={openExport}
+            >
+              <Download size={15} aria-hidden="true" />
+            </button>
           </span>
         </div>
       </header>
@@ -356,9 +416,7 @@
         <div
           class="meter"
           role="img"
-          aria-label={partial.total === null
-            ? $t("report.partFirst", { count: formatNumber(partial.count, $locale) })
-            : $t("report.partOf", { count: formatNumber(partial.count, $locale), total: formatNumber(partial.total, $locale) })}
+          aria-label={rowsNote(surface.data[partial.id], $t, $locale)}
         >
           {#if partial.total}<i style:width={`${Math.max(1, (partial.count / partial.total) * 100)}%`}></i>{/if}
         </div>
@@ -423,6 +481,22 @@
     {/if}
   </div>
 </div>
+
+{#if menu}
+  <ContextMenu
+    align="end"
+    x={menu.x}
+    y={menu.y}
+    items={[
+      { label: $t("report.saveHtml"), action: toHtml },
+      { label: $t("report.print"), action: print },
+    ]}
+    onclose={() => {
+      menu = null;
+      exportButton?.focus();
+    }}
+  />
+{/if}
 
 <style>
   .report-surface {
@@ -494,6 +568,15 @@
   .actions {
     gap: 2px;
     margin-left: var(--space-2);
+  }
+
+  .saved {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-1);
+    color: var(--success);
+    font-size: 0.8125rem;
   }
 
   .ui-icon-button[aria-disabled="true"] {

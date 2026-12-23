@@ -2,6 +2,7 @@
 //! servicio que ya existe (guard, catalogo, drivers): no se duplican.
 
 pub mod agent;
+pub mod artifacts;
 pub mod catalog;
 pub mod connection;
 pub mod files;

@@ -104,7 +104,7 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 
 ### Límites operativos
 
-**Abierta:** timeout, filas, bytes, nodos, profundidad, puntos, categorías, versiones, artefactos y almacenamiento. Deben fijarse con mediciones antes de cerrar F2, F3 y F4.
+**Resuelta:** ver los límites en las decisiones de F2, F3 y F4.
 
 ### Ambigüedad de nombres
 
@@ -155,6 +155,22 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 - **Crear mientras se escribe.** Si el foco está en un editor, el reporte se crea detrás y su pestaña lo avisa.
 - **Procedencia.** Lo que explica una consulta tiene que estar en su SQL tal cual; Rowly DB lo comprueba. Lo demás lo declara el agente como simulado o deducido.
 - **Sin conexión** tarda hasta 10 s en saberse: es el plazo de conexión de la app.
+
+### Decisiones de F4
+
+- **Dónde se guardan.** `idw/reports/<id>/`, con `manifest.json`, `v<N>.json` y `uses.jsonl`. Cada versión lleva también los datos del manifest, así que este se puede rehacer.
+- **Sin índice.** Listar lee solo los manifests. Con 1 000 reportes sintéticos la prueba completa, que también los crea, tarda milisegundos. Un índice aparte sería un segundo dueño.
+- **Límites.** 2 MB por versión, 50 versiones por reporte, 1 000 reportes, 256 KB de registro (más el anterior) y 16 MB por HTML.
+- **Borrar** manda la carpeta a la papelera del sistema, como los archivos SQL, con el título en el nombre. Al restaurarla vuelve a su sitio.
+- **Conflicto.** Si otra ventana guardó antes, no se sobrescribe nada: se avisa, y guardar de nuevo crea una copia.
+- **Un archivo dañado** no estorba a los demás. Se usa la última versión sana; si no hay ninguna, no aparece en la lista y su carpeta queda en disco.
+- **Al abrir** se comprueba la definición como si viniera del agente y se vuelve a consultar. Un valor elegido que ya no existe vuelve al inicial.
+- **Dónde se ven.** Bajo el explorador, solo los de esa conexión y solo si hay alguno. La maqueta no mostraba esta lista.
+- **Cerrar sin guardar** no pregunta: un reporte es una vista de datos que se puede volver a pedir.
+- **Exportar** toma lo que se ve, guardado o no. Va siempre en claro, con el nombre de la conexión, la fecha de lectura y la versión si la hay. No lleva SQL, host ni usuario.
+- **Ranking largo.** El HTML trae el resto plegado; en papel queda «+N más».
+- **Imprimir** usa `window.print()` en la misma ventana, con una hoja aparte que solo existe en papel. Una ventana dedicada necesitaría permisos propios. El PDF lo crea el diálogo del sistema.
+- **Registro de exportación.** Se anota junto al reporte guardado, sin la ruta del archivo: puede llevar nombres privados. Abrir el diálogo de impresión cuenta como impresión, porque el sistema no dice si se canceló.
 
 ## Contradicciones detectadas
 

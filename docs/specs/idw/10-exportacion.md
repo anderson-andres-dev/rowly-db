@@ -15,6 +15,8 @@ Este spec cubre serialización estática, estilos de impresión, archivos, proce
 - La exportación actual reejecuta la consulta y transmite filas a un archivo tabular en `app/src-tauri/src/services/export.rs:1-7`. Sus formatos y responsabilidades no corresponden a artefactos.
 - El diálogo de guardado ya está permitido por la capability actual en `app/src-tauri/capabilities/default.json:9-20`.
 
+Lo que se decidió al implementarlo está en [Decisiones de F4](13-riesgos-y-preguntas-abiertas.md#decisiones-de-f4).
+
 ## Contrato
 
 - Una exportación se liga a una versión de artefacto y a una ejecución concreta.

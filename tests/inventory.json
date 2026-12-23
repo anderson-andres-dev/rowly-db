@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 173,
-    "tests": 1716,
+    "files": 176,
+    "tests": 1733,
     "ignored": 39,
     "byDecision": {
-      "keep": 173,
+      "keep": 176,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 165,
+      "pr": 168,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -274,6 +274,22 @@
       "kind": "rust",
       "crate": "app/src-tauri",
       "tests": 3,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/artifacts.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/artifacts.rs",
+      "property": "Las versiones guardadas no se reescriben, sobreviven a cortes y daños, y dos ventanas no se pisan",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 9,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -1904,6 +1920,55 @@
         "drawing"
       ],
       "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/export.dom.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/export.ts",
+      "property": "Un reporte exportado no ejecuta nada ni sale a la red, y dice los mismos valores, periodo y filas que faltan que la pantalla",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "chart",
+        "export",
+        "fixtures",
+        "i18n",
+        "sqlStatements",
+        "surfaces",
+        "validate"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/saved.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/saved.ts",
+      "property": "Guardar conserva la definicion y lo elegido sin filas; reabrir vuelve a leer, un conflicto no pisa y un archivo tocado se comprueba",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "fixtures",
+        "sqlStatements",
+        "validate"
+      ],
+      "external": [
+        "svelte",
         "vitest"
       ],
       "durationMs": null

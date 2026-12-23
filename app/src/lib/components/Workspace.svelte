@@ -32,6 +32,7 @@
   import Loader from "$lib/components/Loader.svelte";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
   import { surfaces } from "$lib/report/reports";
+  import { saveSurface } from "$lib/report/saved";
   import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
@@ -323,8 +324,17 @@
         shortcut: shortcutKeys("rename-query-console"),
         action: () => startRename(item.id, item.title),
       },
-      // Una pestaña de tabla o de reporte no tiene texto que guardar.
-      ...(!isSqlConsole(item)
+      // Una pestaña de tabla no tiene nada que guardar.
+      ...(item.surface
+        ? [
+            {
+              label: $t("common.save"),
+              shortcut: shortcutKeys("save-query-console"),
+              separatorBefore: true,
+              action: () => saveReport(item.id),
+            },
+          ]
+        : !isSqlConsole(item)
         ? []
         : [
             {
@@ -416,10 +426,17 @@
     renameInput?.select();
   }
 
+  function saveReport(id: string) {
+    void saveSurface(id, profileId).catch(notifyError);
+  }
+
   function finishRename(save: boolean) {
     const id = renamingId;
     renamingId = null;
-    if (save && id) files.rename(id, renameValue);
+    if (!save || !id) return;
+    // El nombre de un reporte es el suyo, no solo el de la pestaña.
+    if ($surfaces[id]) surfaces.rename(id, renameValue);
+    else files.rename(id, renameValue);
   }
 
   function requestClose(id: string) {
@@ -563,6 +580,7 @@
       }),
       "save-query-console": whenIdle(() => {
         const item = activeConsole;
+        if (item?.surface) return saveReport(item.id);
         if (!item || !isSqlConsole(item)) return false;
         void files.save(item);
       }),
@@ -1450,7 +1468,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} oninsert={insertForAgent} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} oninsert={insertForAgent} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
             {/key}
           {/if}
         {:else if item?.table}

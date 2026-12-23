@@ -8,6 +8,7 @@ pub(crate) mod agent_launch;
 pub(crate) mod agent_privacy;
 pub(crate) mod agent_query;
 pub(crate) mod agent_tools;
+pub(crate) mod artifacts;
 pub(crate) mod catalog;
 pub(crate) mod console_texts;
 pub(crate) mod export;

@@ -15,6 +15,8 @@ Este spec cubre almacenamiento local, escritura atómica, índices, cuotas, migr
 - Los perfiles y el historial usan `localStorage` en `app/src/lib/stores/connectionProfiles.ts:107-133` y `app/src/lib/stores/queryHistory.ts:43-75`.
 - Los resultados de consulta no se persisten en el store de consolas, según `app/src/lib/stores/queryConsoles.ts:73-77`.
 
+Lo que se decidió al implementarlo está en [Decisiones de F4](13-riesgos-y-preguntas-abiertas.md#decisiones-de-f4).
+
 ## Contrato
 
 - Un servicio Rust es el único dueño de la persistencia de artefactos.
@@ -70,11 +72,11 @@ Al iniciar, el servicio elimina temporales incompletos que no correspondan a una
 
 ### Cuotas
 
-Se limitan tamaño de definición, versiones por artefacto, ejecuciones retenidas, cantidad total y espacio total. Los valores exactos están **Abiertos**. El índice y las listas se cargan de forma paginada o acotada. Abrir la app no analiza todas las definiciones completas.
+Se limitan tamaño de definición, versiones por artefacto, ejecuciones retenidas, cantidad total y espacio total. Los valores están en las decisiones de F4. El índice y las listas se cargan de forma paginada o acotada. Abrir la app no analiza todas las definiciones completas.
 
 ### Borrado
 
-Eliminar un artefacto requiere una acción explícita. La operación comprueba que no exista una exportación en curso. La política de papelera o borrado definitivo está **Abierta** y debe alinearse con los archivos SQL de Rowly DB.
+Eliminar un artefacto requiere una acción explícita. La operación comprueba que no exista una exportación en curso. Va a la papelera del sistema, como los archivos SQL.
 
 ## Casos de error
 
