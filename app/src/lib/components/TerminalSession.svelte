@@ -9,6 +9,7 @@
   import { databaseClientTarget } from "$lib/stores/connection";
   import type { EditorPalette } from "$lib/theming/palettes";
   import { backendText } from "$lib/backend";
+  import { startAgentSession, type AgentConnection, type AgentKind } from "$lib/agent/bridge";
   import { ackTerminal, closeTerminal, createTerminal, resizeTerminal, writeTerminal, type TerminalInfo } from "$lib/terminal";
 
   // Una sesion de la terminal: su xterm y su shell. Oculta (visible = false)
@@ -19,6 +20,8 @@
     focused = visible,
     profileId,
     database = false,
+    agent,
+    connection,
     oninfo,
     onexit,
     onerror,
@@ -29,6 +32,9 @@
     profileId: string;
     // En vez del shell, el cliente del motor conectado a la base (#107).
     database?: boolean;
+    // En vez del shell, el CLI de un agente, unido a esta ventana.
+    agent?: AgentKind;
+    connection?: AgentConnection;
     oninfo: (info: TerminalInfo) => void;
     // El shell termino (exit): el dueño quita la sesion.
     onexit: () => void;
@@ -160,14 +166,15 @@
     });
     const opened = term;
     try {
-      const client = database ? await databaseClientTarget(profileId) : null;
-      info = await createTerminal(
-        opened.cols,
-        opened.rows,
-        get(sqlFolders).folderByProfile[profileId] ?? null,
-        { output: enqueueOutput, exit: () => onexit() },
-        client,
-      );
+      const callbacks = { output: enqueueOutput, exit: () => onexit() };
+      if (agent && connection) {
+        // Sin la contraseña de la base: el agente solo llega a sus herramientas.
+        info = (await startAgentSession(agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
+      } else {
+        const client = database ? await databaseClientTarget(profileId) : null;
+        const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
+        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, client);
+      }
     } catch (error) {
       onerror(backendText(error));
       onexit();

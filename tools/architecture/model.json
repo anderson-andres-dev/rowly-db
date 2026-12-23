@@ -1318,6 +1318,45 @@
         ]
       },
       {
+        "id": "ai-agent",
+        "summary": "The AI agent: an official CLI in a terminal session, its local MCP server and its actions.",
+        "domain": "backend",
+        "terms": {
+          "es": [
+            "agente de IA",
+            "agente",
+            "Claude Code",
+            "Codex",
+            "MCP",
+            "herramientas del agente",
+            "puente"
+          ],
+          "en": [
+            "AI agent",
+            "agent",
+            "Claude Code",
+            "Codex",
+            "MCP server",
+            "agent tools",
+            "bridge"
+          ]
+        },
+        "entry": [
+          "app/src-tauri/src/services/agent_bridge.rs",
+          "app/src-tauri/src/services/agent_launch.rs",
+          "app/src-tauri/src/services/agent_tools.rs",
+          "app/src-tauri/src/commands/agent.rs",
+          "app/src/lib/agent/"
+        ],
+        "docs": [
+          "docs/ARCHITECTURE.md#the-ai-agent"
+        ],
+        "related": [
+          "terminal",
+          "statement-execution"
+        ]
+      },
+      {
         "id": "keyboard-shortcuts",
         "summary": "Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.",
         "domain": "frontend",

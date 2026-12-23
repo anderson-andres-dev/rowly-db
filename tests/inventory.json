@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 154,
-    "tests": 1604,
+    "files": 159,
+    "tests": 1624,
     "ignored": 32,
     "byDecision": {
-      "keep": 154,
+      "keep": 159,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 147,
+      "pr": 152,
       "engine-pr": 7,
       "manual": 0,
       "release": 0
@@ -189,6 +189,56 @@
       "kind": "rust",
       "crate": "app/src-tauri",
       "tests": 7,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/agent_bridge.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_bridge.rs",
+      "property": "Puente del agente, con un cliente MCP falso: solo la capacidad de su sesion abre el servidor, un Origin o un token ajeno se rechazan, cada accion llega una vez a su ventana, y una respuesta tardia, repetida, de otra ventana o de otra conexion se descarta; cerrar revoca y resuelve lo pendiente",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/agent_launch.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_launch.rs",
+      "property": "La capacidad viaja en el entorno y nunca en argv; el CLI arranca sin shell, archivos ni red propios; un CLI roto no se confunde con uno sin sesion y uno colgado se detiene",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "none",
+      "env": [
+        "ROWLY_AGENT_TOKEN"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/agent_tools.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_tools.rs",
+      "property": "Cada herramienta describe un objeto cerrado y sus textos caben en lo que leen los CLI",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 1,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -390,6 +440,47 @@
       "environment": "none",
       "env": [],
       "durationMs": 0
+    },
+    {
+      "path": "app/src/lib/agent/actions.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/actions.ts",
+      "property": "open_table abre la unica tabla visible con ese nombre; ambigua, oculta, inexistente o sin conexion no cambia nada",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "actions",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/bridge.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/bridge.ts",
+      "property": "Cada accion se contesta una vez con la generacion de la conexion; una cancelada no contesta y un fallo inesperado no filtra su texto al agente",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "bridge"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/backend.test.ts",

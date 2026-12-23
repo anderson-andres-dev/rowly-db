@@ -77,6 +77,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `console-files` — SQL files and folders → `app/src/lib/components/FileTree.svelte`
 - `query-history` — History of executed queries → `app/src/lib/components/QueryHistory.svelte`
 - `terminal` — The integrated terminal → `app/src/lib/components/Terminal.svelte`
+- `ai-agent` — The AI agent → `app/src-tauri/src/services/agent_bridge.rs`
 - `keyboard-shortcuts` — Keyboard first → `app/src/lib/keybindings.ts`
 - `settings-theming` — The settings panel, colour palettes and themes, icon optics and motion → `app/src/lib/components/SettingsPanel.svelte`
 - `i18n` — Interface languages → `app/src/lib/i18n/`
@@ -130,4 +131,4 @@ Persistent decisions, each with why it exists and the command that checks it.
 
 ## Checks
 
-The full list to run before a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md#workflow). CI runs only what a change touches (`Plan` job summary, `tools/ci/areas.json`). To change this toolkit, edit `tools/architecture/model.json` and run `node tools/orient/features.mjs --write` ([docs/AI.md](docs/AI.md#changing-the-toolkit)).
+The full list to run before a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md#workflow). CI runs only what a change touches (`Plan` job summary, `tools/ci/areas.json`). To change this toolkit, edit `tools/architecture/model.json` and run `node tools/orient/features.mjs --write`.

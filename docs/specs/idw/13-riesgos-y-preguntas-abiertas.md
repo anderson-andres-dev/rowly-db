@@ -50,7 +50,7 @@ Mitigación: matriz versionada, detección de ejecutable, cliente falso en CI y 
 
 Verificado: `Cargo.toml:16` declara Rust 1.85. La publicación consultada de [`rmcp`](https://crates.io/crates/rmcp) declara Rust 1.88. El dueño acepta elevar el MSRV.
 
-Mitigación: fijar una release publicada en F0, elevar toolchains y ejecutar todo el workspace. La versión exacta está **Abierta** hasta implementar F0.
+Mitigación: fijar una release publicada en F0, elevar toolchains y ejecutar todo el workspace. **Resuelta en F0:** `rmcp` 3.17.0 y Rust 1.88, solo en la app; el resto del workspace conserva su mínimo.
 
 ### HTML y JavaScript generado
 
@@ -108,11 +108,11 @@ Mitigación: validar columnas y tipos en cada ejecución. **Abierta:** permitir 
 
 ### Ambigüedad de nombres
 
-**Abierta:** cuando un objeto existe en varios esquemas, preguntar siempre o aplicar una regla visible. Hasta resolver, se devuelven candidatos y no se actúa.
+**Resuelta:** cuando un objeto existe en varios esquemas se devuelven candidatos y no se actúa. También si los nombres solo cambian en mayúsculas entre esquemas: elegir uno sería adivinar.
 
 ### Transporte posterior a F0
 
-**Abierta:** conservar HTTP local autenticado o usar un proxy por proceso con socket o named pipe interno. Debe ser multiplataforma y compatible con ambos CLIs.
+**Resuelta:** se conserva HTTP local autenticado. Funciona igual con ambos CLI, no necesita un binario más y la superficie es un puerto de `127.0.0.1` que exige una capacidad de 256 bits y muere con la sesión.
 
 ### Retención de filas
 

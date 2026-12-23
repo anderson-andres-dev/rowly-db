@@ -150,6 +150,17 @@ pub struct TerminalInfo {
     cwd: String,
 }
 
+impl TerminalInfo {
+    /// La de una sesion de agente: su nombre lo pone la interfaz.
+    pub(crate) fn agent(id: u32) -> Self {
+        Self {
+            id,
+            shell: String::new(),
+            cwd: String::new(),
+        }
+    }
+}
+
 /// El shell del usuario. Linux y macOS: `$SHELL` si es ejecutable, si no el
 /// de passwd, si no `/bin/sh`, como shell de login (lo resuelve
 /// portable-pty). Windows: PowerShell sin logo, o ComSpec. Devuelve también
@@ -238,9 +249,11 @@ fn client_command(
 }
 
 /// `name` en alguna carpeta de `path` (en Windows, tambien `name.exe`).
-fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+    // npm deja en Windows un `.cmd` junto a un guion de Unix sin extension,
+    // que Windows no puede ejecutar.
     let candidates: &[String] = if cfg!(windows) {
-        &[format!("{name}.exe"), name.to_string()]
+        &[format!("{name}.exe"), format!("{name}.cmd")]
     } else {
         &[name.to_string()]
     };
@@ -251,7 +264,7 @@ fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
 
 /// Lo comun a toda sesion: la carpeta y el entorno. Devuelve la carpeta
 /// para la cabecera.
-fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
+pub(crate) fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
     // La carpeta SQL del perfil; si no hay o ya no existe, HOME.
     let home = command
         .get_env(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -273,17 +286,31 @@ fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
     // Dentro de una AppImage, AppRun apunta PYTHONHOME, LD_LIBRARY_PATH,
     // GTK_PATH, PATH... a la carpeta montada de la app, y con eso python3 ni
     // arranca. El shell es del usuario: se le quitan esas entradas.
-    #[cfg(not(windows))]
-    if let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
-        for (name, value) in std::env::vars_os() {
-            match outside_appdir(&value, Path::new(&appdir)) {
-                Outside::Unchanged => {}
-                Outside::Kept(kept) => command.env(name, kept),
-                Outside::Empty => command.env_remove(name),
-            }
+    for (name, value) in outside_app_image() {
+        match value {
+            Some(kept) => command.env(name, kept),
+            None => command.env_remove(name),
         }
     }
     shown_dir(dir.as_deref(), home.as_deref())
+}
+
+/// Las variables que la AppImage cambio, con el valor que deben tener en un
+/// programa del usuario. `None`: quitarla. Vacia fuera de una AppImage.
+pub(crate) fn outside_app_image() -> Vec<(std::ffi::OsString, Option<std::ffi::OsString>)> {
+    #[cfg(not(windows))]
+    if let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
+        return std::env::vars_os()
+            .filter_map(
+                |(name, value)| match outside_appdir(&value, Path::new(&appdir)) {
+                    Outside::Unchanged => None,
+                    Outside::Kept(kept) => Some((name, Some(kept))),
+                    Outside::Empty => Some((name, None)),
+                },
+            )
+            .collect();
+    }
+    Vec::new()
 }
 
 fn shown_dir(dir: Option<&Path>, home: Option<&Path>) -> String {
@@ -307,7 +334,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 
 /// Abre el PTY, lanza `command` y deja corriendo el lector y el que espera.
-fn open(
+pub(crate) fn open(
     registry: &Registry,
     window: &str,
     cols: u16,
@@ -444,7 +471,7 @@ fn ack(registry: &Registry, window: &str, id: u32, bytes: usize) -> Result<(), M
     }
 }
 
-fn close(registry: &Registry, window: &str, id: u32) -> Result<(), Message> {
+pub(crate) fn close(registry: &Registry, window: &str, id: u32) -> Result<(), Message> {
     match lock(registry).get(&id) {
         Some(session) if session.window == window => {}
         _ => return Err(not_found()),
@@ -758,8 +785,21 @@ mod tests {
             assert!(terminal.exit.recv_timeout(Duration::from_secs(5)).is_ok());
         }
         assert!(lock(&registry).is_empty());
-        let alive: Vec<u32> = pids.iter().copied().filter(|pid| alive(*pid)).collect();
-        assert!(gone(&pids), "siguen vivos: {alive:?}");
+        let all_gone = gone(&pids);
+        // Cual de los tres quedo, y que es, para poder explicarlo.
+        let left: Vec<(char, String)> = pids
+            .iter()
+            .zip("SJF".chars().cycle())
+            .filter(|(pid, _)| alive(**pid))
+            .map(|(pid, which)| {
+                let status = std::process::Command::new("ps")
+                    .args(["-o", "pid=,ppid=,stat=,args=", "-p", &pid.to_string()])
+                    .output()
+                    .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string());
+                (which, status.unwrap_or_default())
+            })
+            .collect();
+        assert!(all_gone, "siguen vivos: {left:?}");
     }
 
     /// Lo recibido hasta que pasan `quiet` sin nada nuevo.

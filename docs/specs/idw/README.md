@@ -63,10 +63,8 @@ Cada spec temático contiene propósito, alcance, contrato, diseño, casos de er
 - **Abierta:** adoptar A2UI, adoptar un subconjunto o definir un formato propio. La decisión se toma en F3 con los criterios de [renderer declarativo](07-renderer-declarativo.md).
 - **Abierta:** dónde se listan y abren los artefactos guardados.
 - **Abierta:** límites numéricos de tiempo, filas, bytes, nodos, puntos, artefactos y almacenamiento.
-- **Abierta:** versiones mínimas y mecanismo de arranque soportado para cada CLI. **No verificado:** estabilidad futura de sus flags y condiciones de integración.
-- **Abierta:** política ante nombres ambiguos entre esquemas.
+- Arranque de cada CLI: comprobado con Claude Code 2.1.357 y Codex 0.180.0 en Linux. Codex solo arranca si se puede limitar a las herramientas de Rowly. **No verificado:** estabilidad futura de sus flags, Windows y macOS.
 - **Abierta:** retención y cifrado opcional de resultados si en el futuro se permiten instantáneas de filas.
-- **Abierta:** transporte endurecido posterior a F0, si conviene sustituir HTTP local por un proxy local por proceso.
 
 El detalle y las compuertas de estas decisiones están en [riesgos y preguntas abiertas](13-riesgos-y-preguntas-abiertas.md).
 

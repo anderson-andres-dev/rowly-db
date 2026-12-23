@@ -1,0 +1,121 @@
+// El puente con el agente del lado de la ventana: abre su sesion y atiende lo
+// que pide. El backend (src-tauri/src/services/agent_bridge.rs) es dueño de la
+// sesion, de su capacidad y de los plazos; aqui se recibe cada accion por el
+// canal de la sesion, se le pasa al registro (actions.ts) y se contesta una vez.
+import { Channel, invoke } from "@tauri-apps/api/core";
+import type { TerminalCallbacks, TerminalInfo } from "$lib/terminal";
+
+export type AgentKind = "claude" | "codex";
+
+// Los nombres de los productos: no se traducen.
+export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
+
+export type AgentState = "ready" | "signedOut" | "missing" | "unavailable";
+
+export interface AgentStatus {
+  agent: AgentKind;
+  state: AgentState;
+}
+
+// Un fallo que lee el agente (AgentError en Rust): el texto es para el
+// modelo, en ingles; nada de esto se muestra al usuario.
+export class AgentActionError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly retryable = false,
+    readonly details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+// Atiende una accion. `signal` se activa si el agente la cancelo o vencio:
+// lo que llegue despues no debe cambiar nada.
+export type AgentActionHandler = (action: string, args: unknown, signal: AbortSignal) => Promise<unknown>;
+
+type AgentEvent =
+  | { type: "ready" }
+  | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
+  | { type: "cancelled"; id: number };
+
+// Lo que la ventana pone para atender al agente.
+export interface AgentConnection {
+  handle: AgentActionHandler;
+  // La generacion de la conexion al contestar (ConnectionEngineContext).
+  generation: () => number | null;
+  onready?: () => void;
+}
+
+export type AgentSessionView = AgentConnection & TerminalCallbacks;
+
+function outcomeOf(error: unknown) {
+  if (error instanceof AgentActionError) {
+    const { code, message, retryable, details } = error;
+    return { error: { code, message, retryable, ...(details === undefined ? {} : { details }) } };
+  }
+  // Un fallo inesperado de la ventana: el agente no recibe su detalle, que
+  // puede llevar texto de la base.
+  return { error: { code: "failed", message: "Rowly DB could not complete the action.", retryable: false } };
+}
+
+export async function startAgentSession(
+  agent: AgentKind,
+  cols: number,
+  rows: number,
+  view: AgentSessionView,
+): Promise<{ session: number; terminal: TerminalInfo }> {
+  const running = new Map<number, AbortController>();
+  const output = new Channel<ArrayBuffer>((bytes) => view.output(new Uint8Array(bytes)));
+  const exit = new Channel<number | null>((code) => {
+    for (const request of running.values()) request.abort();
+    running.clear();
+    view.exit(code);
+  });
+  // El CLI puede pedir algo antes de que vuelva start_agent_session.
+  let opened: (session: number) => void;
+  const session = new Promise<number>((resolve) => (opened = resolve));
+
+  async function answer(id: number, action: string, args: unknown, generation: number | null) {
+    const controller = new AbortController();
+    running.set(id, controller);
+    // Pedida para otra conexion: la tabla del mismo nombre en esta no es la
+    // que el agente vio.
+    const attended =
+      generation === view.generation()
+        ? view.handle(action, args, controller.signal)
+        : Promise.reject(new AgentActionError("connection_changed", "The database connection changed. Read the context again.", true));
+    const outcome = await attended.then(
+      (value) => ({ ok: value ?? null }),
+      outcomeOf,
+    );
+    if (!running.delete(id) || controller.signal.aborted) return;
+    await invoke("complete_agent_request", {
+      session: await session,
+      request: id,
+      generation: view.generation(),
+      outcome,
+    });
+  }
+
+  const events = new Channel<AgentEvent>((event) => {
+    if (event.type === "ready") view.onready?.();
+    else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
+    else {
+      running.get(event.id)?.abort();
+      running.delete(event.id);
+    }
+  });
+  const info = await invoke<{ session: number; terminal: TerminalInfo }>("start_agent_session", {
+    start: { agent, cols, rows },
+    output,
+    exit,
+    events,
+  });
+  opened!(info.session);
+  return info;
+}
+
+export function agentStatus(): Promise<AgentStatus[]> {
+  return invoke<AgentStatus[]>("agent_status");
+}
