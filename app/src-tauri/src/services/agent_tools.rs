@@ -211,7 +211,16 @@ pub(crate) async fn call(
         let args = parse(args)?;
         return agent_query::run_query(host, session, args, cancel).await;
     }
-    ask_window(host.app(), session, tool.name, args, WINDOW_TIMEOUT, cancel).await
+    ask_window(
+        host.app(),
+        session,
+        None,
+        tool.name,
+        args,
+        WINDOW_TIMEOUT,
+        cancel,
+    )
+    .await
 }
 
 #[cfg(test)]

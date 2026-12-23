@@ -1,9 +1,13 @@
 //! Ejecutar SQL (el camino es services/query_execution.rs), analizar mientras
 //! se escribe, cancelar y contar filas.
 
-use crate::services::query_execution::{self, ExecuteQueryResponse, Origin, PageRequest};
+use crate::services::query_execution::{
+    self, AGENT_LIMITS, ExecuteQueryResponse, Origin, PageRequest,
+};
 use crate::state::{AppState, with_active_connection};
-use khipu_driver_core::{Message, QueryExecutionOptions, QueryExecutionResult};
+use khipu_driver_core::{
+    DbConnector, IsolatedAccess, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult,
+};
 use khipu_engine::Dialect;
 use khipu_engine::execution_guard::{
     DestructiveClassification, DestructiveStatement, GuardOptions, classify_sql_with,
@@ -11,6 +15,7 @@ use khipu_engine::execution_guard::{
 use khipu_engine::pagination::ColumnFilter;
 use serde::Serialize;
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 #[tauri::command]
 pub async fn execute_query(
     sql: String,
@@ -20,9 +25,16 @@ pub async fn execute_query(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<ExecuteQueryResponse, Message> {
-    let origin = Origin::Manual {
-        confirmed: confirmed_statement,
-        execution_id,
+    let origin = if page.as_ref().is_some_and(|page| page.isolated) {
+        Origin::Reread {
+            limits: AGENT_LIMITS,
+            execution_id,
+        }
+    } else {
+        Origin::Manual {
+            confirmed: confirmed_statement,
+            execution_id,
+        }
     };
     Ok(query_execution::execute(&state, window.label(), &sql, page, origin).await)
 }
@@ -44,6 +56,28 @@ pub(crate) fn read_only(
         Ok(DestructiveClassification::RequiresConfirmation(_)) => Ok(false),
         Err(error) => Err(error.to_string().into()),
     }
+}
+
+/// Una lectura derivada de un resultado, donde corrio el: la sesion de la
+/// consola o, si es del agente, una conexion propia.
+async fn read_again(
+    connector: &dyn DbConnector,
+    sql: &str,
+    options: QueryExecutionOptions,
+    isolated: Option<bool>,
+) -> QueryExecutionResult {
+    if isolated != Some(true) {
+        return connector.execute_query(sql, options).await;
+    }
+    query_execution::isolated(
+        connector,
+        sql,
+        IsolatedAccess::ReadOnly,
+        options,
+        AGENT_LIMITS.timeout,
+        (&CancellationToken::new(), &QueryCancel::default()),
+    )
+    .await
 }
 
 /// What a script needs to know before running anything: for each
@@ -201,6 +235,7 @@ pub async fn cancel_query(
 pub async fn count_query_rows(
     sql: String,
     filters: Option<Vec<ColumnFilter>>,
+    isolated: Option<bool>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<u64, Message> {
@@ -238,9 +273,13 @@ pub async fn count_query_rows(
         .ok_or_else(|| Message::key("count.unsupported"))?;
         Ok((Arc::clone(&active.connector), count_sql))
     })?;
-    match connector
-        .execute_query(&count_sql, QueryExecutionOptions::rows(1))
-        .await
+    match read_again(
+        &*connector,
+        &count_sql,
+        QueryExecutionOptions::rows(1),
+        isolated,
+    )
+    .await
     {
         QueryExecutionResult::ResultSet { rows, .. } => rows
             .first()
@@ -281,6 +320,7 @@ pub async fn column_values(
     sql: String,
     filters: Vec<ColumnFilter>,
     column: ColumnFilter,
+    isolated: Option<bool>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<ColumnValues, Message> {
@@ -311,9 +351,13 @@ pub async fn column_values(
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(0)
     };
-    match connector
-        .execute_query(&values_sql, QueryExecutionOptions::rows(MAX_COLUMN_VALUES))
-        .await
+    match read_again(
+        &*connector,
+        &values_sql,
+        QueryExecutionOptions::rows(MAX_COLUMN_VALUES),
+        isolated,
+    )
+    .await
     {
         QueryExecutionResult::ResultSet {
             rows, truncated, ..

@@ -171,6 +171,7 @@ function flowFixture(
     number: (value) => String(value),
     defaultPageSize: () => 100,
     showTab: (_consoleId, key) => shown.push(key),
+    shownTab: () => shown.at(-1) ?? OUTPUT_TAB,
     resultReady: (key) => ready.push(key),
     confirmDiscard: async () => discard,
     replaceableKeys: (id) => [id],
@@ -459,13 +460,23 @@ describe("createExecutionFlow", () => {
     expect(fixture.shown).toEqual([`${fixture.consoleId}#pin7`]);
     expect(executionForConsole(get(queryConsoles), `${fixture.consoleId}#pin7`).resultSql).toBe("SELECT 1");
 
+    // Otra pagina se lee donde corrio: fuera de la sesion de la consola.
+    await fixture.flow.navigate(`${fixture.consoleId}#pin7`, 100, 100);
+    expect(fixture.pages.at(-1)).toMatchObject({ offset: 100, isolated: true });
+    // Mirando un resultado, otro nuevo no lo quita.
+    await fixture.flow.external(fixture.consoleId, { ...run, sql: "SELECT 2", result: read, tab: () => `${fixture.consoleId}#pin8` });
+    expect(fixture.shown.at(-1)).toBe(`${fixture.consoleId}#pin7`);
+    fixture.executed.length = 0;
+    fixture.shown.length = 1;
+
     // Sin filas no se mueve nada de lo que el usuario mira.
     const command = { type: "command", affectedRows: 0, executionTimeMs: 1 } as const;
     await fixture.flow.external(fixture.consoleId, { ...run, sql: "CREATE TABLE a (id int)", result: command });
     expect(fixture.shown).toHaveLength(1);
     expect(fixture.refreshed).toEqual(["catalog"]);
     expect(fixture.executed).toEqual([]);
-    expect(get(executionLog)[fixture.consoleId].filter((entry) => entry.kind === "query")).toMatchObject([
+    const queries = get(executionLog)[fixture.consoleId].filter((entry) => entry.kind === "query");
+    expect([queries[0], queries.at(-1)]).toMatchObject([
       { schema: "Codex core", text: "SELECT 1" },
       { schema: "Codex core", text: "CREATE TABLE a (id int)" },
     ]);

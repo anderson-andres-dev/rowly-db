@@ -244,13 +244,37 @@ async fn bytes_limit_the_result_too() {
             matches!(
                 result,
                 QueryExecutionResult::ResultSet {
-                    row_count: 5,
+                    row_count: 4,
                     truncated: true,
                     ..
                 }
             ),
             "{engine:?}: {}",
             error_text(&result)
+        );
+        // Una sola fila que no cabe: no se entrega, y se dice.
+        let huge = connector
+            .execute_isolated(
+                "SELECT REPEAT('x', 5000) AS a",
+                IsolatedAccess::ReadOnly,
+                QueryExecutionOptions {
+                    max_rows: 100,
+                    max_bytes: 4500,
+                },
+                &QueryCancel::default(),
+            )
+            .await;
+        assert!(
+            matches!(
+                huge,
+                QueryExecutionResult::ResultSet {
+                    row_count: 0,
+                    truncated: true,
+                    ..
+                }
+            ),
+            "{engine:?}: {}",
+            error_text(&huge)
         );
     }
 }
@@ -338,6 +362,35 @@ async fn the_announced_effect_matches_what_happens() {
                 "{engine:?} {sql}"
             );
         }
+        console(&*connector, &format!("DROP TABLE {T}")).await;
+    }
+}
+
+/// Un RETURNING con mas filas de las que se guardan se confirma entero: cortar
+/// el envio antes del commit lo desharia y la app diria que se hizo.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_change_that_returns_many_rows_is_still_committed() {
+    for engine in selected([Engine::MariaDb, Engine::Postgres]) {
+        let connector = with_table(engine).await;
+        let series = if matches!(engine, Engine::Postgres) {
+            "SELECT i, REPEAT('x', 200) FROM generate_series(10, 20009) AS s(i)"
+        } else {
+            "SELECT seq, REPEAT('x', 200) FROM seq_10_to_20009"
+        };
+        let sql = format!("INSERT INTO {T} {series} RETURNING id, note");
+        let done = isolated(&*connector, &sql, IsolatedAccess::ReadWrite).await;
+        let QueryExecutionResult::ResultSet {
+            rows,
+            truncated: true,
+            ..
+        } = &done
+        else {
+            panic!("{engine:?}: {}", error_text(&done));
+        };
+        assert_eq!(rows.len(), 100, "{engine:?}");
+        let count = console(&*connector, &format!("SELECT COUNT(*) FROM {T}")).await;
+        assert_eq!(cell(&count), Some("20002"), "{engine:?}");
         console(&*connector, &format!("DROP TABLE {T}")).await;
     }
 }

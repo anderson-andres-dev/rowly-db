@@ -12,6 +12,7 @@ import {
   consoleDisplayTitle,
   createQueryConsole,
   currentQueryConsole,
+  executionForConsole,
   openTableConsole,
   queryConsoles,
   updateQueryConsoleSql,
@@ -46,14 +47,16 @@ export function createAgentWorkspace(options: {
   }
 
   // Una sola que se va reemplazando, sin tocar las del usuario. Otra si fijo
-  // la anterior, la cerro o la esta editando.
+  // la anterior, la cerro, la edita o la esta recorriendo.
   function resultTabOf(consoleId: string): string {
     const key = resultTab;
     const reusable =
       key !== null &&
       consoleOfKey(key) === consoleId &&
       unpinnedTabs(get(pinnedResults), consoleId).some((item) => resultKey(consoleId, item.id) === key) &&
-      options.pendingChanges(key) === 0;
+      options.pendingChanges(key) === 0 &&
+      // Paginando u ordenando: lo que llegue es de la consulta anterior.
+      !executionForConsole(get(queryConsoles), key).isExecuting;
     resultTab = reusable ? key : resultKey(consoleId, addResultTab(consoleId, false));
     return resultTab;
   }

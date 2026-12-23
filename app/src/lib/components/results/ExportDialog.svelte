@@ -27,6 +27,7 @@
     source,
     sql,
     sort = [],
+    isolated = false,
     columns,
     rows,
     tableName,
@@ -40,6 +41,8 @@
     sql: string;
     // Orden de los encabezados: el archivo sale en el mismo orden que el grid.
     sort?: SortKey[];
+    // Se lee donde corrio: fuera de la sesion de la consola.
+    isolated?: boolean;
     columns: QueryColumn[];
     rows: QueryRow[];
     tableName: string;
@@ -124,7 +127,7 @@
     error = null;
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
-        request: { sql, sort, format, headers, tableName, path },
+        request: { sql, sort, isolated, format, headers, tableName, path },
       });
       onexported(summary);
       dialog?.close();

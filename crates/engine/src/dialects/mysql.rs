@@ -32,11 +32,39 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     },
 };
 
-// Base, tabla, columna, alias, funcion o agrupacion que no estan bien, y
-// permisos sobre ellas.
-pub(super) const STATEMENT_ERRORS: &[&str] = &[
-    "1046", "1049", "1051", "1052", "1054", "1055", "1056", "1060", "1064", "1066", "1109", "1111",
-    "1140", "1142", "1143", "1146", "1222", "1241", "1247", "1248", "1305", "1318", "1582", "3065",
+pub(super) const STATEMENT_ERRORS: &[(&str, &str)] = &[
+    ("1064", "There is a syntax error."),
+    ("1146", "That table does not exist."),
+    ("1051", "That table does not exist."),
+    ("1109", "That table is not in the statement."),
+    ("1049", "That database does not exist."),
+    ("1046", "Qualify the table with its database."),
+    ("1054", "That column does not exist."),
+    ("1052", "A column name is ambiguous. Qualify it."),
+    ("1066", "A table alias is repeated."),
+    ("1248", "A derived table needs an alias."),
+    (
+        "1055",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    (
+        "1140",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    ("1111", "An aggregate is used where it is not allowed."),
+    (
+        "1222",
+        "The SELECTs of a UNION have different column counts.",
+    ),
+    ("1241", "A subquery returns more than one column."),
+    ("1305", "That function does not exist."),
+    ("1582", "A function has the wrong number of arguments."),
+    (
+        "3065",
+        "ORDER BY refers to something not in the DISTINCT list.",
+    ),
+    ("1142", "The database user has no permission for that."),
+    ("1143", "The database user has no permission for that."),
 ];
 
 // `sys_*`: las de lib_mysqludf_sys. Los candados con nombre los suelta la

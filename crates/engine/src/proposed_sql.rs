@@ -50,6 +50,14 @@ fn calls_side_effect(
 ) -> Result<bool, ParserError> {
     let listed = dialect.definition().side_effect_functions;
     let tokens = sql_tokens(sql, dialect, options)?;
+    // `U&"pg\\005f..."`: un nombre escrito con escapes no se puede comparar.
+    let escaped = |three: &[Token]| {
+        matches!(three, [Token::Word(u), Token::Ampersand, Token::Word(name)]
+            if u.value.eq_ignore_ascii_case("u") && name.quote_style.is_some())
+    };
+    if tokens.windows(3).any(escaped) {
+        return Ok(true);
+    }
     Ok(tokens.windows(2).any(|pair| {
         let [Token::Word(word), Token::LParen] = pair else {
             return false;
@@ -307,6 +315,9 @@ fn counted(
         table: Some(name.to_string()),
         rows: count
             .and_then(|count| guarded(count, dialect, options))
+            // La condicion puede llamar a una funcion con efectos: contar no
+            // es una excusa para ejecutarla antes de que el usuario apruebe.
+            .filter(|count| matches!(access(count, dialect, options), Ok(Access::Read)))
             .map_or(EffectRows::Unknown, EffectRows::Count),
     }
 }
@@ -514,5 +525,41 @@ mod tests {
         }
         assert_eq!(of("DROP TABLE shop.t").table.as_deref(), Some("shop.t"));
         assert_eq!(of("GRANT SELECT ON t TO ana"), Effect::default());
+    }
+
+    #[test]
+    fn counting_never_runs_a_side_effect_before_the_approval() {
+        for (sql, dialect) in [
+            (
+                "DELETE FROM t WHERE pg_terminate_backend(id)",
+                Dialect::Postgres,
+            ),
+            (
+                "UPDATE t SET a = 1 WHERE load_file(b) = 'x'",
+                Dialect::MySql,
+            ),
+        ] {
+            let effect = effect(sql, dialect, GuardOptions::default());
+            assert_eq!(effect.rows, EffectRows::Unknown, "{sql}");
+        }
+    }
+
+    #[test]
+    fn an_escaped_name_or_a_replication_copy_is_not_a_plain_read() {
+        for sql in [
+            r#"EXPLAIN ANALYZE SELECT U&"pg\005fterminate\005fbackend"(4242)"#,
+            r#"SELECT u&"d\0061ta" FROM t"#,
+            "SELECT pg_copy_physical_replication_slot('a', 'b')",
+            "SELECT pg_sync_replication_slots()",
+        ] {
+            let access = access(sql, Dialect::Postgres, GuardOptions::default());
+            assert!(matches!(access, Ok(Access::Write(_))), "{sql}");
+        }
+        let plain = access(
+            "SELECT a & \"b\" FROM t",
+            Dialect::Postgres,
+            GuardOptions::default(),
+        );
+        assert!(matches!(plain, Ok(Access::Read)));
     }
 }

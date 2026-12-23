@@ -10,8 +10,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     unparsed_writes: UNPARSED_WRITES,
     side_effect_functions: SIDE_EFFECT_FUNCTIONS,
     read_only_error: "25006",
-    // Clase 42: sintaxis, nombres y permisos.
-    statement_errors: &["42*"],
+    statement_errors: STATEMENT_ERRORS,
     system_tables: &[],
     // pg_catalog esta siempre en el search_path.
     system_table_prefixes: &["pg_"],
@@ -46,6 +45,32 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     },
 };
 
+const STATEMENT_ERRORS: &[(&str, &str)] = &[
+    ("42601", "There is a syntax error."),
+    ("42P01", "That table does not exist."),
+    ("42703", "That column does not exist."),
+    ("42702", "A column name is ambiguous. Qualify it."),
+    (
+        "42883",
+        "No function or operator takes those argument types.",
+    ),
+    (
+        "42803",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    ("42804", "The types do not match."),
+    (
+        "42P10",
+        "ORDER BY or DISTINCT refers to something not selected.",
+    ),
+    ("42712", "A table alias is repeated."),
+    ("42P07", "An object with that name already exists."),
+    ("42704", "That object or type does not exist."),
+    ("42501", "The database user has no permission for that."),
+    ("3F000", "That schema does not exist."),
+    ("22P02", "A value does not have the format of its type."),
+];
+
 const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
     "pg_terminate_backend",
     "pg_cancel_backend",
@@ -53,7 +78,6 @@ const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
     "pg_rotate_logfile",
     "pg_promote",
     "pg_switch_wal",
-    "pg_create_restore_point",
     "pg_backup_start",
     "pg_backup_stop",
     "pg_start_backup",
@@ -66,7 +90,19 @@ const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
     "pg_logical_*",
     "pg_stat_reset*",
     "pg_stat_statements_reset",
-    "pg_log_backend_memory_contexts",
+    "pg_log_*",
+    "pg_copy_*",
+    "pg_sync_replication_slots",
+    "pg_restore_*",
+    "pg_create_restore_point",
+    "pg_clear_*",
+    "pg_import_system_collations",
+    "pg_stop_making_pinned_objects",
+    "pg_nextoid",
+    "binary_upgrade_*",
+    "brin_summarize_*",
+    "brin_desummarize_range",
+    "gin_clean_pending_list",
     "pg_advisory_*",
     "pg_try_advisory_*",
     "pg_read_file",
@@ -82,6 +118,8 @@ const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
     // Ejecutan un SQL que llega como texto: el guard no lo ve.
     "query_to_xml*",
     "cursor_to_xml*",
+    "ts_stat",
+    "ts_rewrite",
 ];
 
 const UNPARSED_WRITES: &[&[&str]] = &[

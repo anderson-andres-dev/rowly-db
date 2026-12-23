@@ -3,17 +3,17 @@
 //! al agente le contesta metadatos; las filas, solo con permiso.
 
 use crate::services::agent_audit::{self, Entry};
-use crate::services::agent_bridge::{AgentError, Host, ask_window, session_closed};
+use crate::services::agent_bridge::{AgentError, AgentEvent, Host, ask_window, session_closed};
 use crate::services::agent_launch::Agent;
 use crate::services::agent_privacy::Destination;
 use crate::services::query_execution::{
     AGENT_LIMITS, Approval, CANCELLED, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT,
-    ExecuteQueryResponse, OUTCOME_UNKNOWN, Origin, PageRequest, TIMED_OUT, UNREADABLE, execute,
-    isolated,
+    ExecuteQueryResponse, Origin, PageRequest, TIMED_OUT, TOO_LARGE, UNREADABLE, execute, isolated,
 };
 use crate::state::{ActiveConnection, AppState};
 use khipu_driver_core::{
-    IsolatedAccess, Message, QueryColumn, QueryExecutionOptions, QueryExecutionResult, QueryRow,
+    IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryColumn, QueryExecutionOptions,
+    QueryExecutionResult, QueryRow,
 };
 use khipu_engine::Dialect;
 use khipu_engine::execution_guard::{DestructiveStatement, GuardOptions};
@@ -141,14 +141,28 @@ async fn run(
         cancel,
         include_rows: args.include_rows,
     };
-    let response = run.execute(&sql).await?;
+    // Antes de correr: despues la sesion puede no estar.
+    let window = host
+        .app()
+        .agents
+        .sender(session)
+        .ok_or_else(session_closed)?;
+    let (response, approved) = run.execute(&sql).await?;
     if matches!(response, ExecuteQueryResponse::Completed { .. }) {
         // Primero en la app: el resultado es del usuario, tenga o no permiso
         // el agente.
         let shown = json!({ "sql": sql, "response": response });
-        let _ = run.ask("show_result", shown, SHOW_TIMEOUT).await;
+        if approved {
+            window(AgentEvent::Finished { args: shown });
+        } else if let Err(error) = run.ask("show_result", shown, SHOW_TIMEOUT).await {
+            // Es de una base que esta ventana ya no muestra: ni se pinta ni se
+            // cuenta.
+            if error.code == CONNECTION_CHANGED {
+                return Err(error);
+            }
+        }
     }
-    run.answer(response).await
+    run.answer(&sql, response, approved).await
 }
 
 fn unbound(error: BindError) -> AgentError {
@@ -171,6 +185,7 @@ impl Run<'_> {
         ask_window(
             self.host.app(),
             self.session,
+            Some(self.target.generation),
             action,
             args,
             timeout,
@@ -203,6 +218,7 @@ impl Run<'_> {
             page_size: DEFAULT_QUERY_ROW_LIMIT,
             sort: Vec::new(),
             filters: Vec::new(),
+            isolated: false,
         };
         let origin = Origin::Agent {
             generation: self.target.generation,
@@ -221,7 +237,8 @@ impl Run<'_> {
         .await)
     }
 
-    async fn execute(&self, sql: &str) -> Result<ExecuteQueryResponse, AgentError> {
+    /// La respuesta, y si corrio como modificacion aprobada.
+    async fn execute(&self, sql: &str) -> Result<(ExecuteQueryResponse, bool), AgentError> {
         let mut response = self.step(sql, None, false).await?;
         // Una lectura que por dentro modifica: el servidor no la dejo correr.
         let modifies = matches!(&response, ExecuteQueryResponse::Completed {
@@ -231,10 +248,10 @@ impl Run<'_> {
             response = self.step(sql, None, true).await?;
         }
         let ExecuteQueryResponse::ConfirmationRequired { statement } = response else {
-            return Ok(response);
+            return Ok((response, false));
         };
         let approval = self.approve(sql, statement).await?;
-        self.step(sql, Some(approval), modifies).await
+        Ok((self.step(sql, Some(approval), modifies).await?, true))
     }
 
     /// Muestra la modificacion y espera al usuario. Vencida, puede pedir otra:
@@ -342,7 +359,7 @@ impl Run<'_> {
             IsolatedAccess::ReadOnly,
             QueryExecutionOptions::rows(1),
             EFFECT_TIMEOUT,
-            self.cancel,
+            (self.cancel, &QueryCancel::default()),
         )
         .await;
         match result {
@@ -354,7 +371,12 @@ impl Run<'_> {
     }
 
     /// Lo que sabe el agente de lo que paso.
-    async fn answer(&self, response: ExecuteQueryResponse) -> Result<Value, AgentError> {
+    async fn answer(
+        &self,
+        sql: &str,
+        response: ExecuteQueryResponse,
+        approved: bool,
+    ) -> Result<Value, AgentError> {
         let ExecuteQueryResponse::Completed { result, .. } = response else {
             // La sentencia ya no se clasifica igual que al aprobarla.
             return Err(AgentError::new(
@@ -384,6 +406,7 @@ impl Run<'_> {
                 self.audit("query", json!({ "outcome": "error", "code": code }));
                 Err(database_error(
                     self.target.dialect,
+                    sql,
                     &message,
                     code,
                     position,
@@ -411,10 +434,16 @@ impl Run<'_> {
                 });
                 if self.include_rows && !rows.is_empty() {
                     let (sample, bytes) = shareable(&rows);
-                    if self
+                    let shared = self
                         .may_share(&columns, sample, bytes, row_count, truncated)
-                        .await?
-                    {
+                        .await;
+                    // Una modificacion ya ocurrio: que falle la pregunta por
+                    // sus filas no la convierte en un error que se repite.
+                    if if approved {
+                        shared.unwrap_or(false)
+                    } else {
+                        shared?
+                    } {
                         answer["rowsShared"] = json!(true);
                         answer["omittedRows"] = json!(rows.len() - sample.len());
                         answer["rows"] = json!(sample);
@@ -513,10 +542,12 @@ fn shareable(rows: &[QueryRow]) -> (&[QueryRow], usize) {
 }
 
 /// El error que lee el agente. El texto del servidor puede llevar valores de
-/// las filas (`Key (email)=(ana@...) already exists`): solo pasa el de los
-/// errores que hablan de la sentencia; del resto, el codigo.
+/// las filas (`Key (email)=(ana@...) already exists`, o lo que una rutina
+/// quiera lanzar): se queda en Rowly. Sale el codigo, una explicacion propia y
+/// los nombres citados que ya estaban en la sentencia del agente.
 pub(crate) fn database_error(
     dialect: Dialect,
+    sql: &str,
     message: &Message,
     code: Option<String>,
     position: Option<u64>,
@@ -543,14 +574,26 @@ pub(crate) fn database_error(
                 false,
             );
         }
-        (Message::Raw(text), Some(code)) if about_the_statement(dialect, code) => text.clone(),
         // Lo dice el motor de Rowly, sin la base: solo habla del texto.
+        (_, Some(TOO_LARGE)) => {
+            return own(
+                TOO_LARGE,
+                "A single row is over the size limit. Select fewer columns.",
+            );
+        }
         (Message::Raw(text), Some(UNREADABLE)) => {
             format!("The statement could not be read: {text}")
         }
         (_, None) => "The database did not answer. The user can see why in Rowly DB.".into(),
-        _ => {
-            "The database rejected the statement. The user can see the message in Rowly DB.".into()
+        (message, Some(code)) => {
+            let mut known = dialect.definition().statement_errors.iter();
+            match known.find(|(known, _)| *known == code) {
+                Some((_, text)) => format!("{text}{}", mentioned(message, sql)),
+                None => {
+                    "The database rejected the statement. The user can see the message in Rowly DB."
+                        .into()
+                }
+            }
         }
     };
     AgentError {
@@ -559,26 +602,36 @@ pub(crate) fn database_error(
     }
 }
 
-fn about_the_statement(dialect: Dialect, code: &str) -> bool {
-    dialect
-        .definition()
-        .statement_errors
-        .iter()
-        .any(|known| match known.strip_suffix('*') {
-            Some(prefix) => code.starts_with(prefix),
-            None => code == *known,
-        })
+/// Los nombres entre comillas del mensaje que el agente ya habia escrito.
+fn mentioned(message: &Message, sql: &str) -> String {
+    let Message::Raw(text) = message else {
+        return String::new();
+    };
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let written: Vec<&str> = sql.split(|c| !word(c)).collect();
+    let mut names: Vec<&str> = text
+        .split(['"', '\'', '`'])
+        .skip(1)
+        .step_by(2)
+        .flat_map(|quoted| quoted.split(|c| !word(c)))
+        .filter(|name| !name.is_empty() && written.contains(name))
+        .collect();
+    names.dedup();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(" Near: {}.", names.join(", "))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::engine_context::{ConnectionEngineContext, SessionMode};
+    use crate::services::agent_bridge::Outcome;
     use crate::services::agent_bridge::tests::{TestHost, session};
-    use crate::services::agent_bridge::{AgentEvent, Outcome};
     use khipu_driver_core::{
-        ConnectionConfig, DbConnector, DriverError, QueryCancel, RowSink, SchemaObjects,
-        ServerIdentity, TlsStatus, TransactionError, TransactionStatement,
+        ConnectionConfig, DbConnector, DriverError, RowSink, SchemaObjects, ServerIdentity,
+        TlsStatus, TransactionError, TransactionStatement,
     };
     use std::future::Future;
     use std::pin::Pin;
@@ -646,7 +699,7 @@ mod tests {
                         position: None,
                     };
                 }
-                if access == IsolatedAccess::ReadWrite {
+                if access == IsolatedAccess::ReadWrite && !sql.contains("RETURNING") {
                     return QueryExecutionResult::Command {
                         affected_rows: 1,
                         execution_time_ms: 2,
@@ -679,6 +732,7 @@ mod tests {
         fn stream_query<'a>(
             &'a self,
             _: &'a str,
+            _: bool,
             _: &'a mut dyn RowSink,
         ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
             unimplemented!()
@@ -749,14 +803,18 @@ mod tests {
         answers: impl Fn(&str, usize) -> Option<Value>,
     ) {
         while let Some(event) = events.recv().await {
-            let AgentEvent::Request {
-                id,
-                action,
-                args,
-                generation,
-            } = event
-            else {
-                continue;
+            let (id, action, args, generation) = match event {
+                AgentEvent::Request {
+                    id,
+                    action,
+                    args,
+                    generation,
+                } => (id, action, args, generation),
+                AgentEvent::Finished { args } => {
+                    asked.lock().unwrap().push(("finished", args));
+                    continue;
+                }
+                _ => continue,
             };
             let times = asked
                 .lock()
@@ -843,6 +901,42 @@ mod tests {
         assert_eq!(asked[0].0, "confirm_write");
         assert!(asked[0].1["rows"].is_null());
         assert_eq!(written(&ran).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_applied_change_is_always_told_even_without_session_or_connection() {
+        // La conexion cambia mientras se pregunta por las filas.
+        let host = Arc::new(TestHost::default());
+        connect(&host.0, 1);
+        let (access, mut events) = session(&host, "main").await;
+        let cancel = CancellationToken::new();
+        let args = |sql: &str| RunQuery {
+            sql: sql.into(),
+            params: BTreeMap::new(),
+            include_rows: true,
+        };
+        let returning = format!("{UPDATE} RETURNING name");
+        let asked = Mutex::new(Vec::new());
+        let result = tokio::select! {
+            result = run_query(&*host, access.session, args(&returning), &cancel) => result,
+            () = window(&host, access.session, &mut events, &asked, |action, _| {
+                if action == "share_rows" {
+                    connect(&host.0, 2);
+                    host.0.agents.close(access.session);
+                }
+                Some(json!({ "decision": "approve" }))
+            }) => unreachable!(),
+        };
+        let result = result.unwrap();
+        assert_eq!(
+            (&result["status"], &result["rowsShared"]),
+            (&json!("done"), &json!(false))
+        );
+        assert!(!result.to_string().contains("Emilia"));
+        // La ventana lo supo por un aviso que no depende de la sesion.
+        let asked = asked.into_inner().unwrap();
+        assert!(asked.iter().any(|(action, _)| *action == "finished"));
+        assert!(asked.iter().all(|(action, _)| *action != "show_result"));
     }
 
     #[tokio::test]
@@ -944,21 +1038,46 @@ mod tests {
 
     #[test]
     fn a_database_error_never_carries_row_values() {
-        let text = "duplicate key: Key (email)=(ana@ejemplo.com) already exists";
-        for (dialect, code) in [(Dialect::Postgres, "23505"), (Dialect::MySql, "1062")] {
-            let error = database_error(dialect, &Message::from(text), Some(code.into()), None);
-            assert!(!error.message.contains("ana@"), "{}", error.message);
+        let read = |dialect, sql, text: &str, code: Option<&str>| {
+            database_error(
+                dialect,
+                sql,
+                &Message::from(text),
+                code.map(Into::into),
+                Some(8),
+            )
+        };
+        let text = "duplicate key: Key (email)=('ana@ejemplo.com') already exists";
+        for (dialect, code) in [
+            (Dialect::Postgres, "23505"),
+            (Dialect::MySql, "1062"),
+            // Una rutina puede lanzar el codigo de un error de sintaxis.
+            (Dialect::Postgres, "42601"),
+        ] {
+            let error = read(dialect, "SELECT f(email) FROM t", text, Some(code));
+            assert!(!error.message.contains("ana"), "{}", error.message);
             assert_eq!(error.details.unwrap()["databaseCode"], code);
         }
-        for (dialect, code) in [(Dialect::Postgres, "42703"), (Dialect::MariaDb, "1054")] {
-            let message = Message::from("column \"nada\" does not exist");
-            let error = database_error(dialect, &message, Some(code.into()), Some(8));
-            assert!(error.message.contains("nada"));
+        let sql = "SELECT nada FROM shop.t";
+        for (dialect, code, text) in [
+            (Dialect::Postgres, "42703", "column \"nada\" does not exist"),
+            (
+                Dialect::MariaDb,
+                "1054",
+                "Unknown column 'nada' in 'field list'",
+            ),
+        ] {
+            let error = read(dialect, sql, text, Some(code));
+            assert_eq!(error.message, "That column does not exist. Near: nada.");
             assert_eq!(error.details.unwrap()["position"], 8);
         }
         // Un fallo de red trae servidor y puerto.
-        let network = Message::from("could not connect to db.interna:5432");
-        let error = database_error(Dialect::Postgres, &network, None, None);
+        let error = read(
+            Dialect::Postgres,
+            sql,
+            "could not connect to db.interna:5432",
+            None,
+        );
         assert!(!error.message.contains("interna"));
     }
 }

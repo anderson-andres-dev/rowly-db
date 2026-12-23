@@ -40,6 +40,8 @@ export type AgentActionHandler = (action: string, args: unknown, signal: AbortSi
 type AgentEvent =
   | { type: "ready" }
   | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
+  // Como acabo una modificacion aprobada; llega aunque la sesion se cerrara.
+  | { type: "finished"; args: unknown }
   | { type: "cancelled"; id: number };
 
 // Lo que la ventana pone para atender al agente.
@@ -104,7 +106,9 @@ export async function startAgentSession(
   const events = new Channel<AgentEvent>((event) => {
     if (event.type === "ready") view.onready?.();
     else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
-    else {
+    else if (event.type === "finished") {
+      void view.handle("show_result", event.args, new AbortController().signal, agent).catch(() => {});
+    } else {
       running.get(event.id)?.abort();
       running.delete(event.id);
     }

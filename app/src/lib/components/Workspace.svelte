@@ -153,16 +153,15 @@
     return ($pinnedResults[consoleId] ?? []).some((item) => resultKey(consoleId, item.id) === tab);
   }
 
-  const selectedTab = $derived.by(() => {
-    if (!resultConsole) return OUTPUT_TAB;
-    const consoleId = resultConsole.id;
+  function shownTab(consoleId: string): string {
     return visibleTab(
       consoleId,
       selectedTabByConsole[consoleId],
       (tab) => tabExists(consoleId, tab),
-      liveExecution.result?.type === "resultSet",
+      executionForConsole($queryConsoles, consoleId).result?.type === "resultSet",
     );
-  });
+  }
+  const selectedTab = $derived(resultConsole ? shownTab(resultConsole.id) : OUTPUT_TAB);
 
   function selectTab(consoleId: string, tab: string) {
     selectedTabByConsole = { ...selectedTabByConsole, [consoleId]: tab };
@@ -724,6 +723,7 @@
     number: (value) => $numberFormat.format(value),
     defaultPageSize: () => $defaultPageSize,
     showTab: selectTab,
+    shownTab,
     resultReady: prepareResultEditing,
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
@@ -756,6 +756,7 @@
       label: labelForKey(exportFor) ?? $t("workspace.result"),
       sql: source.resultSql,
       sort: source.sort,
+      isolated: source.isolated,
       result: source.result,
       tableName: exportTableName(exportFor),
     };
@@ -1752,6 +1753,7 @@
     source={exportSource.label}
     sql={exportSource.sql}
     sort={exportSource.sort}
+    isolated={exportSource.isolated}
     columns={exportSource.result.columns}
     rows={exportSource.result.rows}
     tableName={exportSource.tableName}

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgentPrompts } from "./prompts";
 import { createAgentWorkspace } from "./workspace";
 import { pinnedResults, setResultPinned } from "$lib/stores/pinnedResults";
-import { createQueryConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
+import { beginQueryExecution, createQueryConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
 import type { ExternalRun } from "$lib/workspace/executionSession";
 import type { ExecuteQueryResponse } from "$lib/types";
 
@@ -49,10 +49,14 @@ describe("resultado del agente", () => {
     await agent.showResult("codex", "SELECT 4", rows);
     expect(shown[3].key).not.toBe(shown[2].key);
     edit(0);
+    // La esta recorriendo: otra, para que la pagina vieja no la pise.
+    beginQueryExecution(shown[3].key);
+    await agent.showResult("codex", "SELECT 4b", rows);
+    expect(shown[4].key).not.toBe(shown[3].key);
 
     const second = createQueryConsole(id);
     await agent.showResult("codex", "SELECT 5", rows);
-    expect(shown[4].consoleId).toBe(second);
+    expect(shown[5].consoleId).toBe(second);
   });
 
   it("con una tabla a la vista usa una consola, sin cambiar de pestaña", async () => {

@@ -103,6 +103,9 @@ export interface QueryExecutionState {
   // La base no pudo aplicar un filtro: hasta la proxima ejecucion se
   // filtran las filas cargadas.
   localFilters: boolean;
+  // Corrio en una conexion propia y no en la sesion de la consola (el
+  // agente): paginar, ordenar, contar o exportar lo vuelven a leer igual.
+  isolated: boolean;
   pendingConfirmation: PendingQueryConfirmation | null;
 }
 
@@ -117,6 +120,7 @@ const EMPTY_EXECUTION_STATE: QueryExecutionState = {
   sort: [],
   columnFilters: new Map(),
   localFilters: false,
+  isolated: false,
   pendingConfirmation: null,
 };
 
@@ -561,6 +565,10 @@ export function moveExecutionState(fromKey: string, toKey: string): void {
     const { [fromKey]: _from, ...rest } = state.executionByConsole;
     return { ...state, executionByConsole: { ...rest, [toKey]: moved } };
   });
+}
+
+export function setQueryIsolated(key: string, isolated: boolean): void {
+  queryConsoles.update((state) => withExecution(state, key, { isolated }));
 }
 
 // Termina una ejecucion sin tocar su resultado (p.ej. una recarga fallida de

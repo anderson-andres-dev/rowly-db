@@ -247,6 +247,15 @@
         },
         {
           "file": "crates/server-tests/tests/isolated.rs",
+          "name": "a_change_that_returns_many_rows_is_still_committed",
+          "scope": "real",
+          "engines": [
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/isolated.rs",
           "name": "cancelling_interrupts_the_server_not_only_the_wait",
           "scope": "real",
           "engines": [

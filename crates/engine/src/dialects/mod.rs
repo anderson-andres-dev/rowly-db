@@ -38,10 +38,10 @@ pub struct EngineDefinition {
     /// El codigo con que el servidor rechaza modificar en una transaccion de
     /// solo lectura.
     pub read_only_error: &'static str,
-    /// Los errores cuyo texto solo repite nombres de la sentencia (sintaxis,
-    /// una columna que no existe), nunca valores de las filas. `*` al final
-    /// es un prefijo.
-    pub statement_errors: &'static [&'static str],
+    /// Los errores que hablan de la sentencia (sintaxis, una columna que no
+    /// existe) y como se le explican a quien la propuso sin repetir el texto
+    /// del servidor, que puede llevar valores: una rutina elige codigo y texto.
+    pub statement_errors: &'static [(&'static str, &'static str)],
     /// Tablas del sistema que se nombran sin schema y no estan en el
     /// catalogo: por nombre exacto o por prefijo.
     pub system_tables: &'static [&'static str],

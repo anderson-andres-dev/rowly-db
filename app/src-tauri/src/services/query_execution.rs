@@ -7,7 +7,8 @@
 use crate::engine_context::ConnectionEngineContext;
 use crate::state::{AppState, ConsoleChange, RunningQuery, follow_console};
 use khipu_driver_core::{
-    DbConnector, IsolatedAccess, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult,
+    DbConnector, IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryExecutionOptions,
+    QueryExecutionResult,
 };
 use khipu_engine::execution_guard::{
     DestructiveClassification, DestructiveStatement, classify_sql_with,
@@ -43,6 +44,10 @@ pub(crate) struct PageRequest {
     /// lo dice y la UI filtra lo cargado.
     #[serde(default)]
     pub(crate) filters: Vec<ColumnFilter>,
+    /// Vuelve a leer algo que no corrio en la sesion de la consola (un
+    /// resultado del agente): tampoco ahora.
+    #[serde(default)]
+    pub(crate) isolated: bool,
 }
 
 /// How the returned rows map onto the full result. `pageable: false` means
@@ -128,9 +133,10 @@ const CANCEL_GRACE: Duration = Duration::from_secs(5);
 /// Los codigos propios de una ejecucion del agente que no termino.
 pub(crate) const TIMED_OUT: &str = "timed_out";
 pub(crate) const CANCELLED: &str = "cancelled";
-pub(crate) const OUTCOME_UNKNOWN: &str = "outcome_unknown";
 pub(crate) const CONNECTION_CHANGED: &str = "connection_changed";
 /// El motor no pudo leer la sentencia: no llego al servidor.
+/// Ni una fila cabe en el limite de bytes.
+pub(crate) const TOO_LARGE: &str = "too_large";
 pub(crate) const UNREADABLE: &str = "unreadable";
 
 /// Una modificacion que espera al usuario. Es el ticket: nace en Rust al
@@ -195,7 +201,13 @@ pub(crate) enum Origin<'a> {
         confirmed: Option<DestructiveStatement>,
         execution_id: Option<String>,
     },
-    /// Lo pide el agente, o un reporte suyo al cambiar un filtro.
+    /// El usuario vuelve a leer algo del agente (otra pagina, otro orden). Solo
+    /// lecturas: lo demas se ejecuta desde una consola.
+    Reread {
+        limits: Limits,
+        execution_id: Option<String>,
+    },
+    /// Lo pide el agente.
     Agent {
         /// La conexion para la que se pidio: con otra no corre.
         generation: u64,
@@ -253,7 +265,7 @@ pub(crate) async fn execute(
             match origin {
                 Origin::Manual { .. } => active.guard_options(),
                 // Corre en una conexion nueva, con el modo del pool.
-                Origin::Agent { .. } => active.pool_options(),
+                Origin::Agent { .. } | Origin::Reread { .. } => active.pool_options(),
             },
             active.context.generation,
         )
@@ -286,6 +298,29 @@ pub(crate) async fn execute(
             }
             Run::Console { execution_id }
         }
+        Origin::Reread {
+            limits,
+            execution_id,
+        } => match access(sql, dialect, guard_options) {
+            Ok(Access::Read) => Run::Isolated {
+                access: IsolatedAccess::ReadOnly,
+                limits,
+                cancel: None,
+                execution_id,
+            },
+            Ok(Access::Write(_)) => {
+                return ExecuteQueryResponse::completed(failure(
+                    Message::key("query.rereadOnly"),
+                    None,
+                ));
+            }
+            Err(error) => {
+                return ExecuteQueryResponse::completed(failure(
+                    error.to_string(),
+                    Some(UNREADABLE),
+                ));
+            }
+        },
         Origin::Agent {
             generation: _,
             approval,
@@ -323,7 +358,8 @@ pub(crate) async fn execute(
             Run::Isolated {
                 access,
                 limits,
-                cancel,
+                cancel: Some(cancel),
+                execution_id: None,
             }
         }
     };
@@ -368,44 +404,53 @@ pub(crate) async fn execute(
     );
     let pageable = paged_sql.is_some();
     let final_sql = paged_sql.as_deref().unwrap_or(base_sql);
+    // Con id, `cancel_query` la encuentra mientras corre.
+    let query = Arc::new(QueryCancel::default());
+    let _running = match &run {
+        Run::Console { execution_id } | Run::Isolated { execution_id, .. } => {
+            execution_id.as_ref().map(|id| {
+                state
+                    .running
+                    .lock()
+                    .expect("running queries mutex poisoned")
+                    .insert(id.clone(), Arc::clone(&query));
+                RunningQuery {
+                    state,
+                    id: id.clone(),
+                }
+            })
+        }
+    };
     let result = match &run {
         Run::Console { execution_id } => {
             let options = QueryExecutionOptions::rows(page_size);
-            match execution_id {
-                Some(id) => {
-                    let cancel = Arc::new(QueryCancel::default());
-                    state
-                        .running
-                        .lock()
-                        .expect("running queries mutex poisoned")
-                        .insert(id.clone(), Arc::clone(&cancel));
-                    let _running = RunningQuery {
-                        state,
-                        id: id.clone(),
-                    };
-                    connector
-                        .execute_query_cancellable(final_sql, options, &cancel)
-                        .await
-                }
-                None => connector.execute_query(final_sql, options).await,
+            if execution_id.is_some() {
+                connector
+                    .execute_query_cancellable(final_sql, options, &query)
+                    .await
+            } else {
+                connector.execute_query(final_sql, options).await
             }
         }
         Run::Isolated {
             access,
             limits,
             cancel,
+            ..
         } => {
             let options = QueryExecutionOptions {
                 max_rows: page_size.min(limits.rows.max_rows),
                 max_bytes: limits.rows.max_bytes,
             };
+            let never = CancellationToken::new();
+            let cancel = cancel.unwrap_or(&never);
             isolated(
                 &*connector,
                 final_sql,
                 *access,
                 options,
                 limits.timeout,
-                cancel,
+                (cancel, &query),
             )
             .await
         }
@@ -424,6 +469,33 @@ pub(crate) async fn execute(
             position: khipu_engine::error_position::map_error_position(sql, final_sql, position),
         },
         other => other,
+    };
+    // Lo que corto el limite de bytes: la pagina siguiente empieza donde
+    // termino esta, no donde habria terminado.
+    let (result, page_size) = match (&run, result) {
+        (
+            Run::Isolated { access, .. },
+            QueryExecutionResult::ResultSet {
+                ref rows,
+                truncated: true,
+                ..
+            },
+        ) if rows.is_empty() && *access == IsolatedAccess::ReadOnly => (
+            failure(Message::key("query.rowTooLarge"), Some(TOO_LARGE)),
+            page_size,
+        ),
+        (Run::Isolated { .. }, result) => {
+            let size = match &result {
+                QueryExecutionResult::ResultSet {
+                    rows,
+                    truncated: true,
+                    ..
+                } => rows.len().clamp(1, page_size),
+                _ => page_size,
+            };
+            (result, size)
+        }
+        (Run::Console { .. }, result) => (result, page_size),
     };
     let page = matches!(result, QueryExecutionResult::ResultSet { .. }).then_some(PageInfo {
         offset: if pageable { offset } else { 0 },
@@ -453,7 +525,8 @@ enum Run<'a> {
     Isolated {
         access: IsolatedAccess,
         limits: Limits,
-        cancel: &'a CancellationToken,
+        cancel: Option<&'a CancellationToken>,
+        execution_id: Option<String>,
     },
 }
 
@@ -466,17 +539,16 @@ pub(crate) async fn isolated(
     access: IsolatedAccess,
     options: QueryExecutionOptions,
     timeout: Duration,
-    cancel: &CancellationToken,
+    (cancel, query): (&CancellationToken, &QueryCancel),
 ) -> QueryExecutionResult {
-    let query = QueryCancel::default();
-    let mut running = connector.execute_isolated(sql, access, options, &query);
+    let mut running = connector.execute_isolated(sql, access, options, query);
     let stopped = tokio::select! {
         result = &mut running => return result,
         () = tokio::time::sleep(timeout) => TIMED_OUT,
         () = cancel.cancelled() => CANCELLED,
     };
     let finished = tokio::time::timeout(CANCEL_GRACE, async {
-        let (_, result) = tokio::join!(connector.cancel_query(&query), &mut running);
+        let (_, result) = tokio::join!(connector.cancel_query(query), &mut running);
         result
     })
     .await;
@@ -486,7 +558,11 @@ pub(crate) async fn isolated(
         "query.cancelled"
     });
     match finished {
-        Ok(QueryExecutionResult::Error { .. }) => failure(message, Some(stopped)),
+        Ok(QueryExecutionResult::Error { code, .. })
+            if code.as_deref() != Some(OUTCOME_UNKNOWN) =>
+        {
+            failure(message, Some(stopped))
+        }
         Ok(result) => result,
         // Una lectura no deja nada a medias.
         Err(_) if access == IsolatedAccess::ReadOnly => failure(message, Some(stopped)),

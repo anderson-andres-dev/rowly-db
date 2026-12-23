@@ -60,6 +60,9 @@ pub(crate) enum AgentEvent {
         /// La conexion para la que se pidio: la ventana no la atiende con otra.
         generation: Option<u64>,
     },
+    /// Como acabo una modificacion aprobada. Sin respuesta, y aunque la sesion
+    /// ya se haya cerrado: el usuario la aprobo y tiene que saberlo.
+    Finished { args: Value },
     /// La accion ya no espera respuesta: la cancelo el CLI o vencio.
     Cancelled { id: u64 },
 }
@@ -97,7 +100,7 @@ pub(crate) enum Outcome {
     Error(AgentError),
 }
 
-type Send_ = Arc<dyn Fn(AgentEvent) -> bool + Send + Sync>;
+pub(crate) type Send_ = Arc<dyn Fn(AgentEvent) -> bool + Send + Sync>;
 
 struct Pending {
     reply: oneshot::Sender<Result<Value, AgentError>>,
@@ -177,6 +180,11 @@ impl AgentBroker {
                     .any(|session| self.consent.allowed(dir, session, agent, destination))
             })
             .collect()
+    }
+
+    /// El canal hacia la ventana de `session`, que la sobrevive.
+    pub(crate) fn sender(&self, session: u64) -> Option<Send_> {
+        self.lock().get(&session).map(|open| Arc::clone(&open.send))
     }
 
     pub(crate) fn dialog_turn(&self, window: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -311,9 +319,11 @@ impl Drop for Waiting<'_> {
 }
 
 /// Manda una accion a la ventana de la sesion y espera su respuesta.
+/// `expected`: la conexion para la que se preparo; con otra no se manda.
 pub(crate) async fn ask_window(
     app: &AppState,
     session: u64,
+    expected: Option<u64>,
     action: &'static str,
     args: Value,
     timeout: std::time::Duration,
@@ -322,6 +332,9 @@ pub(crate) async fn ask_window(
     let broker = &app.agents;
     let window = broker.window_of(session).ok_or_else(session_closed)?;
     let generation = generation(app, &window);
+    if expected.is_some() && expected != generation {
+        return Err(connection_changed());
+    }
     let request = broker.next_id();
     let (reply, answer) = oneshot::channel();
     let send = {
@@ -729,6 +742,7 @@ pub(crate) mod tests {
             ask_window(
                 &app.0,
                 session,
+                None,
                 "open_table",
                 Value::Null,
                 Duration::from_secs(30),
@@ -755,6 +769,7 @@ pub(crate) mod tests {
         let error = ask_window(
             &host.0,
             one.session,
+            None,
             "open_table",
             Value::Null,
             Duration::from_millis(30),
