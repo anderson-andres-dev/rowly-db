@@ -226,6 +226,10 @@ pub struct RowUpdate {
     /// Valores ORIGINALES de la clave primaria: identifican la fila.
     pub key: Vec<ColumnValue>,
     pub set: Vec<ColumnValue>,
+    /// Lo que mostraba la grilla en las columnas de `set`: si otra sesion lo
+    /// cambio, la sentencia no toca ninguna fila y no se pisa nada.
+    #[serde(default)]
+    pub was: Vec<ColumnValue>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -293,7 +297,16 @@ pub fn build_change_statements(
             .join(", ");
         statements.push(format!(
             "UPDATE {target}\nSET {set}\nWHERE {};",
-            where_clause(dialect, backslash_escapes, &update.key)
+            where_clause(
+                dialect,
+                backslash_escapes,
+                &update
+                    .key
+                    .iter()
+                    .chain(update.was.iter().filter(|item| is_comparable(item)))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            )
         ));
     }
 
@@ -349,6 +362,42 @@ fn literal(dialect: Dialect, backslash_escapes: bool, item: &ColumnValue) -> Str
         }
         CellValue::Text(text) => dialect.string_literal_with(text, backslash_escapes),
     }
+}
+
+/// Si el texto que mostro la grilla se puede comparar con `=` y da igual
+/// cuando no cambio. Un flotante no vuelve de su texto, y JSON, binarios y
+/// tipos propios no se comparan como texto.
+fn is_comparable(item: &ColumnValue) -> bool {
+    if item.value == CellValue::Null {
+        return true;
+    }
+    let data_type = item.data_type.to_ascii_lowercase();
+    if data_type.contains('[') || data_type.contains("interval") || data_type.contains("point") {
+        return false;
+    }
+    [
+        "tinyint",
+        "smallint",
+        "mediumint",
+        "int",
+        "bigint",
+        "decimal",
+        "numeric",
+        "varchar",
+        "char",
+        "text",
+        "tinytext",
+        "mediumtext",
+        "longtext",
+        "enum",
+        "date",
+        "time",
+        "year",
+        "bool",
+        "uuid",
+    ]
+    .iter()
+    .any(|known| data_type.starts_with(known))
 }
 
 fn is_numeric_type(data_type: &str) -> bool {
@@ -525,6 +574,37 @@ mod tests {
     }
 
     #[test]
+    fn una_edicion_exige_que_la_fila_siga_como_se_mostro() {
+        let item = |column: &str, data_type: &str, value: Option<&str>| ColumnValue {
+            column: column.into(),
+            data_type: data_type.into(),
+            value: value.map_or(CellValue::Null, |text| CellValue::Text(text.into())),
+        };
+        let changes = ResultChanges {
+            updates: vec![RowUpdate {
+                key: vec![item("id", "int", Some("7"))],
+                set: vec![item("saldo", "decimal(10,2)", Some("5"))],
+                was: vec![
+                    item("saldo", "decimal(10,2)", Some("4.50")),
+                    item("nota", "text", None),
+                    item("tasa", "double", Some("0.1")),
+                    item("datos", "json", Some("{}")),
+                    item("etiquetas", "text[]", Some("{a}")),
+                ],
+            }],
+            ..Default::default()
+        };
+        let sql = build_change_statements(MYSQL, true, None, "t", &changes).remove(0);
+        assert!(
+            sql.contains("4.50") && sql.contains("nota IS NULL"),
+            "{sql}"
+        );
+        for skipped in ["tasa", "datos", "etiquetas"] {
+            assert!(!sql.contains(skipped), "{sql}");
+        }
+    }
+
+    #[test]
     fn select_simple_es_editable() {
         let query = analyze_editable_query(
             "SELECT * FROM core.incidents WHERE id > 3 ORDER BY id",
@@ -593,6 +673,7 @@ mod tests {
         let changes = ResultChanges {
             deletes: vec![vec![value("pinc_codi", "int", CellValue::Text("7".into()))]],
             updates: vec![RowUpdate {
+                was: Vec::new(),
                 key: vec![value("pinc_codi", "int", CellValue::Text("24".into()))],
                 set: vec![value(
                     "pinc_seve",

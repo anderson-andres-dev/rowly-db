@@ -3,7 +3,7 @@
 // del SQL y aplicarlo. El borrador es de stores/resultEdits y el resultado de
 // stores/queryConsoles: aqui solo vive lo efimero de la vista previa.
 //
-// En produccion, o si lo propuso el agente, nada se aplica sin ver antes el SQL: aplicar desde la vista
+// En produccion, o si lo propuso el agente, nada se aplica sin revisarlo antes: aplicar desde la vista
 // previa confirma, y el backend lo vuelve a exigir (apply_result_changes).
 
 import { get, writable, type Readable } from "svelte/store";
@@ -11,6 +11,8 @@ import { invalidCells } from "$lib/results/cellTypes";
 import {
   applyChanges,
   buildChanges,
+  inverseOf,
+  rowLabels,
   fetchEditInfo,
   pendingCount,
   previewChanges,
@@ -58,6 +60,12 @@ export interface ChangesView {
   proposed?(key: string): boolean;
   // Aplicados: `affected` filas. Antes de vaciar el borrador.
   applied?(key: string, affected: number): void;
+  // La celda que hay que corregir.
+  showCell?(key: string, row: number, col: number): void;
+  // La base lo rechazo: el borrador sigue.
+  failed?(key: string, error: ChangeError): void;
+  // Quedo guardado; `restore` lo devuelve, si se puede.
+  saved?(affected: number, restore: (() => void) | null, restored: boolean): void;
   notifyError(error: unknown): void;
   // Recarga el resultado tras aplicar: trae ids generados, defaults y lo que
   // haya cambiado un trigger.
@@ -69,6 +77,9 @@ export interface ChangesPreview {
   target: EditTarget;
   changes: ResultChanges;
   statements: string[];
+  labels: { deletes: string[]; updates: string[] };
+  // Devuelve lo ultimo guardado, en vez de aplicar el borrador.
+  restore: boolean;
   // Pide al modal que se cierre (animado); lo quita su onclose.
   dismiss: boolean;
 }
@@ -91,6 +102,9 @@ export interface ResultChangesController {
   openPreview(key: string, error?: ChangeError | null): Promise<void>;
   submit(key: string, confirmed?: boolean): Promise<void>;
   closePreview(): void;
+  // Lo ultimo guardado que se puede devolver, por clave.
+  restorable: Readable<ReadonlySet<string>>;
+  openRestore(key: string): Promise<boolean>;
 }
 
 // Ancho de la vista previa (ver sqlPreviewFormat.ts): una clausula por linea,
@@ -113,6 +127,29 @@ export function createResultChanges(
   const applying = writable(false);
   const error = writable<ChangeError | null>(null);
   const discardPrompt = writable<DiscardPrompt | null>(null);
+  // Lo contrario de lo ultimo guardado en cada pestaña. No sobrevive a la app.
+  const inverses = new Map<string, Pick<ChangesPreview, "target" | "changes" | "labels">>();
+  const restorable = writable<ReadonlySet<string>>(new Set());
+  function remember(key: string, inverse: Pick<ChangesPreview, "target" | "changes" | "labels"> | null) {
+    if (inverse) inverses.set(key, inverse);
+    else inverses.delete(key);
+    restorable.set(new Set(inverses.keys()));
+  }
+
+  // Pasa por la misma confirmacion: devolver tambien es escribir.
+  async function openRestore(key: string): Promise<boolean> {
+    const inverse = inverses.get(key);
+    if (!inverse || count(key) > 0 || get(preview)) return false;
+    try {
+      const statements = (await backend.preview(inverse.target, inverse.changes)).map((statement) => formatPreviewSql(statement, PREVIEW_LINE_WIDTH));
+      error.set(null);
+      preview.set({ consoleId: key, ...inverse, statements, restore: true, dismiss: false });
+      return true;
+    } catch (cause) {
+      view.notifyError(cause);
+      return false;
+    }
+  }
 
   const editState = (key: string) => editStateFor(get(resultEdits), key);
   const shownResult = (key: string) => executionForConsole(get(queryConsoles), key).result;
@@ -126,19 +163,24 @@ export function createResultChanges(
     if (!state.info || result?.type !== "resultSet") return false;
     const invalid = invalidCells(state.edits, state.info, result.rows);
     if (invalid.length === 0) return false;
+    // Cual es y por que, y la grilla va a ella: puede estar 500 filas arriba.
+    const { row, col, problem } = invalid[0];
     view.notifyError(
-      view.text(invalid.length === 1 ? "results.invalidValuesOne" : "results.invalidValuesOther", {
-        count: view.number(invalid.length),
+      view.text("results.invalidAt", {
+        row: view.number(row + 1),
+        column: state.info.columns[col]?.name ?? "",
+        problem: view.text(`grid.${problem.key}`, problem.params),
       }),
     );
+    view.showCell?.(key, row, col);
     return true;
   }
 
-  function currentChanges(key: string): { target: EditTarget; changes: ResultChanges } | null {
+  function currentChanges(key: string): Pick<ChangesPreview, "target" | "changes" | "labels"> | null {
     const state = editState(key);
     const result = shownResult(key);
     if (!state.info || result?.type !== "resultSet") return null;
-    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
+    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows), labels: rowLabels(state.edits, state.info, result.rows) };
   }
 
   // El SQL se pide ANTES de abrir: el modal aparece ya completo, sin un
@@ -152,7 +194,7 @@ export function createResultChanges(
         formatPreviewSql(statement, PREVIEW_LINE_WIDTH),
       );
       error.set(failure);
-      preview.set({ consoleId: key, ...current, statements, dismiss: false });
+      preview.set({ consoleId: key, ...current, statements, restore: false, dismiss: false });
     } catch (cause) {
       view.notifyError(cause);
     }
@@ -165,6 +207,8 @@ export function createResultChanges(
     discardPrompt: { subscribe: discardPrompt.subscribe },
     pendingCount: count,
     openPreview,
+    restorable: { subscribe: restorable.subscribe },
+    openRestore,
 
     // Es un analisis local (AST + catalogo en memoria), no va a la base.
     prepare(key, sql, result) {
@@ -209,7 +253,8 @@ export function createResultChanges(
         return;
       }
       const consoleId = consoleOfKey(key);
-      const current = currentChanges(key);
+      const asked = get(preview);
+      const current = asked?.restore && asked.consoleId === key ? asked : currentChanges(key);
       if (!current || get(applying)) return;
       applying.set(true);
       // El error anterior sigue a la vista mientras se reintenta: si vuelve a
@@ -235,6 +280,9 @@ export function createResultChanges(
         });
         error.set(null);
         view.applied?.(key, affected);
+        const inverse = inverseOf(current.changes);
+        remember(key, inverse && { target: current.target, changes: inverse, labels: current.labels });
+        view.saved?.(affected, inverse ? () => void openRestore(key) : null, asked?.restore === true);
         clearResultPendingEdits(key);
         // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
         preview.update((value) => (value ? { ...value, dismiss: true } : value));
@@ -255,6 +303,7 @@ export function createResultChanges(
         });
         if (get(preview)) error.set(changeError);
         else void openPreview(key, changeError);
+        view.failed?.(key, changeError);
         return;
       }
       applying.set(false);

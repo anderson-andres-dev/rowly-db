@@ -51,11 +51,11 @@ export interface LiveTab {
   // Lo que cambio con el ultimo paso: columnas nuevas, y cuantas filas habia.
   change: { columns: ReadonlySet<number>; names: string[]; rows: [number, number] | null } | null;
   // Que decidio el usuario sobre el ultimo borrador del agente.
-  decided: "applied" | "discarded" | null;
+  decided: "applied" | "discarded" | "failed" | null;
 }
 
 // `open`: el usuario volvio a escribirle al agente, o no contesto a tiempo.
-export type Decision = { status: "applied"; rows: number } | { status: "discarded" | "open" };
+export type Decision = { status: "applied"; rows: number } | { status: "failed"; error: string } | { status: "discarded" | "open" };
 
 export interface EditRequest {
   where?: string;
@@ -126,6 +126,8 @@ export function createLiveData(port: LivePort) {
   // El borrador tal como lo dejo el agente. Si el usuario lo retoco, ya es suyo
   // tambien: ni se reemplaza ni lo descarta el agente.
   const drafts = new Map<string, PendingEdits>();
+  // Lo que puso el agente en cada borrador, para poder quitar solo eso.
+  const authored = new Map<string, PendingEdits>();
   // Lo que habia en la grilla antes del resultado que esta llegando.
   const before = new Map<string, Page>();
   // La primera fila de lo recien aplicado: la recarga vuelve a ella. Infinity:
@@ -166,7 +168,8 @@ export function createLiveData(port: LivePort) {
       change: {
         columns: new Set(change.addedColumns),
         names: change.addedColumns.map((index) => now.columns[index].name),
-        rows: old.rows.length === now.rows.length ? null : [old.rows.length, now.rows.length],
+        // Con mas filas que las cargadas, contarlas diria otra cosa.
+        rows: old.truncated || now.truncated || old.rows.length === now.rows.length ? null : [old.rows.length, now.rows.length],
       },
     });
     port.enter(key, change);
@@ -485,6 +488,7 @@ export function createLiveData(port: LivePort) {
       if (first < rows.length) await port.reveal(key, { ...range, minRow: first, maxRow: first });
       if (edits(key).edits !== base) throw new AgentActionError("conflict", "The user edited the grid meanwhile. Try again.", true);
       commitResultEdits(key, next, range);
+      authored.set(key, addedBy(base, next, live(key).proposal ? authored.get(key) : undefined));
       if (mine) drafts.set(key, next);
       else drafts.delete(key);
       patch(key, { proposal: agent, decided: null });
@@ -523,20 +527,65 @@ export function createLiveData(port: LivePort) {
       settle(key, { status: "applied", rows });
     },
 
-    // La pide el agente; el usuario descarta lo que haya, suyo o no.
+    // La base rechazo el borrador, que sigue en la grilla.
+    failed(key: string, error: string) {
+      if (live(key).proposal) settle(key, { status: "failed", error });
+    },
+
+    // Lo pide el agente y quita solo lo suyo; el usuario descarta todo.
     withdraw(key: string) {
       gridTab(key);
       if (!live(key).proposal) throw new AgentActionError("nothing_to_discard", "You have no draft in that grid.");
-      if (!untouched(key)) throw new AgentActionError("pending_changes", "The user edited your draft: only they can discard it.");
-      clearResultPendingEdits(key);
+      const theirs = without(edits(key).edits, authored.get(key));
+      if (untouched(key) || pendingCount(theirs) === 0) return clearResultPendingEdits(key);
+      // Lo que el usuario puso o corrigio se queda, y ya es solo suyo.
+      commitResultEdits(key, theirs, null);
+      patch(key, { proposal: null, decided: "discarded" });
     },
 
     proposed: (key: string) => live(key).proposal,
+    // El borrador del agente, retocado por el usuario.
+    shared: (key: string) => live(key).proposal !== null && !untouched(key),
     of: live,
     destroy() {
       for (const stop of stops) stop();
       for (const control of marking.values()) control.abort();
     },
+  };
+}
+
+const sameCell = (a: CellValue | undefined, b: CellValue | undefined) =>
+  a?.kind === b?.kind && (a?.kind !== "text" || a.value === (b as { value: string }).value);
+
+// Lo que `next` agrega sobre `base`, junto a lo que ya habia puesto.
+function addedBy(base: PendingEdits, next: PendingEdits, earlier: PendingEdits = { updates: new Map(), deleted: new Set(), inserted: [] }): PendingEdits {
+  const updates = new Map([...earlier.updates].map(([row, cells]) => [row, new Map(cells)]));
+  for (const [row, cells] of next.updates) {
+    for (const [col, value] of cells) {
+      if (sameCell(base.updates.get(row)?.get(col), value)) continue;
+      updates.set(row, (updates.get(row) ?? new Map()).set(col, value));
+    }
+  }
+  return {
+    updates,
+    deleted: new Set([...earlier.deleted, ...[...next.deleted].filter((row) => !base.deleted.has(row))]),
+    inserted: [...earlier.inserted, ...next.inserted.filter((row) => !base.inserted.includes(row))],
+  };
+}
+
+function without(edits: PendingEdits, added: PendingEdits | undefined): PendingEdits {
+  if (!added) return edits;
+  const updates = new Map(
+    [...edits.updates].flatMap(([row, cells]) => {
+      const kept = new Map([...cells].filter(([col, value]) => !added.updates.get(row)?.has(col) || !sameCell(added.updates.get(row)!.get(col), value)));
+      return kept.size > 0 ? [[row, kept] as const] : [];
+    }),
+  );
+  return {
+    updates,
+    deleted: new Set([...edits.deleted].filter((row) => !added.deleted.has(row))),
+    // Una fila nueva que el usuario retoco ya no es la misma: se queda.
+    inserted: edits.inserted.filter((row) => !added.inserted.includes(row)),
   };
 }
 

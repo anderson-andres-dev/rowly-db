@@ -252,6 +252,18 @@ describe("grupos y escalas", () => {
     for (const name of names) expect(svg).toContain(`>${name}<`);
   });
 
+  it("treemap y sunburst suman todas las filas, y lo que no cabe va en Otros", () => {
+    const rows = Array.from({ length: 300 }, (_, at) => [`c${at % 100}`, `g${at % 3}`, "10"]);
+    const fields = { category: "c", parent: "p", value: "v" };
+    for (const kind of ["treemap", "sunburst"] as const) {
+      const node: ChartNode = { id: "t", type: "chart", kind, label: "t", dataset: "d", fields };
+      const built = buildChart({ ...input(node, { columns: ["c", "p", "v"], rows, total: 300, truncated: false }), width: 900, height: 400 }) as any;
+      const [series] = [built.option.series].flat();
+      const sum = (items: any[]): number => items.reduce((all, item) => all + (item.children?.length ? sum(item.children) : [item.value].flat()[0]), 0);
+      expect(sum(series.data)).toBe(3000);
+    }
+  });
+
   it("un extremo no aplasta la escala y la leyenda dice que hay mas", () => {
     expect(scaleCap([10, 11, 12, 13, 14, 15, 5000])).toBeLessThan(100);
     expect(scaleCap([10, 20, 30, 40, 50, 60])).toBe(60);

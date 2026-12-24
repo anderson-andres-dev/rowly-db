@@ -5,6 +5,7 @@
 import { appActions, type AppWindow } from "$lib/agent/appActions";
 import { AgentActionError, type AgentActionHandler, type AgentKind } from "$lib/agent/bridge";
 import { tableStructure, workspaceContext } from "$lib/agent/context";
+import { appGuide } from "$lib/agent/guide";
 import { dataActions, similarTables } from "$lib/agent/dataActions";
 import type { AgentPrompts, RowsRequest, WriteRequest } from "$lib/agent/prompts";
 import { surfaceActions } from "$lib/agent/surfaceActions";
@@ -100,6 +101,7 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
     ...surfaceActions(workspace),
     ...appActions(workspace),
     ...dataActions(workspace),
+    get_app_guide: () => appGuide(),
     get_workspace_context: () => workspaceContext(workspace),
     describe_table({ schema, table }: { schema?: string; table: string }) {
       const explorer = connected();

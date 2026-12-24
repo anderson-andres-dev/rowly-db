@@ -84,6 +84,8 @@ describe("typeProblem", () => {
       expect(problem("date", value)).toBeNull();
       expect(problem("timestamp", value)).toBeNull();
     }
+    // Dia y mes que no se distinguen: que lo escriba sin dudas.
+    for (const value of ["05/06/2026", "05-06-2026"]) expect(problem("date", value)).toBe("type.date");
     // MySQL: fechas cero y otros separadores.
     for (const value of ["0000-00-00", "2024-00-00", "2024-05-00", "2024/01/05", "20240105"]) expect(problem("date", value)).toBeNull();
     expect(problem("datetime", "0000-00-00 00:00:00")).toBeNull();

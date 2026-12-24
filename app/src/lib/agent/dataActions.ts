@@ -30,7 +30,7 @@ export function dataActions(workspace: AgentWorkspace) {
         ...(inSight < matches ? { hint: "The rest are in other pages of the grid. show_data with that condition shows them together." } : {}),
       };
     },
-    async propose_changes({ tabId, ...request }: { tabId: string } & EditRequest, signal: AbortSignal, agent: AgentKind) {
+    async propose_changes({ tabId, more, ...request }: { tabId: string; more?: boolean } & EditRequest, signal: AbortSignal, agent: AgentKind) {
       const since = performance.now();
       const { changed, unchanged, pending, missing } = await live().propose(tabId, agent, request, signal);
       const drafted = {
@@ -42,8 +42,13 @@ export function dataActions(workspace: AgentWorkspace) {
       if (missing.length > 0) {
         return { status: "incomplete", ...drafted, missing, hint: "The new row is in the grid. Ask the user for those required values." };
       }
+      // Falta otra parte del mismo pedido: el usuario decide una sola vez.
+      if (more) return { status: "drafted", ...drafted, hint: "Send the next part now. The last one, without more, waits for the user." };
       const decision = await live().decision(tabId, since, signal);
       if (decision.status === "applied") return { status: "applied", rowsSaved: decision.rows };
+      if (decision.status === "failed") {
+        return { status: "rejected_by_database", error: decision.error, hint: "Nothing was written and the draft stays in the grid. The user did not discard it. Explain the reason in plain words and offer a way out." };
+      }
       if (decision.status === "discarded") return { status: "discarded" };
       return { status: "still_open", ...drafted, hint: "Nothing is written. The draft stays in the grid and the user is writing to you." };
     },

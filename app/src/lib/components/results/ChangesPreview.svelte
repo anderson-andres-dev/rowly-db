@@ -5,10 +5,11 @@
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { AGENT_NAMES, type AgentKind } from "$lib/agent/bridge";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
-  import { t, type MessageKey } from "$lib/i18n";
+  import { numberFormat, t, type MessageKey } from "$lib/i18n";
+  import { constraintMessage } from "$lib/results/constraintErrors";
   import { blocksHeldEnter, confirmsOnEnter } from "$lib/dialogKeys";
   import { highlightSql } from "$lib/editor/highlight";
-  import type { ChangeError, ResultChanges } from "$lib/results/resultEditing";
+  import type { CellValue, ChangeError, ResultChanges } from "$lib/results/resultEditing";
 
   // Vista previa de los cambios pendientes: el SQL exacto que se va a
   // ejecutar. Llega ya generado (el padre lo pide al backend ANTES de abrir
@@ -22,6 +23,9 @@
     dismiss = false,
     production = false,
     proposal = null,
+    table,
+    labels = { deletes: [], updates: [] },
+    restore = false,
     onapply,
     onclose,
   }: {
@@ -37,7 +41,13 @@
     production?: boolean;
     // Los propuso un agente: se dice quien y sobre que base, y aplicar no es
     // lo que hace Enter.
-    proposal?: { agent: AgentKind; profile: ConnectionProfile | null } | null;
+    // `shared`: el usuario tambien toco ese borrador.
+    proposal?: { agent: AgentKind; profile: ConnectionProfile | null; shared: boolean } | null;
+    table: string;
+    // Como se llama cada fila (resultEditing.ts, rowLabels).
+    labels?: { deletes: string[]; updates: string[] };
+    // Devuelve lo que se guardo antes.
+    restore?: boolean;
     onapply: () => void;
     onclose: () => void;
   } = $props();
@@ -62,11 +72,11 @@
 
   const summary = $derived(
     [
-      { count: changes.deletes.length, one: "results.changes.deletesOne", many: "results.changes.deletesOther", tone: "delete", keyword: "DELETE" },
-      { count: changes.updates.length, one: "results.changes.updatesOne", many: "results.changes.updatesOther", tone: "update", keyword: "UPDATE" },
-      { count: changes.inserts.length, one: "results.changes.insertsOne", many: "results.changes.insertsOther", tone: "insert", keyword: "INSERT" },
+      { count: changes.deletes.length, one: "results.changes.deletesOne", many: "results.changes.deletesOther" },
+      { count: changes.updates.length, one: "results.changes.updatesOne", many: "results.changes.updatesOther" },
+      { count: changes.inserts.length, one: "results.changes.insertsOne", many: "results.changes.insertsOther" },
     ].filter(
-      (item): item is { count: number; one: MessageKey; many: MessageKey; tone: string; keyword: string } =>
+      (item): item is { count: number; one: MessageKey; many: MessageKey } =>
         item.count > 0,
     ),
   );
@@ -96,9 +106,30 @@
     return null;
   }
 
-  // Lo que propone el agente ya se vio en la grilla: su SQL queda a un clic.
+  // Lo que se lee es que cambia; el SQL exacto queda a un clic.
   let sqlOpen = $state(false);
-  const sqlShown = $derived(!proposal || sqlOpen);
+  const sqlShown = $derived(sqlOpen);
+
+  const MAX_LISTED = 100;
+  const shownValue = (value: CellValue) => (value.kind === "text" ? value.value || "''" : value.kind === "null" ? "NULL" : "DEFAULT");
+  const listed = $derived([
+    ...changes.deletes.map((_, index) => ({ tone: "delete", name: labels.deletes[index] ?? "", cells: [] as { column: string; was: string | null; now: string }[] })),
+    ...changes.updates.map(({ key, set, was }, index) => ({
+      tone: "update",
+      name: labels.updates[index] ?? key.map((item) => `${item.column} ${shownValue(item.value)}`).join(", "),
+      cells: set.map((item, at) => ({ column: item.column, was: was[at] ? shownValue(was[at].value) : null, now: shownValue(item.value) })),
+    })),
+    ...changes.inserts.map((values) => ({
+      tone: "insert",
+      name: "",
+      cells: values.filter((item) => item.value.kind === "text").map((item) => ({ column: item.column, was: null, now: shownValue(item.value) })),
+    })),
+  ]);
+  // Una sentencia por fila, en el mismo orden: la que fallo se señala.
+  const failedRow = $derived(error && statements.length === listed.length ? error.statementIndex : null);
+
+  // Borrar, devolver, produccion o lo del agente: Enter de costumbre no aplica.
+  const careful = $derived(!!proposal || restore || production || changes.deletes.length > 0);
 
   // Cada intento fallido "golpea": el aviso de error se sacude y la
   // sentencia culpable destella y queda a la vista. Asi un reintento que
@@ -121,7 +152,7 @@
   $effect(() => {
     void tick().then(() => {
       dialog?.showModal();
-      (proposal ? cancelButton : confirmButton)?.focus();
+      (careful ? cancelButton : confirmButton)?.focus();
     });
   });
 
@@ -136,7 +167,7 @@
   // Enter aplica, como el boton primario/de peligro del pie: el uso a
   // teclado del modal no debe depender del mouse (dialogKeys.ts).
   function onKeydown(event: KeyboardEvent) {
-    if (applying || proposal || !confirmsOnEnter(event)) return;
+    if (applying || careful || !confirmsOnEnter(event)) return;
     event.preventDefault();
     onapply();
   }
@@ -167,21 +198,10 @@
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} strokeWidth={2.25} /></span>
     <div class="review-heading-content">
-      <h2 id="changes-preview-title">{proposal ? $t("agent.proposal.title", { agent: AGENT_NAMES[proposal.agent] }) : $t("results.changes.title")}</h2>
-      {#if proposal}
+      <h2 id="changes-preview-title">{restore ? $t("results.restoreTitle") : proposal && !proposal.shared ? $t("agent.proposal.title", { agent: AGENT_NAMES[proposal.agent] }) : $t("results.changes.title")}</h2>
         <p class="review-heading-summary">
-          {summary.map((item) => $t(item.count === 1 ? item.one : item.many, { count: item.count })).join(", ")}
+          {table}: {summary.map((item) => $t(item.count === 1 ? item.one : item.many, { count: $numberFormat.format(item.count) })).join(", ")}
         </p>
-      {:else}
-        <div class="summary">
-          {#each summary as item (item.tone)}
-            {@const label = $t(item.count === 1 ? item.one : item.many, { count: item.count })}
-            <span class={`kind ${item.tone}`} use:tooltip={label} aria-label={label}>
-              {item.keyword}<span class="count" aria-hidden="true">{item.count}</span>
-            </span>
-          {/each}
-        </div>
-      {/if}
       {#if proposal?.profile}
         <p class="review-place">
           {proposal.profile.name}
@@ -193,11 +213,26 @@
 
   <!-- Una fila por linea: el numero en su propia columna (no seleccionable)
        y el codigo resaltado al lado. -->
-  {#if proposal}
-    <button type="button" class="review-more" aria-expanded={sqlShown} onclick={() => (sqlOpen = !sqlOpen)}>
-      {$t(sqlShown ? "agent.proposal.hideSql" : "agent.proposal.showSql")}
-    </button>
-  {/if}
+  <ul class="listed" tabindex="-1">
+    {#each listed.slice(0, MAX_LISTED) as row, index (index)}
+      <li class={row.tone} class:failed={failedRow === index}>
+        {#if row.name}<span class="row-name">{#if row.tone === "delete"}<del>{row.name}</del>{:else}{row.name}{/if}</span>{/if}
+        {#each row.cells as cell (cell.column)}
+          <span class="cell">
+            <span class="column">{cell.column}</span>
+            {#if cell.was !== null}<del>{cell.was}</del>{/if}
+            <ins>{cell.now}</ins>
+          </span>
+        {/each}
+      </li>
+    {/each}
+    {#if listed.length > MAX_LISTED}
+      <li class="more">{$t("results.moreRows", { count: $numberFormat.format(listed.length - MAX_LISTED) })}</li>
+    {/if}
+  </ul>
+  <button type="button" class="review-more" aria-expanded={sqlShown} onclick={() => (sqlOpen = !sqlOpen)}>
+    {$t(sqlShown ? "agent.proposal.hideSql" : "agent.proposal.showSql")}
+  </button>
   <div class="code" hidden={!sqlShown} role="region" aria-label={$t("results.changes.sql")} bind:this={codeBox}>
     {#key attempt}
       <ol>
@@ -220,6 +255,7 @@
         <strong>{$t("results.changes.notApplied")}</strong>
         <!-- Armado como un solo texto: Svelte recorta los espacios en los bordes
              de los bloques {#if} y pegaba "Sentencia 1:" al mensaje. -->
+        {#if constraintMessage(error?.code ?? null)}<span>{$t(constraintMessage(error?.code ?? null)!)}</span>{/if}
         <span>{errorDetail}</span>
       </div>
     {/key}
@@ -229,14 +265,14 @@
     <button type="button" class="action-button secondary" bind:this={cancelButton} disabled={applying} onclick={close}>{$t("common.cancel")}</button>
     <button
       type="button"
-      class="action-button {production ? 'danger' : 'primary'}"
+      class="action-button {production || changes.deletes.length > 0 ? 'danger' : 'primary'}"
       disabled={applying}
       onclick={onapply}
       bind:this={confirmButton}
     >
       <!-- El texto no cambia mientras aplica: un reintento rapido no hace
            saltar el boton; basta con que quede deshabilitado. -->
-      {production ? $t("results.changes.applyInProduction") : $t("results.applyChanges")}
+      {production ? $t("results.changes.applyInProduction") : $t(restore ? "results.restore" : "results.applyChanges")}
     </button>
   </footer>
 </dialog>
@@ -247,7 +283,57 @@
   }
 
   .changes-dialog.compact {
-    width: min(26rem, calc(100vw - 2rem));
+    width: min(32rem, calc(100vw - 2rem));
+  }
+
+  .listed {
+    display: grid;
+    max-height: min(18rem, 40vh);
+    margin: 0;
+    padding: 0 var(--space-5);
+    gap: var(--space-2);
+    overflow: auto;
+    list-style: none;
+    font-size: 0.8125rem;
+  }
+
+  .listed li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px var(--space-3);
+  }
+
+  .row-name {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .listed .failed {
+    padding-left: var(--space-2);
+    border-left: 2px solid var(--delete-red);
+  }
+
+  .listed .delete .row-name {
+    color: var(--delete-red);
+  }
+
+  .cell {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+
+  .listed .column,
+  .listed .more,
+  .cell del {
+    color: var(--text-secondary);
+  }
+
+  .cell ins {
+    font-weight: 600;
+    text-decoration: none;
   }
 
   .summary {
@@ -288,7 +374,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  li.start::after {
+  .code li.start::after {
     content: "";
     width: 6px;
     height: 6px;
@@ -327,19 +413,19 @@
     counter-reset: line;
   }
 
-  li {
+  .code li {
     position: relative;
     display: flex;
     counter-increment: line;
   }
 
-  li.start::after {
+  .code li.start::after {
     position: absolute;
     top: calc(0.8em - 3px);
     left: 0.625rem;
   }
 
-  li::before {
+  .code li::before {
     content: counter(line);
     flex-shrink: 0;
     width: 2.75rem;
@@ -354,7 +440,7 @@
 
   /* La sentencia que fallo: destella en rojo al llegar y despues queda solo
      una barra fina a la izquierda; el codigo conserva sus colores. */
-  li.failed {
+  .code li.failed {
     box-shadow: inset 2px 0 0 var(--danger);
     animation: failed-flash 700ms ease-out;
   }

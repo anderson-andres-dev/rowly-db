@@ -188,7 +188,7 @@ describe("cambios propuestos", () => {
     expect([pending(tabId).updates.size, data.proposed(tabId)]).toEqual([0, null]);
   });
 
-  it("cada llamada se suma al mismo borrador, y el agente solo retira lo que nadie mas toco", async () => {
+  it("cada llamada se suma al mismo borrador, y el agente solo retira lo suyo", async () => {
     const { show, data, pending, selected, reads, seen, signal } = setup(() => ({ rows: [["2"]], truncated: false }));
     const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
     const rename = () => data.propose(tabId, "claude", { where: "id = 2", set: [{ column: "nombre", value: "X" }] }, signal);
@@ -201,12 +201,14 @@ describe("cambios propuestos", () => {
     data.withdraw(tabId);
     expect(pending(tabId).deleted.size).toBe(0);
 
-    // Sobre algo del usuario: se suma, pero ya no puede quitarlo.
+    // Sobre algo del usuario: se suma, y solo puede quitar lo suyo.
     commitResultEdits(tabId, { updates: new Map(), deleted: new Set([0]), inserted: [] }, null);
     expect(() => data.withdraw(tabId)).toThrow(expect.objectContaining({ code: "nothing_to_discard" }));
     await rename();
     expect([[...pending(tabId).deleted], pending(tabId).updates.size, data.proposed(tabId)]).toEqual([[0], 1, "claude"]);
-    expect(() => data.withdraw(tabId)).toThrow(expect.objectContaining({ code: "pending_changes" }));
+    // Quita lo suyo, y lo del usuario se queda.
+    data.withdraw(tabId);
+    expect([[...pending(tabId).deleted], pending(tabId).updates.size, data.proposed(tabId)]).toEqual([[0], 0, null]);
   });
 
   it("agrega una fila, dice que falta y despues la completa", async () => {

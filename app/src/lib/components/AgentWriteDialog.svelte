@@ -39,6 +39,15 @@
     return table ? $t("agent.write.unknownIn", { table }) : $t("agent.write.unknown");
   });
 
+  // El titulo dice que hace, no siempre «modificar».
+  const verb = $derived.by(() => {
+    const first = /^\s*(?:(?:--[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*(\w+)/.exec(request.sql)?.[1].toUpperCase() ?? "";
+    if (["DELETE", "TRUNCATE"].includes(first)) return "delete";
+    if (["INSERT"].includes(first)) return "insert";
+    if (["CREATE", "ALTER", "DROP", "RENAME"].includes(first)) return "structure";
+    return "title";
+  });
+
   onMount(() => {
     dialog.showModal();
     cancelButton.focus();
@@ -84,7 +93,7 @@
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} /></span>
     <div class="review-heading-content">
-      <h2 id="agent-write-title">{$t("agent.write.title", { agent: AGENT_NAMES[agent] })}</h2>
+      <h2 id="agent-write-title">{$t(`agent.write.${verb}`, { agent: AGENT_NAMES[agent] })}</h2>
       <p class="review-heading-summary" id="agent-write-summary">{effect}</p>
       <p class="review-place">
         {profile?.name ?? ""}

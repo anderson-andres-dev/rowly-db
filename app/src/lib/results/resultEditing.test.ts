@@ -53,6 +53,7 @@ describe("resultEditing", () => {
         {
           key: [{ column: "id", value: { kind: "text", value: "24" } }],
           set: [{ column: "seve", value: { kind: "text", value: "error" } }],
+          was: [{ column: "seve", value: { kind: "text", value: "critical" } }],
         },
       ],
       inserts: [[{ column: "seve", value: { kind: "text", value: "high" } }]],

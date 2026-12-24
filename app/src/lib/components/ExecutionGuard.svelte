@@ -1,25 +1,32 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { TriangleAlert } from "@lucide/svelte";
-  import { t } from "$lib/i18n";
-  import { blocksHeldEnter, confirmsOnEnter } from "$lib/dialogKeys";
+  import { highlightSql } from "$lib/editor/highlight";
+  import { t, type MessageKey } from "$lib/i18n";
+  import type { DestructiveStatement } from "$lib/types";
+  import { blocksHeldEnter } from "$lib/dialogKeys";
 
   // Una confirmacion por ejecucion. El resumen cuenta todas las instrucciones
   // del script, incluso las que no necesitan confirmacion por si solas.
-  let { count, production = false, oncancel, onconfirm }: {
+  let { count, statement, sql, production = false, oncancel, onconfirm }: {
     count: number;
+    // Lo que hizo falta confirmar: se dice con sus palabras.
+    statement: DestructiveStatement;
+    sql: string;
     production?: boolean;
     oncancel: () => void;
     onconfirm: () => void;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
-  let confirmButton = $state<HTMLButtonElement>();
+  let cancelButton = $state<HTMLButtonElement>();
 
   $effect(() => {
     void tick().then(() => {
       dialog?.showModal();
-      confirmButton?.focus();
+      // Solo pregunta por lo que barre una tabla o toca produccion: nunca a un
+      // Enter de costumbre.
+      cancelButton?.focus();
     });
   });
 
@@ -34,12 +41,6 @@
     dialog?.close();
   }
 
-  function onKeydown(event: KeyboardEvent) {
-    if (!confirmsOnEnter(event)) return;
-    event.preventDefault();
-    respond("confirm");
-  }
-
   function onKeydownCapture(event: KeyboardEvent) {
     if (blocksHeldEnter(event)) event.preventDefault();
   }
@@ -52,7 +53,6 @@
   aria-labelledby="execution-guard-title"
   aria-describedby="execution-guard-summary"
   bind:this={dialog}
-  onkeydown={onKeydown}
   onkeydowncapture={onKeydownCapture}
   oncancel={(event) => {
     event.preventDefault();
@@ -65,13 +65,16 @@
     <div class="review-heading-content">
       <h2 id="execution-guard-title">{$t("workspace.guard.title")}</h2>
       <p class="review-heading-summary" id="execution-guard-summary">
-        {$t(count === 1 ? "workspace.guard.countOne" : "workspace.guard.countOther", { count })}
+        {#if count !== 1}{$t("workspace.guard.countOther", { count })}{/if}
+        {$t(`workspace.guard.${statement}` as MessageKey)}.
       </p>
     </div>
   </header>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(sql)}</pre>
   <footer data-dialog-actions>
-    <button type="button" class="action-button secondary" onclick={() => respond("cancel")}>{$t("common.cancel")}</button>
-    <button type="button" class="action-button danger" bind:this={confirmButton} onclick={() => respond("confirm")}>
+    <button type="button" class="action-button secondary" bind:this={cancelButton} onclick={() => respond("cancel")}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button danger" onclick={() => respond("confirm")}>
       {production ? $t("workspace.guard.runInProduction") : $t("workspace.guard.run")}
     </button>
   </footer>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { get } from "svelte/store";
-import type { CellValue, EditableColumn, ResultEditInfo } from "$lib/results/resultEditing";
+import type { CellValue, EditableColumn, ResultChanges, ResultEditInfo } from "$lib/results/resultEditing";
 import { executionLog } from "$lib/stores/executionLog";
 import { finishQueryExecution } from "$lib/stores/queryConsoles";
 import {
@@ -48,6 +48,9 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
   const applied: boolean[] = [];
   const reloaded: string[] = [];
   const errors: unknown[] = [];
+  const saves: [number, boolean][] = [];
+  const failures: string[] = [];
+  const sent: ResultChanges[] = [];
   const view: ChangesView = {
     text: (message, params) => (params ? `${message} ${JSON.stringify(params)}` : message),
     number: (value) => String(value),
@@ -56,11 +59,14 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     proposed: () => options.proposed ?? false,
     notifyError: (error) => errors.push(error),
     reload: (reload) => reloaded.push(reload),
+    saved: (affected, restore) => saves.push([affected, restore !== null]),
+    failed: (_key, error) => failures.push(error.message),
   };
   const backend: ChangesBackend = {
     info: async () => INFO,
     preview: async () => ["UPDATE core.t SET name = 'UNO' WHERE id = 1"],
-    apply: async (_target, _changes, confirmed) => {
+    apply: async (_target, changes, confirmed) => {
+      sent.push(changes);
       applied.push(confirmed);
       return options.apply ? options.apply() : 1;
     },
@@ -72,6 +78,9 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     applied,
     reloaded,
     errors,
+    saves,
+    failures,
+    sent,
     pending: () => controller.pendingCount(key),
     log: () => (get(executionLog)[key] ?? []).map((entry) => `${entry.kind}: ${entry.text}`),
   };
@@ -124,7 +133,33 @@ describe("createResultChanges", () => {
     expect(changes.applied).toEqual([]);
     expect(get(changes.controller.preview)).toBeNull();
     // Un aviso por intento: aplicar y ver el SQL.
-    expect(changes.errors).toEqual(Array(2).fill('results.invalidValuesOne {"count":"1"}'));
+    expect(changes.errors).toEqual(Array(2).fill('results.invalidAt {"row":"1","column":"id","problem":"grid.type.integer"}'));
+  });
+
+  it("what was saved can be put back, through the same confirmation", async () => {
+    const changes = fixture();
+    await changes.controller.submit(changes.key);
+    expect(changes.saves).toEqual([[1, true]]);
+    expect(await changes.controller.openRestore(changes.key)).toBe(true);
+    expect(get(changes.controller.preview)).toMatchObject({ restore: true });
+    expect(changes.sent).toHaveLength(1);
+    await changes.controller.submit(changes.key, true);
+    const [first, second] = changes.sent.map(({ updates }) => updates[0]);
+    expect([second.key, second.set, second.was]).toEqual([first.key, first.was, first.set]);
+  });
+
+  it("a new edit is not lost by putting back the last save", async () => {
+    const changes = fixture();
+    await changes.controller.submit(changes.key);
+    commitResultEdits(changes.key, { updates: new Map([[0, new Map([[1, { kind: "text", value: "x" }]])]]), deleted: new Set(), inserted: [] }, null);
+    expect(await changes.controller.openRestore(changes.key)).toBe(false);
+  });
+
+  it("a rejection of the database is told, and the draft stays", async () => {
+    const changes = fixture({ apply: () => Promise.reject({ message: "foreign key", code: "1451", statementIndex: 0 }) });
+    await changes.controller.submit(changes.key);
+    expect(changes.failures).toEqual(["foreign key"]);
+    expect([changes.pending(), changes.saves]).toEqual([1, []]);
   });
 
   it("asks once for every tab with pending edits, and keeps them if the user says no", async () => {

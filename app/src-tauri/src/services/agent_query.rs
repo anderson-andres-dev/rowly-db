@@ -595,7 +595,7 @@ impl Run<'_> {
                     "rowCount": row_count,
                     "moreRows": truncated,
                     "ms": execution_time_ms,
-                    "shownIn": "the results panel, behind the terminal",
+                    "shownIn": "the results panel of a console, not in sight: to show rows use show_data",
                     "rowsShared": false,
                 });
                 if self.include_rows && !rows.is_empty() {

@@ -91,6 +91,15 @@
     return true;
   }
 
+  // El agente que ya esta abierto, al frente. false sin ninguno.
+  export function showAgent(): boolean {
+    const agents = open.filter((session) => session.task.kind === "agent");
+    const target = agents.find((session) => session.key === active) ?? agents.at(-1);
+    if (!target) return false;
+    layout = choose(layout, target.key);
+    return true;
+  }
+
   // Otra sesion en el grupo enfocado.
   export function openSession(task: SessionTask) { add(layout.focus, task); }
 
@@ -144,8 +153,9 @@
   function ended(session: Session, code: number | null) {
     const { task } = session;
     if (!session.closing && task.kind === "login" && code === 0) add(layout.member[session.key], { kind: "agent", agent: task.agent });
-    if (!session.closing && task.kind === "agent" && code && Date.now() - (runningSince.get(session.key) ?? 0) < FAILED_START_MS) {
-      onerror($t("agent.failedStart", { agent: AGENT_NAMES[task.agent] }));
+    if (!session.closing && task.kind === "agent" && code) {
+      const early = Date.now() - (runningSince.get(session.key) ?? 0) < FAILED_START_MS;
+      onerror($t(early ? "agent.failedStart" : "agent.closedEarly", { agent: AGENT_NAMES[task.agent] }));
     }
     runningSince.delete(session.key);
     close(session.key);

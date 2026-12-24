@@ -141,8 +141,8 @@ export function createAgentWorkspace(options: {
     async showResult(agent, sql, response) {
       if (response.type !== "completed") return;
       const consoleId = resultConsole();
-      // Con un reporte delante, el panel del resultado no se ve.
-      if (tabs().find((item) => item.id === activeTab())?.surface) activateQueryConsole(profileId(), consoleId);
+      // Sin cambiar de pestaña: el usuario sigue viendo lo que miraba, y el
+      // resultado queda en el panel de la consola.
       await options.results().external(consoleId, {
         source: AGENT_NAMES[agent],
         sql,

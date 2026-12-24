@@ -140,6 +140,7 @@ export const COMMAND_POLICIES: Record<string, CommandPolicy> = {
   "add-result-row": userOnly("Add a row to the result"),
   "delete-result-rows": userOnly("Mark the selected rows for deletion"),
   "revert-result-changes": userOnly("Discard the pending changes of the grid"),
+  "redo-result-changes": userOnly("Redo the last undone change of the grid"),
   "submit-result-changes": userOnly("Apply the pending changes of the grid to the database"),
   "next-result-page": direct("Next page of results", { keepFocus: true, needs: "tab" }),
   "previous-result-page": direct("Previous page of results", { keepFocus: true, needs: "tab" }),

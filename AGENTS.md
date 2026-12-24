@@ -68,7 +68,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `execution-guard` — Guard that confirms destructive statements → `crates/engine/src/execution_guard.rs`
 - `query-parameters` — Parameters in a query (named and positional) → `app/src/lib/components/ParametersDialog.svelte`
 - `results-grid` — The results grid → `app/src/lib/components/results/DataGrid.svelte`
-- `results-editing` — Editing data from the grid → `app/src/lib/components/results/ChangesPreview.svelte`
+- `results-editing` — Editing data from the grid → `app/src/lib/results/localFormats.ts`
 - `results-filter-sort` — Filtering and sorting results → `app/src/lib/components/results/TableFilters.svelte`
 - `results-paging` — Paging and counting rows → `app/src/lib/components/results/ResultPager.svelte`
 - `results-export-copy` — Getting data out → `app/src/lib/components/results/ExportDialog.svelte`

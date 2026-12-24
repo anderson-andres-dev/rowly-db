@@ -13,8 +13,8 @@ interface Node {
 // category cuelga de parent. El mismo nombre bajo dos padres son dos hojas;
 // un padre que ninguna otra fila nombra es un grupo de primer nivel, y un
 // ciclo se corta donde se cierra.
-export function forest(view: ChartView, limit: number): Node[] {
-  const rows = records(view).filter((record) => record.text("category") !== null).slice(0, limit);
+export function forest(view: ChartView): Node[] {
+  const rows = records(view).filter((record) => record.text("category") !== null);
   const nodes = new Map<string, Node>();
   const byName = new Map<string, Node[]>();
   const node = (parent: string, name: string) => {
@@ -56,13 +56,18 @@ function totals(node: Node): number {
 
 const depth = (node: Node): number => 1 + Math.max(0, ...node.children.map(depth));
 
+// Se suman todas las filas; lo que no cabe se junta en «Otros», nunca se
+// descarta: el dibujo y el total tienen que cuadrar.
 function weighed(view: ChartView, limit: number): Node[] {
-  const roots = forest(view, limit);
+  const roots = forest(view);
   roots.forEach(totals);
+  const cap = (items: Node[]): Node[] => {
+    if (items.length <= limit) return items;
+    const rest = items.slice(limit - 1).reduce((sum, item) => sum + item.value!, 0);
+    return [...items.slice(0, limit - 1), { name: view.t("report.others"), value: rest, children: [] }];
+  };
   const prune = (items: Node[], level: number): Node[] =>
-    items
-      .filter((item) => item.value! > 0)
-      .sort((a, b) => b.value! - a.value!)
+    cap(items.filter((item) => item.value! > 0).sort((a, b) => b.value! - a.value!))
       .map((item) => ({ ...item, children: level < 3 ? prune(item.children, level + 1) : [] }));
   return prune(roots, 0);
 }
@@ -163,7 +168,7 @@ export const sunburst: Builder = (view) => {
 };
 
 export const tree: Builder = (view) => {
-  const roots = forest(view, 60);
+  const roots = forest(view);
   if (roots.length === 0) return { note: "empty" };
   // Varias raices cuelgan de una sin nombre.
   const root: Node = roots.length === 1 ? roots[0] : { name: view.node.label, value: null, children: roots };

@@ -242,6 +242,11 @@ pub fn statements(
             .map(|update| {
                 Ok(RowUpdate {
                     key: key(&update.key)?,
+                    was: update
+                        .was
+                        .iter()
+                        .map(|item| typed(item, false))
+                        .collect::<Result<_, Message>>()?,
                     set: update
                         .set
                         .iter()
@@ -360,6 +365,7 @@ mod tests {
         };
         let changes = ResultChanges {
             updates: vec![RowUpdate {
+                was: Vec::new(),
                 key: vec![text("id", "24")],
                 set: vec![text("total", "10.50")],
             }],

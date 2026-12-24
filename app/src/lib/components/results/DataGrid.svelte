@@ -52,6 +52,7 @@
     oncommitcell = () => {},
     onfillcells = () => {},
     oneditblocked = () => {},
+    ondeleterows = () => {},
     onselectionchange = () => {},
     onselectionsummary = () => {},
     copyFormat = "tsv",
@@ -86,6 +87,8 @@
     // las filas `hidden`, ocultas por "Filtrar filas").
     onfillcells?: (ranges: RowRange[], value: CellInput, hidden: ReadonlySet<number> | null) => void;
     oneditblocked?: (reason: string) => void;
+    // Supr con filas enteras elegidas.
+    ondeleterows?: () => void;
     onselectionchange?: (range: RowRange | null) => void;
     // Filas, celdas y suma de la seleccion (results/gridSelectionSummary.ts), para
     // la barra del resultado. null sin seleccion.
@@ -987,7 +990,9 @@
     // columna lo tiene (#104). Ctrl+Supr sigue siendo eliminar la fila.
     if (event.key === "Delete" && !mod && !event.altKey && !event.shiftKey) {
       event.preventDefault();
-      clearCells(row, col);
+      // La fila entera, elegida por su numero: se marca para borrar.
+      if (fullRowsSelected()) ondeleterows();
+      else clearCells(row, col);
       return;
     }
     if (event.key === "Backspace" && !mod && !event.altKey) {
@@ -1192,6 +1197,8 @@
       const unchanged = previous.kind === "text" || next.kind !== "text" ? sameValue(previous, next) : editValue === "";
       if (!unchanged) {
         oncommitcell(current.row, current.col, next);
+        const problem = next.kind === "text" ? problemFor(current.col, next) : null;
+        if (problem) oneditblocked(problem);
         addEffect({ minRow: current.row, maxRow: current.row, minCol: current.col, maxCol: current.col }, "commit");
       }
     }
@@ -1206,6 +1213,15 @@
   function cellValueFor(input: CellInput, row: number, col: number): CellValue {
     const column = editInfo?.columns[col];
     return column ? resolveCell(input, column, row >= rows.length) : typeof input === "function" ? { kind: "null" } : input;
+  }
+
+  function fullRowsSelected(): boolean {
+    const ranges = selectedRanges();
+    return columns.length > 1 && ranges.length > 0 && ranges.every((range) => range.minCol === 0 && range.maxCol >= columns.length - 1) && ranges.some((range) => range.maxRow - range.minRow + 1 < totalRows);
+  }
+
+  export function goToCell(row: number, col: number) {
+    void moveTo({ row, col }, false);
   }
 
   // Supr: la seleccion (o la celda) a NULL / DEFAULT, sin abrir el editor.
@@ -1244,8 +1260,9 @@
     void tick().then(() => cellElement(current.row, current.col)?.focus({ preventScroll: true }));
   }
 
-  // Enter sale de la celda y se queda en ella: si se escribio algo queda
-  // como cambio pendiente; si no, solo se sale. Tab / Shift+Tab confirman y
+  // Enter confirma y baja, Shift+Enter sube, como en una planilla: escribir
+  // seguido llena una columna. Con varias celdas se queda en ellas. En la
+  // ultima fila solo sale de la celda. Tab / Shift+Tab confirman y
   // pasan a la derecha / izquierda. Si se empezo escribiendo, las flechas
   // tambien confirman y se mueven (como en una planilla); con Enter, F2 o
   // doble clic mueven el cursor dentro del texto.
@@ -1262,7 +1279,8 @@
     }
     if (event.key === "Enter" && !mod) {
       event.preventDefault();
-      finishEditing(true);
+      const next = fillTargets ? null : navigationTarget(current, event.shiftKey ? "ArrowUp" : "ArrowDown", false, navigationBounds());
+      finishEditing(true, next && next.row !== current.row ? next : null);
     } else if (event.key === "Escape") {
       event.preventDefault();
       finishEditing(false);
@@ -1517,10 +1535,15 @@
     return problem ? $t(`grid.${problem.key}`, problem.params) : null;
   }
 
-  // En una fila nueva, el NULL inicial de una columna obligatoria no se
-  // marca mientras se completa (se avisa al aplicar).
   function insertedProblem(value: CellValue, col: number): string | null {
     return value.kind === "text" ? problemFor(col, value) : null;
+  }
+
+  // En una fila nueva, lo que falta llenar se ve desde el principio. No impide
+  // aplicar: puede completarlo un trigger.
+  function isMissing(value: CellValue, col: number): boolean {
+    const column = editInfo?.columns[col];
+    return value.kind === "null" && !!column && !column.nullable && !column.generated;
   }
 
   function paintCell(td: HTMLTableCellElement, value: CellValue, col: number, modified: boolean, row = -1) {
@@ -2559,11 +2582,13 @@
                     <tr class="row-inserted">
                       {#each values as value, col (col)}
                         {@const problem = insertedProblem(value, col)}
+                        {@const missing = isMissing(value, col)}
                         <td
                           tabindex="0"
                           class:placeholder-value={value.kind !== "text"}
                           class:cell-invalid={problem !== null}
-                          use:tooltip={problem}>{insertedLabel(value, col)}</td
+                          class:cell-missing={missing}
+                          use:tooltip={problem}>{missing ? $t("grid.required") : insertedLabel(value, col)}</td
                         >
                       {/each}
                     </tr>
@@ -3133,9 +3158,14 @@
 
   /* Un cambio que no encaja en su columna (ver paintCell): rojo, como una
      fila a eliminar, con un borde para leerse aunque la fila sea nueva. */
+  .grid-body-table :global(td.cell-missing) {
+    color: var(--delete-red);
+  }
+
+  /* El borde grueso se sigue viendo con la celda seleccionada. */
   .grid-body-table :global(td.cell-invalid) {
     background: color-mix(in srgb, var(--danger-solid) 24%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-solid) 70%, transparent);
+    box-shadow: inset 0 0 0 2px var(--danger-solid);
   }
 
   .grid-body-table :global(tr.row-inserted) {

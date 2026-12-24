@@ -1015,6 +1015,8 @@
           ]
         },
         "entry": [
+          "app/src/lib/results/localFormats.ts",
+          "app/src/lib/results/constraintErrors.ts",
           "app/src/lib/components/results/ChangesPreview.svelte",
           "app/src/lib/results/resultEditing.ts",
           "app/src/lib/workspace/resultChanges.ts",

@@ -7,8 +7,10 @@
 
   // Sobre la grilla: los pasos por los que se llego a estas filas, lo
   // resaltado y los cambios que propone el agente. Sin nada de eso no existe.
-  let { live, pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview }: {
+  let { live, shared = false, pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview }: {
     live: LiveTab;
+    // El usuario tambien toco el borrador.
+    shared?: boolean;
     // Filas con cambios sin aplicar.
     pending: number;
     // De esas, las que se borran.
@@ -108,7 +110,7 @@
     {#if proposal}
       <div class="proposal" role="group" aria-labelledby="data-proposal">
         <span id="data-proposal" role="status">
-          {$t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}
+          {shared ? $t("data.shared", { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) }) : $t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}
         </span>
         <button type="button" class="action-button secondary small" disabled={busy} onclick={ondiscard}>{$t("data.discard")}</button>
         <button type="button" class="action-button primary small" disabled={busy} onclick={onreview}>{$t("data.review")}</button>

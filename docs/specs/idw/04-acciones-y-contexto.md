@@ -73,9 +73,10 @@ El trabajo sobre filas agrega:
 
 - `show_data(sql, label, tabId, newTab, after)`: un paso más en la grilla que se ve; con `newTab`, en otra pestaña. Solo lee.
 - `mark_rows(tabId, where, label)`: resalta las filas que cumplen la condición. Sin condición, quita el resaltado.
-- `propose_changes(tabId, where | rows, insert | set | delete)`: borrador en la grilla, acumulable, de hasta 500 filas. No escribe; aplica el usuario. Responde `applied`, `discarded`, `still_open` si el usuario vuelve a escribir, o `incomplete` si faltan valores obligatorios.
-- `control_grid(tabId, action, column)`: página, columna a la vista, recarga y deshacer.
-- `discard_changes(tabId)`: retira el borrador del agente, si el usuario no lo retocó.
+- `propose_changes(tabId, where | rows, insert | set | delete)`: borrador en la grilla, acumulable, de hasta 500 filas. No escribe; aplica el usuario. Responde `applied`, `discarded`, `still_open` si el usuario vuelve a escribir, `rejected_by_database` con el error si la base no lo aceptó, o `incomplete` si faltan valores obligatorios. Con `more` no espera: falta otra parte del mismo pedido.
+- `control_grid(tabId, action, column)`: página, columna a la vista, recarga, deshacer, rehacer y devolver lo último guardado, que confirma el usuario.
+- `get_app_guide()`: cómo hace el usuario cada cosa a mano, con los textos y atajos de su ventana.
+- `discard_changes(tabId)`: retira del borrador lo que puso el agente; lo que el usuario agregó o corrigió se queda.
 
 `run_query` rechaza con `preview_first` un `UPDATE` o `DELETE` de una tabla. El argumento `skipPreview` lo permite cuando la grilla no puede mostrarlo; la confirmación del usuario se mantiene.
 

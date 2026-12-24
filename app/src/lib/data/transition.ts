@@ -5,6 +5,8 @@ import type { QueryColumn, QueryRow } from "$lib/types";
 export interface Page {
   columns: readonly QueryColumn[];
   rows: readonly QueryRow[];
+  // Hay mas filas que estas.
+  truncated?: boolean;
 }
 
 export interface Transition {

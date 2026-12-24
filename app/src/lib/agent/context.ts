@@ -90,7 +90,7 @@ function rowsOf(workspace: AgentWorkspace, tab: QueryConsole) {
     ...(steps.length > 0 ? { steps: steps.map((step, index) => ({ label: step.label, ...(index === at ? { sql: step.sql, current: true } : {}) })) } : {}),
     ...(mark ? { markedRows: { label: mark.label, matches: mark.total } } : {}),
     ...(selected > 0 ? { selectedRows: selected } : {}),
-    ...(pending > 0 ? { unappliedChanges: { rows: pending, by: proposal ? "you" : "the user" } } : {}),
+    ...(pending > 0 ? { unappliedChanges: { rows: pending, by: !proposal ? "the user" : data.shared(tab.id) ? "you and the user, who edited your draft" : "you" } } : {}),
     ...(decided ? { yourLastDraft: decided } : {}),
   };
 }

@@ -103,7 +103,7 @@
         },
         {
           "file": "app/tests/e2e/run.mjs",
-          "name": "DELETE sin WHERE: Escape cancela sin tocar datos y Enter confirma",
+          "name": "DELETE sin WHERE: Escape y Enter cancelan, y solo el boton confirma",
           "scope": "e2e",
           "engines": [
             "mysql"
@@ -739,6 +739,16 @@
           "engines": [
             "mysql",
             "mariadb"
+          ]
+        },
+          {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "an_edit_applies_only_over_the_value_it_was_made_on",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
           ]
         },
         {

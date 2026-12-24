@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 183,
-    "tests": 1894,
-    "ignored": 39,
+    "files": 184,
+    "tests": 1903,
+    "ignored": 40,
     "byDecision": {
-      "keep": 183,
+      "keep": 184,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 175,
+      "pr": 176,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2434,6 +2434,28 @@
       "durationMs": 8
     },
     {
+      "path": "app/src/lib/results/localFormats.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/localFormats.ts",
+      "property": "Numeros y fechas escritos a la manera local, valor ambiguo marcado, y devolver lo guardado",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "cellTypes",
+        "localFormats",
+        "resultEditing"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/results/outputCopy.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/outputCopy.ts",
@@ -3618,7 +3640,7 @@
       ],
       "kind": "rust",
       "crate": "crates/engine",
-      "tests": 8,
+      "tests": 9,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -3836,8 +3858,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 15,
-      "ignored": 15,
+      "tests": 16,
+      "ignored": 16,
       "environment": "real-server",
       "env": [],
       "durationMs": null

@@ -16,7 +16,7 @@
     SquareArrowRightExit,
     Table,
     TableProperties,
-    Undo2,
+    Bot, Redo2, Undo2,
     X,
     Check,
     ChevronDown,
@@ -93,7 +93,10 @@
     edits = EMPTY_EDITS,
     onedits = () => {},
     lastEditStep = null,
+    canRedo = false,
     onundo = () => {},
+    onredo = () => null,
+    onrestore,
     onreload = () => {},
     onpreview = () => {},
     onsubmit = () => {},
@@ -123,6 +126,7 @@
     showOutputTab = true,
     tabCommands = true,
     onterminal,
+    onagent,
     dimmed = false,
     commandZone = "results",
     columnFilters = new Map(),
@@ -155,7 +159,12 @@
     onedits?: (edits: PendingEdits, at: RowRange | null) => void;
     // Ultimo paso deshacible (para saber a donde llevar el grid al deshacer).
     lastEditStep?: EditStep | null;
+    canRedo?: boolean;
     onundo?: () => void;
+    // Rehace lo ultimo deshecho y dice donde; null si no habia.
+    onredo?: () => EditStep | null;
+    // Con esto, lo ultimo que se guardo se puede devolver.
+    onrestore?: () => void;
     // Vuelve a ejecutar la consulta del resultado (misma pagina).
     onreload?: () => void;
     onpreview?: () => void;
@@ -221,6 +230,8 @@
     // Con esto, al final de la fila el icono de la terminal (solo el del
     // grupo de arriba a la derecha): la abre, como Ctrl+T.
     onterminal?: () => void;
+    // Junto a ella, el agente: con su nombre, para que se sepa que esta.
+    onagent?: () => void;
     // Un grupo sin el foco: su carpeta elegida en gris, no en acento.
     dimmed?: boolean;
     // Donde responden los atajos del grid: una tabla abierta en un grupo del
@@ -338,6 +349,13 @@
       onnotice($t("results.selectRowsToDelete"));
       return;
     }
+    // Todas ya marcadas: se les quita la marca, sin tocar sus otros cambios.
+    const chosen = ranges.flatMap(({ minRow, maxRow }) => Array.from({ length: maxRow - minRow + 1 }, (_, index) => minRow + index));
+    if (chosen.every((row) => edits.deleted.has(row))) {
+      const deleted = new Set([...edits.deleted].filter((row) => !chosen.includes(row)));
+      onedits({ ...edits, deleted }, { minRow: Math.min(...chosen), maxRow: Math.max(...chosen), minCol: 0, maxCol: lastCol });
+      return;
+    }
     // Varios rangos (Ctrl+clic en filas salteadas): se marcan todas sus
     // filas en un solo paso de deshacer.
     const fullRanges = ranges.map((range) => ({ ...range, minCol: 0, maxCol: lastCol }));
@@ -387,6 +405,39 @@
   }
 
   const canRevert = $derived(lastEditStep !== null);
+
+  // Con el borrador vacio, deshacer ofrece devolver lo ultimo guardado.
+  function undoOrRestore() {
+    if (canRevert) void revertChanges();
+    else if (pending === 0) onrestore?.();
+  }
+
+  // A la celda que hay que corregir, con el foco en ella.
+  export async function goToCell(row: number, col: number) {
+    const at = { minRow: row, maxRow: row, minCol: col, maxCol: col };
+    await grid?.reveal(at);
+    grid?.flash(at);
+    grid?.goToCell(row, col);
+  }
+
+  async function redoChanges() {
+    const step = onredo();
+    if (!step?.at) return;
+    await tick();
+    await grid?.reveal(step.at);
+    grid?.flash(step.at);
+  }
+
+  // Los botones de la barra devuelven el foco a la grilla: si no, el Ctrl+Z
+  // siguiente no llega a ella.
+  function fromToolbar(run: () => void) {
+    return () => {
+      run();
+      void tick().then(() => {
+        if (document.activeElement?.closest(".toolbar-group") || document.activeElement === document.body) grid?.focusCell();
+      });
+    };
+  }
 
   // Ctrl+V: el bloque del portapapeles se vuelve cambios pendientes (un solo
   // paso de deshacer). Las filas que falten se crean y aparecen con su
@@ -447,7 +498,6 @@
 
   // Para el comando find con el resultado como zona activa (Workspace).
   export function toggleFind() {
-
     if (showingResult) openFind();
   }
 
@@ -641,7 +691,9 @@
   function inGrid(run: () => void) {
     return () => {
       const active = document.activeElement;
-      if (!gridScroll || !active || !gridScroll.contains(active) || active.closest("input, textarea")) return false;
+      if (!gridScroll || !active || active.closest("input, textarea")) return false;
+      const toolbar = active.closest(".result-toolbar");
+      if (!gridScroll.contains(active) && !(toolbar && paneRoot?.contains(toolbar))) return false;
       run();
     };
   }
@@ -650,9 +702,8 @@
     registerCommands(commandZone, {
       "add-result-row": inGrid(addNewRow),
       "delete-result-rows": inGrid(deleteSelectedRows),
-      "revert-result-changes": inGrid(() => {
-        if (canRevert) void revertChanges();
-      }),
+      "revert-result-changes": inGrid(undoOrRestore),
+      "redo-result-changes": inGrid(() => void redoChanges()),
       "submit-result-changes": inGrid(() => {
         if (pending > 0) onsubmit();
       }),
@@ -789,6 +840,17 @@
         >
           <Icon iconNode={TERMINAL_ICON} size={14} aria-hidden="true" />
         </button>
+        {#if onagent}
+          <button
+            type="button"
+            class="strip-agent"
+            data-no-zone-focus
+            use:tooltip={{ label: $t("agent.ask"), shortcut: shortcutKeys("open-agent") }}
+            onclick={onagent}
+          >
+            <Bot size={14} aria-hidden="true" />{$t("agent.ask")}
+          </button>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -827,15 +889,24 @@
             label={$t("results.deleteRows")}
             shortcut={shortcutKeys("delete-result-rows")}
             disabled={!editable || gridSelection === null}
-            onclick={deleteSelectedRows}
+            onclick={fromToolbar(deleteSelectedRows)}
           />
           <ToolbarButton
             icon={Undo2}
-            label={$t("results.undo")}
+            label={$t(canRevert || !onrestore ? "results.undo" : "results.undoSaved")}
             shortcut={shortcutKeys("revert-result-changes")}
-            disabled={!canRevert || isExecuting}
-            onclick={() => void revertChanges()}
+            disabled={(!canRevert && !(onrestore && pending === 0)) || isExecuting}
+            onclick={fromToolbar(undoOrRestore)}
           />
+          {#if canRedo}
+            <ToolbarButton
+              icon={Redo2}
+              label={$t("shortcuts.redo-result-changes.label")}
+              shortcut={shortcutKeys("redo-result-changes")}
+              disabled={isExecuting}
+              onclick={fromToolbar(() => void redoChanges())}
+            />
+          {/if}
         </div>
         <div class="toolbar-group">
           <ToolbarButton
@@ -916,6 +987,7 @@
           current={findCurrent}
           capped={findResult.capped}
           error={findResult.error}
+          partial={result?.type === "resultSet" && result.truncated ? result.rows.length : null}
           onnext={() => stepFind(1)}
           onprevious={() => stepFind(-1)}
           onclose={closeFind}
@@ -1022,6 +1094,7 @@
             oncommitcell={commitCell}
             onfillcells={fillSelectedCells}
             oneditblocked={onnotice}
+            ondeleterows={deleteSelectedRows}
             onselectionchange={(range) => (gridSelection = range)}
             onselectionsummary={(summary) => (selectionSummary = summary)}
             copyFormat={$copySettings.format}
@@ -1332,6 +1405,29 @@
      sobre esa linea para que la elegida la tape; los margenes negativos lo
      compensan. Las zonas reservadas no toman clics. */
   /* El icono de la terminal, al final de la fila. */
+  .strip-agent {
+    display: flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    gap: var(--space-1);
+    height: 1.75rem;
+    margin-right: var(--space-2);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .strip-agent:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
   .strip-terminal {
     display: grid;
     width: 1.75rem;

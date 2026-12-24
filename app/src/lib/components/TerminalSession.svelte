@@ -177,6 +177,9 @@
     term = new Terminal({
       scrollback: 5000,
       cursorBlink: false,
+      // Los grises de un CLI, legibles sobre cualquier tema. xterm exige la
+      // mitad al texto atenuado, y con el se pinta lo que escribio el usuario.
+      minimumContrastRatio: task.kind === "agent" ? 9 : 4.5,
       fontFamily: FONT_FAMILY,
       fontSize: 13,
     });
@@ -213,7 +216,11 @@
     // Solo lo que se escribe: ni las flechas, ni el foco o el raton, que
     // tambien llegan por onData.
     if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection.ontyping?.());
-    opened.onData((data) => void writeTerminal(id, data).catch(() => {}));
+    opened.onData((data) => {
+      // Ctrl+Z suspenderia el CLI sin un shell que lo reanude: se quedaria muerto.
+      if (task.kind === "agent" && data === "\x1a") return;
+      void writeTerminal(id, data).catch(() => {});
+    });
     opened.onBinary((data) => void writeTerminal(id, data, true).catch(() => {}));
     opened.attachCustomKeyEventHandler(clipboardKeys);
     observer = new ResizeObserver(() => refit.set(undefined));

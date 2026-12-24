@@ -69,6 +69,7 @@
     resultEdits,
     commitResultEdits,
     undoResultEdit,
+    redoResultEdit,
     clearResultPendingEdits,
   } from "$lib/stores/resultEdits";
   import type {
@@ -478,6 +479,16 @@
   let terminalStart = $state<SessionTask>({ kind: "shell" });
   let terminalQuiet = $state(false);
 
+  // Con un agente abierto lleva a el; si no, se elige uno.
+  function askAgent() {
+    if (!terminalView?.showAgent()) {
+      agentPickerOpen = true;
+      return;
+    }
+    openTerminal();
+    void tick().then(() => terminalView?.focus());
+  }
+
   // Una sesion nueva de lo que sea: con la terminal ya cargada se agrega a
   // las suyas, a la vista o no; si no, es la primera al abrirse.
   function openSession(task: SessionTask) {
@@ -541,6 +552,23 @@
     const { page, result, totalRows } = executionForConsole($queryConsoles, key);
     if (!pane || result?.type !== "resultSet") return "That tab is not a grid in sight.";
     if (action === "undo") return pane.undo() ? null : "There is nothing to undo.";
+    if (action === "redo") return redoResultEdit(key) ? null : "There is nothing to redo.";
+    if (action === "restore") {
+      if (pendingEditsCount(key) > 0) return "There are unapplied changes in the grid: apply or discard them first.";
+      if (await resultChanges.openRestore(key)) {
+        // Responde cuando el usuario decide: antes no hay nada devuelto.
+        const put = await new Promise<boolean>((resolve) => {
+          let stop = () => {};
+          stop = resultChanges.preview.subscribe((value) => {
+            if (value && !value.dismiss) return;
+            resolve(value !== null);
+            queueMicrotask(() => stop());
+          });
+        });
+        return put ? null : "The user cancelled in the dialog: nothing was put back, the saved values stay.";
+      }
+      return "The last save cannot be put back: only edits of existing rows made in this session can.";
+    }
     if (action === "show_column") {
       const index = result.columns.findIndex(({ name }) => name.toLowerCase() === column?.toLowerCase());
       if (index < 0) return "That column is not in the grid.";
@@ -563,7 +591,7 @@
 
   function proposedBy(key: string) {
     const agent = liveData.proposed(key);
-    return agent && { agent, profile: activeProfile ?? null };
+    return agent && { agent, profile: activeProfile ?? null, shared: liveData.shared(key) };
   }
   const agentConnection: AgentConnection = {
     ontyping: () => liveData.typing(),
@@ -628,7 +656,7 @@
       "new-database-terminal": () => openSession({ kind: "database" }),
       "open-agent": () => {
         if (document.querySelector("dialog[open]")) return false;
-        agentPickerOpen = true;
+        askAgent();
       },
     }),
   );
@@ -820,13 +848,42 @@
     schema: () => logSchema,
     production: () => $isProduction,
     proposed: (key) => liveData.proposed(key) !== null,
-    applied: (key, affected) => liveData.applied(key, affected),
+    applied: (key, affected) => {
+      const { row, col } = lastEdited(key);
+      savedAt = { key, row, col };
+      liveData.applied(key, affected);
+    },
+    failed: (key, error) => liveData.failed(key, error.message),
+    saved: (affected, restore, restored) =>
+      notifySuccess(
+        restored ? $t("results.restored") : $t(affected === 1 ? "results.savedOne" : "results.savedOther", { count: $numberFormat.format(affected) }),
+        restore ? { label: $t("results.undoAction"), run: restore } : undefined,
+      ),
+    showCell: (key, row, col) => void (tableBodies[key] ?? resultPane)?.goToCell(row, col),
     notifyError,
-    reload: (key) => void reloadResult(key),
+    reload: (key) => void reloadResult(key).then(tick).then(focusSaved),
   });
+
+  // Guardar recarga la grilla, y la celda enfocada deja de existir: el foco
+  // vuelve a lo recien guardado, salvo que ya este en otra parte.
+  let savedAt: { key: string; row: number; col: number } | null = null;
+  function lastEdited(key: string) {
+    const at = editStateFor($resultEdits, key).history.at(-1)?.at;
+    return { row: at?.minRow ?? 0, col: at?.minCol ?? 0 };
+  }
+  function focusSaved() {
+    if (!savedAt || document.querySelector("dialog[open]")) return;
+    const { key, row, col } = savedAt;
+    savedAt = null;
+    const { result } = executionForConsole($queryConsoles, key);
+    if (result?.type !== "resultSet" || result.rows.length === 0) return;
+    if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('[role="grid"], [role="toolbar"], .trail')) return;
+    void (tableBodies[key] ?? resultPane)?.goToCell(Math.min(row, result.rows.length - 1), col);
+  }
   const preview = resultChanges.preview;
   const applyingChanges = resultChanges.applying;
   const applyError = resultChanges.error;
+  const restorable = resultChanges.restorable;
   const discardPrompt = resultChanges.discardPrompt;
   const prepareResultEditing = resultChanges.prepare;
   const pendingEditsCount = resultChanges.pendingCount;
@@ -1106,7 +1163,9 @@
   // + de la fila de un grupo: una consola nueva en ese grupo.
   function newConsoleIn(group: string) {
     if (editorLayout && editorLayout.focus !== group) setEditorGroups(profileId, { ...editorLayout, focus: group });
-    createQueryConsole(profileId);
+    const id = createQueryConsole(profileId);
+    // El cursor en ella: si no, lo siguiente que se escribe vuelve a pulsar +.
+    void tick().then(() => focusTab(id));
   }
 
   // Ctrl+Alt+M con el foco en el editor: una consola que no se ve pasa a un
@@ -1606,6 +1665,7 @@
             {#if live}
               <DataTrail
                 {live}
+                shared={live.proposal !== null && edit.edits !== EMPTY_EDITS && liveData.shared(item.id)}
                 pending={pendingCount(edit.edits)}
                 deleting={edit.edits.deleted.size}
                 inserting={edit.edits.inserted.length}
@@ -1641,6 +1701,9 @@
               onedits={(edits, at) => commitResultEdits(item.id, edits, at)}
               lastEditStep={edit.history.at(-1) ?? null}
               onundo={() => undoResultEdit(item.id)}
+              canRedo={edit.undone.length > 0}
+              onredo={() => redoResultEdit(item.id)}
+              onrestore={$restorable.has(item.id) ? () => void resultChanges.openRestore(item.id) : undefined}
               onreload={() => void reloadResult(item.id)}
               outputLog={$executionLog[item.id] ?? []}
               consoleRunning={view.isExecuting}
@@ -1725,6 +1788,8 @@
       {#key liveExecution.pendingConfirmation}
         <ExecutionGuard
           count={liveExecution.pendingConfirmation.script?.statements.length ?? 1}
+          statement={liveExecution.pendingConfirmation.statement}
+          sql={liveExecution.pendingConfirmation.script?.statements.join("\n") ?? liveExecution.pendingConfirmation.sql}
           production={$isProduction}
           oncancel={() => cancelPendingExecution(resultConsole.id)}
           onconfirm={() => confirmPendingExecution(resultConsole.id)}
@@ -1768,6 +1833,7 @@
         {terminalActive}
         tiles={resultConsole && !reading ? resultTiles : undefined}
         onterminal={resultConsole && !reading ? undefined : () => openTerminal()}
+        onagent={resultConsole && !reading ? undefined : askAgent}
       />
       {#snippet resultTiles()}
         {#if resultLayout}
@@ -1831,6 +1897,9 @@
             onedits={(edits, at) => commitResultEdits(key, edits, at)}
             lastEditStep={edit.history.at(-1) ?? null}
             onundo={() => undoResultEdit(key)}
+            canRedo={edit.undone.length > 0}
+            onredo={() => redoResultEdit(key)}
+            onrestore={$restorable.has(key) ? () => void resultChanges.openRestore(key) : undefined}
             onreload={() => void reloadResult(key)}
             outputLog={$executionLog[consoleId] ?? []}
             consoleRunning={liveExecution.isExecuting}
@@ -1862,6 +1931,7 @@
             onnotice={notifyError}
                 tabCommands={group === layout.focus}
             onterminal={group === cornerGroup(layout.tree, "right") ? () => openTerminal() : undefined}
+            onagent={group === cornerGroup(layout.tree, "right") ? askAgent : undefined}
             dimmed={resultGrouped && group !== layout.focus}
           />
         {/if}
@@ -1957,8 +2027,8 @@
     columns={exportSource.result.columns}
     rows={exportSource.result.rows}
     tableName={exportSource.tableName}
-    initialFormat={$copySettings.format}
-    initialHeaders={$copySettings.headers}
+    initialFormat={$copySettings.format === "tsv" ? "csv" : $copySettings.format}
+    initialHeaders={true}
     onexported={(summary) => onExported(consoleId, summary)}
     oncopied={(count) =>
       notifySuccess(
@@ -1975,13 +2045,20 @@
   <ChangesPreview
     statements={current.statements}
     changes={current.changes}
+    labels={current.labels}
+    restore={current.restore}
+    table={current.target.table}
     applying={$applyingChanges}
     error={$applyError}
     dismiss={current.dismiss}
     production={$isProduction}
-    proposal={proposedBy(current.consoleId)}
+    proposal={current.restore ? null : proposedBy(current.consoleId)}
     onapply={() => void submitChanges(current.consoleId, true)}
-    onclose={resultChanges.closePreview}
+    onclose={() => {
+      resultChanges.closePreview();
+      if (!savedAt) savedAt = { key: current.consoleId, ...lastEdited(current.consoleId) };
+      void tick().then(focusSaved);
+    }}
   />
 {/if}
 
@@ -1994,6 +2071,10 @@
       <TriangleAlert size={14} class="notice-icon" aria-hidden="true" />
     {/if}
     <span>{current.message}</span>
+    {#if current.action}
+      {@const { label, run } = current.action}
+      <button type="button" class="notice-action" onclick={() => { dismissNotice(current.id); run(); }}>{label}</button>
+    {/if}
     <button type="button" class="notice-close" aria-label={$t("workspace.notice.close")} onclick={() => dismissNotice(current.id)}>
       <X size={12} aria-hidden="true" />
     </button>
@@ -2344,6 +2425,19 @@
   .notice span {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .notice-action {
+    flex: none;
+    padding: 2px var(--space-2);
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .notice-close {

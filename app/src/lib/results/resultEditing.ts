@@ -1,5 +1,6 @@
 import { invoke } from "$lib/backend";
 import type { QueryRow } from "$lib/types";
+import { localValue } from "./localFormats";
 
 // Edicion del resultado desde el grid. Los cambios se acumulan como
 // pendientes (nada toca la base) hasta que el usuario los aplica; el
@@ -65,10 +66,10 @@ export function resolveCell(input: CellInput, column: EditableColumn, isNewRow: 
 // NULL y `'NULL'` es el texto NULL; en cualquier otra, el texto tal cual.
 export function typedCell(text: string): CellInput {
   return (column) => {
-    if (!column.nullable) return { kind: "text", value: text };
+    if (!column.nullable) return { kind: "text", value: localValue(text, column.dataType) };
     if (/^null$/i.test(text)) return { kind: "null" };
     if (/^'null'$/i.test(text)) return { kind: "text", value: text.slice(1, -1) };
-    return { kind: "text", value: text };
+    return { kind: "text", value: localValue(text, column.dataType) };
   };
 }
 
@@ -199,14 +200,15 @@ export function revert(edits: PendingEdits, rowCount: number, range: RowRange | 
 
 // --- Hacia el backend ---------------------------------------------------
 
-interface ColumnValue {
+export interface ColumnValue {
   column: string;
   value: CellValue;
 }
 
 export interface ResultChanges {
   deletes: ColumnValue[][];
-  updates: { key: ColumnValue[]; set: ColumnValue[] }[];
+  // `was`: lo que mostraba la grilla en las columnas de `set`.
+  updates: { key: ColumnValue[]; set: ColumnValue[]; was: ColumnValue[] }[];
   inserts: ColumnValue[][];
 }
 
@@ -221,24 +223,51 @@ export function buildChanges(edits: PendingEdits, info: ResultEditInfo, rows: re
   const updates = [...edits.updates]
     .filter(([row]) => !edits.deleted.has(row))
     .sort(([a], [b]) => a - b)
-    .map(([row, cols]) => ({
-      key: keyOf(row),
-      set: [...cols]
-        .sort(([a], [b]) => a - b)
-        .flatMap(([col, value]) => {
-          const column = info.columns[col];
-          return column ? [{ column: column.name, value }] : [];
-        }),
-    }));
+    .map(([row, cols]) => {
+      const cells = [...cols].sort(([a], [b]) => a - b).filter(([col]) => info.columns[col]);
+      return {
+        key: keyOf(row),
+        set: cells.map(([col, value]) => ({ column: info.columns[col]!.name, value })),
+        was: cells.map(([col]) => ({ column: info.columns[col]!.name, value: originalValue(rows[row][col]) })),
+      };
+    });
   const inserts = edits.inserted.map((values) =>
     values.flatMap((value, col) => {
       const column = info.columns[col];
       // Las generadas nunca se escriben; las demas van aunque sean DEFAULT
-      // (el backend omite las DEFAULT del INSERT).
-      return column && !column.generated ? [{ column: column.name, value }] : [];
+      // (el backend omite las DEFAULT del INSERT). Un NULL en una obligatoria
+      // es que nadie la lleno: se omite, y la completa la base si sabe.
+      if (!column || column.generated) return [];
+      return [{ column: column.name, value: value.kind === "null" && !column.nullable ? { kind: "default" as const } : value }];
     }),
   );
   return { deletes, updates, inserts };
+}
+
+// Como llamar a una fila: lo que la nombra (un nombre, un titulo) o, si no
+// hay, el primer texto corto; y siempre su clave.
+export function rowLabels(edits: PendingEdits, info: ResultEditInfo, rows: readonly QueryRow[]): { deletes: string[]; updates: string[] } {
+  const texts = info.columns.flatMap((column, col) => (column && /char|text/i.test(column.dataType) && !info.keyColumns.includes(column.name) ? [col] : []));
+  const naming = texts.find((col) => /nom|name|titul|title|descri|asunto|subject/i.test(info.columns[col]!.name)) ?? texts[0];
+  const keys = info.keyColumns.map((key) => info.columns.findIndex((column) => column?.name.toLowerCase() === key.toLowerCase()));
+  const label = (row: number) => {
+    const key = keys.map((col, index) => `${info.keyColumns[index]} ${rows[row][col] ?? ""}`).join(", ");
+    const name = naming === undefined ? null : rows[row][naming]?.trim();
+    return name && name.length <= 60 ? `${name} (${key})` : key;
+  };
+  return {
+    deletes: [...edits.deleted].sort((a, b) => a - b).map(label),
+    updates: [...edits.updates.keys()].filter((row) => !edits.deleted.has(row)).sort((a, b) => a - b).map(label),
+  };
+}
+
+// Lo contrario de lo que se aplico, para devolverlo. Solo ediciones: una fila
+// borrada o nueva no vuelve igual (su clave la pone la base).
+export function inverseOf(changes: ResultChanges): ResultChanges | null {
+  if (changes.deletes.length > 0 || changes.inserts.length > 0 || changes.updates.length === 0) return null;
+  const same = (a: ColumnValue, b: ColumnValue) => a.column.toLowerCase() === b.column.toLowerCase();
+  if (changes.updates.some(({ key, set }) => set.some((item) => item.value.kind === "default" || key.some((part) => same(part, item))))) return null;
+  return { deletes: [], inserts: [], updates: changes.updates.map(({ key, set, was }) => ({ key, set: was, was: set })) };
 }
 
 export interface ChangeError {
