@@ -210,7 +210,9 @@ export interface ExecutionFlow {
   // La consulta de una pestaña de tabla (SELECT con sus filtros). Devuelve el
   // error del filtro, null si salio bien, o undefined si no llego a correr
   // (otra ejecucion en curso, cambios sin descartar o una confirmacion).
-  table(consoleId: string, sql: string): Promise<string | null | undefined>;
+  // `isolated`: el paso de una pestaña de datos, que se lee en su propia
+  // conexion y es otra consulta (sin los filtros de los encabezados).
+  table(consoleId: string, sql: string, isolated?: boolean): Promise<string | null | undefined>;
   // El total de filas de la consulta del resultado (COUNT(*)), con su
   // registro en la Salida; null si no se pudo.
   count(key: string): Promise<number | null>;
@@ -591,16 +593,16 @@ export function createExecutionFlow(
     // Los filtros se ejecutan mientras se arman. Un filtro con error no
     // borra lo que se estaba viendo: el error queda al lado de los filtros
     // y en la Salida. Los del embudo se conservan: son las mismas columnas.
-    async table(consoleId, sql) {
+    async table(consoleId, sql, isolated = false) {
       if (!(await view.confirmDiscard(view.replaceableKeys(consoleId))) || !beginQueryExecution(consoleId)) {
         return undefined;
       }
-      setQuerySort(consoleId, []);
+      if (!isolated) setQuerySort(consoleId, []);
       const startedAt = Date.now();
       const started = performance.now();
       const { response, cancelled } = await session.run(consoleId, sql, null, {
         ...firstPage(consoleId),
-        filters: serverFilters(consoleId),
+        ...(isolated ? { isolated } : { filters: serverFilters(consoleId) }),
       });
       if (response.type !== "completed") {
         applyResponse(consoleId, sql, response, false);
@@ -619,6 +621,7 @@ export function createExecutionFlow(
         stopQueryExecution(consoleId);
         return error;
       }
+      if (isolated) resetHeaders(consoleId, true);
       applyResponse(consoleId, sql, response, false);
       view.showTab(consoleId, response.result.type === "resultSet" ? consoleId : OUTPUT_TAB);
       view.dropUnpinned(consoleId);

@@ -47,6 +47,7 @@ export function createAgentWorkspace(options: {
   // Cambios sin aplicar en una pestaña de resultado.
   pendingChanges: (key: string) => number;
   prompts: AgentPrompts;
+  data?: AgentWorkspace["data"];
   view?: ViewPort;
 }): AgentWorkspace {
   const { profileId } = options;
@@ -153,6 +154,7 @@ export function createAgentWorkspace(options: {
     confirmWrite: options.prompts.confirmWrite,
     shareRows: options.prompts.shareRows,
     surfaces,
+    data: options.data,
     loadCharts: () => import("$lib/report/chart"),
   };
 }

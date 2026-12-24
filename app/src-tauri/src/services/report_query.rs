@@ -5,8 +5,8 @@
 use crate::services::agent_bridge::AgentError;
 use crate::services::agent_query::{database_error, unbound};
 use crate::services::query_execution::{
-    AGENT_LIMITS, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT, ExecuteQueryResponse, Origin,
-    PageRequest, UNREADABLE, execute, isolated,
+    AGENT_LIMITS, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT, ExecuteQueryResponse,
+    MAX_QUERY_ROW_LIMIT, Origin, PageRequest, UNREADABLE, execute, isolated,
 };
 use crate::state::{AppState, RunningQuery};
 use khipu_driver_core::{
@@ -33,6 +33,9 @@ pub(crate) struct DatasetRequest {
     /// La conexion para la que se arma: con otra no corre.
     generation: u64,
     execution_id: String,
+    /// Mas filas que las de un reporte: resaltar compara con las de la grilla.
+    #[serde(default)]
+    limit: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -95,9 +98,15 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             };
         }
     };
+    let rows = request
+        .limit
+        .unwrap_or(DEFAULT_QUERY_ROW_LIMIT)
+        .clamp(1, MAX_QUERY_ROW_LIMIT);
+    let mut limits = AGENT_LIMITS;
+    limits.rows.max_rows = rows;
     let page = PageRequest {
         offset: 0,
-        page_size: DEFAULT_QUERY_ROW_LIMIT,
+        page_size: rows,
         sort: Vec::new(),
         filters: Vec::new(),
         isolated: true,
@@ -105,7 +114,7 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
     let execution_id = request.execution_id;
     let origin = Origin::Read {
         generation: Some(request.generation),
-        limits: AGENT_LIMITS,
+        limits,
         execution_id: Some(execution_id.clone()),
     };
     let response = execute(state, window, &sql, Some(page), origin).await;

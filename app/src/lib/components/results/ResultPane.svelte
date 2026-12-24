@@ -126,6 +126,8 @@
     columnFilters = new Map(),
     onfilterchange = () => {},
     loadColumnValues,
+    markedRows = null,
+    compare = false,
     ondetach,
   }: {
     isExecuting: boolean;
@@ -229,6 +231,9 @@
     // Los valores del embudo en todo el resultado (la base); null: se
     // cuentan los de las filas cargadas.
     loadColumnValues?: (column: number) => Promise<ValueCount[] | null>;
+    // Filas resaltadas y, con cambios propuestos, lo anterior en cada celda.
+    markedRows?: ReadonlySet<number> | null;
+    compare?: boolean;
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
 
@@ -409,6 +414,21 @@
   let findCurrent = $state(-1);
   let findResult = $state<FindResult>({ matches: [], error: null, capped: false });
   let findBar = $state<ReturnType<typeof FindBar>>();
+
+  // Las filas que toca la seleccion, para el agente («estas»).
+  export function selectedRows(): number[] {
+    const chosen = new Set<number>();
+    for (const range of grid?.selectedRanges() ?? []) {
+      for (let row = range.minRow; row <= Math.min(range.maxRow, rows.length - 1); row++) if (!hiddenRows?.has(row)) chosen.add(row);
+    }
+    return [...chosen];
+  }
+
+  export async function reveal(range: RowRange) {
+    await tick();
+    await grid?.reveal(range);
+    grid?.flash(range);
+  }
 
   // Para el comando find con el resultado como zona activa (Workspace).
   export function toggleFind() {
@@ -996,6 +1016,8 @@
             findMatches={findOpen ? findResult.matches : []}
             findCurrent={findOpen ? findCurrent : -1}
             {hiddenRows}
+            {markedRows}
+            {compare}
             {filteredColumns}
             onfilter={openColumnFilter}
             {sort}

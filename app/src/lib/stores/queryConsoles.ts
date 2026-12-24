@@ -37,14 +37,19 @@ export interface QueryConsole {
   // tabla a pantalla completa, sin editor, con filtros WHERE / ORDER BY. En
   // una consola o un archivo es null.
   table: TableTab | null;
-  // Pestaña de un reporte o una explicacion del agente. Su contenido es de
-  // report/surfaces.ts; no se conserva al cerrar la app.
-  surface?: "report" | "explanation";
+  // Pestaña de un reporte o una explicacion del agente (su contenido es de
+  // report/surfaces.ts) o de filas con las que se trabaja (data/liveData.ts); no se conserva al cerrar la app.
+  surface?: "report" | "explanation" | "data";
 }
 
 // Con editor y resultados: ni tabla ni reporte.
 export function isSqlConsole(item: QueryConsole): boolean {
   return !item.table && !item.surface;
+}
+
+// Con su propia grilla en el editor: una tabla o una pestaña de datos.
+export function hasOwnGrid(item: QueryConsole): boolean {
+  return !!item.table || item.surface === "data";
 }
 
 export interface TableTab {

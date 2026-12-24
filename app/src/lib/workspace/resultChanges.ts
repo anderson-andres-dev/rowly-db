@@ -3,7 +3,7 @@
 // del SQL y aplicarlo. El borrador es de stores/resultEdits y el resultado de
 // stores/queryConsoles: aqui solo vive lo efimero de la vista previa.
 //
-// En produccion nada se aplica sin ver antes el SQL: aplicar desde la vista
+// En produccion, o si lo propuso el agente, nada se aplica sin ver antes el SQL: aplicar desde la vista
 // previa confirma, y el backend lo vuelve a exigir (apply_result_changes).
 
 import { get, writable, type Readable } from "svelte/store";
@@ -54,6 +54,8 @@ export interface ChangesView {
   // Prefijo de las entradas "query" de la Salida.
   schema(): string;
   production(): boolean;
+  // El borrador lo propuso el agente: nunca se aplica sin ver antes el SQL.
+  proposed?(key: string): boolean;
   notifyError(error: unknown): void;
   // Recarga el resultado tras aplicar: trae ids generados, defaults y lo que
   // haya cambiado un trigger.
@@ -200,7 +202,7 @@ export function createResultChanges(
     // aplicar desde ella confirma.
     async submit(key, confirmed = false) {
       if (blockedByInvalidValues(consoleOfKey(key))) return;
-      if (view.production() && !confirmed) {
+      if ((view.production() || view.proposed?.(key)) && !confirmed) {
         void openPreview(key);
         return;
       }

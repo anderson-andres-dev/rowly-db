@@ -8,7 +8,7 @@
   import { tabScroll } from "$lib/tabScroll";
   import { tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { ChartBar, CircleCheck, FileCode, Plus, SquareTerminal, Table, TriangleAlert, Workflow, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
@@ -31,7 +31,7 @@
   import AgentPicker from "$lib/components/AgentPicker.svelte";
   import Loader from "$lib/components/Loader.svelte";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
-  import { surfaces } from "$lib/report/reports";
+  import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
   import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
@@ -47,6 +47,8 @@
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ParametersDialog from "$lib/components/ParametersDialog.svelte";
   import ChangesPreview from "$lib/components/results/ChangesPreview.svelte";
+  import DataTrail from "$lib/components/results/DataTrail.svelte";
+  import { createLiveData } from "$lib/data/liveData";
   import ExportDialog, { type ExportSummary } from "$lib/components/results/ExportDialog.svelte";
   import TableFilters from "$lib/components/results/TableFilters.svelte";
   import { copySettings } from "$lib/stores/copyFormat";
@@ -67,6 +69,7 @@
     resultEdits,
     commitResultEdits,
     undoResultEdit,
+    clearResultPendingEdits,
   } from "$lib/stores/resultEdits";
   import type {
     CatalogColumn,
@@ -81,7 +84,9 @@
     ensureQueryConsole,
     executionForConsole,
     isQueryConsoleDirty,
+    hasOwnGrid,
     isSqlConsole,
+    openSurfaceConsole,
     queryConsoles,
     reorderQueryConsoles,
     setTableFilters,
@@ -325,7 +330,7 @@
         action: () => startRename(item.id, item.title),
       },
       // Una pestaña de tabla no tiene nada que guardar.
-      ...(item.surface
+      ...(item.surface && item.surface !== "data"
         ? [
             {
               label: $t("common.save"),
@@ -499,6 +504,34 @@
   let agentPickerOpen = $state(false);
   const agentPrompts = createAgentPrompts();
   const agentPrompt = agentPrompts.current;
+  // Las filas con las que se trabaja con el (lib/data/liveData.ts).
+  const liveData = createLiveData({
+    flow: () => executions,
+    engine: () => $activeEngine,
+    read: (sql, limit, signal) => readFrom($databaseExplorer?.context.generation ?? null, limit)(sql, {}, signal),
+    openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
+    focusTab: (id) => {
+      if (!typing()) activateQueryConsole(profileId, id);
+    },
+    tableSql: (id) => {
+      const table = consoles.find((item) => item.id === id)?.table;
+      return executionForConsole($queryConsoles, id).resultSql ?? (table ? tableSql(table, quoteIdentifier) : "");
+    },
+    selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
+    reveal: (key, range) => void tick().then(() => tableBodies[key]?.reveal(range)),
+  });
+  const liveTabs = liveData.tabs;
+  onDestroy(liveData.destroy);
+
+  async function goToStep(id: string, index: number) {
+    const error = await liveData.goTo(id, index);
+    if (error) notifyError(error);
+  }
+
+  function proposedBy(key: string) {
+    const agent = liveData.proposed(key);
+    return agent && { agent, profile: activeProfile ?? null };
+  }
   const agentConnection: AgentConnection = {
     handle: createAgentActions(
       createAgentWorkspace({
@@ -508,6 +541,11 @@
         results: () => executions,
         pendingChanges: (key) => pendingEditsCount(key),
         prompts: agentPrompts,
+        data: {
+          ...liveData,
+          selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
+          pending: (key) => pendingEditsCount(key),
+        },
         view: {
           terminalOpen: () => terminalActive,
           historyOpen: () => historyOpen,
@@ -594,7 +632,7 @@
       }),
       "save-query-console": whenIdle(() => {
         const item = activeConsole;
-        if (item?.surface) return saveReport(item.id);
+        if (item?.surface && item.surface !== "data") return saveReport(item.id);
         if (!item || !isSqlConsole(item)) return false;
         void files.save(item);
       }),
@@ -688,7 +726,7 @@
   $effect(() => {
     const cleanupEditor = registerCommand("find", "editor", () => {
       // Una tabla enfocada en su grupo: buscar en su grid.
-      if (activeConsole?.table) {
+      if (activeConsole && hasOwnGrid(activeConsole)) {
         const body = tableBodies[activeConsole.id];
         if (!body) return false;
         body.toggleFind();
@@ -746,6 +784,7 @@
     number: (value) => $numberFormat.format(value),
     schema: () => logSchema,
     production: () => $isProduction,
+    proposed: (key) => liveData.proposed(key) !== null,
     notifyError,
     reload: (key) => void reloadResult(key),
   });
@@ -773,7 +812,10 @@
     defaultPageSize: () => $defaultPageSize,
     showTab: selectTab,
     shownTab,
-    resultReady: prepareResultEditing,
+    resultReady: (key, sql, result) => {
+      prepareResultEditing(key, sql, result);
+      liveData.resultReady(key);
+    },
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
     dropUnpinned: dropUnpinnedResults,
@@ -813,7 +855,7 @@
 
   // La tabla enfocada o la pestaña de resultado a la vista, como al paginar.
   function exportResults(): boolean {
-    const key = activeConsole?.table ? activeConsole.id : resultConsole ? viewKey : null;
+    const key = activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : resultConsole ? viewKey : null;
     if (key === null || executionForConsole($queryConsoles, key).result?.type !== "resultSet") return false;
     exportFor = key;
     return true;
@@ -852,7 +894,7 @@
   // Con una tabla enfocada, sus datos; si no, la pestaña elegida del
   // resultado.
   function stepPage(direction: 1 | -1): boolean {
-    const key = activeConsole?.table ? activeConsole.id : resultConsole ? viewKey : null;
+    const key = activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : resultConsole ? viewKey : null;
     if (key === null) return false;
     const target = executionForConsole($queryConsoles, key);
     if (target.isExecuting) return false;
@@ -1460,6 +1502,8 @@
                       <Loader size={12} label={$t("report.querying")} />
                     {:else if item.surface === "report"}
                       <ChartBar size={12} aria-hidden="true" />
+                    {:else if item.surface === "data"}
+                      <Table size={12} aria-hidden="true" />
                     {:else if item.surface}
                       <Workflow size={12} aria-hidden="true" />
                     {:else if item.table}
@@ -1506,21 +1550,36 @@
       {#snippet consoleBody(group: string)}
         {@const id = editorLayout?.selected[group] ?? activeId}
         {@const item = consoles.find((candidate) => candidate.id === id)}
-        {#if item?.surface}
+        {#if item?.surface && item.surface !== "data"}
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
               <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} oninsert={insertForAgent} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
             {/key}
           {/if}
-        {:else if item?.table}
+        {:else if item && hasOwnGrid(item)}
           <!-- Una tabla: sus datos en su grupo, con su constructor de
-               filtros. Sus atajos del grid responden con el foco en el
+               filtros; o una pestaña de datos, con sus pasos. Sus atajos del grid responden con el foco en el
                editor (commandZone). -->
           {@const view = executionForConsole($queryConsoles, item.id)}
           {@const edit = editStateFor($resultEdits, item.id)}
           {@const table = item.table}
+          {@const live = $liveTabs[item.id]}
           <div class="table-host">
+            {#if live}
+              <DataTrail
+                {live}
+                pending={pendingCount(edit.edits)}
+                deleting={edit.edits.deleted.size}
+                busy={view.isExecuting || $applyingChanges}
+                onstep={(index) => void goToStep(item.id, index)}
+                onsql={openReportSql}
+                onrow={(row) => void tableBodies[item.id]?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: Number.MAX_SAFE_INTEGER })}
+                onunmark={() => liveData.unmark(item.id)}
+                ondiscard={() => clearResultPendingEdits(item.id)}
+                onreview={() => void openChangesPreview(item.id)}
+              />
+            {/if}
             <ResultPane
               bind:this={tableBodies[item.id]}
               isExecuting={view.isExecuting}
@@ -1558,8 +1617,10 @@
               fileEncoding={fileEncoding(item)}
               onencodingchange={null}
               tableView
-              filters={tableFiltersBar}
-              filterCount={table.where ? table.conditions.filter((condition) => condition.column).length : 0}
+              markedRows={live?.mark?.rows ?? null}
+              compare={!!live?.proposal}
+              filters={table ? tableFiltersBar : undefined}
+              filterCount={table?.where ? table.conditions.filter((condition) => condition.column).length : 0}
               filterError={!!tableFilterError[item.id]}
               tabCommands={false}
               commandZone="editor"
@@ -1568,7 +1629,7 @@
               loadColumnValues={(column) => executions.columnValues(item.id, column)}
             />
             {#snippet tableFiltersBar()}
-              {#if $activeEngine}
+              {#if $activeEngine && table}
                 <TableFilters
                   filters={table}
                   columns={filterColumns(table, $catalogTables, view.result)}
@@ -1879,6 +1940,7 @@
     error={$applyError}
     dismiss={current.dismiss}
     production={$isProduction}
+    proposal={proposedBy(current.consoleId)}
     onapply={() => void submitChanges(current.consoleId, true)}
     onclose={resultChanges.closePreview}
   />

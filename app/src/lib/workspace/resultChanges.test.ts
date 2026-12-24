@@ -38,7 +38,7 @@ const RESULT = {
 let counter = 0;
 
 // Una pestaña con el resultado de SQL, editable, y `cell` cambiada en la fila 0.
-function fixture(options: { production?: boolean; cell?: [number, CellValue]; apply?: () => Promise<number> } = {}) {
+function fixture(options: { production?: boolean; proposed?: boolean; cell?: [number, CellValue]; apply?: () => Promise<number> } = {}) {
   const key = `changes-${++counter}`;
   finishQueryExecution(key, SQL, RESULT);
   resetResultEdits(key, SQL);
@@ -53,6 +53,7 @@ function fixture(options: { production?: boolean; cell?: [number, CellValue]; ap
     number: (value) => String(value),
     schema: () => "core",
     production: () => options.production ?? false,
+    proposed: () => options.proposed ?? false,
     notifyError: (error) => errors.push(error),
     reload: (reload) => reloaded.push(reload),
   };
@@ -150,5 +151,13 @@ describe("createResultChanges", () => {
       executionTimeMs: 1,
     } as unknown as QueryExecutionResult);
     expect(editStateFor(get(resultEdits), changes.key).info).toBeNull();
+  });
+
+  it("lo que propuso el agente no se aplica sin ver antes el SQL, sea o no produccion", async () => {
+    const { key, controller, applied, pending } = fixture({ proposed: true });
+    await controller.submit(key, false);
+    expect([applied.length, pending(), get(controller.preview)?.consoleId]).toEqual([0, 1, key]);
+    await controller.submit(key, true);
+    expect([applied.length, pending()]).toEqual([1, 0]);
   });
 });

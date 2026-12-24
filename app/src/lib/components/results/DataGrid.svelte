@@ -59,6 +59,8 @@
     findMatches = [],
     findCurrent = -1,
     hiddenRows = null,
+    markedRows = null,
+    compare = false,
     sort = [],
     sortable = false,
     onsort = () => {},
@@ -99,6 +101,10 @@
     findMatches?: FindMatch[];
     findCurrent?: number;
     hiddenRows?: ReadonlySet<number> | null;
+    // Filas que cumplen una condicion que pidio el agente, sin ocultar el resto.
+    markedRows?: ReadonlySet<number> | null;
+    // Cada celda cambiada enseña tambien lo que tenia: son cambios propuestos.
+    compare?: boolean;
     // Orden desde los encabezados (se aplica en la base, ver results/gridSort.ts):
     // criterios actuales, si la consulta lo admite, y el clic (Shift =
     // agregar criterio).
@@ -432,6 +438,8 @@
   //   commit: destello corto sobre la celda recien editada
   //   delete: pulso rojo sobre la fila marcada para eliminar
   //   copy:   contorno breve sobre lo copiado
+  // De lo que tenia una celda basta el principio: lo entero esta en el SQL.
+  const MAX_WAS = 80;
   type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy";
   interface GridEffect {
     id: number;
@@ -1425,7 +1433,7 @@
     return value.kind === "text" ? problemFor(col, value) : null;
   }
 
-  function paintCell(td: HTMLTableCellElement, value: CellValue, col: number, modified: boolean) {
+  function paintCell(td: HTMLTableCellElement, value: CellValue, col: number, modified: boolean, row = -1) {
     const parts = value.kind === "null" ? cellParts(null, col) : cellParts(value.kind === "text" ? value.value : "", col);
     // Un cambio que no encaja en su columna queda en rojo, con el motivo al
     // pasar el mouse: no hace falta esperar el error del servidor.
@@ -1440,6 +1448,11 @@
     // texto no debe seguir anunciándose como vacía, ni al revés.
     if (value.kind === "text" && value.value === "") td.setAttribute("aria-label", $t("grid.emptyString"));
     else td.removeAttribute("aria-label");
+    if (!modified || !compare || row < 0) return;
+    const was = document.createElement("del");
+    was.className = "was";
+    was.textContent = (rows[row]?.[col] ?? "NULL").slice(0, MAX_WAS) || "''";
+    td.append(was);
   }
 
   function applyEditsToDom() {
@@ -1463,7 +1476,7 @@
     for (const [key, cell] of wanted) {
       const td = cellElement(cell.row, cell.col);
       if (!td) continue; // su tanda todavia no se inserto: se parcha al llegar
-      paintCell(td, cell.value, cell.col, true);
+      paintCell(td, cell.value, cell.col, true, cell.row);
       patchedCells.set(key, cell);
     }
     for (const row of patchedRows) {
@@ -1482,6 +1495,7 @@
 
   $effect(() => {
     edits;
+    compare;
     // El motivo de las celdas en rojo, en el idioma nuevo.
     $t;
     untrack(applyEditsToDom);
@@ -1526,6 +1540,18 @@
     findMatches;
     findCurrent;
     untrack(applyFindToDom);
+  });
+
+  // Lo resaltado por el agente, igual: solo esas filas, y se vuelve a poner al
+  // montar un mosaico.
+  let markPatched = new Set<HTMLTableRowElement>();
+
+  $effect(() => {
+    const wanted = new Set<HTMLTableRowElement>();
+    for (const row of markedRows ?? []) for (const tr of untrack(() => rowElements(row))) wanted.add(tr);
+    for (const tr of wanted) tr.classList.add("row-marked");
+    for (const tr of markPatched) if (!wanted.has(tr)) tr.classList.remove("row-marked");
+    markPatched = wanted;
   });
 
   // Las franjas de lo ya montado, por la posicion visible (ver rowsHtml).
@@ -1702,6 +1728,7 @@
     // mosaico se parcha de nuevo desde los cambios pendientes.
     for (const td of findPatched) if (table.contains(td)) findPatched.delete(td);
     for (const tr of hiddenPatched) if (table.contains(tr)) hiddenPatched.delete(tr);
+    for (const tr of markPatched) if (table.contains(tr)) markPatched.delete(tr);
   }
 
   // Cambios pendientes, busqueda y filas ocultas sobre un mosaico recien
@@ -1722,7 +1749,7 @@
           if (col < cols.from || col >= cols.to) continue;
           const td = tr.cells[col - cols.from];
           if (!td) continue;
-          paintCell(td, value, col, true);
+          paintCell(td, value, col, true, row);
           patchedCells.set(`${row}:${col}`, { row, col });
         }
       }
@@ -1733,6 +1760,10 @@
       if (hiddenRows?.has(row)) {
         tr.classList.add("find-hidden");
         hiddenPatched.add(tr);
+      }
+      if (markedRows?.has(row)) {
+        tr.classList.add("row-marked");
+        markPatched.add(tr);
       }
     }
     if (findMatches.length === 0) return;
@@ -2374,6 +2405,7 @@
                     class="row-number"
                     class:deleted={edits.deleted.has(rowIndex)}
                     class:find-hidden={hiddenRows?.has(rowIndex)}
+                    class:marked={markedRows?.has(rowIndex)}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
                     {rowOffset + rowIndex + 1}
@@ -2907,7 +2939,7 @@
      Las celdas de datos son transparentes y dejan ver este fondo. Las
      franjas se pueden apagar en Ajustes (gridSettings): la clase zebra-odd
      queda en las filas y solo deja de pintarse. */
-  .data-grid.striped .grid-body-table :global(tr.zebra-odd) {
+  .data-grid.striped .grid-body-table :global(tr.zebra-odd:where(:not(.row-marked, .row-deleted))) {
     background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   }
 
@@ -2974,6 +3006,26 @@
 
   .grid-body-table :global(td.cell-modified) {
     background: color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+
+  /* Lo que tenia una celda que se propone cambiar: despues del valor nuevo,
+     que es el que no se debe cortar. */
+  .grid-body-table :global(td.cell-modified .was) {
+    margin-left: var(--space-2);
+    color: color-mix(in srgb, var(--text-primary) 80%, transparent);
+  }
+
+  /* Filas resaltadas: un velo y el trazo junto al numero, para que no
+     dependa solo del color. */
+  .grid-body-table :global(tr.row-marked) {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .row-number.marked {
+    box-shadow:
+      inset 3px 0 0 var(--accent),
+      inset -1px 0 0 var(--border);
+    color: var(--text-primary);
   }
 
   /* Un cambio que no encaja en su columna (ver paintCell): rojo, como una

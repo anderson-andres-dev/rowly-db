@@ -21,6 +21,7 @@ use khipu_engine::proposed_sql::{BindError, EffectRows, TypedValue, bind, effect
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -54,6 +55,26 @@ pub(crate) struct RunQuery {
     /// El agente quiere las filas, no solo ver que corrio.
     #[serde(default)]
     include_rows: bool,
+    /// Ya no se puede (o el usuario no quiere) ver el cambio en la grilla.
+    #[serde(default)]
+    skip_preview: bool,
+}
+
+/// Una lectura mas en una pestaña de datos.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ShowData {
+    sql: String,
+    #[serde(default)]
+    params: BTreeMap<String, TypedValue>,
+    /// Como se llama este paso para el usuario.
+    label: String,
+    /// La pestaña que sigue; sin ella, una nueva.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tab_id: Option<String>,
+    /// El paso del que parte; sin el, el que se ve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<u32>,
 }
 
 /// La conexion de la ventana al empezar: si cambia, nada de lo pedido sigue
@@ -93,8 +114,8 @@ fn target(state: &AppState, window: String, agent: Agent) -> Result<Target, Agen
     })
 }
 
-/// Que se creo o cambio un reporte, y si se pudo. Sin SQL ni valores.
-pub(crate) fn audit_report(
+/// Lo que la ventana leyo con SQL del agente, y si se pudo. Sin SQL ni valores.
+pub(crate) fn audit_window(
     host: &dyn Host,
     session: u64,
     event: &str,
@@ -128,6 +149,7 @@ struct Run<'a> {
     target: Target,
     cancel: &'a CancellationToken,
     include_rows: bool,
+    skip_preview: bool,
 }
 
 pub(crate) async fn run_query(
@@ -144,13 +166,109 @@ pub(crate) async fn run_query(
     // La para el CLI al cancelar o Rowly al cerrar la sesion. En los dos casos
     // se espera a que el servidor pare: soltarla dejaria la sentencia viva.
     let stop = cancel.child_token();
-    let run = run(host, session, (window, agent), args, &stop);
+    until_closed(
+        run(host, session, (window, agent), args, &stop),
+        &stop,
+        &closed,
+    )
+    .await
+}
+
+async fn until_closed(
+    run: impl Future<Output = Result<Value, AgentError>>,
+    stop: &CancellationToken,
+    closed: &CancellationToken,
+) -> Result<Value, AgentError> {
     tokio::pin!(run);
     tokio::select! {
         done = &mut run => return done,
         () = closed.cancelled() => stop.cancel(),
     }
     run.await
+}
+
+/// `show_data`: solo lee, y lo leido queda en la grilla de una pestaña de datos.
+/// Si falla, la grilla sigue con lo que tenia.
+pub(crate) async fn show_data(
+    host: &dyn Host,
+    session: u64,
+    args: ShowData,
+    cancel: &CancellationToken,
+) -> Result<Value, AgentError> {
+    let (window, agent, closed) = host
+        .app()
+        .agents
+        .owner(session)
+        .ok_or_else(session_closed)?;
+    let stop = cancel.child_token();
+    until_closed(
+        show(host, session, (window, agent), args, &stop),
+        &stop,
+        &closed,
+    )
+    .await
+}
+
+async fn show(
+    host: &dyn Host,
+    session: u64,
+    (window, agent): (String, Agent),
+    args: ShowData,
+    cancel: &CancellationToken,
+) -> Result<Value, AgentError> {
+    let target = target(host.app(), window, agent)?;
+    let sql = bind(&args.sql, &args.params, target.dialect, target.options).map_err(unbound)?;
+    // Las lecturas que siguen (resaltar, proponer) la usan como subconsulta.
+    let sql = sql.trim().trim_end_matches(';').trim_end().to_string();
+    let run = Run {
+        host,
+        session,
+        target,
+        cancel,
+        include_rows: false,
+        skip_preview: false,
+    };
+    let response = run.step(&sql, None, false).await?;
+    let reads = match &response {
+        ExecuteQueryResponse::ConfirmationRequired { .. } => false,
+        ExecuteQueryResponse::Completed { result, .. } => match result {
+            QueryExecutionResult::ResultSet { .. } => true,
+            QueryExecutionResult::Command { .. } => false,
+            QueryExecutionResult::Error { code, .. } => {
+                code.as_deref() != Some(run.target.dialect.definition().read_only_error)
+            }
+        },
+    };
+    if !reads {
+        run.audit("query", json!({ "outcome": "not_a_read" }));
+        return Err(AgentError::new(
+            "not_a_read",
+            "show_data only reads: one SELECT that modifies nothing. To change rows use propose_changes.",
+            true,
+        ));
+    }
+    let failed = matches!(
+        &response,
+        ExecuteQueryResponse::Completed {
+            result: QueryExecutionResult::Error { .. },
+            ..
+        }
+    );
+    let shown = if failed {
+        Value::Null
+    } else {
+        let mut args =
+            json!({ "sql": sql, "label": args.label, "tabId": args.tab_id, "after": args.after });
+        args["response"] = json!(response);
+        run.ask("show_data", args, SHOW_TIMEOUT).await?
+    };
+    let mut answer = run.answer(&sql, response, false).await?;
+    if let (Value::Object(answer), Value::Object(shown)) = (&mut answer, shown) {
+        answer.remove("rowsShared");
+        answer.insert("shownIn".into(), "the grid of the data tab".into());
+        answer.extend(shown);
+    }
+    Ok(answer)
 }
 
 async fn run(
@@ -169,6 +287,7 @@ async fn run(
         target,
         cancel,
         include_rows: args.include_rows,
+        skip_preview: args.skip_preview,
     };
     // Antes de correr: despues la sesion puede no estar.
     let window = host
@@ -290,6 +409,22 @@ impl Run<'_> {
         sql: &str,
         statement: DestructiveStatement,
     ) -> Result<Approval, AgentError> {
+        // Cambiar filas de una tabla se ve primero en la grilla. El usuario
+        // confirma igual en los dos caminos.
+        if !self.skip_preview
+            && matches!(
+                effect(sql, self.target.dialect, self.target.options).rows,
+                EffectRows::Count(_)
+            )
+        {
+            return Err(AgentError::new(
+                "preview_first",
+                "Nothing was run. Show the rows with show_data and use propose_changes: the user sees each \
+                 new value in the grid before deciding. Only if that cannot be (no primary key, over 500 rows, \
+                 or the user wrote this exact SQL) call run_query again with skipPreview.",
+                true,
+            ));
+        }
         let started = Instant::now();
         // Un dialogo a la vez en cada ventana: el plazo corre a la vista.
         let turn = self.host.app().agents.dialog_turn(&self.target.window);
@@ -662,7 +797,6 @@ mod tests {
         ConnectionConfig, DbConnector, DriverError, RowSink, SchemaObjects, ServerIdentity,
         TlsStatus, TransactionError, TransactionStatement,
     };
-    use std::future::Future;
     use std::pin::Pin;
     use std::sync::Mutex;
     use tokio::sync::mpsc::UnboundedReceiver;
@@ -816,6 +950,7 @@ mod tests {
             sql: sql.into(),
             params: BTreeMap::new(),
             include_rows,
+            skip_preview: true,
         };
         let result = tokio::select! {
             result = run_query(&*host, access.session, args, &cancel) => result,
@@ -943,6 +1078,7 @@ mod tests {
             sql: sql.into(),
             params: BTreeMap::new(),
             include_rows: true,
+            skip_preview: true,
         };
         let returning = format!("{UPDATE} RETURNING name");
         let asked = Mutex::new(Vec::new());
@@ -1014,6 +1150,7 @@ mod tests {
             sql: UPDATE.into(),
             params: BTreeMap::new(),
             include_rows: false,
+            skip_preview: true,
         };
         let asked = Mutex::new(Vec::new());
         let other = Mutex::new(Ran::default());
@@ -1041,12 +1178,79 @@ mod tests {
             sql: "SELECT 'lenta'".into(),
             params: BTreeMap::new(),
             include_rows: false,
+            skip_preview: true,
         };
         let (result, ()) = tokio::join!(run_query(&*host, access.session, args, &cancel), async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             host.0.agents.close(access.session);
         });
         assert_eq!(result.unwrap_err().code, "cancelled");
+    }
+
+    /// Con la ventana contestando `answers`, lo que recibe el agente.
+    async fn show_it(
+        sql: &str,
+        answer: Value,
+    ) -> (Result<Value, AgentError>, Vec<(&'static str, Value)>, Ran) {
+        let host = Arc::new(TestHost::default());
+        let ran = connect(&host.0, 1);
+        let (access, mut events) = session(&host, "main").await;
+        let asked = Mutex::new(Vec::new());
+        let cancel = CancellationToken::new();
+        let args = serde_json::from_value(json!({ "sql": sql, "label": "clientes" })).unwrap();
+        let result = tokio::select! {
+            result = show_data(&*host, access.session, args, &cancel) => result,
+            () = window(&host, access.session, &mut events, &asked, |_, _| Some(answer.clone())) => unreachable!(),
+        };
+        (result, asked.into_inner().unwrap(), ran)
+    }
+
+    #[tokio::test]
+    async fn data_goes_to_the_grid_and_the_agent_gets_where_it_is() {
+        let (result, asked, _) = show_it(
+            "SELECT name FROM shop.customers;",
+            json!({ "tabId": "d1", "step": 0 }),
+        )
+        .await;
+        let result = result.unwrap();
+        assert_eq!(
+            (&result["tabId"], &result["rowCount"]),
+            (&json!("d1"), &json!(1))
+        );
+        assert!(!result.to_string().contains("Emilia"));
+        assert_eq!(asked[0].0, "show_data");
+        assert_eq!(asked[0].1["sql"], "SELECT name FROM shop.customers");
+        assert!(asked[0].1["response"].to_string().contains("Emilia"));
+    }
+
+    /// Ni con aprobacion: esta herramienta no es para modificar.
+    #[tokio::test]
+    async fn showing_data_never_writes_nor_asks_to() {
+        for sql in [UPDATE, "SELECT sneaky()"] {
+            let (result, asked, ran) = show_it(sql, json!({ "decision": "approve" })).await;
+            assert_eq!(result.unwrap_err().code, "not_a_read");
+            assert!(asked.is_empty());
+            assert!(written(&ran).is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn changing_rows_is_shown_in_the_grid_before_it_can_be_asked() {
+        let host = Arc::new(TestHost::default());
+        let ran = connect(&host.0, 1);
+        let (access, mut events) = session(&host, "main").await;
+        let asked = Mutex::new(Vec::new());
+        let cancel = CancellationToken::new();
+        let args = serde_json::from_value(json!({ "sql": UPDATE })).unwrap();
+        let result = tokio::select! {
+            result = run_query(&*host, access.session, args, &cancel) => result,
+            () = window(&host, access.session, &mut events, &asked, |_, _| {
+                Some(json!({ "decision": "approve" }))
+            }) => unreachable!(),
+        };
+        assert_eq!(result.unwrap_err().code, "preview_first");
+        assert!(asked.into_inner().unwrap().is_empty());
+        assert!(written(&ran).is_empty());
     }
 
     fn row(size: usize) -> QueryRow {

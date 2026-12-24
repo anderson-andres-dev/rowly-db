@@ -69,6 +69,15 @@ Los reportes expresivos agregan:
 - `list_app_actions()` y `run_app_action(id)`: comandos de la ventana, con su disponibilidad.
 - `open_settings(section, setting)` y `change_setting(id, value)`: ventana de Ajustes y sus valores.
 
+El trabajo sobre filas agrega:
+
+- `show_data(sql, label, tabId, after)`: un paso más en la grilla de una pestaña de datos. Solo lee.
+- `mark_rows(tabId, where, label)`: resalta las filas que cumplen la condición. Sin condición, quita el resaltado.
+- `propose_changes(tabId, where | rows, set | delete)`: borrador de hasta 500 filas en la grilla. No escribe; revisa y aplica el usuario.
+- `discard_changes(tabId)`: retira el borrador del agente, si el usuario no lo retocó.
+
+`run_query` rechaza con `preview_first` un `UPDATE` o `DELETE` de una tabla. El argumento `skipPreview` lo permite cuando la grilla no puede mostrarlo; la confirmación del usuario se mantiene.
+
 Las acciones marcadas `asksUser` abren su diálogo y la decisión queda en manos del usuario. Las que envían cambios a la base responden `user_only`.
 
 ### Contexto mínimo
@@ -81,6 +90,7 @@ Las acciones marcadas `asksUser` abren su diálogo y la decisión queda en manos
 - Tabla seleccionada y metadatos estructurales solicitados.
 - ID, tipo y revisión del artefacto activo.
 - ID de la pieza seleccionada, para que «esto» tenga destino.
+- Pasos, SQL del paso actual y conteo de filas resaltadas, seleccionadas y con cambios sin aplicar de una pestaña de datos.
 - Capacidades disponibles en el estado actual.
 
 No devuelve:
@@ -96,7 +106,7 @@ Una herramienta específica puede pedir contexto adicional. Debe declarar su pro
 
 ### Ambigüedad
 
-Las herramientas reciben identificadores explícitos. Si el nombre solicitado existe en varios esquemas, la herramienta devuelve candidatos con esquema y tipo. No aplica una regla silenciosa. La política final de desambiguación está **Abierta**.
+Las herramientas reciben identificadores explícitos. Si el nombre solicitado existe en varios esquemas, la herramienta devuelve candidatos con esquema y tipo. No aplica una regla silenciosa. `describe_table` agrega las tablas de nombre parecido (`similarTables`). El agente pregunta en la terminal, con una sola pregunta y sus opciones, cuando dudan la tabla, la unión, la condición o la intención (ver un reporte o trabajar con las filas).
 
 ### Interfaz
 

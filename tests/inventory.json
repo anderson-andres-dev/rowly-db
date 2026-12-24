@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 178,
-    "tests": 1758,
+    "files": 180,
+    "tests": 1872,
     "ignored": 39,
     "byDecision": {
-      "keep": 178,
+      "keep": 180,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 170,
+      "pr": 172,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -257,7 +257,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 10,
+      "tests": 13,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -273,7 +273,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -593,6 +593,29 @@
       "environment": "node",
       "dependencies": [
         "bridge"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/dataActions.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/agent/dataActions.ts",
+      "property": "Filas de una grilla para el agente: recibe conteos y nunca filas, y se le nombran las tablas parecidas para que pregunte",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "actions",
+        "context",
+        "dataActions",
+        "types"
       ],
       "external": [
         "vitest"
@@ -1924,8 +1947,27 @@
       "tests": 107,
       "ignored": 0,
       "environment": "node",
-      "dependencies": ["charts", "data", "schema", "validate"],
-      "external": ["vitest"],
+      "dependencies": [
+        "../../../../src-tauri/src/services/report_schema.json",
+        "../data",
+        "../schema",
+        "../validate",
+        "base",
+        "cartesian",
+        "catalog",
+        "describe",
+        "guide",
+        "i18n",
+        "render",
+        "samples",
+        "shape",
+        "sqlStatements",
+        "theming/palettes",
+        "view"
+      ],
+      "external": [
+        "vitest"
+      ],
       "durationMs": null
     },
     {

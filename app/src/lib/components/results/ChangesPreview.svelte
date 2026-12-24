@@ -2,6 +2,9 @@
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
   import { FilePenLine } from "@lucide/svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
+  import { AGENT_NAMES, type AgentKind } from "$lib/agent/bridge";
+  import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
   import { t, type MessageKey } from "$lib/i18n";
   import { blocksHeldEnter, confirmsOnEnter } from "$lib/dialogKeys";
   import { highlightSql } from "$lib/editor/highlight";
@@ -18,6 +21,7 @@
     error = null,
     dismiss = false,
     production = false,
+    proposal = null,
     onapply,
     onclose,
   }: {
@@ -31,12 +35,16 @@
     // Conexion de produccion: el boton lo dice y toma el tono de peligro
     // (no hace falta repetirlo arriba).
     production?: boolean;
+    // Los propuso un agente: se dice quien y sobre que base, y aplicar no es
+    // lo que hace Enter.
+    proposal?: { agent: AgentKind; profile: ConnectionProfile | null } | null;
     onapply: () => void;
     onclose: () => void;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
   let confirmButton = $state<HTMLButtonElement>();
+  let cancelButton = $state<HTMLButtonElement>();
 
   const errorDetail = $derived(
     error
@@ -107,7 +115,7 @@
   $effect(() => {
     void tick().then(() => {
       dialog?.showModal();
-      confirmButton?.focus();
+      (proposal ? cancelButton : confirmButton)?.focus();
     });
   });
 
@@ -122,7 +130,7 @@
   // Enter aplica, como el boton primario/de peligro del pie: el uso a
   // teclado del modal no debe depender del mouse (dialogKeys.ts).
   function onKeydown(event: KeyboardEvent) {
-    if (applying || !confirmsOnEnter(event)) return;
+    if (applying || proposal || !confirmsOnEnter(event)) return;
     event.preventDefault();
     onapply();
   }
@@ -152,7 +160,7 @@
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} strokeWidth={2.25} /></span>
     <div class="review-heading-content">
-      <h2 id="changes-preview-title">{$t("results.changes.title")}</h2>
+      <h2 id="changes-preview-title">{proposal ? $t("agent.write.title", { agent: AGENT_NAMES[proposal.agent] }) : $t("results.changes.title")}</h2>
       <div class="summary">
         {#each summary as item (item.tone)}
           {@const label = $t(item.count === 1 ? item.one : item.many, { count: item.count })}
@@ -163,6 +171,16 @@
       </div>
     </div>
   </header>
+
+  {#if proposal?.profile}
+    <dl class="review-facts">
+      <dt>{$t("agent.connection")}</dt>
+      <dd>
+        {proposal.profile.name}
+        {#if proposal.profile.environment}<EnvironmentBadge environment={proposal.profile.environment} />{/if}
+      </dd>
+    </dl>
+  {/if}
 
   <!-- Una fila por linea: el numero en su propia columna (no seleccionable)
        y el codigo resaltado al lado. -->
@@ -194,7 +212,7 @@
   {/if}
 
   <footer data-dialog-actions>
-    <button type="button" class="action-button secondary" disabled={applying} onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button secondary" bind:this={cancelButton} disabled={applying} onclick={close}>{$t("common.cancel")}</button>
     <button
       type="button"
       class="action-button {production ? 'danger' : 'primary'}"

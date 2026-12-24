@@ -3,6 +3,7 @@ import backend from "./backend";
 import charts from "./charts";
 import common from "./common";
 import connections from "./connections";
+import data from "./data";
 import editor from "./editor";
 import explorer from "./explorer";
 import grid from "./grid";
@@ -23,6 +24,7 @@ export const messages = {
   charts,
   common,
   connections,
+  data,
   editor,
   explorer,
   grid,

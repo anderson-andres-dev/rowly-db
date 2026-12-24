@@ -1401,6 +1401,8 @@
           "app/src-tauri/src/services/agent_audit.rs",
           "app/src-tauri/src/commands/agent.rs",
           "app/src/lib/agent/",
+          "app/src/lib/data/",
+          "app/src/lib/components/results/DataTrail.svelte",
           "app/src/lib/components/AgentPicker.svelte",
           "app/src/lib/components/AgentLogo.svelte",
           "app/src/lib/components/AgentWriteDialog.svelte",

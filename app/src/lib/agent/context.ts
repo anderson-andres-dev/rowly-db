@@ -4,7 +4,7 @@
 import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { localePreference } from "$lib/i18n";
-import { isSqlConsole } from "$lib/stores/queryConsoles";
+import { hasOwnGrid, isSqlConsole, type QueryConsole } from "$lib/stores/queryConsoles";
 import { settingsPanel } from "$lib/stores/settingsPanel";
 import { sidebarCollapsed } from "$lib/stores/sidebarLayout";
 import { themeChoice } from "$lib/theming/theme";
@@ -45,6 +45,7 @@ export function workspaceContext(workspace: AgentWorkspace) {
       title: workspace.title(tab),
       ...(tab.table ? { schema: tab.table.schema, table: tab.table.name } : {}),
       ...surfaceOf(workspace, tab.id),
+      ...rowsOf(workspace, tab),
       ...(tab.id === active ? { active: true } : {}),
     })),
     // El de la consola que el usuario tiene delante, para que «esto» tenga
@@ -75,6 +76,22 @@ function surfaceOf(workspace: AgentWorkspace, id: string) {
   if (!surface) return {};
   const selected = surface.definition.nodes.find((node) => node.id === surface.selected);
   return { surfaceId: id, revision: surface.revision, ...(selected ? { selectedNode: { id: selected.id, label: selected.label } } : {}) };
+}
+
+// En que va el trabajo sobre las filas de una grilla. Conteos y el SQL de sus
+// pasos, que es del agente; ni una fila.
+function rowsOf(workspace: AgentWorkspace, tab: QueryConsole) {
+  const { data } = workspace;
+  if (!data || !hasOwnGrid(tab)) return {};
+  const { steps, at, mark, proposal } = data.of(tab.id);
+  const selected = data.selectedRows(tab.id).length;
+  const pending = data.pending(tab.id);
+  return {
+    ...(steps.length > 0 ? { steps: steps.map((step, index) => ({ label: step.label, ...(index === at ? { sql: step.sql, current: true } : {}) })) } : {}),
+    ...(mark ? { markedRows: { label: mark.label, matches: mark.total } } : {}),
+    ...(selected > 0 ? { selectedRows: selected } : {}),
+    ...(pending > 0 ? { unappliedChanges: { rows: pending, by: proposal ? "you" : "the user" } } : {}),
+  };
 }
 
 // Sin partir un caracter de dos unidades: la mitad suelta no es texto valido

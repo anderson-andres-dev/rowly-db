@@ -2,7 +2,7 @@
 //! entrada y quien la atiende. Son acciones del dominio, no comandos Tauri.
 
 use crate::services::agent_bridge::{AgentError, Host, ask_window};
-use crate::services::agent_query::{self, RunQuery};
+use crate::services::agent_query::{self, RunQuery, ShowData};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -13,11 +13,21 @@ use tokio_util::sync::CancellationToken;
 /// (Codex recomienda 512 caracteres; Claude Code corta en 4096).
 pub(crate) const INSTRUCTIONS: &str = "You operate Rowly DB, a desktop SQL client, for the user \
 typing in its terminal. Act only through these tools: results appear in Rowly DB tabs, not in your \
-reply. When asked to explain or draw anything, even without data, always call create_explanation; \
-never draw or explain with text in the terminal. Answer in the user's language, in one short line. If a \
-tool returns candidates, ask which one; never guess. To show data, create a report: it draws rows you \
-never see, so do not read rows first; the structure is enough. «This» is the selectedNode of the \
-context. Read rows only when the answer depends on their values. Before a report, read \
+reply. Answer in the user's language, in one short line. First decide what they want: a summary to look \
+at (create_report), the rows themselves to explore, select or edit (show_data), or an explanation \
+(create_explanation). If it could be a report or the rows, ask in one short question and wait. \
+Working with rows is one conversation over one grid: start with a simple SELECT, then refine the same \
+tab with show_data, a join or a filter at a time. To select or point out rows use mark_rows: the others \
+stay in sight. To change rows use propose_changes: the user sees every new value in the grid and only \
+they can apply it, so never say it is changed. Ask before you act, never guess, when: two tables fit \
+the words (name both and what tells them apart), a join can follow more than one key, a condition has \
+more than one reading (which date is «this month», which rows are «active»), or an edit lacks its new \
+value. One question with its options, then wait. Do not ask what the structure or the context already \
+answers. When asked to explain or draw anything, even without data, always call create_explanation; \
+never draw or explain with text in the terminal. \
+A report draws rows you never see: do not read rows first; the structure is enough. «This» is the \
+selectedNode of the context, and «these» are its selectedRows or marked rows. Read rows only when the \
+answer depends on their values. Before a report, read \
 get_chart_catalog with its subject and choose the charts its questions need: an attendance report must \
 not look like a sales one. To change a report, call begin_update first, before thinking about the \
 change: the user sees at once which piece you are working on. Touch only what they asked for. You can \
@@ -149,6 +159,18 @@ input!(Setting {
     id: String,
     value: Value
 });
+input!(MarkRows {
+    tab_id as "tabId": String,
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")] condition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>,
+});
+input!(ProposeChanges {
+    tab_id as "tabId": String,
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")] condition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] rows: Option<String>,
+    #[serde(default)] set: Vec<Value>,
+    #[serde(default)] delete: bool,
+});
 input!(EditorSql { tab_id as "tabId": String, sql: String });
 
 fn text(description: &str) -> Value {
@@ -163,6 +185,14 @@ fn table_schema() -> Value {
 }
 
 pub(crate) const RUN_QUERY: &str = "run_query";
+const SHOW_DATA: &str = "show_data";
+/// Las que leen la base desde la ventana, con SQL del agente.
+const READS_FROM_WINDOW: [&str; 4] = [
+    "create_report",
+    "update_report",
+    "mark_rows",
+    "propose_changes",
+];
 
 /// Los valores de `:nombre`, cada uno con su tipo (`proposed_sql::TypedValue`).
 fn params_schema() -> Value {
@@ -193,7 +223,8 @@ Never rows. Read it before acting on \"this\" or on something you have not seen.
     Tool {
         name: "describe_table",
         description: "Columns, types, keys and foreign keys of a table or view. Read it before writing \
-SQL: a column name is not evidence of its meaning or uniqueness.",
+SQL: a column name is not evidence of its meaning or uniqueness. similarTables are others the user's words \
+may mean: if so, ask which one.",
         schema: table_schema,
         check: typed::<Table>,
         read_only: true,
@@ -213,7 +244,8 @@ candidates and opens nothing.",
         name: RUN_QUERY,
         description: "Runs one SQL statement and shows its result in a Rowly DB tab. You get columns, \
 types and counts; rows only with includeRows, and only if the user allows it. Ask for rows only when \
-you must read them; for totals, aggregate in SQL. A statement that modifies anything waits for the \
+you must read them; for totals, aggregate in SQL. To explore or edit rows with the user, use show_data \
+and propose_changes instead. A statement that modifies anything waits for the \
 user to confirm it in Rowly DB: say what it will do before calling. If the user declines, stop. Each \
 call has its own database session: BEGIN, SET, USE and temporary tables do not last.",
         schema: || {
@@ -221,12 +253,103 @@ call has its own database session: BEGIN, SET, USE and temporary tables do not l
                 json!({
                     "sql": { "type": "string", "description": "One statement, with schema-qualified tables." },
                     "params": params_schema(),
-                    "includeRows": { "type": "boolean" }
+                    "includeRows": { "type": "boolean" },
+                    "skipPreview": { "type": "boolean", "description": "Only for an UPDATE or DELETE that propose_changes cannot show, or that the user wrote." }
                 }),
                 &["sql"],
             )
         },
         check: typed::<RunQuery>,
+        read_only: false,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: SHOW_DATA,
+        description: "Shows the rows of one SELECT in the grid of a data tab, for the user to explore, select \
+and edit. Each call is one step they can go back to. To refine, pass the tabId and write the whole SELECT \
+again with what they asked added: a join, a filter, a column; keep the rest. Without tabId it opens a new \
+tab; a tabId of a table tab continues from that table. Give every column its own name (alias repeated \
+ones). Rows can be edited only while the SELECT reads one table with its primary key and no joins. You \
+get columns, types and counts, never rows.",
+        schema: || {
+            object(
+                json!({
+                    "sql": { "type": "string", "description": "One SELECT, with schema-qualified tables and no LIMIT unless asked. ORDER BY the key unless they want another order: rows then stay in place after an edit." },
+                    "params": params_schema(),
+                    "label": { "type": "string", "maxLength": 40, "description": "What this step adds, in two or three words of the user's language: customers, with invoices, this month." },
+                    "tabId": text("The data or table tab to continue"),
+                    "after": { "type": "integer", "minimum": 0, "description": "The step to continue from, if not the one in sight. Later ones are dropped." }
+                }),
+                &["sql", "label"],
+            )
+        },
+        check: typed::<ShowData>,
+        read_only: true,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: "mark_rows",
+        description: "Highlights the rows of a data or table tab that meet a condition and goes to the first, \
+without hiding the rest. The database checks the condition, over the columns the grid shows. A new call \
+replaces the highlight; without where it clears it. Returns how many rows match and how many are in sight.",
+        schema: || {
+            object(
+                json!({
+                    "tabId": text("Id from get_workspace_context"),
+                    "where": text("A SQL condition over the columns of the grid, without WHERE: age > 20"),
+                    "label": { "type": "string", "maxLength": 40, "description": "The condition in the user's words: over 20" }
+                }),
+                &["tabId"],
+            )
+        },
+        check: typed::<MarkRows>,
+        read_only: true,
+        timeout: REPORT_TIMEOUT,
+    },
+    Tool {
+        name: "propose_changes",
+        description: "Drafts an edit of up to 500 rows in the grid of a data or table tab: every cell shows its new \
+value beside the old one, or the row is struck out with delete. Nothing is written: the user reviews the \
+SQL and applies or discards it there, and you are not told, so read the context if it matters. Choose the \
+rows with where, or with rows for the ones they selected or you marked. A new call replaces your previous \
+draft.",
+        schema: || {
+            object(
+                json!({
+                    "tabId": text("Id from get_workspace_context"),
+                    "where": text("A SQL condition over the columns of the grid, without WHERE"),
+                    "rows": { "enum": ["marked", "selected"] },
+                    "set": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": object(
+                            json!({
+                                "column": { "type": "string" },
+                                "value": { "type": ["string", "number", "boolean", "null"], "description": "The same for every row" },
+                                "expression": { "type": "string", "description": "Instead of value: SQL over the row, price * 1.1" }
+                            }),
+                            &["column"],
+                        )
+                    },
+                    "delete": { "type": "boolean", "description": "Remove the rows instead of setting columns" }
+                }),
+                &["tabId"],
+            )
+        },
+        check: typed::<ProposeChanges>,
+        read_only: false,
+        timeout: REPORT_TIMEOUT,
+    },
+    Tool {
+        name: "discard_changes",
+        description: "Drops the draft you left with propose_changes. Never the user's own edits.",
+        schema: || {
+            object(
+                json!({ "tabId": text("Id from get_workspace_context") }),
+                &["tabId"],
+            )
+        },
+        check: typed::<Tab>,
         read_only: false,
         timeout: WINDOW_TIMEOUT,
     },
@@ -445,6 +568,10 @@ pub(crate) async fn call(
         let args = parse(args)?;
         return agent_query::run_query(host, session, args, cancel).await;
     }
+    if tool.name == SHOW_DATA {
+        let args = parse(args)?;
+        return agent_query::show_data(host, session, args, cancel).await;
+    }
     let answer = ask_window(
         host.app(),
         session,
@@ -455,9 +582,8 @@ pub(crate) async fn call(
         cancel,
     )
     .await;
-    // Un reporte lee la base con el SQL del agente: queda en el registro.
-    if matches!(tool.name, "create_report" | "update_report") {
-        agent_query::audit_report(host, session, tool.name, &answer);
+    if READS_FROM_WINDOW.contains(&tool.name) {
+        agent_query::audit_window(host, session, tool.name, &answer);
     }
     answer
 }
