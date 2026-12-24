@@ -120,7 +120,7 @@ async function readAndOpen(item: SavedReport): Promise<void> {
     throw new Error(translate("report.unreadable", { title: item.title }));
   }
   const { definition, values, compare, sources } = stored;
-  const charts = definition.nodes.some((node) => node.type === "lineChart");
+  const charts = definition.nodes.some((node) => node.type === "lineChart" || node.type === "chart");
   try {
     await surfaces.create(definition, {
       sources,

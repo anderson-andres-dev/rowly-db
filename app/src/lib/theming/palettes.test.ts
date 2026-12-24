@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { THEME_FAMILIES, palettes, resolveScheme, type ColorScheme, type ThemeFamily } from "$lib/theming/palettes";
+import { THEME_FAMILIES, chartPalettes, palettes, resolveScheme, type ColorScheme, type ThemeFamily } from "$lib/theming/palettes";
 // ?raw de Vite: el archivo como texto, sin depender de node:fs.
 import appHtml from "../../app.html?raw";
 import tokensCss from "../styles/tokens.css?raw";
@@ -215,5 +215,19 @@ describe("contraste de las variantes claras", () => {
       expect(contrast(color, editor.background), color).toBeGreaterThanOrEqual(minimum);
     }
     expect(contrast(editor.comment, editor.background)).toBeGreaterThanOrEqual(LIGHT_COMMENT_MIN[family] ?? 3);
+  });
+});
+
+describe("colores de los graficos", () => {
+  const schemes = FAMILIES.flatMap((family) => SCHEMES.filter((scheme) => palettes[family][scheme]).map((scheme) => [family, scheme] as const));
+
+  it.each(schemes)("%s %s: seis distintos y visibles sobre el contenido", (family, scheme) => {
+    const colors = chartPalettes[family][scheme] ?? chartPalettes[family].dark;
+    expect(new Set(colors).size).toBe(6);
+    for (const color of colors) expect(contrast(color, palettes[family][scheme]!.shell.surfaceContent), color).toBeGreaterThanOrEqual(3);
+  });
+
+  it("cada tema claro tiene los suyos", () => {
+    for (const family of LIGHT_FAMILIES) expect(chartPalettes[family].light, family).toBeDefined();
   });
 });

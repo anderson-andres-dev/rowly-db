@@ -96,6 +96,7 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "add-result-row", zone: "results", group: "results", defaultKeys: "Ctrl+I" },
   { id: "delete-result-rows", zone: "results", group: "results", defaultKeys: "Ctrl+Delete" },
   { id: "revert-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Z" },
+  { id: "redo-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Shift+Z", aliasKeys: ["Ctrl+Y"] },
   { id: "submit-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Enter" },
   // Actuan sobre el resultado, pero sirven tambien desde el editor, recien
   // ejecutada la consulta.

@@ -40,9 +40,13 @@ export interface Measure {
   unit?: string;
 }
 
+export type NodeWidth = "third" | "half" | "twoThirds" | "full";
+
 interface Base {
   id: string;
   label: string;
+  // Sin el, el de su tipo.
+  width?: NodeWidth;
 }
 
 export interface MetricNode extends Base, Measure {
@@ -65,6 +69,34 @@ export interface LineChartNode extends Base {
   x: string;
   value: string;
   unit?: string;
+  parameter?: string;
+}
+export const CHART_KINDS = [
+  "line", "stepLine", "area", "stackedArea", "stream", "bar", "horizontalBar", "groupedBar",
+  "stackedBars", "percentBars", "divergingBar", "lollipop", "pictogram", "polarBar", "combo", "pareto",
+  "waterfall", "bullet", "slope", "bump", "gauge", "progressRings", "donut", "rose",
+  "treemap", "sunburst", "tree", "funnel", "radar", "parallel", "scatter", "bubble",
+  "pulse", "histogram", "boxplot", "errorRange", "candlestick", "heatmap", "calendar", "gantt",
+  "sankey", "chord", "network", "routes", "pointMap", "choropleth",
+] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+
+export const CHART_ROLES = [
+  "x", "y", "category", "series", "value", "value2", "size", "source", "target", "parent",
+  "open", "high", "low", "close", "start", "end", "goal", "geometry",
+] as const;
+export type ChartRole = (typeof CHART_ROLES)[number];
+
+// Un grafico del catalogo (charts/catalog.ts): el agente dice cual y que
+// columna hace cada papel; como se dibuja es de Rowly.
+export interface ChartNode extends Base {
+  type: "chart";
+  kind: ChartKind;
+  dataset: string;
+  fields?: Partial<Record<ChartRole, string>>;
+  columns?: string[];
+  unit?: string;
+  // Parametro de mes que cambia un clic, si `x` son meses.
   parameter?: string;
 }
 export type Evidence = "simulated" | "inferred";
@@ -95,7 +127,7 @@ export interface QueryStepsNode extends Base {
   steps: { label: string; code: string }[];
 }
 
-export type ReportNode = MetricNode | FiguresNode | CategoryNode | LineChartNode | DrawingNode;
+export type ReportNode = MetricNode | FiguresNode | CategoryNode | LineChartNode | ChartNode | DrawingNode;
 export type ExplanationNode = IdeaStepsNode | QueryStepsNode | DrawingNode;
 export type SurfaceNode = ReportNode | ExplanationNode;
 
@@ -103,6 +135,12 @@ export interface ReportDefinition {
   schemaVersion: typeof SCHEMA_VERSION;
   kind: "report";
   title: string;
+  // La respuesta en una frase y lo que hay que saber para no leerla mal.
+  finding?: string;
+  notes?: string;
+  // Cuando y con que valores se escribio la conclusion (surfaces.ts): con otros
+  // no se muestra.
+  written?: { at: string; values: Record<string, ParameterValue> };
   empty?: string;
   compare?: boolean;
   parameters: Parameter[];

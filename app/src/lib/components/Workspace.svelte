@@ -3,12 +3,12 @@
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
   import { registerCommand, registerCommands } from "$lib/workspace/commands";
-  import { registerTabCommands } from "$lib/workspace/tabCommands";
+  import { registerTabCommands, stepTab } from "$lib/workspace/tabCommands";
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
   import { tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { ChartBar, CircleCheck, FileCode, Plus, SquareTerminal, Table, TriangleAlert, Workflow, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
@@ -23,6 +23,7 @@
   import { activeEngine, catalogTables, connection, databaseExplorer, isProduction, refreshCatalog } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
+  import { readsAny, writtenTables } from "$lib/workspace/staleResults";
   import { createAgentActions } from "$lib/agent/actions";
   import type { AgentConnection } from "$lib/agent/bridge";
   import { createAgentPrompts } from "$lib/agent/prompts";
@@ -31,7 +32,7 @@
   import AgentPicker from "$lib/components/AgentPicker.svelte";
   import Loader from "$lib/components/Loader.svelte";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
-  import { surfaces } from "$lib/report/reports";
+  import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
   import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
@@ -47,6 +48,8 @@
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ParametersDialog from "$lib/components/ParametersDialog.svelte";
   import ChangesPreview from "$lib/components/results/ChangesPreview.svelte";
+  import DataTrail from "$lib/components/results/DataTrail.svelte";
+  import { createLiveData, missingIn } from "$lib/data/liveData";
   import ExportDialog, { type ExportSummary } from "$lib/components/results/ExportDialog.svelte";
   import TableFilters from "$lib/components/results/TableFilters.svelte";
   import { copySettings } from "$lib/stores/copyFormat";
@@ -67,6 +70,8 @@
     resultEdits,
     commitResultEdits,
     undoResultEdit,
+    redoResultEdit,
+    clearResultPendingEdits,
   } from "$lib/stores/resultEdits";
   import type {
     CatalogColumn,
@@ -81,7 +86,9 @@
     ensureQueryConsole,
     executionForConsole,
     isQueryConsoleDirty,
+    hasOwnGrid,
     isSqlConsole,
+    openSurfaceConsole,
     queryConsoles,
     reorderQueryConsoles,
     setTableFilters,
@@ -325,7 +332,7 @@
         action: () => startRename(item.id, item.title),
       },
       // Una pestaña de tabla no tiene nada que guardar.
-      ...(item.surface
+      ...(item.surface && item.surface !== "data"
         ? [
             {
               label: $t("common.save"),
@@ -473,6 +480,16 @@
   let terminalStart = $state<SessionTask>({ kind: "shell" });
   let terminalQuiet = $state(false);
 
+  // Con un agente abierto lleva a el; si no, se elige uno.
+  function askAgent() {
+    if (!terminalView?.showAgent()) {
+      agentPickerOpen = true;
+      return;
+    }
+    openTerminal();
+    void tick().then(() => terminalView?.focus());
+  }
+
   // Una sesion nueva de lo que sea: con la terminal ya cargada se agrega a
   // las suyas, a la vista o no; si no, es la primera al abrirse.
   function openSession(task: SessionTask) {
@@ -499,7 +516,93 @@
   let agentPickerOpen = $state(false);
   const agentPrompts = createAgentPrompts();
   const agentPrompt = agentPrompts.current;
+  // Las filas con las que se trabaja con el (lib/data/liveData.ts).
+  const liveData = createLiveData({
+    flow: () => executions,
+    engine: () => $activeEngine,
+    read: (sql, limit, signal) => readFrom($databaseExplorer?.context.generation ?? null, limit)(sql, {}, signal),
+    activeTab: () => (activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : null),
+    openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
+    focusTab: (id) => {
+      if (!typing()) activateQueryConsole(profileId, id);
+    },
+    tableSql: (id) => {
+      const table = consoles.find((item) => item.id === id)?.table;
+      return executionForConsole($queryConsoles, id).resultSql ?? (table ? tableSql(table, quoteIdentifier) : "");
+    },
+    selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
+    reveal: async (key, range) => {
+      await tick();
+      await tableBodies[key]?.reveal(range);
+    },
+    leave: async (key, change) => void (await paneOf(key)?.leave(change)),
+    enter: async (key, change) => void (await paneOf(key)?.enter(change)),
+    showColumn: (key, column) => tableBodies[key]?.showColumn(column),
+    play: (key, played) => void tableBodies[key]?.play(played),
+  });
+  const liveTabs = liveData.tabs;
+  onDestroy(liveData.destroy);
+
+  async function goToStep(id: string, index: number) {
+    const error = await liveData.goTo(id, index);
+    if (error) notifyError(error);
+  }
+
+  // Lo que el agente mueve de la grilla. Devuelve por que no se pudo.
+  async function controlGrid(key: string, action: string, column?: string): Promise<string | null> {
+    const pane = tableBodies[key];
+    const { page, result, totalRows } = executionForConsole($queryConsoles, key);
+    if (!pane || result?.type !== "resultSet") return "That tab is not a grid in sight.";
+    if (action === "undo") return pane.undo() ? null : "There is nothing to undo.";
+    if (action === "redo") return redoResultEdit(key) ? null : "There is nothing to redo.";
+    if (action === "restore") {
+      if (pendingEditsCount(key) > 0) return "There are unapplied changes in the grid: apply or discard them first.";
+      if (await resultChanges.openRestore(key)) {
+        // Responde cuando el usuario decide: antes no hay nada devuelto.
+        const put = await new Promise<boolean>((resolve) => {
+          let stop = () => {};
+          stop = resultChanges.preview.subscribe((value) => {
+            if (value && !value.dismiss) return;
+            resolve(value !== null);
+            queueMicrotask(() => stop());
+          });
+        });
+        return put ? null : "The user cancelled in the dialog: nothing was put back, the saved values stay.";
+      }
+      return "The last save cannot be put back: only edits of existing rows made in this session can.";
+    }
+    if (action === "show_column") {
+      const index = result.columns.findIndex(({ name }) => name.toLowerCase() === column?.toLowerCase());
+      if (index < 0) return "That column is not in the grid.";
+      pane.showColumn(index);
+      return null;
+    }
+    if (pendingEditsCount(key) > 0) return "There are unapplied changes in the grid: they would be lost.";
+    if (action === "reload") {
+      await reloadResult(key);
+      return null;
+    }
+    if (!page) return "That result has a single page.";
+    const total = action === "last_page" ? (totalRows ?? (await countTotalRows(key))) : null;
+    const last = Math.max(0, Math.floor(((total ?? 0) - 1) / page.pageSize) * page.pageSize);
+    const offset = { first_page: 0, previous_page: page.offset - page.pageSize, next_page: page.offset + page.pageSize, last_page: last }[action];
+    if (offset === undefined || offset < 0 || (action === "next_page" && !result.truncated)) return "There is no such page.";
+    await navigatePage(key, offset, page.pageSize);
+    return null;
+  }
+
+  function missingCells(key: string) {
+    const { edits, info } = editStateFor($resultEdits, key);
+    const { result } = executionForConsole($queryConsoles, key);
+    return info && result?.type === "resultSet" ? missingIn(edits, info, result.rows.length) : [];
+  }
+  function proposedBy(key: string) {
+    const agent = liveData.proposed(key);
+    return agent && { agent, profile: activeProfile ?? null, shared: liveData.shared(key) };
+  }
   const agentConnection: AgentConnection = {
+    ontyping: () => liveData.typing(),
+    onreading: liveData.reading,
     handle: createAgentActions(
       createAgentWorkspace({
         profileId: () => profileId,
@@ -508,6 +611,26 @@
         results: () => executions,
         pendingChanges: (key) => pendingEditsCount(key),
         prompts: agentPrompts,
+        data: {
+          ...liveData,
+          selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
+          pending: (key) => pendingEditsCount(key),
+          control: controlGrid,
+        },
+        view: {
+          terminalOpen: () => terminalActive,
+          historyOpen: () => historyOpen,
+          hideTerminal: () => closeTerminal(),
+          newTerminal: () => openSession({ kind: "shell" }),
+          focusEditor: () => {
+            sqlEditor?.focus();
+            return !!sqlEditor;
+          },
+          // Sin llevar el teclado al grupo nuevo: quien pide escribe en la terminal.
+          splitEditor: (side) => pickTile(null, side, false, false),
+          exportResults,
+          resultTab: showResultTab,
+        },
       }),
     ),
     generation: () => $databaseExplorer?.context.generation ?? null,
@@ -515,6 +638,15 @@
 
   // Señalar una pieza o pedir otra explicacion: queda escrito en la terminal
   // del agente, para que el usuario siga la frase. false sin agente.
+  // Lo señalado en un reporte. Vacio, retira lo que se habia escrito, sin
+  // mover el foco.
+  function referForAgent(text: string) {
+    if (terminalView?.insertForAgent(text, true) && text) {
+      openTerminal();
+      terminalView.focus();
+    }
+  }
+
   function insertForAgent(text: string): boolean {
     if (!terminalView?.insertForAgent(text)) return false;
     openTerminal();
@@ -541,7 +673,7 @@
       "new-database-terminal": () => openSession({ kind: "database" }),
       "open-agent": () => {
         if (document.querySelector("dialog[open]")) return false;
-        agentPickerOpen = true;
+        askAgent();
       },
     }),
   );
@@ -580,7 +712,7 @@
       }),
       "save-query-console": whenIdle(() => {
         const item = activeConsole;
-        if (item?.surface) return saveReport(item.id);
+        if (item?.surface && item.surface !== "data") return saveReport(item.id);
         if (!item || !isSqlConsole(item)) return false;
         void files.save(item);
       }),
@@ -674,7 +806,7 @@
   $effect(() => {
     const cleanupEditor = registerCommand("find", "editor", () => {
       // Una tabla enfocada en su grupo: buscar en su grid.
-      if (activeConsole?.table) {
+      if (activeConsole && hasOwnGrid(activeConsole)) {
         const body = tableBodies[activeConsole.id];
         if (!body) return false;
         body.toggleFind();
@@ -732,12 +864,85 @@
     number: (value) => $numberFormat.format(value),
     schema: () => logSchema,
     production: () => $isProduction,
+    proposed: (key) => liveData.proposed(key) !== null,
+    applied: (key, affected) => {
+      const { row, col } = lastEdited(key);
+      // Lo que propuso el agente se decide desde la terminal: el teclado vuelve
+      // alli, no a una celda donde lo que se escriba seria otro cambio.
+      const back = terminalActive && liveData.proposed(key) !== null;
+      savedAt = back ? null : { key, row, col };
+      if (back) void tick().then(() => terminalView?.focus());
+      if (editStateFor($resultEdits, key).edits.inserted.length > 0) insertedIn = key;
+      liveData.applied(key, affected);
+    },
+    failed: (key, error) => liveData.failed(key, error.message),
+    byAgent: (key) => liveData.byAgent(key),
+    saved: (affected, restore, restored, left) => {
+      const done = restored ? $t("results.restored") : $t(affected === 1 ? "results.savedOne" : "results.savedOther", { count: $numberFormat.format(affected) });
+      const gone = left && $t(`results.gone${left.paged ? "FromPage" : ""}${left.gone === 1 ? "One" : "Other"}`, { count: $numberFormat.format(left.gone) });
+      notifySuccess(gone ? `${done}. ${gone}` : done, restore ? { label: $t("results.undoAction"), run: restore } : undefined);
+    },
+    showCell: (key, row, col) => void paneOf(key)?.goToCell(row, col),
     notifyError,
-    reload: (key) => void reloadResult(key),
+    reload: (key) => reloadResult(key).then(tick).then(() => showInserted(key)).then(focusSaved),
   });
+
+  // El panel que tiene la grilla de esa pestaña: el de su tabla, o el del
+  // grupo que la muestra bajo la consola.
+  function paneOf(key: string) {
+    if (tableBodies[key]) return tableBodies[key];
+    const group = resultLayout && leaves(resultLayout.tree).find((id) => resultLayout.selected[id] === key || (resultLayout.selected[id] === OUTPUT_TAB && resultConsole?.id === key));
+    return group ? resultGroups[group] : resultPane;
+  }
+
+  // Una fila recien guardada queda al final de la tabla, quiza en otra pagina:
+  // sin ir a ella pareceria perdida. Con un orden, un filtro o pasos no se sabe
+  // donde queda.
+  let insertedIn: string | null = null;
+  async function showInserted(key: string) {
+    if (insertedIn !== key) return;
+    insertedIn = null;
+    const table = consoles.find((item) => item.id === key)?.table;
+    const shown = () => executionForConsole($queryConsoles, key);
+    const { result, resultSql } = shown();
+    if (!table || result?.type !== "resultSet" || !result.truncated || resultSql?.trim().replace(/;$/, "") !== tableSql({ ...table, where: "" }, quoteIdentifier)) return;
+    if (await controlGrid(key, "last_page")) return;
+    await tick();
+    const last = shown().result;
+    if (last?.type !== "resultSet" || last.rows.length === 0) return;
+    const row = last.rows.length - 1;
+    if (savedAt?.key === key) savedAt = { ...savedAt, row };
+    const pane = paneOf(key);
+    await pane?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: 0 });
+    void pane?.play({ cells: [], inserted: [row], deleted: [] });
+  }
+
+  // Guardar recarga la grilla, y la celda enfocada deja de existir: el foco
+  // vuelve a lo recien guardado, salvo que ya este en otra parte.
+  let savedAt: { key: string; row: number; col: number } | null = null;
+  function lastEdited(key: string) {
+    const at = editStateFor($resultEdits, key).history.at(-1)?.at;
+    return { row: at?.minRow ?? 0, col: at?.minCol ?? 0 };
+  }
+  function focusSaved() {
+    if (!savedAt || document.querySelector("dialog[open]")) return;
+    const { key, row, col } = savedAt;
+    savedAt = null;
+    const { result } = executionForConsole($queryConsoles, key);
+    if (result?.type !== "resultSet" || result.rows.length === 0) return;
+    if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('[role="grid"], [role="toolbar"], .trail')) return;
+    void paneOf(key)?.goToCell(Math.min(row, result.rows.length - 1), col);
+  }
   const preview = resultChanges.preview;
+  // Quien propuso lo que se revisa. Al guardar deja de haber propuesta, pero el
+  // dialogo que se esta cerrando sigue diciendo lo mismo.
+  let reviewed = $state.raw<ReturnType<typeof proposedBy>>(null);
+  $effect.pre(() => {
+    if ($preview && !$preview.dismiss && !$applyingChanges) reviewed = $preview.restore ? null : proposedBy($preview.consoleId);
+  });
   const applyingChanges = resultChanges.applying;
   const applyError = resultChanges.error;
+  const restorable = resultChanges.restorable;
   const discardPrompt = resultChanges.discardPrompt;
   const prepareResultEditing = resultChanges.prepare;
   const pendingEditsCount = resultChanges.pendingCount;
@@ -759,15 +964,41 @@
     defaultPageSize: () => $defaultPageSize,
     showTab: selectTab,
     shownTab,
-    resultReady: prepareResultEditing,
+    resultReady: (key, sql, result) => {
+      prepareResultEditing(key, sql, result);
+      liveData.resultReady(key);
+    },
+    leaving: (key, result) => liveData.leaving(key, result),
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
     dropUnpinned: dropUnpinnedResults,
     newScriptTab: (consoleId) => resultKey(consoleId, addResultTab(consoleId, false)),
     fillParameters,
     markStatement: (consoleId, index, outcome) => editors[consoleId]?.markStatement(index, outcome),
-    refreshCatalog,
+    refreshCatalog: async () => {
+      await refreshCatalog();
+      resultChanges.recheck();
+    },
+    dataChanged,
     notifyError,
+  });
+
+  // Lo que el agente escribio con SQL: las grillas que leen esas tablas se
+  // recargan al verse. Con cambios sin guardar se quedan como estan.
+  let stale = $state<string[]>([]);
+  function dataChanged(sql: string) {
+    const lexical = $activeEngine?.lexical ?? STANDARD_LEXICAL;
+    const written = writtenTables(sql, $catalogTables.map((table) => table.name), lexical);
+    if (written.size === 0) return;
+    stale = Object.entries($queryConsoles.executionByConsole).flatMap(([key, { resultSql }]) => (resultSql && readsAny(resultSql, written, lexical) ? [key] : []));
+  }
+  $effect(() => {
+    const seen = [activeConsole?.id, viewKey].filter((key) => key !== undefined && stale.includes(key)) as string[];
+    if (seen.length === 0) return;
+    untrack(() => {
+      stale = stale.filter((key) => !seen.includes(key));
+      for (const key of seen) if (pendingEditsCount(key) === 0) void reloadResult(key);
+    });
   });
   const cancelling = executions.cancelling;
   const cancelExecution = executions.cancel;
@@ -797,6 +1028,25 @@
     };
   });
 
+  // La tabla enfocada o la pestaña de resultado a la vista, como al paginar.
+  function exportResults(): boolean {
+    const key = activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : resultConsole ? viewKey : null;
+    if (key === null || executionForConsole($queryConsoles, key).result?.type !== "resultSet") return false;
+    exportFor = key;
+    return true;
+  }
+
+  // Como Ctrl+Tab y Ctrl+1..9 con el foco en el resultado: las del grupo
+  // enfocado.
+  function showResultTab(to: { delta: 1 | -1 } | { index: number }): boolean {
+    if (!resultConsole || resultTabs.length === 0) return false;
+    const keys = resultLayout ? groupTabs(resultLayout, resultLayout.focus, resultKeys) : resultKeys;
+    const key = "delta" in to ? stepTab(keys, selectedTab, to.delta) : keys[to.index];
+    if (!key) return false;
+    selectTab(resultConsole.id, key);
+    return true;
+  }
+
   function exportTableName(key: string): string {
     const info = editStateFor($resultEdits, key).info;
     return info ? `${info.target.schema}.${info.target.table}` : (labelForKey(key) ?? $t("grid.defaultTableName"));
@@ -819,7 +1069,7 @@
   // Con una tabla enfocada, sus datos; si no, la pestaña elegida del
   // resultado.
   function stepPage(direction: 1 | -1): boolean {
-    const key = activeConsole?.table ? activeConsole.id : resultConsole ? viewKey : null;
+    const key = activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : resultConsole ? viewKey : null;
     if (key === null) return false;
     const target = executionForConsole($queryConsoles, key);
     if (target.isExecuting) return false;
@@ -873,8 +1123,12 @@
   const editorGrouped = $derived(leaves(editorLayout?.tree ?? null).length > 1);
   const consoleIds = $derived(consoles.map((item) => item.id));
   let editorMosaic = $state<ReturnType<typeof MosaicArea>>();
-  // El panel de cada tabla abierta en un grupo (buscar, cerrar filtros).
-  let tableBodies = $state<Record<string, ReturnType<typeof ResultPane> | undefined>>({});
+  // Al cambiar de tabla, el panel del grupo se reutiliza: se guarda por grupo, y
+  // el de cada tabla es el del grupo que la muestra.
+  let tablePanes = $state<Record<string, ReturnType<typeof ResultPane> | undefined>>({});
+  const tableBodies = $derived(
+    Object.fromEntries(Object.entries(tablePanes).flatMap(([group, pane]) => (pane && editorLayout?.selected[group] ? [[editorLayout.selected[group], pane]] : []))),
+  );
 
   function consoleLabel(id: string): string {
     const item = consoles.find((candidate) => candidate.id === id);
@@ -994,7 +1248,9 @@
   // + de la fila de un grupo: una consola nueva en ese grupo.
   function newConsoleIn(group: string) {
     if (editorLayout && editorLayout.focus !== group) setEditorGroups(profileId, { ...editorLayout, focus: group });
-    createQueryConsole(profileId);
+    const id = createQueryConsole(profileId);
+    // El cursor en ella: si no, lo siguiente que se escribe vuelve a pulsar +.
+    void tick().then(() => focusTab(id));
   }
 
   // Ctrl+Alt+M con el foco en el editor: una consola que no se ve pasa a un
@@ -1011,20 +1267,22 @@
       }));
   });
 
-  function pickTile(id: string | null, side: "right" | "bottom", whole: boolean) {
+  // false: no se pudo partir.
+  function pickTile(id: string | null, side: "right" | "bottom", whole: boolean, focus = true): boolean {
     pickerOpen = false;
-    if (!editorLayout) return;
+    if (!editorLayout) return false;
     const group = freshEditorGroup();
     const tree = place(editorLayout.tree, whole ? WHOLE : editorLayout.focus, group, side);
     if (editorMosaic && !editorMosaic.fits(tree)) {
       notifyError($t("mosaic.noRoom"));
-      return;
+      return false;
     }
     const chosen = id ?? createQueryConsole(profileId);
     const ids = consoleIds.includes(chosen) ? consoleIds : [...consoleIds, chosen];
     setEditorGroups(profileId, normalizeGroups(moveTab({ ...editorLayout, tree }, chosen, group, ids), ids));
     activateQueryConsole(profileId, chosen);
-    void tick().then(() => focusTab(chosen));
+    if (focus) void tick().then(() => focusTab(chosen));
+    return true;
   }
 
   function closePicker(refocus: boolean) {
@@ -1063,6 +1321,13 @@
       focusTab(id);
       return element;
     }),
+  );
+  // Sin una consola a la vista, un reporte no tiene resultado debajo: se queda
+  // con todo el alto y, del panel, solo la fila de la terminal.
+  const reading = $derived(
+    !!activeConsole?.surface &&
+      !terminalActive &&
+      !Object.values(editorLayout?.selected ?? {}).some((id) => consoles.some((item) => item.id === id && isSqlConsole(item))),
   );
 
   // --- Resultado en grupos (workspace/tabGroups.ts) -------------------------
@@ -1312,7 +1577,7 @@
   <!-- Sin consola, el panel inferior existe solo si ya se abrio la terminal
        (para no perder sus sesiones), y se ve solo con ella activa. -->
   {#if activeConsole || TerminalDock}
-  <section class="workspace-body" class:idle={!activeConsole && !terminalActive} bind:this={workspaceBody}>
+  <section class="workspace-body" class:idle={!activeConsole && !terminalActive} class:reading bind:this={workspaceBody}>
     {#if activeConsole}
     <div
       class="editor-pane"
@@ -1350,7 +1615,7 @@
             label={$t("mosaic.picker.label")}
             placeholder={$t("mosaic.picker.search")}
             newLabel={$t("mosaic.picker.new")}
-            onpick={pickTile}
+            onpick={(id, side, whole) => pickTile(id, side, whole)}
             onclose={closePicker}
           />
         {/if}
@@ -1414,10 +1679,12 @@
                     aria-selected={item.id === chosen}
                     onclick={() => activateQueryConsole(profileId, item.id)}
                   >
-                    {#if item.surface && item.id !== chosen && $surfaces[item.id]?.busy}
+                    {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
                       <Loader size={12} label={$t("report.querying")} />
                     {:else if item.surface === "report"}
                       <ChartBar size={12} aria-hidden="true" />
+                    {:else if item.surface === "data"}
+                      <Table size={12} aria-hidden="true" />
                     {:else if item.surface}
                       <Workflow size={12} aria-hidden="true" />
                     {:else if item.table}
@@ -1464,23 +1731,46 @@
       {#snippet consoleBody(group: string)}
         {@const id = editorLayout?.selected[group] ?? activeId}
         {@const item = consoles.find((candidate) => candidate.id === id)}
-        {#if item?.surface}
+        {#if item?.surface && item.surface !== "data"}
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} oninsert={insertForAgent} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
             {/key}
           {/if}
-        {:else if item?.table}
+        {:else if item && hasOwnGrid(item)}
           <!-- Una tabla: sus datos en su grupo, con su constructor de
-               filtros. Sus atajos del grid responden con el foco en el
+               filtros; o una pestaña de datos, con sus pasos. Sus atajos del grid responden con el foco en el
                editor (commandZone). -->
           {@const view = executionForConsole($queryConsoles, item.id)}
           {@const edit = editStateFor($resultEdits, item.id)}
           {@const table = item.table}
+          {@const live = $liveTabs[item.id]}
           <div class="table-host">
+            {#if live}
+              <DataTrail
+                {live}
+                base={table?.name}
+                shared={live.proposal !== null && edit.edits !== EMPTY_EDITS && liveData.shared(item.id)}
+                missing={live.proposal !== null ? [...new Set(missingCells(item.id).map(({ name }) => name))] : []}
+                pending={pendingCount(edit.edits)}
+                deleting={edit.edits.deleted.size}
+                inserting={edit.edits.inserted.length}
+                busy={view.isExecuting || $applyingChanges}
+                onstep={(index) => void goToStep(item.id, index)}
+                onsql={openReportSql}
+                onrow={(row) => void tableBodies[item.id]?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: Number.MAX_SAFE_INTEGER })}
+                onunmark={() => liveData.unmark(item.id)}
+                ondiscard={() => clearResultPendingEdits(item.id)}
+                onreview={() => void openChangesPreview(item.id)}
+                oncomplete={() => {
+                  const [first] = missingCells(item.id);
+                  if (first) void tableBodies[item.id]?.goToCell(first.row, first.col);
+                }}
+              />
+            {/if}
             <ResultPane
-              bind:this={tableBodies[item.id]}
+              bind:this={tablePanes[group]}
               isExecuting={view.isExecuting}
               result={view.result}
               resultSql={view.resultSql}
@@ -1502,6 +1792,9 @@
               onedits={(edits, at) => commitResultEdits(item.id, edits, at)}
               lastEditStep={edit.history.at(-1) ?? null}
               onundo={() => undoResultEdit(item.id)}
+              canRedo={edit.undone.length > 0}
+              onredo={() => redoResultEdit(item.id)}
+              onrestore={$restorable.has(item.id) ? () => void resultChanges.openRestore(item.id) : undefined}
               onreload={() => void reloadResult(item.id)}
               outputLog={$executionLog[item.id] ?? []}
               consoleRunning={view.isExecuting}
@@ -1516,8 +1809,14 @@
               fileEncoding={fileEncoding(item)}
               onencodingchange={null}
               tableView
-              filters={tableFiltersBar}
-              filterCount={table.where ? table.conditions.filter((condition) => condition.column).length : 0}
+              reading={(live?.reading ?? null) !== null}
+              loading={live?.loading ?? false}
+              onprevious={live && live.at > 0 ? { label: live.steps[live.at - 1].label, run: () => void goToStep(item.id, live.at - 1) } : null}
+              markedRows={live?.mark?.rows ?? null}
+              freshColumns={live?.change?.columns ?? null}
+              compare={!!live?.proposal}
+              filters={table ? tableFiltersBar : undefined}
+              filterCount={table?.where ? table.conditions.filter((condition) => condition.column).length : 0}
               filterError={!!tableFilterError[item.id]}
               tabCommands={false}
               commandZone="editor"
@@ -1526,7 +1825,7 @@
               loadColumnValues={(column) => executions.columnValues(item.id, column)}
             />
             {#snippet tableFiltersBar()}
-              {#if $activeEngine}
+              {#if $activeEngine && table}
                 <TableFilters
                   filters={table}
                   columns={filterColumns(table, $catalogTables, view.result)}
@@ -1583,6 +1882,8 @@
       {#key liveExecution.pendingConfirmation}
         <ExecutionGuard
           count={liveExecution.pendingConfirmation.script?.statements.length ?? 1}
+          statement={liveExecution.pendingConfirmation.statement}
+          sql={liveExecution.pendingConfirmation.script?.statements.join("\n") ?? liveExecution.pendingConfirmation.sql}
           production={$isProduction}
           oncancel={() => cancelPendingExecution(resultConsole.id)}
           onconfirm={() => confirmPendingExecution(resultConsole.id)}
@@ -1624,8 +1925,9 @@
         consoleRunning={liveExecution.isExecuting}
         terminal={TerminalDock ? terminalDock : undefined}
         {terminalActive}
-        tiles={resultConsole ? resultTiles : undefined}
-        onterminal={resultConsole ? undefined : () => openTerminal()}
+        tiles={resultConsole && !reading ? resultTiles : undefined}
+        onterminal={resultConsole && !reading ? undefined : () => openTerminal()}
+        onagent={resultConsole && !reading ? undefined : askAgent}
       />
       {#snippet resultTiles()}
         {#if resultLayout}
@@ -1689,6 +1991,9 @@
             onedits={(edits, at) => commitResultEdits(key, edits, at)}
             lastEditStep={edit.history.at(-1) ?? null}
             onundo={() => undoResultEdit(key)}
+            canRedo={edit.undone.length > 0}
+            onredo={() => redoResultEdit(key)}
+            onrestore={$restorable.has(key) ? () => void resultChanges.openRestore(key) : undefined}
             onreload={() => void reloadResult(key)}
             outputLog={$executionLog[consoleId] ?? []}
             consoleRunning={liveExecution.isExecuting}
@@ -1720,6 +2025,7 @@
             onnotice={notifyError}
                 tabCommands={group === layout.focus}
             onterminal={group === cornerGroup(layout.tree, "right") ? () => openTerminal() : undefined}
+            onagent={group === cornerGroup(layout.tree, "right") ? askAgent : undefined}
             dimmed={resultGrouped && group !== layout.focus}
           />
         {/if}
@@ -1815,8 +2121,8 @@
     columns={exportSource.result.columns}
     rows={exportSource.result.rows}
     tableName={exportSource.tableName}
-    initialFormat={$copySettings.format}
-    initialHeaders={$copySettings.headers}
+    initialFormat={$copySettings.format === "tsv" ? "csv" : $copySettings.format}
+    initialHeaders={true}
     onexported={(summary) => onExported(consoleId, summary)}
     oncopied={(count) =>
       notifySuccess(
@@ -1830,15 +2136,25 @@
 
 {#if $preview}
   {@const current = $preview}
+  {@const proposal = reviewed}
   <ChangesPreview
     statements={current.statements}
     changes={current.changes}
-    applying={$applyingChanges}
+    labels={current.labels}
+    restore={current.restore}
+    table={current.target.table}
+    applying={$applyingChanges || current.dismiss === true}
     error={$applyError}
     dismiss={current.dismiss}
     production={$isProduction}
+    {proposal}
     onapply={() => void submitChanges(current.consoleId, true)}
-    onclose={resultChanges.closePreview}
+    onclose={() => {
+      resultChanges.closePreview();
+      if (proposal && terminalActive) return void tick().then(() => terminalView?.focus());
+      if (!savedAt) savedAt = { key: current.consoleId, ...lastEdited(current.consoleId) };
+      void tick().then(focusSaved);
+    }}
   />
 {/if}
 
@@ -1851,6 +2167,11 @@
       <TriangleAlert size={14} class="notice-icon" aria-hidden="true" />
     {/if}
     <span>{current.message}</span>
+    {#if current.action}
+      {@const action = current.action}
+      <!-- La accion se toma antes de cerrar: sin aviso ya no hay de donde leerla. -->
+      <button type="button" class="notice-action" onclick={() => { const { run } = action; dismissNotice(current.id); run(); }}>{action.label}</button>
+    {/if}
     <button type="button" class="notice-close" aria-label={$t("workspace.notice.close")} onclick={() => dismissNotice(current.id)}>
       <X size={12} aria-hidden="true" />
     </button>
@@ -2142,6 +2463,23 @@
     overflow: hidden;
   }
 
+  .reading .editor-pane {
+    flex-grow: 1;
+  }
+
+  .reading .splitter {
+    display: none;
+  }
+
+  .reading .result-region {
+    flex: none;
+    height: 38px;
+  }
+
+  .reading .result-region :global(.pane-view) {
+    visibility: hidden;
+  }
+
   /* Enfocada entera (sin grid), la marca es el destello de la zona. */
   .result-region:focus {
     outline: none;
@@ -2184,6 +2522,19 @@
   .notice span {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .notice-action {
+    flex: none;
+    padding: 2px var(--space-2);
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .notice-close {

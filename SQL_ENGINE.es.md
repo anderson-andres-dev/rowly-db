@@ -476,7 +476,7 @@ Generada desde `tests/sql/coverage.json`. *Cubierta*: cada motor al que aplica t
 |---|---|---|---|
 | S1 | cubierta | — | unit: `un ; dentro de sus comillas o comentarios no corta` (contract.test.ts)<br>unit: `splitStatements` (sqlStatements.test.ts) |
 | S2 | cubierta | — | real: `no_text_the_guard_accepts_runs_more_than_one_statement_on_the_server` (safety.rs)<br>real: `fuzzing_the_guard_against_the_real_servers_finds_no_second_statement` (safety.rs)<br>real: `what_the_app_rewrites_runs_as_one_statement_and_reads_the_same` (safety.rs)<br>unit: `lo_que_se_ejecuta_es_una_lectura_con_las_mismas_cadenas` (pagination.rs) |
-| S3 | cubierta | — | real: `what_damages_data_never_passes_as_not_destructive` (safety.rs)<br>unit: `delete_without_where_requires_confirmation` (execution_guard.rs)<br>e2e: `DELETE sin WHERE: Escape cancela sin tocar datos y Enter confirma` (run.mjs) |
+| S3 | cubierta | — | real: `what_damages_data_never_passes_as_not_destructive` (safety.rs)<br>unit: `delete_without_where_requires_confirmation` (execution_guard.rs)<br>e2e: `DELETE sin WHERE: Escape y Enter cancelan, y solo el boton confirma` (run.mjs) |
 | S4 | cubierta | — | unit: `executable_comments_are_classified_as_code` (execution_guard.rs)<br>unit: `a_versioned_comment_is_read_both_ways_and_the_stricter_wins` (execution_guard.rs) |
 | S5 | cubierta | — | real: `the_guard_reads_strings_like_a_server_in_no_backslash_escapes_mode` (safety.rs) |
 | S6 | cubierta | — | unit: `valid_statements_sqlparser_cannot_read_are_judged_by_their_structure` (execution_guard.rs)<br>unit: `destructive_statements_sqlparser_cannot_read_still_ask_for_confirmation` (execution_guard.rs) |
@@ -498,7 +498,7 @@ Generada desde `tests/sql/coverage.json`. *Cubierta*: cada motor al que aplica t
 | G4 | cubierta | — | unit: `input.complete` (catalogCompletions.test.ts) |
 | G5 | cubierta | — | unit: `motor` (contract.test.ts)<br>unit: `catalogo SQL` (catalogCompletions.test.ts) |
 | G6 | cubierta | — | unit: `cada motor cita las palabras que reserva cualquiera de sus lineas` (contract.test.ts)<br>unit: `every_reserved_word_of_a_line_is_one_its_fixtures_prove` (lines.rs) |
-| G7 | parcial | postgres | unit: `fn ` (editing.rs)<br>unit: `fn ` (export.rs)<br>real: `grid_literals_follow_the_session_mode` (contract.rs)<br>real: `the_funnel_filters_exactly_what_the_grid_shows` (filters.rs) |
+| G7 | parcial | postgres | unit: `fn ` (editing.rs)<br>unit: `fn ` (export.rs)<br>real: `grid_literals_follow_the_session_mode` (contract.rs)<br>real: `an_edit_applies_only_over_the_value_it_was_made_on` (contract.rs)<br>real: `the_funnel_filters_exactly_what_the_grid_shows` (filters.rs) |
 | D1 | cubierta | — | real: `connects_and_lists_schemas_and_tables` (contract.rs)<br>real: `a_result_set_keeps_values_and_nulls` (contract.rs)<br>real: `truncating_leaves_the_next_queries_complete` (contract.rs)<br>real: `ddl_returns_a_command` (contract.rs)<br>real: `a_server_error_keeps_its_code_and_position` (contract.rs)<br>real: `the_session_keeps_the_server_defaults` (contract.rs) |
 | D2 | cubierta | — | real: `call_and_show_create_return_their_rows` (analysis.rs) |
 | D3 | cubierta | — | real: `introspection_classifies_every_object_kind` (contract.rs) |

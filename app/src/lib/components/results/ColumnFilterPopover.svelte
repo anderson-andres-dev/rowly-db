@@ -1,17 +1,19 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { Check, Minus, Search } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { numberFormat } from "$lib/i18n";
-  import type { ValueCount } from "$lib/results/columnFilters";
+  import { confirmSearch, excludedExcept, headState, toggleHead, type ValueCount } from "$lib/results/columnFilters";
 
   // El filtro de una columna (results/columnFilters.ts): sus valores distintos
   // con cuantas filas quedan de cada uno, para marcar o desmarcar (de todo el
   // resultado si filtra la base, de lo cargado si no). Se aplica al
-  // instante; buscar solo acota la lista. Esc o un clic afuera lo cierran.
+  // instante; buscar solo acota la lista y Enter deja lo encontrado. Esc o un
+  // clic afuera lo cierran.
   let {
     column,
     values,
+    loading = false,
     excluded,
     matches,
     position,
@@ -20,6 +22,8 @@
   }: {
     column: string;
     values: ValueCount[];
+    // Todavia son los de las filas cargadas: faltan los de la base.
+    loading?: boolean;
     excluded: ReadonlySet<string>;
     // Filas que se ven con todos los filtros.
     matches: number;
@@ -43,35 +47,61 @@
     return value === null ? "NULL" : value === "" ? $t("grid.filter.empty") : value;
   }
 
+  const needle = $derived(query.trim().toLowerCase());
+  const searching = $derived(needle !== "");
   const visible = $derived.by(() => {
-    const needle = query.trim().toLowerCase();
     return needle === "" ? values : values.filter((item) => label(item.value).toLowerCase().includes(needle));
   });
   const shown = $derived(visible.slice(0, MAX_SHOWN));
-  const checkedVisible = $derived(visible.filter((item) => !excluded.has(item.key)).length);
-  const allState = $derived(checkedVisible === 0 ? "false" : checkedVisible === visible.length ? "true" : "mixed");
+  const allState = $derived(headState(values, excluded, visible, searching));
+
+  // Se marco o desmarco algo de lo que muestra esta busqueda.
+  let picked = false;
+  // Enter antes de que lleguen los valores de la base: con los cargados
+  // quedarian fuera del filtro los que faltan.
+  let confirming = $state(false);
+
+  function confirm() {
+    if (searching && visible.length === 0) return;
+    if (searching) onchange(confirmSearch(values, excluded, visible, picked));
+    onclose();
+  }
+
+  $effect(() => {
+    if (!confirming || loading) return;
+    confirming = false;
+    untrack(confirm);
+  });
+
+  function onSearchKeydown(event: KeyboardEvent) {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    confirming = true;
+  }
+
+  function onSearchInput() {
+    picked = false;
+    confirming = false;
+  }
 
   function toggle(key: string) {
     const next = new Set(excluded);
     if (next.has(key)) next.delete(key);
     else next.add(key);
+    picked = true;
     onchange(next);
   }
 
-  // La casilla de arriba marca o desmarca lo que muestra la busqueda.
   function toggleAll() {
-    const next = new Set(excluded);
-    const check = allState !== "true";
-    for (const item of visible) {
-      if (check) next.delete(item.key);
-      else next.add(item.key);
-    }
-    onchange(next);
+    picked = false;
+    onchange(toggleHead(values, excluded, visible, searching));
   }
 
   // Solo este valor: el resto desmarcado.
-  function only(key: string) {
-    onchange(new Set(values.filter((item) => item.key !== key).map((item) => item.key)));
+  function only(item: ValueCount) {
+    picked = true;
+    onchange(excludedExcept(values, excluded, [item]));
   }
 
   // El embudo de un encabezado no cierra: su clic abre otra columna o, en la
@@ -120,17 +150,19 @@
       autocomplete="off"
       aria-label={$t("grid.filter.search")}
       placeholder={$t("grid.filter.search")}
+      oninput={onSearchInput}
+      onkeydown={onSearchKeydown}
     />
   </label>
   <div class="list-head">
-    <button type="button" class="ui-checkbox" role="checkbox" aria-checked={allState} onclick={toggleAll}>
+    <button type="button" class="ui-checkbox" role="checkbox" aria-checked={allState} disabled={visible.length === 0} onclick={toggleAll}>
       <span class="ui-checkbox-box" aria-hidden="true">
         {#if allState === "true"}<Check size={10} strokeWidth={3} />{:else if allState === "mixed"}<Minus
             size={10}
             strokeWidth={3}
           />{/if}
       </span>
-      <span>{$t("grid.filter.value")}</span>
+      <span>{$t(searching ? "grid.filter.selectFound" : "grid.selectAll")}</span>
     </button>
     <span class="count">{$t("grid.filter.count")}</span>
   </div>
@@ -146,7 +178,7 @@
             >{label(item.value)}</span
           >
         </button>
-        <button type="button" class="only" onclick={() => only(item.key)}>{$t("grid.filter.only")}</button>
+        <button type="button" class="only" onclick={() => only(item)}>{$t("grid.filter.only")}</button>
         <span class="count">{$numberFormat.format(item.count)}</span>
       </div>
     {:else}

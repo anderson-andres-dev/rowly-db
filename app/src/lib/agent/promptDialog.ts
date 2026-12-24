@@ -2,18 +2,20 @@
 // pida, mientras escribe en la terminal.
 import { blocksHeldEnter } from "$lib/dialogKeys";
 
-const SETTLE_MS = 500;
+const SETTLE_MS = 600;
 
-// Las teclas que ya venian de camino no contestan: durante un momento, Enter,
-// Espacio y Escape no hacen nada.
+// Quien estaba escribiendo sigue un momento sin mirar: Enter, Espacio y Escape
+// no contestan hasta que haya una pausa.
 export function ignoresTyping(dialog: HTMLElement) {
-  const opened = performance.now();
+  let typed = performance.now();
   function onkeydown(event: KeyboardEvent) {
     const answers = event.key === "Enter" || event.key === " " || event.key === "Escape";
-    if (blocksHeldEnter(event) || (answers && performance.now() - opened < SETTLE_MS)) {
+    if (blocksHeldEnter(event) || (answers && performance.now() - typed < SETTLE_MS)) {
+      typed = performance.now();
       event.preventDefault();
       event.stopPropagation();
     }
+    if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) typed = performance.now();
   }
   dialog.addEventListener("keydown", onkeydown, true);
   return { destroy: () => dialog.removeEventListener("keydown", onkeydown, true) };

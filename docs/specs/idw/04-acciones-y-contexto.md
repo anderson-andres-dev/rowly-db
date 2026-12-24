@@ -62,6 +62,26 @@ Decidido en F1: `focus_tab` cubre a `focus_console`, porque una consola es una p
 
 El movimiento de mosaicos se agrega solo después de extraer un caso de uso reversible de `Workspace.svelte`. F2 agrega `run_query`; `create_console` con SQL cubre `propose_query`. F3 y F4 agregan acciones de superficies y artefactos.
 
+Los reportes expresivos agregan:
+
+- `get_chart_catalog(subject)`: tipos de gráfico y guía del dominio.
+- `begin_update(surfaceId, baseRevision, nodes)`: señala las piezas que van a cambiar. No modifica el reporte.
+- `list_app_actions()` y `run_app_action(id)`: comandos de la ventana, con su disponibilidad.
+- `open_settings(section, setting)` y `change_setting(id, value)`: ventana de Ajustes y sus valores.
+
+El trabajo sobre filas agrega:
+
+- `show_data(sql, label, tabId, newTab, after)`: un paso más en la grilla que se ve; con `newTab`, en otra pestaña. Solo lee.
+- `mark_rows(tabId, where, label)`: resalta las filas que cumplen la condición. Sin condición, quita el resaltado.
+- `propose_changes(tabId, where | rows, insert | set | delete)`: borrador en la grilla, acumulable, de hasta 500 filas. No escribe; aplica el usuario. Responde `applied`, `discarded`, `still_open` si el usuario vuelve a escribir, `rejected_by_database` con el error si la base no lo aceptó, o `incomplete` si faltan valores obligatorios. Con `more` no espera: falta otra parte del mismo pedido.
+- `control_grid(tabId, action, column)`: página, columna a la vista, recarga, deshacer, rehacer y devolver lo último guardado, que confirma el usuario.
+- `get_app_guide()`: cómo hace el usuario cada cosa a mano, con los textos y atajos de su ventana.
+- `discard_changes(tabId)`: retira del borrador lo que puso el agente; lo que el usuario agregó o corrigió se queda.
+
+`run_query` rechaza con `preview_first` un `UPDATE` o `DELETE` de una tabla. El argumento `skipPreview` lo permite cuando la grilla no puede mostrarlo; la confirmación del usuario se mantiene.
+
+Las acciones marcadas `asksUser` abren su diálogo y la decisión queda en manos del usuario. Las que envían cambios a la base responden `user_only`.
+
 ### Contexto mínimo
 
 `get_workspace_context` puede devolver:
@@ -72,6 +92,7 @@ El movimiento de mosaicos se agrega solo después de extraer un caso de uso reve
 - Tabla seleccionada y metadatos estructurales solicitados.
 - ID, tipo y revisión del artefacto activo.
 - ID de la pieza seleccionada, para que «esto» tenga destino.
+- Pasos, SQL del paso actual y conteo de filas resaltadas, seleccionadas y con cambios sin aplicar de una pestaña de datos.
 - Capacidades disponibles en el estado actual.
 
 No devuelve:
@@ -87,7 +108,7 @@ Una herramienta específica puede pedir contexto adicional. Debe declarar su pro
 
 ### Ambigüedad
 
-Las herramientas reciben identificadores explícitos. Si el nombre solicitado existe en varios esquemas, la herramienta devuelve candidatos con esquema y tipo. No aplica una regla silenciosa. La política final de desambiguación está **Abierta**.
+Las herramientas reciben identificadores explícitos. Si el nombre solicitado existe en varios esquemas, la herramienta devuelve candidatos con esquema y tipo. No aplica una regla silenciosa. `describe_table` agrega las tablas de nombre parecido (`similarTables`). El agente pregunta en la terminal, con una sola pregunta y sus opciones, cuando dudan la tabla, la unión, la condición o la intención (ver un reporte o trabajar con las filas).
 
 ### Interfaz
 

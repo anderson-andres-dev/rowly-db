@@ -1,7 +1,9 @@
 import agent from "./agent";
 import backend from "./backend";
+import charts from "./charts";
 import common from "./common";
 import connections from "./connections";
+import data from "./data";
 import editor from "./editor";
 import explorer from "./explorer";
 import grid from "./grid";
@@ -19,8 +21,10 @@ import workspace from "./workspace";
 export const messages = {
   agent,
   backend,
+  charts,
   common,
   connections,
+  data,
   editor,
   explorer,
   grid,

@@ -2,10 +2,14 @@
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
   import { FilePenLine } from "@lucide/svelte";
-  import { t, type MessageKey } from "$lib/i18n";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
+  import { AGENT_NAMES, type AgentKind } from "$lib/agent/bridge";
+  import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+  import { numberFormat, t, type MessageKey } from "$lib/i18n";
+  import { constraintMessage } from "$lib/results/constraintErrors";
   import { blocksHeldEnter, confirmsOnEnter } from "$lib/dialogKeys";
   import { highlightSql } from "$lib/editor/highlight";
-  import type { ChangeError, ResultChanges } from "$lib/results/resultEditing";
+  import { inverseOf, type Author, type CellValue, type ChangeError, type ResultChanges } from "$lib/results/resultEditing";
 
   // Vista previa de los cambios pendientes: el SQL exacto que se va a
   // ejecutar. Llega ya generado (el padre lo pide al backend ANTES de abrir
@@ -18,6 +22,10 @@
     error = null,
     dismiss = false,
     production = false,
+    proposal = null,
+    table,
+    labels = { deletes: [], updates: [] },
+    restore = false,
     onapply,
     onclose,
   }: {
@@ -31,12 +39,22 @@
     // Conexion de produccion: el boton lo dice y toma el tono de peligro
     // (no hace falta repetirlo arriba).
     production?: boolean;
+    // Los propuso un agente: se dice quien y sobre que base, y aplicar no es
+    // lo que hace Enter.
+    // `shared`: el usuario tambien toco ese borrador.
+    proposal?: { agent: AgentKind; profile: ConnectionProfile | null; shared: boolean } | null;
+    table: string;
+    // Como se llama cada fila (resultEditing.ts, rowLabels).
+    labels?: { deletes: string[]; updates: string[]; authors?: Author[] };
+    // Devuelve lo que se guardo antes.
+    restore?: boolean;
     onapply: () => void;
     onclose: () => void;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
   let confirmButton = $state<HTMLButtonElement>();
+  let cancelButton = $state<HTMLButtonElement>();
 
   const errorDetail = $derived(
     error
@@ -54,11 +72,11 @@
 
   const summary = $derived(
     [
-      { count: changes.deletes.length, one: "results.changes.deletesOne", many: "results.changes.deletesOther", tone: "delete", keyword: "DELETE" },
-      { count: changes.updates.length, one: "results.changes.updatesOne", many: "results.changes.updatesOther", tone: "update", keyword: "UPDATE" },
-      { count: changes.inserts.length, one: "results.changes.insertsOne", many: "results.changes.insertsOther", tone: "insert", keyword: "INSERT" },
+      { count: changes.deletes.length, one: "results.changes.deletesOne", many: "results.changes.deletesOther" },
+      { count: changes.updates.length, one: "results.changes.updatesOne", many: "results.changes.updatesOther" },
+      { count: changes.inserts.length, one: "results.changes.insertsOne", many: "results.changes.insertsOther" },
     ].filter(
-      (item): item is { count: number; one: MessageKey; many: MessageKey; tone: string; keyword: string } =>
+      (item): item is { count: number; one: MessageKey; many: MessageKey } =>
         item.count > 0,
     ),
   );
@@ -88,6 +106,58 @@
     return null;
   }
 
+  // Lo que se lee es que cambia; el SQL exacto queda a un clic.
+  let sqlOpen = $state(false);
+  const sqlShown = $derived(sqlOpen);
+
+  const MAX_LISTED = 100;
+  const shownValue = (value: CellValue) => (value.kind === "text" ? value.value || "''" : value.kind === "null" ? "NULL" : "DEFAULT");
+  const listed = $derived([
+    ...changes.deletes.map((_, index) => ({ tone: "delete", name: labels.deletes[index] ?? "", cells: [] as { column: string; was: string | null; now: string }[] })),
+    ...changes.updates.map(({ key, set, was }, index) => ({
+      tone: "update",
+      name: labels.updates[index] ?? key.map((item) => `${item.column} ${shownValue(item.value)}`).join(", "),
+      cells: set.map((item, at) => ({ column: item.column, was: was[at] ? shownValue(was[at].value) : null, now: shownValue(item.value) })),
+    })),
+    ...changes.inserts.map((values) => ({
+      tone: "insert",
+      name: "",
+      cells: values.filter((item) => item.value.kind === "text").map((item) => ({ column: item.column, was: null, now: shownValue(item.value) })),
+    })),
+  ]);
+  // El mismo cambio en muchas filas se lee una vez; cuales son, al abrirlo. Lo
+  // que se borra se nombra siempre, fila por fila.
+  const MIN_ALIKE = 4;
+  type Entry = { row: (typeof listed)[number]; index: number };
+  const entries = $derived.by(() => {
+    const groups = new Map<string, Entry[]>();
+    listed.forEach((row, index) => {
+      const same = row.tone === "update" ? JSON.stringify([row.cells.map(({ column, now }) => [column, now]), labels.authors?.[index] ?? null]) : `${index}`;
+      groups.set(same, [...(groups.get(same) ?? []), { row, index }]);
+    });
+    return [...groups.values()].flatMap((rows): { alike: Entry[] | null; row: Entry["row"]; index: number }[] =>
+      rows.length < MIN_ALIKE ? rows.map((entry) => ({ ...entry, alike: null })) : [{ ...rows[0], alike: rows }],
+    );
+  });
+  // Lo que habia, solo si era lo mismo en todas.
+  const wasInAll = (rows: Entry[], at: number) => (rows.every(({ row }) => row.cells[at]?.was === rows[0].row.cells[at]?.was) ? (rows[0].row.cells[at]?.was ?? null) : null);
+
+  // Lo que se guarde ya no tendra «Deshacer».
+  const irreversible = $derived(!restore && inverseOf(changes) === null);
+  const author = (index: number) => {
+    const who = labels.authors?.[index];
+    if (!who || !proposal) return null;
+    const agent = AGENT_NAMES[proposal.agent];
+    return who === "agent" ? agent : $t(who === "user" ? "data.byYou" : "data.byBoth", { agent });
+  };
+  const plain = $derived(constraintMessage(error?.code ?? null, error?.message));
+
+  // Una sentencia por fila, en el mismo orden: la que fallo se señala.
+  const failedRow = $derived(error && statements.length === listed.length ? error.statementIndex : null);
+
+  // Borrar, devolver, produccion o lo del agente: Enter de costumbre no aplica.
+  const careful = $derived(!!proposal || restore || production || changes.deletes.length > 0);
+
   // Cada intento fallido "golpea": el aviso de error se sacude y la
   // sentencia culpable destella y queda a la vista. Asi un reintento que
   // choca con el mismo error se nota, sin que el modal parpadee.
@@ -98,6 +168,9 @@
   $effect(() => {
     if (!error || error === lastError) return;
     lastError = error;
+    // La fila culpable queda marcada; el SQL solo se abre si la causa no se
+    // pudo decir en palabras.
+    if (!plain) sqlOpen = true;
     attempt += 1;
     void tick().then(() => {
       codeBox?.querySelector("li.failed")?.scrollIntoView({ block: "nearest" });
@@ -107,7 +180,7 @@
   $effect(() => {
     void tick().then(() => {
       dialog?.showModal();
-      confirmButton?.focus();
+      (careful ? cancelButton : confirmButton)?.focus();
     });
   });
 
@@ -122,7 +195,7 @@
   // Enter aplica, como el boton primario/de peligro del pie: el uso a
   // teclado del modal no debe depender del mouse (dialogKeys.ts).
   function onKeydown(event: KeyboardEvent) {
-    if (applying || !confirmsOnEnter(event)) return;
+    if (applying || careful || !confirmsOnEnter(event)) return;
     event.preventDefault();
     onapply();
   }
@@ -135,6 +208,7 @@
 <dialog
   class="review-dialog changes-dialog"
   class:production
+  class:compact={!sqlShown}
   tabindex="-1"
   aria-labelledby="changes-preview-title"
   bind:this={dialog}
@@ -152,21 +226,67 @@
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} strokeWidth={2.25} /></span>
     <div class="review-heading-content">
-      <h2 id="changes-preview-title">{$t("results.changes.title")}</h2>
-      <div class="summary">
-        {#each summary as item (item.tone)}
-          {@const label = $t(item.count === 1 ? item.one : item.many, { count: item.count })}
-          <span class={`kind ${item.tone}`} use:tooltip={label} aria-label={label}>
-            {item.keyword}<span class="count" aria-hidden="true">{item.count}</span>
-          </span>
-        {/each}
-      </div>
+      <h2 id="changes-preview-title">{restore ? $t("results.restoreTitle") : proposal && !proposal.shared ? $t("agent.proposal.title", { agent: AGENT_NAMES[proposal.agent] }) : $t("results.changes.title")}</h2>
+        <p class="review-heading-summary">
+          {table}: {summary.map((item) => $t(item.count === 1 ? item.one : item.many, { count: $numberFormat.format(item.count) })).join(", ")}
+        </p>
+      {#if proposal?.profile}
+        <p class="review-place">
+          {proposal.profile.name}
+          {#if proposal.profile.environment}<EnvironmentBadge environment={proposal.profile.environment} />{/if}
+        </p>
+      {/if}
     </div>
   </header>
 
   <!-- Una fila por linea: el numero en su propia columna (no seleccionable)
        y el codigo resaltado al lado. -->
-  <div class="code" role="region" aria-label={$t("results.changes.sql")} bind:this={codeBox}>
+  <ul class="listed" tabindex="-1">
+    {#each entries.slice(0, MAX_LISTED) as { row, index, alike } (index)}
+      {@const failed = alike ? alike.some((entry) => entry.index === failedRow) : failedRow === index}
+      <li class={row.tone} class:failed>
+        {#if author(index)}<span class="author">{author(index)}</span>{/if}
+        {#if alike}
+          <span class="row-name">{$t("results.stats.rowsOther", { count: $numberFormat.format(alike.length) })}</span>
+        {:else if row.name}
+          <span class="row-name">{#if row.tone === "delete"}<del>{row.name}</del>{:else}{row.name}{/if}</span>
+        {/if}
+        {#each row.cells as cell, at (cell.column)}
+          {@const was = alike ? wasInAll(alike, at) : cell.was}
+          <span class="cell">
+            <span class="column">{cell.column}</span>
+            {#if was !== null}<del>{was}</del>{/if}
+            <ins>{cell.now}</ins>
+          </span>
+        {/each}
+        {#if alike}
+          <details class="alike" open={failed}>
+            <summary>{$t("results.changes.which")}</summary>
+            <ul>
+              {#each alike.slice(0, MAX_LISTED) as { row: one, index: at } (at)}
+                <li class:failed={failedRow === at}>
+                  {one.name}
+                  {#each one.cells as cell, position (cell.column)}
+                    {#if cell.was !== null && wasInAll(alike, position) === null}<del>{cell.was}</del>{/if}
+                  {/each}
+                </li>
+              {/each}
+              {#if alike.length > MAX_LISTED}
+                <li class="more">{$t("results.moreRows", { count: $numberFormat.format(alike.length - MAX_LISTED) })}</li>
+              {/if}
+            </ul>
+          </details>
+        {/if}
+      </li>
+    {/each}
+    {#if entries.length > MAX_LISTED}
+      <li class="more">{$t("results.moreRows", { count: $numberFormat.format(entries.length - MAX_LISTED) })}</li>
+    {/if}
+  </ul>
+  <button type="button" class="review-more" aria-expanded={sqlShown} onclick={() => (sqlOpen = !sqlOpen)}>
+    {$t(sqlShown ? "agent.proposal.hideSql" : "agent.proposal.showSql")}
+  </button>
+  <div class="code" hidden={!sqlShown} role="region" aria-label={$t("results.changes.sql")} bind:this={codeBox}>
     {#key attempt}
       <ol>
         {#each lines as line, index (index)}
@@ -182,29 +302,32 @@
     {/key}
   </div>
 
+  {#if irreversible && !error}<p class="lasting">{$t("results.changes.lasting")}</p>{/if}
+
   {#if error}
     {#key attempt}
       <div class="apply-error" class:nudge={attempt > 1} role="alert">
         <strong>{$t("results.changes.notApplied")}</strong>
         <!-- Armado como un solo texto: Svelte recorta los espacios en los bordes
              de los bloques {#if} y pegaba "Sentencia 1:" al mensaje. -->
+        {#if plain}<span>{$t(plain.key, plain.params)}</span>{/if}
         <span>{errorDetail}</span>
       </div>
     {/key}
   {/if}
 
   <footer data-dialog-actions>
-    <button type="button" class="action-button secondary" disabled={applying} onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button secondary" bind:this={cancelButton} disabled={applying} onclick={close}>{$t("common.cancel")}</button>
     <button
       type="button"
-      class="action-button {production ? 'danger' : 'primary'}"
+      class="action-button {production || changes.deletes.length > 0 ? 'danger' : 'primary'}"
       disabled={applying}
       onclick={onapply}
       bind:this={confirmButton}
     >
       <!-- El texto no cambia mientras aplica: un reintento rapido no hace
            saltar el boton; basta con que quede deshabilitado. -->
-      {production ? $t("results.changes.applyInProduction") : $t("results.applyChanges")}
+      {production ? $t("results.changes.applyInProduction") : $t(restore ? "results.restore" : "results.applyChanges")}
     </button>
   </footer>
 </dialog>
@@ -212,6 +335,97 @@
 <style>
   .changes-dialog {
     width: min(46rem, calc(100vw - 2rem));
+  }
+
+  .changes-dialog.compact {
+    width: min(32rem, calc(100vw - 2rem));
+  }
+
+  .listed {
+    display: grid;
+    max-height: min(18rem, 40vh);
+    margin: 0;
+    padding: 0;
+    gap: var(--space-2);
+    overflow: auto;
+    list-style: none;
+    font-size: 0.8125rem;
+  }
+
+  .listed li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px var(--space-3);
+  }
+
+  .row-name {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .author {
+    flex-basis: 100%;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .lasting {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+  }
+
+  .listed .failed {
+    padding-left: var(--space-2);
+    border-left: 2px solid var(--delete-red);
+  }
+
+  .alike {
+    flex-basis: 100%;
+    color: var(--text-secondary);
+  }
+
+  .alike summary {
+    width: fit-content;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .alike summary:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .alike ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-1) 0 0;
+    padding: 0 0 0 var(--space-4);
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+
+  .listed .delete .row-name {
+    color: var(--delete-red);
+  }
+
+  .cell {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+
+  .listed .column,
+  .listed .more,
+  .cell del {
+    color: var(--text-secondary);
+  }
+
+  .cell ins {
+    font-weight: 600;
+    text-decoration: none;
   }
 
   .summary {
@@ -252,7 +466,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  li.start::after {
+  .code li.start::after {
     content: "";
     width: 6px;
     height: 6px;
@@ -291,19 +505,19 @@
     counter-reset: line;
   }
 
-  li {
+  .code li {
     position: relative;
     display: flex;
     counter-increment: line;
   }
 
-  li.start::after {
+  .code li.start::after {
     position: absolute;
     top: calc(0.8em - 3px);
     left: 0.625rem;
   }
 
-  li::before {
+  .code li::before {
     content: counter(line);
     flex-shrink: 0;
     width: 2.75rem;
@@ -318,7 +532,7 @@
 
   /* La sentencia que fallo: destella en rojo al llegar y despues queda solo
      una barra fina a la izquierda; el codigo conserva sus colores. */
-  li.failed {
+  .code li.failed {
     box-shadow: inset 2px 0 0 var(--danger);
     animation: failed-flash 700ms ease-out;
   }

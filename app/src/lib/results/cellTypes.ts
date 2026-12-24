@@ -22,6 +22,7 @@ export type TypeProblemKey =
   | "type.integerRange"
   | "type.decimal"
   | "type.decimalDigits"
+  | "type.thousands"
   | "type.unsigned"
   | "type.number"
   | "type.boolean"
@@ -104,6 +105,9 @@ function temporalProblem(text: string, kind: "date" | "time" | "datetime"): bool
   if (SPECIAL_DATES.has(trimmed)) return false;
   if (!/\d/.test(trimmed)) return true;
   if (kind === "time") return impossibleClock(trimmed);
+  // "05/06/2026": dia y mes no se distinguen.
+  const parts = /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}\b/.exec(trimmed);
+  if (parts && Number(parts[1]) <= 12 && Number(parts[2]) <= 12 && parts[1] !== parts[2]) return true;
   if (impossibleIsoDate(trimmed)) return true;
   // La hora despues de la fecha ISO ("2024-05-01 10:61").
   const iso = ISO_DATE.exec(trimmed);
@@ -166,6 +170,11 @@ export function typeProblem(column: EditableColumn, value: CellValue): TypeProbl
     }
     if (unsigned && trimmed.startsWith("-")) return { key: "type.unsigned" };
     const [precision, scale = 0] = modifiers(type);
+    // "1.250" en una columna de dos decimales: mil doscientos cincuenta
+    // escrito a la española, o 1,25. No se guarda sin que lo aclare.
+    if (precision && scale < 3 && /^[+-]?\d{1,3}\.\d{3}$/.test(trimmed)) {
+      return { key: "type.thousands", params: { whole: trimmed.replace(".", ""), decimal: trimmed.replace(/0+$/, "").replace(/\.$/, "") } };
+    }
     if (precision && !/[en]/i.test(trimmed)) {
       const whole = trimmed.replace(/^[+-]/, "").split(".")[0].replace(/^0+(?=\d)/, "");
       const digits = whole === "0" ? 0 : whole.length;

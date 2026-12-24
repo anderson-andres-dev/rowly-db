@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { tooltip } from "$lib/tooltip";
   import { Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, X } from "@lucide/svelte";
   import UpdatesSection from "$lib/components/UpdatesSection.svelte";
@@ -27,17 +28,14 @@
   } from "$lib/stores/editorSettings";
   import type { IndentSize, IndentStyle } from "$lib/sqlIndentationConfig";
   import { GRID_ROW_STYLES, gridSettings, setGridRowStyle } from "$lib/stores/gridSettings";
+  import { closeSettings, settingsPanel, showSettingsSection, type SettingsSection } from "$lib/stores/settingsPanel";
 
   // Ajustes: la lista de secciones a la izquierda y, a la derecha,
   // una cabecera fija (titulo y cerrar) sobre filas que se desplazan
   // (styles/controls.css). Cada fila es un texto corto y su control; nada de
   // subtitulos ni tarjetas sueltas.
-  type Section = "general" | "appearance" | "editor" | "shortcuts" | "updates";
-
-  let { onclose, initialSection = "general" }: { onclose: () => void; initialSection?: Section } = $props();
-
-  // svelte-ignore state_referenced_locally
-  let activeSection = $state<Section>(initialSection);
+  // La seccion y la fila señalada son del store: tambien las pide el agente.
+  const activeSection = $derived($settingsPanel.section);
 
   const sections = [
     { id: "general", icon: SlidersHorizontal },
@@ -45,7 +43,7 @@
     { id: "editor", icon: Code2 },
     { id: "shortcuts", icon: Keyboard },
     { id: "updates", icon: RefreshCw },
-  ] as const satisfies { id: Section; icon: typeof Palette }[];
+  ] as const satisfies { id: SettingsSection; icon: typeof Palette }[];
 
   // La linea bajo la cabecera aparece solo cuando hay contenido debajo.
   let scrolled = $state(false);
@@ -69,6 +67,38 @@
     }
   });
 
+  // Cuanto queda marcada la fila a la que se llevo al usuario.
+  const TARGET_MS = 1600;
+
+  // Declarado despues del que abre el modal: su foco gana al de la seccion.
+  $effect(() => {
+    const target = $settingsPanel.target;
+    if (!target) return;
+    themeQuery = "";
+    let row: HTMLElement | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stale = false;
+    void tick().then(() => {
+      if (stale) return;
+      row = scrollEl?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(target.setting)}"]`) ?? null;
+      if (!row) return;
+      // Sin desplazamiento animado: nada que reducir.
+      row.scrollIntoView({ block: "center" });
+      row.classList.add("targeted");
+      const control = ['[role="radio"][aria-checked="true"]', "input", '[role="switch"]', "button"]
+        .map((selector) => row!.querySelector<HTMLElement>(selector))
+        .find((found) => found !== null);
+      // El tema es su propia fila: el control es ella.
+      (control ?? row).focus({ preventScroll: true });
+      timer = setTimeout(() => row?.classList.remove("targeted"), TARGET_MS);
+    });
+    return () => {
+      stale = true;
+      if (timer) clearTimeout(timer);
+      row?.classList.remove("targeted");
+    };
+  });
+
   function handleBackdropClick(event: MouseEvent) {
     if (event.target === dialogEl) dialogEl?.close();
   }
@@ -83,7 +113,7 @@
     const index = sections.findIndex((section) => section.id === activeSection);
     const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
     const next = sections[(index + (forward ? 1 : -1) + sections.length) % sections.length];
-    activeSection = next.id;
+    showSettingsSection(next.id);
     navEl?.querySelector<HTMLButtonElement>(`[data-section="${next.id}"]`)?.focus();
   }
 
@@ -203,7 +233,8 @@
   bind:this={dialogEl}
   tabindex="-1"
   aria-labelledby="settings-title"
-  onclose={onclose}
+  data-settings
+  onclose={closeSettings}
   onclick={handleBackdropClick}
   onkeydown={handleNavKeydown}
 >
@@ -220,7 +251,7 @@
             data-section={section.id}
             aria-current={activeSection === section.id ? "page" : undefined}
             tabindex={activeSection === section.id ? 0 : -1}
-            onclick={() => (activeSection = section.id)}
+            onclick={() => showSettingsSection(section.id)}
           >
             <Icon size={15} aria-hidden="true" />
             {$t(`settings.nav.${section.id}`)}
@@ -246,7 +277,7 @@
         <div class="settings-content">
           {#if activeSection === "general"}
             <div class="set-group">
-              <div class="set-row">
+              <div class="set-row" data-setting="language">
                 <span class="set-label">{$t("settings.appearance.language")}</span>
                 <Select
                   value={$localePreference}
@@ -255,7 +286,7 @@
                   onchange={(value) => localePreference.set(value as LocalePreference)}
                 />
               </div>
-              <div class="set-row">
+              <div class="set-row" data-setting="grid-rows">
                 <span class="set-label">{$t("settings.appearance.rows")}</span>
                 <div class="ui-segmented" role="radiogroup" aria-label={$t("settings.appearance.rows")}>
                   {#each GRID_ROW_STYLES as style (style)}
@@ -273,7 +304,7 @@
             </div>
           {:else if activeSection === "appearance"}
             <div class="set-group">
-              <div class="set-row">
+              <div class="set-row" data-setting="color-scheme">
                 <span class="set-label">{$t("settings.appearance.scheme")}</span>
                 <div class="ui-segmented" role="radiogroup" aria-label={$t("settings.appearance.scheme")}>
                   {#each schemeOptions as option (option.value)}
@@ -318,6 +349,7 @@
                   <button
                     class="set-row theme-row"
                     class:selected
+                    data-setting={selected ? "theme" : undefined}
                     type="button"
                     role="radio"
                     aria-checked={selected}
@@ -344,7 +376,7 @@
           {:else if activeSection === "editor"}
             <h3 class="set-caption">{$t("settings.editor.format")}</h3>
             <div class="set-group">
-              <div class="set-row">
+              <div class="set-row" data-setting="indent-style">
                 <div class="set-text"><span class="set-label">{$t("settings.editor.indent.type")}</span></div>
                 <Select
                   value={$editorSettings.indentStyle}
@@ -353,7 +385,7 @@
                   onchange={(value) => setIndentStyle(value as IndentStyle)}
                 />
               </div>
-              <div class="set-row">
+              <div class="set-row" data-setting="indent-size">
                 <div class="set-text"><span class="set-label">{$t("settings.editor.indent.size")}</span></div>
                 <Select
                   value={String($editorSettings.indentSize)}
@@ -362,7 +394,7 @@
                   onchange={(value) => setIndentSize(Number(value) as IndentSize)}
                 />
               </div>
-              <div class="set-row">
+              <div class="set-row" data-setting="format-line-width">
                 <div class="set-text">
                   <span class="set-label">{$t("settings.editor.lineWidth")}</span>
                   <span class="set-desc">{$t("settings.editor.lineWidth.description")}</span>
@@ -389,7 +421,7 @@
                   />
                 </div>
               </div>
-              <div class="set-row">
+              <div class="set-row" data-setting="uppercase-keywords">
                 <div class="set-text">
                   <span class="set-label" id="uppercase-label">{$t("settings.editor.uppercase")}</span>
                 </div>
@@ -404,7 +436,7 @@
                   <span></span>
                 </button>
               </div>
-              <div class="set-row">
+              <div class="set-row" data-setting="align-columns">
                 <div class="set-text">
                   <span class="set-label" id="align-columns-label">{$t("settings.editor.alignColumns")}</span>
                   <span class="set-desc">{$t("settings.editor.alignColumns.description")}</span>
@@ -424,7 +456,7 @@
 
             <h3 class="set-caption">{$t("settings.editor.completion")}</h3>
             <div class="set-group">
-              <div class="set-row">
+              <div class="set-row" data-setting="tab-completion">
                 <div class="set-text">
                   <span class="set-label" id="tab-navigation-label">{$t("settings.editor.tabNavigation")}</span>
                 </div>
@@ -439,7 +471,7 @@
                   <span></span>
                 </button>
               </div>
-              <div class="set-row">
+              <div class="set-row" data-setting="table-aliases">
                 <div class="set-text">
                   <span class="set-label">{$t("settings.editor.tableAliases")}</span>
                   <span class="set-desc">{$t("settings.editor.tableAliases.description")}</span>
@@ -555,6 +587,16 @@
 {/if}
 
 <style>
+  /* La fila a la que llevo el agente. La transicion es cero con movimiento
+     reducido (tokens.css). */
+  :global(.set-row) {
+    transition: background-color var(--duration-fast) ease-out;
+  }
+
+  :global(.settings .set-row.targeted) {
+    background: color-mix(in srgb, var(--accent) 16%, var(--set-row-background, var(--surface-elevated)));
+  }
+
   dialog {
     outline: none;
     width: min(58rem, calc(100vw - 4rem));

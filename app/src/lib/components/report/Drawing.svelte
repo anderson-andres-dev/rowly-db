@@ -8,6 +8,9 @@
   // navegacion, ni acceso a la app. Es una imagen: no recibe clics ni foco.
   let { node }: { node: DrawingNode } = $props();
 
+  // Un texto de 14 px, que es lo corriente en un dibujo, queda en 11.
+  const LEAST_SCALE = 0.78;
+
   const drawn = $derived(drawingMarkup(node.svg));
   const page = $derived.by(() => {
     // Los colores se leen del documento: cambian con el tema.
@@ -27,14 +30,22 @@
 
 <span class="report-label">{node.label}</span>
 {#if drawn}
-  <div class="frame" role="img" aria-label={node.alt} style:aspect-ratio={`${drawn.width} / ${drawn.height}`} style:max-width={`${drawn.width}px`}>
+  <!-- Mas pequeño que esto su texto no se lee: se desplaza. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="scroll" tabindex="-1">
+  <div class="frame" role="img" aria-label={node.alt} style:aspect-ratio={`${drawn.width} / ${drawn.height}`} style:max-width={`${drawn.width}px`} style:min-width={`${Math.round(drawn.width * LEAST_SCALE)}px`}>
     <iframe sandbox="" srcdoc={page} title={node.alt} tabindex="-1" aria-hidden="true" scrolling="no"></iframe>
+  </div>
   </div>
 {:else}
   <p>{$t("report.brokenDrawing")}</p>
 {/if}
 
 <style>
+  .scroll {
+    overflow-x: auto;
+  }
+
   .frame {
     width: 100%;
     margin: 0 auto;

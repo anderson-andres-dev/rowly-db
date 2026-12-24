@@ -3,7 +3,7 @@
 // del SQL y aplicarlo. El borrador es de stores/resultEdits y el resultado de
 // stores/queryConsoles: aqui solo vive lo efimero de la vista previa.
 //
-// En produccion nada se aplica sin ver antes el SQL: aplicar desde la vista
+// En produccion, si borra filas o si lo propuso el agente, nada se aplica sin revisarlo antes: aplicar desde la vista
 // previa confirma, y el backend lo vuelve a exigir (apply_result_changes).
 
 import { get, writable, type Readable } from "svelte/store";
@@ -11,11 +11,17 @@ import { invalidCells } from "$lib/results/cellTypes";
 import {
   applyChanges,
   buildChanges,
+  inverseOf,
+  rowAuthors,
+  rowLabels,
+  rowsGone,
   fetchEditInfo,
   pendingCount,
   previewChanges,
+  type Author,
   type ChangeError,
   type EditTarget,
+  type PendingEdits,
   type ResultChanges,
   type ResultEditInfo,
 } from "$lib/results/resultEditing";
@@ -54,10 +60,24 @@ export interface ChangesView {
   // Prefijo de las entradas "query" de la Salida.
   schema(): string;
   production(): boolean;
+  // El borrador lo propuso el agente: nunca se aplica sin ver antes el SQL.
+  proposed?(key: string): boolean;
+  // Aplicados: `affected` filas. Antes de vaciar el borrador.
+  applied?(key: string, affected: number): void;
+  // La celda que hay que corregir.
+  showCell?(key: string, row: number, col: number): void;
+  // La base lo rechazo: el borrador sigue.
+  failed?(key: string, error: ChangeError): void;
+  // De ese borrador, lo que puso el agente. Solo si el usuario tambien lo toco.
+  byAgent?(key: string): PendingEdits | null;
+  // Quedo guardado; `restore` lo devuelve, si se puede. Se repite tras
+  // recargar si `gone` filas guardadas ya no estan a la vista (`paged`: la
+  // consulta tiene mas filas que las cargadas).
+  saved?(affected: number, restore: (() => void) | null, restored: boolean, left?: { gone: number; paged: boolean }): void;
   notifyError(error: unknown): void;
   // Recarga el resultado tras aplicar: trae ids generados, defaults y lo que
   // haya cambiado un trigger.
-  reload(key: string): void;
+  reload(key: string): Promise<void> | void;
 }
 
 export interface ChangesPreview {
@@ -65,6 +85,9 @@ export interface ChangesPreview {
   target: EditTarget;
   changes: ResultChanges;
   statements: string[];
+  labels: { deletes: string[]; updates: string[]; authors?: Author[] };
+  // Devuelve lo ultimo guardado, en vez de aplicar el borrador.
+  restore: boolean;
   // Pide al modal que se cierre (animado); lo quita su onclose.
   dismiss: boolean;
 }
@@ -82,11 +105,17 @@ export interface ResultChangesController {
   // consulta, se pregunta al backend si (y como) se puede editar.
   prepare(key: string, sql: string, result: QueryExecutionResult): void;
   pendingCount(key: string): number;
+  // El catalogo cambio: se vuelve a preguntar que se puede editar en los
+  // resultados sin cambios pendientes.
+  recheck(): void;
   // Acepta varias claves y pregunta UNA vez por todas; false = no descartar.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
   openPreview(key: string, error?: ChangeError | null): Promise<void>;
   submit(key: string, confirmed?: boolean): Promise<void>;
   closePreview(): void;
+  // Lo ultimo guardado que se puede devolver, por clave.
+  restorable: Readable<ReadonlySet<string>>;
+  openRestore(key: string): Promise<boolean>;
 }
 
 // Ancho de la vista previa (ver sqlPreviewFormat.ts): una clausula por linea,
@@ -107,8 +136,33 @@ export function createResultChanges(
 ): ResultChangesController {
   const preview = writable<ChangesPreview | null>(null);
   const applying = writable(false);
+  // Guardado, y su recarga aun no llega.
+  const saving = new Set<string>();
   const error = writable<ChangeError | null>(null);
   const discardPrompt = writable<DiscardPrompt | null>(null);
+  // Lo contrario de lo ultimo guardado en cada pestaña. No sobrevive a la app.
+  const inverses = new Map<string, Pick<ChangesPreview, "target" | "changes" | "labels">>();
+  const restorable = writable<ReadonlySet<string>>(new Set());
+  function remember(key: string, inverse: Pick<ChangesPreview, "target" | "changes" | "labels"> | null) {
+    if (inverse) inverses.set(key, inverse);
+    else inverses.delete(key);
+    restorable.set(new Set(inverses.keys()));
+  }
+
+  // Pasa por la misma confirmacion: devolver tambien es escribir.
+  async function openRestore(key: string): Promise<boolean> {
+    const inverse = inverses.get(key);
+    if (!inverse || count(key) > 0 || get(preview)) return false;
+    try {
+      const statements = (await backend.preview(inverse.target, inverse.changes)).map((statement) => formatPreviewSql(statement, PREVIEW_LINE_WIDTH));
+      error.set(null);
+      preview.set({ consoleId: key, ...inverse, statements, restore: true, dismiss: false });
+      return true;
+    } catch (cause) {
+      view.notifyError(cause);
+      return false;
+    }
+  }
 
   const editState = (key: string) => editStateFor(get(resultEdits), key);
   const shownResult = (key: string) => executionForConsole(get(queryConsoles), key).result;
@@ -122,19 +176,25 @@ export function createResultChanges(
     if (!state.info || result?.type !== "resultSet") return false;
     const invalid = invalidCells(state.edits, state.info, result.rows);
     if (invalid.length === 0) return false;
+    // Cual es y por que, y la grilla va a ella: puede estar 500 filas arriba.
+    const { row, col, problem } = invalid[0];
     view.notifyError(
-      view.text(invalid.length === 1 ? "results.invalidValuesOne" : "results.invalidValuesOther", {
-        count: view.number(invalid.length),
+      view.text("results.invalidAt", {
+        row: view.number(row + 1),
+        column: state.info.columns[col]?.name ?? "",
+        problem: view.text(`grid.${problem.key}`, problem.params),
       }),
     );
+    view.showCell?.(key, row, col);
     return true;
   }
 
-  function currentChanges(key: string): { target: EditTarget; changes: ResultChanges } | null {
+  function currentChanges(key: string): Pick<ChangesPreview, "target" | "changes" | "labels"> | null {
     const state = editState(key);
     const result = shownResult(key);
     if (!state.info || result?.type !== "resultSet") return null;
-    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
+    const added = view.byAgent?.(key);
+    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows), labels: { ...rowLabels(state.edits, state.info, result.rows), ...(added ? { authors: rowAuthors(state.edits, added) } : {}) } };
   }
 
   // El SQL se pide ANTES de abrir: el modal aparece ya completo, sin un
@@ -148,10 +208,20 @@ export function createResultChanges(
         formatPreviewSql(statement, PREVIEW_LINE_WIDTH),
       );
       error.set(failure);
-      preview.set({ consoleId: key, ...current, statements, dismiss: false });
+      preview.set({ consoleId: key, ...current, statements, restore: false, dismiss: false });
     } catch (cause) {
       view.notifyError(cause);
     }
+  }
+
+  function analyze(key: string, sql: string, result: Extract<QueryExecutionResult, { type: "resultSet" }>) {
+    backend
+      .info(
+        sql,
+        result.columns.map((column) => column.name),
+      )
+      .then((info) => setResultEditInfo(key, sql, info, null))
+      .catch((reason) => setResultEditInfo(key, sql, null, String(reason)));
   }
 
   return {
@@ -161,6 +231,8 @@ export function createResultChanges(
     discardPrompt: { subscribe: discardPrompt.subscribe },
     pendingCount: count,
     openPreview,
+    restorable: { subscribe: restorable.subscribe },
+    openRestore,
 
     // Es un analisis local (AST + catalogo en memoria), no va a la base.
     prepare(key, sql, result) {
@@ -169,19 +241,20 @@ export function createResultChanges(
         return;
       }
       if (resetResultEdits(key, sql)) return;
-      backend
-        .info(
-          sql,
-          result.columns.map((column) => column.name),
-        )
-        .then((info) => setResultEditInfo(key, sql, info, null))
-        .catch((reason) => setResultEditInfo(key, sql, null, String(reason)));
+      analyze(key, sql, result);
+    },
+
+    recheck() {
+      for (const [key, { sql, edits }] of Object.entries(get(resultEdits))) {
+        const result = shownResult(key);
+        if (sql !== null && pendingCount(edits) === 0 && result?.type === "resultSet") analyze(key, sql, result);
+      }
     },
 
     // Cambiar de pagina, re-ejecutar o cerrar con cambios sin aplicar pide
     // confirmacion: los cambios son sobre las filas visibles y se perderian.
     confirmDiscard(keys) {
-      const list = (Array.isArray(keys) ? keys : [keys]).filter((key) => count(key) > 0);
+      const list = (Array.isArray(keys) ? keys : [keys]).filter((key) => count(key) > 0 && !saving.has(key));
       if (list.length === 0) return Promise.resolve(true);
       return new Promise((resolve) => {
         discardPrompt.set({
@@ -196,17 +269,18 @@ export function createResultChanges(
 
     // Aplica todo en una transaccion. Si falla no queda nada aplicado: los
     // cambios siguen pendientes y el error se muestra en la vista previa. En
-    // produccion el atajo o el boton del grid abren la vista previa, y
+    // produccion, o si borra (no se puede devolver), el atajo o el boton del grid abren la vista previa, y
     // aplicar desde ella confirma.
     async submit(key, confirmed = false) {
       if (blockedByInvalidValues(consoleOfKey(key))) return;
-      if (view.production() && !confirmed) {
+      if ((view.production() || view.proposed?.(key) || editState(key).edits.deleted.size > 0) && !confirmed) {
         void openPreview(key);
         return;
       }
       const consoleId = consoleOfKey(key);
-      const current = currentChanges(key);
-      if (!current || get(applying)) return;
+      const asked = get(preview);
+      const current = asked?.restore && asked.consoleId === key ? asked : currentChanges(key);
+      if (!current || get(applying) || saving.has(key)) return;
       applying.set(true);
       // El error anterior sigue a la vista mientras se reintenta: si vuelve a
       // fallar, la vista previa lo "golpea" en vez de borrarlo y redibujarlo.
@@ -230,10 +304,29 @@ export function createResultChanges(
           }),
         });
         error.set(null);
-        clearResultPendingEdits(key);
+        view.applied?.(key, affected);
+        const inverse = inverseOf(current.changes);
+        remember(key, inverse && { target: current.target, changes: inverse, labels: current.labels });
+        const restore = inverse ? () => void openRestore(key) : null;
+        view.saved?.(affected, restore, asked?.restore === true);
+        const { info } = editState(key);
+        // Lo guardado sigue a la vista hasta que llega de la base: sin esto
+        // reapareceria un instante el valor de antes.
+        const kept = editState(key).edits;
+        saving.add(key);
         // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
         preview.update((value) => (value ? { ...value, dismiss: true } : value));
-        view.reload(key);
+        const reloaded = Promise.resolve(view.reload(key)).finally(() => {
+          saving.delete(key);
+          if (editState(key).edits === kept) clearResultPendingEdits(key);
+        });
+        void reloaded.then(() => {
+          const result = shownResult(key);
+          if (!info || result?.type !== "resultSet") return;
+          const gone = rowsGone(current.changes.updates, info, result.rows);
+          const offset = executionForConsole(get(queryConsoles), key).page?.offset ?? 0;
+          if (gone > 0) view.saved?.(affected, restore, asked?.restore === true, { gone, paged: result.truncated || offset > 0 });
+        });
       } catch (cause) {
         applying.set(false);
         const changeError = asChangeError(cause);
@@ -250,6 +343,7 @@ export function createResultChanges(
         });
         if (get(preview)) error.set(changeError);
         else void openPreview(key, changeError);
+        view.failed?.(key, changeError);
         return;
       }
       applying.set(false);

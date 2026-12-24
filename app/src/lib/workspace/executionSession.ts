@@ -182,6 +182,8 @@ export interface ExecutionView {
   shownTab(consoleId: string): string;
   // Un resultado nuevo en `key`: la edicion arranca de cero.
   resultReady(key: string, sql: string, result: QueryExecutionResult): void;
+  // Lo que hay en la grilla esta por cambiar a `result`: puede despedirlo.
+  leaving?(key: string, result: QueryExecutionResult): Promise<void>;
   // Pregunta antes de descartar cambios pendientes; false = no seguir.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
   // Las pestañas que una ejecucion nueva reemplaza (la normal y las desfijadas).
@@ -194,6 +196,8 @@ export interface ExecutionView {
   // Marca la sentencia `index` del script en el editor, si la consola sigue a la vista.
   markStatement(consoleId: string, index: number, outcome: "running" | QueryExecutionResult): void;
   refreshCatalog(): Promise<void>;
+  // Otro cambio datos por fuera de la grilla: lo que los muestra es viejo.
+  dataChanged?(sql: string): void;
   notifyError(error: unknown): void;
 }
 
@@ -210,7 +214,9 @@ export interface ExecutionFlow {
   // La consulta de una pestaña de tabla (SELECT con sus filtros). Devuelve el
   // error del filtro, null si salio bien, o undefined si no llego a correr
   // (otra ejecucion en curso, cambios sin descartar o una confirmacion).
-  table(consoleId: string, sql: string): Promise<string | null | undefined>;
+  // `isolated`: el paso de una pestaña de datos, que se lee en su propia
+  // conexion y es otra consulta (sin los filtros de los encabezados).
+  table(consoleId: string, sql: string, isolated?: boolean): Promise<string | null | undefined>;
   // El total de filas de la consulta del resultado (COUNT(*)), con su
   // registro en la Salida; null si no se pudo.
   count(key: string): Promise<number | null>;
@@ -328,6 +334,8 @@ export function createExecutionFlow(
     requested: PageRequest,
     paging = false,
     record = false,
+    // La misma consulta con otro orden, filtro o datos: lo que sigue se ve moverse.
+    moving = false,
   ) {
     const consoleId = consoleOfKey(key);
     const page = execution(key).isolated ? { ...requested, isolated: true } : requested;
@@ -369,6 +377,7 @@ export function createExecutionFlow(
         });
       }
     }
+    if (moving && response.type === "completed" && !cancelled) await view.leaving?.(key, response.result);
     applyResponse(key, sql, response, paging);
     if (response.type === "completed") {
       view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
@@ -496,6 +505,7 @@ export function createExecutionFlow(
         if (shown === OUTPUT_TAB || execution(shown).result?.type !== "resultSet") view.showTab(consoleId, key);
       }
       await refreshAfterDdl(sql, result, false);
+      if (result.type === "command") view.dataChanged?.(sql);
     },
 
     // Solicita una ejecucion nueva. No hace nada si esa consola ya esta
@@ -556,7 +566,7 @@ export function createExecutionFlow(
         pageSize: page.pageSize,
         sort: current.sort,
         filters: serverFilters(key),
-      });
+      }, false, false, true);
     },
 
     // Otra pagina de la consulta que produjo el resultado vigente (resultSql,
@@ -585,22 +595,24 @@ export function createExecutionFlow(
         null,
         { offset: 0, pageSize: current.page.pageSize, sort, filters: serverFilters(key) },
         true,
+        false,
+        true,
       );
     },
 
     // Los filtros se ejecutan mientras se arman. Un filtro con error no
     // borra lo que se estaba viendo: el error queda al lado de los filtros
     // y en la Salida. Los del embudo se conservan: son las mismas columnas.
-    async table(consoleId, sql) {
+    async table(consoleId, sql, isolated = false) {
       if (!(await view.confirmDiscard(view.replaceableKeys(consoleId))) || !beginQueryExecution(consoleId)) {
         return undefined;
       }
-      setQuerySort(consoleId, []);
+      if (!isolated) setQuerySort(consoleId, []);
       const startedAt = Date.now();
       const started = performance.now();
       const { response, cancelled } = await session.run(consoleId, sql, null, {
         ...firstPage(consoleId),
-        filters: serverFilters(consoleId),
+        ...(isolated ? { isolated } : { filters: serverFilters(consoleId) }),
       });
       if (response.type !== "completed") {
         applyResponse(consoleId, sql, response, false);
@@ -618,6 +630,10 @@ export function createExecutionFlow(
       if (error !== null && hadRows) {
         stopQueryExecution(consoleId);
         return error;
+      }
+      if (isolated) {
+        await view.leaving?.(consoleId, response.result);
+        resetHeaders(consoleId, true);
       }
       applyResponse(consoleId, sql, response, false);
       view.showTab(consoleId, response.result.type === "resultSet" ? consoleId : OUTPUT_TAB);
@@ -679,7 +695,7 @@ export function createExecutionFlow(
         pageSize: current.page?.pageSize ?? view.defaultPageSize(),
         sort: current.sort,
         filters: serverFilters(key),
-      });
+      }, false, false, true);
     },
 
     async columnValues(key, column) {

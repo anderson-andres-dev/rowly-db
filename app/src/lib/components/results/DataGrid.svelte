@@ -1,21 +1,26 @@
 <script lang="ts">
+  import type { Played } from "$lib/data/liveData";
+  import type { Transition } from "$lib/data/transition";
+  import { motionOf, outOfOrder, type Motion } from "$lib/data/motion";
+  import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
   import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { gridSettings } from "$lib/stores/gridSettings";
   import { activeEngine } from "$lib/stores/connection";
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key, Plus } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
   import type { ColumnCatalogInfo, QueryColumn, QueryRow, SortKey } from "$lib/types";
-  import { t } from "$lib/i18n";
+  import { numberFormat, t } from "$lib/i18n";
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
-  import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupWindow, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
+  import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
-  import { NAVIGATION_KEYS, navigationTarget, type GridBounds, type GridCell } from "$lib/results/gridNavigation";
+  import { NAVIGATION_KEYS, focusBeyond, navigationTarget, type GridBounds, type GridCell } from "$lib/results/gridNavigation";
   import { numpadText } from "$lib/numpadKeys";
+  import { eventKey } from "$lib/stores/shortcuts";
   import {
     parseClipboard,
     readClipboardText,
@@ -50,6 +55,7 @@
     oncommitcell = () => {},
     onfillcells = () => {},
     oneditblocked = () => {},
+    ondeleterows = () => {},
     onselectionchange = () => {},
     onselectionsummary = () => {},
     copyFormat = "tsv",
@@ -59,6 +65,9 @@
     findMatches = [],
     findCurrent = -1,
     hiddenRows = null,
+    markedRows = null,
+    freshColumns = null,
+    compare = false,
     sort = [],
     sortable = false,
     onsort = () => {},
@@ -81,6 +90,8 @@
     // las filas `hidden`, ocultas por "Filtrar filas").
     onfillcells?: (ranges: RowRange[], value: CellInput, hidden: ReadonlySet<number> | null) => void;
     oneditblocked?: (reason: string) => void;
+    // Supr con filas enteras elegidas.
+    ondeleterows?: () => void;
     onselectionchange?: (range: RowRange | null) => void;
     // Filas, celdas y suma de la seleccion (results/gridSelectionSummary.ts), para
     // la barra del resultado. null sin seleccion.
@@ -99,6 +110,12 @@
     findMatches?: FindMatch[];
     findCurrent?: number;
     hiddenRows?: ReadonlySet<number> | null;
+    // Filas que cumplen una condicion que pidio el agente, sin ocultar el resto.
+    markedRows?: ReadonlySet<number> | null;
+    // Columnas que trajo el ultimo paso: quedan señaladas.
+    freshColumns?: ReadonlySet<number> | null;
+    // Cada celda cambiada enseña tambien lo que tenia: son cambios propuestos.
+    compare?: boolean;
     // Orden desde los encabezados (se aplica en la base, ver results/gridSort.ts):
     // criterios actuales, si la consulta lo admite, y el clic (Shift =
     // agregar criterio).
@@ -301,6 +318,8 @@
     hiddenRows;
     totalRows;
     columns;
+    columnCatalogInfo;
+    editInfo;
     cancelAnimationFrame(summaryFrame);
     summaryFrame = requestAnimationFrame(() => {
       onselectionsummary(
@@ -309,6 +328,10 @@
           : summarizeSelection({
               ranges,
               columnTypes: columns.map((column) => column.type),
+              isKey: (col) => {
+                const info = catalogInfoFor(columns[col].name);
+                return !!(info?.isPrimaryKey || info?.isForeignKey || editInfo?.columns[col]?.isPrimaryKey);
+              },
               totalRows,
               value: valueAt,
               hidden: (row) => row < rows.length && !!hiddenRows?.has(row),
@@ -378,6 +401,15 @@
     if (smooth) await wait(Math.min(420, 160 + Math.abs(top - el.scrollTop) / 12));
   }
 
+  // La columna entera, sin mover las filas que se ven.
+  export async function showColumn(col: number) {
+    await tick();
+    if (rows.length === 0) return;
+    const row = rowAtVisual(Math.max(0, Math.ceil((viewportEl?.scrollTop ?? 0) / rowHeight)), rows.length, hiddenBefore);
+    await reveal({ minRow: row, maxRow: row, minCol: col, maxCol: col });
+    addEffect({ minRow: 0, maxRow: rows.length - 1, minCol: col, maxCol: col }, "flash");
+  }
+
   // Filas nuevas que estan por quitarse. Animar la fila (<tr>) y su numero
   // (columna #, sticky: otra capa) por separado nunca queda sincronizado en
   // WebKitGTK: cada capa se pinta a su ritmo y se ve la data irse antes que
@@ -432,7 +464,12 @@
   //   commit: destello corto sobre la celda recien editada
   //   delete: pulso rojo sobre la fila marcada para eliminar
   //   copy:   contorno breve sobre lo copiado
-  type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy";
+  // De lo que tenia una celda basta el principio: lo entero esta en el SQL.
+  const MAX_WAS = 80;
+  //   write:  el valor se escribe (un velo que se retira hacia la derecha)
+  //   value:  aparece el valor de una columna nueva, bajo el tinte que la señala
+  //   vanish: lo que se va se desvanece, y no vuelve hasta que llega lo nuevo
+  type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy" | "write" | "value" | "vanish";
   interface GridEffect {
     id: number;
     kind: EffectKind;
@@ -440,12 +477,13 @@
     left: number;
     width: number;
     height: number;
+    delay?: number;
   }
 
   let effects = $state<GridEffect[]>([]);
   let nextEffectId = 0;
 
-  function addEffect(range: RowRange, kind: EffectKind) {
+  function addEffect(range: RowRange, kind: EffectKind, delay = 0) {
     const el = viewportEl;
     if (!el || !widthsLocked || prefersReducedMotion()) return;
     const maxRow = Math.min(range.maxRow, Math.max(0, totalRows - 1));
@@ -459,12 +497,12 @@
     if (wholeRow) {
       // Todo lo visible en horizontal, desde la columna # (sticky).
       left = el.scrollLeft;
-      width = el.clientWidth;
+      width = kind === "vanish" ? Math.min(el.clientWidth, rowNumberWidth + tableWidth - el.scrollLeft) : el.clientWidth;
     } else {
       left = rowNumberWidth + (columnLefts[range.minCol] ?? 0);
       width = (columnLefts[range.maxCol] ?? 0) + (columnWidths[range.maxCol] ?? 0) - (columnLefts[range.minCol] ?? 0);
     }
-    effects = [...effects, { id: ++nextEffectId, kind, top, left, width, height }];
+    effects = [...effects, { id: ++nextEffectId, kind, top, left, width, height, delay }];
   }
 
   function removeEffect(id: number) {
@@ -477,6 +515,241 @@
 
   export function highlight(range: RowRange, kind: "appear" | "commit" | "flash") {
     addEffect(range, kind);
+  }
+
+  // --- Cambios que se ven ocurrir -----------------------------------------
+  // Los hace el agente (lib/data/liveData.ts). Solo lo que esta a la vista:
+  // unas decenas de velos, y cada uno empieza un poco despues del anterior.
+  const CASCADE_MS = 700;
+  const VANISH_MS = 160;
+
+  function visibleRows(): { from: number; to: number } {
+    const el = viewportEl;
+    if (!el) return { from: 0, to: -1 };
+    const from = Math.floor(el.scrollTop / rowHeight);
+    return { from, to: Math.ceil((el.scrollTop + el.clientHeight - headerHeight) / rowHeight) };
+  }
+
+  const inView = (row: number, { from, to }: { from: number; to: number }) => visualRow(row) >= from && visualRow(row) <= to;
+
+  function cascade(ranges: RowRange[], kinds: EffectKind[], gap: number) {
+    const step = Math.min(gap, CASCADE_MS / Math.max(1, ranges.length));
+    ranges.forEach((range, index) => {
+      for (const kind of kinds) addEffect(range, kind, index * step);
+    });
+  }
+
+  const wholeRow = (row: number): RowRange => ({ minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 });
+  const oneCell = (row: number, col: number): RowRange => ({ minRow: row, maxRow: row, minCol: col, maxCol: col });
+
+  // Lo que habia, para que lo que sigue salga de ahi. Se toma antes del cambio.
+  interface Origin {
+    motion: Exclude<Motion, "reload">;
+    // Con filas y columnas a la vez: las filas que quedan, tal como se veian,
+    // en su sitio nuevo.
+    first: Strip[];
+    // Donde estaba cada fila que va a quedar a la vista, desde el borde de arriba.
+    tops: (number | null)[];
+    // Las que se ven y quedan mas abajo de lo visible: se van viajando.
+    departing: { row: number; strip: Strip }[];
+    lefts: number[];
+    widths: Map<string, number>;
+  }
+  let origin: Origin | null = null;
+  let stage: ReturnType<typeof playStage> | null = null;
+  // La copia que se mueve ya trae su tinte.
+  let staging = $state(false);
+  // Cambia con cada resultado: lo que quedo a medias del anterior no sigue.
+  let turn = 0;
+  let fadedHeaders: Animation[] = [];
+
+  const headerCells = () => gridEl?.querySelectorAll<HTMLElement>(".grid-header th") ?? [];
+  const rowsInView = () => Math.ceil(((viewportEl?.clientHeight ?? 0) - headerHeight) / rowHeight);
+  const within = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+
+  function rowStrip(row: number, top: number): Strip {
+    const groups = currentWindow()?.groups.visible;
+    const tables: Strip["tables"] = [];
+    for (let group = groups?.from ?? 0; groups && group <= groups.to; group++) {
+      const { from, to } = groupColumns(group);
+      const left = columnLefts[from] ?? 0;
+      tables.push({ html: batchHtml(row, row + 1, from, to, `body-batch g${group}`), left, width: (columnLefts[to - 1] ?? 0) + (columnWidths[to - 1] ?? 0) - left });
+    }
+    return { tables, top, left: 0, width: tableWidth, height: rowHeight };
+  }
+
+  // Al ordenar, las filas se cruzan: salen una tras otra, no todas a la vez.
+  const STAGGER_MS = 16;
+  const STAGGER_MAX_MS = 160;
+
+  // Lo que ya no estara se desvanece, y se anota de donde sale lo que queda.
+  export async function leave(change: Transition) {
+    skipStage();
+    turn++;
+    origin = null;
+    // Lo que señalaba el cambio anterior caeria sobre otras celdas.
+    if (effects.length > 0) effects = [];
+    const el = viewportEl;
+    if (!el || !widthsLocked || prefersReducedMotion()) return;
+    const count = rowsInView();
+    const motion = motionOf(change, count, rowAtVisual(Math.max(0, visibleRows().from), rows.length, hiddenBefore));
+    // Casi todo es otro: lo cuenta el cargador, y lo nuevo entra con un fundido.
+    if (motion === "reload") return;
+    const view = visibleRows();
+    const topOf = (row: number) => visualRow(row) * rowHeight - el.scrollTop;
+    const seen = rows.flatMap((_, row) => (inView(row, view) && !hiddenRows?.has(row) ? [row] : []));
+    const goesTo = new Map(change.rowFrom.map((was, row) => [was, row]));
+    const leaves = (row: number) => (goesTo.get(row) ?? -1) >= count;
+    const sameColumns = change.addedColumns.length + change.removedColumns.length === 0;
+    const mine: Origin = {
+      motion,
+      first:
+        motion === "both"
+          ? change.rowFrom.slice(0, count).flatMap((was, row) => (was < 0 ? [] : [{ ...rowStrip(was, row * rowHeight), from: { x: 0, y: within(topOf(was) - row * rowHeight, el.clientHeight) } }]))
+          : [],
+      tops: change.rowFrom.slice(0, count).map((was) => (was < 0 ? null : topOf(was))),
+      departing: motion === "rows" && sameColumns ? seen.filter(leaves).map((row) => ({ row: goesTo.get(row)!, strip: rowStrip(row, topOf(row)) })) : [],
+      lefts: columnLefts,
+      widths: new Map(columns.map(({ name }, index) => [name, columnWidths[index]])),
+    };
+    origin = mine;
+    const last = seen.at(-1);
+    if (last !== undefined) {
+      for (const col of change.removedColumns) addEffect({ minRow: seen[0], maxRow: last, minCol: col, maxCol: col }, "vanish");
+    }
+    const headers = headerCells();
+    fadedHeaders = change.removedColumns.flatMap((col) => headers[col]?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: VANISH_MS, fill: "forwards" }) ?? []);
+    const gone = new Set(change.removedRows);
+    for (const row of seen) if (gone.has(row)) addEffect(wholeRow(row), "vanish");
+    if (effects.some((effect) => effect.kind === "vanish")) await wait(VANISH_MS);
+    // Lo quita el resultado nuevo; si no llega, no puede quedar tapando datos.
+    setTimeout(() => {
+      clearVanished();
+      if (origin === mine) origin = null;
+    }, 400);
+  }
+
+  function clearVanished() {
+    if (effects.some((effect) => effect.kind === "vanish")) effects = effects.filter((effect) => effect.kind !== "vanish");
+    for (const animation of fadedHeaders) animation.cancel();
+    fadedHeaders = [];
+  }
+
+  function stripsOf({ motion, tops, departing, lefts }: Origin, change: Transition): { strips: Strip[]; headers: Animation[] } {
+    const el = viewportEl!;
+    const height = el.clientHeight - headerHeight;
+    if (motion === "rows") {
+      const crossing = outOfOrder(change.rowFrom.slice(0, tops.length)).size > 0;
+      const strips = tops.map((was, row) => {
+        const top = visualRow(row) * rowHeight - el.scrollTop;
+        return { ...rowStrip(row, top), delay: crossing ? Math.min(row * STAGGER_MS, STAGGER_MAX_MS) : 0, dim: crossing && was !== null && was < top, from: was === null ? undefined : { x: 0, y: within(was - top, height) } };
+      });
+      return { strips: [...strips, ...departing.map(({ row, strip }) => ({ ...strip, to: { x: 0, y: within(row * rowHeight - strip.top, height) } }))], headers: [] };
+    }
+    const { from, to } = visibleRows();
+    const first = rowAtVisual(Math.max(0, from), rows.length, hiddenBefore);
+    const last = Math.min(rows.length, rowAtVisual(Math.max(0, to), rows.length, hiddenBefore) + 1);
+    const top = visualRow(first) * rowHeight - el.scrollTop;
+    const moved = outOfOrder(change.colFrom);
+    const strips: Strip[] = [];
+    const headers: Animation[] = [];
+    const cells = headerCells();
+    const right = el.scrollLeft + el.clientWidth;
+    change.colFrom.forEach((was, col) => {
+      const left = columnLefts[col];
+      const width = columnWidths[col];
+      const before = was < 0 ? left : lefts[was];
+      if (Math.min(left, before) > right || Math.max(left, before) + width < el.scrollLeft) return;
+      const x = within(before - left, el.clientWidth);
+      // El hueco de una columna nueva se abre vacio; sus valores aparecen despues.
+      const tables = was < 0 ? [] : [{ html: batchHtml(first, last, col, col + 1, "body-batch"), left: 0, width }];
+      strips.push({ tables, top, left, width, height: Math.min(height, (last - first) * rowHeight), from: { x, y: 0 }, lifted: moved.has(col), fresh: was < 0 });
+      if (x !== 0 && cells[col]) headers.push(travel(cells[col], x));
+    });
+    return { strips, headers };
+  }
+
+  // Lo que sigue viaja a su sitio y despues aparece lo nuevo.
+  export async function enter(change: Transition) {
+    const mine = turn;
+    await tick();
+    const from = origin;
+    origin = null;
+    const host = bodyEl?.parentElement;
+    let playing: typeof stage = null;
+    if (from && from.motion !== "none" && viewportEl && host && widthsLocked && rows.length > 0) {
+      const { strips, headers } = stripsOf(from, change);
+      if (moves(strips)) {
+        const lifted = from.motion !== "rows" ? [...outOfOrder(change.colFrom)].flatMap((col) => headerCells()[col] ?? []) : [];
+        for (const cell of lifted) cell.classList.add("lifted");
+        const frame = { top: viewportEl.scrollTop, width: tableWidth, height: viewportEl.clientHeight - headerHeight };
+        staging = true;
+        let cut = false;
+        if (from.motion === "both") {
+          // Primero se asientan las filas, con las columnas donde estaban.
+          for (const animation of headers) animation.pause();
+          const before = (playing = stage = playStage(host, frame, from.first));
+          await before.done;
+          cut = stage !== before;
+          if (cut) for (const animation of headers) animation.cancel();
+          else {
+            playing = stage = playStage(host, frame, strips, headers);
+            for (const animation of headers) animation.play();
+            before.remove();
+          }
+        } else playing = stage = playStage(host, frame, strips, headers);
+        if (!cut) await playing.done;
+        for (const cell of lifted) cell.classList.remove("lifted");
+        if (mine !== turn) return void playing?.remove();
+      } else for (const animation of headers) animation.cancel();
+    }
+    const moved = [...outOfOrder(change.colFrom)];
+    // Lo que se pidio, a la vista: la primera de las que cambiaron.
+    const target = [...change.addedColumns, ...moved].sort((a, b) => a - b).at(0);
+    const view = visibleRows();
+    const top = Math.max(0, view.from);
+    const appearing: RowRange[] = [];
+    for (let row = top; change.addedColumns.length > 0 && row <= Math.min(rows.length - 1, view.to); row++) {
+      for (const col of change.addedColumns) appearing.push(oneCell(row, col));
+    }
+    cascade(appearing, ["value"], 14);
+    staging = false;
+    await tick();
+    playing?.remove();
+    if (playing === stage) stage = null;
+    if (target !== undefined) await reveal({ minRow: top, maxRow: top, minCol: target, maxCol: target });
+    for (const col of moved) addEffect({ minRow: 0, maxRow: rows.length - 1, minCol: col, maxCol: col }, "flash");
+    const headers = headerCells();
+    for (const col of change.renamedColumns) headers[col]?.classList.add("renamed");
+    // Si todas son nuevas no hay nada que distinguir, y si faltan filas por
+    // cargar, una que aparece pudo estar en otra pagina.
+    if (!change.partial && change.addedRows.length < rows.length) cascade(change.addedRows.filter((row) => inView(row, view)).map(wholeRow), ["flash"], 40);
+    cascade(change.changedCells.filter(({ row }) => inView(row, view)).map(({ row, col }) => oneCell(row, col)), ["commit"], 18);
+  }
+
+  // El usuario no espera a una animacion: si toca la grilla, ya esta todo en su sitio.
+  function skipStage() {
+    stage?.remove();
+    stage = null;
+  }
+
+  // Un borrador del agente: la fila aparece y sus valores se escriben.
+  export async function play({ cells, inserted, deleted }: Played) {
+    await tick();
+    if (inserted.length > 0) {
+      const el = viewportEl;
+      const bottom = headerHeight + (visualRow(inserted.at(-1)!) + 1) * rowHeight;
+      if (el && bottom > el.scrollTop + el.clientHeight) {
+        // Sin deslizar: los velos se calculan sobre lo que queda a la vista.
+        el.scrollTo({ top: bottom - el.clientHeight + rowHeight, left: 0 });
+        await tick();
+      }
+    }
+    const view = visibleRows();
+    for (const row of inserted) if (inView(row, view)) addEffect(wholeRow(row), "flash");
+    const ordered = [...cells].filter(({ row }) => inView(row, view)).sort((a, b) => a.row - b.row || a.col - b.col);
+    cascade(ordered.map(({ row, col }) => oneCell(row, col)), ["write", "commit"], 90);
+    cascade(deleted.filter((row) => inView(row, view)).map(wholeRow), ["delete"], 60);
   }
 
   export function selectRange(range: RowRange) {
@@ -545,7 +818,21 @@
     onpasteblock(range.minRow, block.alignedByName ? 0 : range.minCol, block, range);
   }
 
+  // Tab recorre las celdas: Escape avisa que el siguiente sale de la grilla.
+  // Cualquier otra tecla, un clic o irse lo olvida.
+  let leaveOnTab = false;
+
+  const isPlainTab = (event: KeyboardEvent) =>
+    eventKey(event) === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey;
+
   function onGridKeydown(event: KeyboardEvent) {
+    if (leaveOnTab && isPlainTab(event)) {
+      leaveOnTab = false;
+      if (gridEl && focusBeyond(gridEl, event.shiftKey ? -1 : 1)) event.preventDefault();
+      return;
+    }
+    // El Shift de Shift+Tab llega antes que el Tab.
+    if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) leaveOnTab = event.key === "Escape" && !editing;
     if (event.target === gridEl && !editing) onGridRootKeydown(event);
     if (event.defaultPrevented) return;
     const mod = event.ctrlKey || event.metaKey;
@@ -574,6 +861,9 @@
     const col = editInfo?.columns.findIndex((column) => column && !column.generated) ?? -1;
     selectCell(row, Math.max(0, col));
     addEffect({ minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 }, "appear");
+    if (col >= 0) startEditing(row, col);
+    // Despues de abrir el editor: darle el foco cortaria el deslizamiento.
+    await tick();
     const el = viewportEl;
     if (el) {
       const top = headerHeight + visualRow(row) * rowHeight;
@@ -582,7 +872,6 @@
         el.scrollTo({ top: Math.max(0, top - el.clientHeight / 2), behavior: prefersReducedMotion() ? "auto" : "smooth" });
       }
     }
-    if (col >= 0) startEditing(row, col);
   }
 
   // --- Tooltip de columna (nombre, tipo, comentario) ------------------
@@ -732,7 +1021,7 @@
   // columnas distintas (otra consulta) vuelven a medir.
   const columnSignature = $derived(columns.map((column) => `${column.name}\u0000${column.type}`).join("\u0001"));
   const naturalColumnWidths = $derived(
-    naturalWidths.header.map((headerWidth, index) => Math.max(headerWidth, naturalWidths.body[index], MIN_COLUMN_WIDTH)),
+    naturalWidths.header.map((headerWidth, index) => initialColumnWidth(headerWidth, naturalWidths.body[index], MIN_COLUMN_WIDTH, columns.length === 1)),
   );
   let keptWidths = $state.raw<{ signature: string; widths: number[] } | null>(null);
 
@@ -747,11 +1036,19 @@
   // Ancho de la columna # en funcion de cuantos digitos tiene el numero de
   // fila mas grande. En `ch` con tabular-nums, cada digito mide 1ch: no
   // hace falta medir nada en el DOM. 2 * --space-2 de padding + 4px de aire.
-  const gutterWidth = $derived(`calc(${String(Math.max(rowOffset + rows.length, 1)).length}ch + 2 * var(--space-2) + 4px)`);
+  // Con las mismas columnas no se achica: un filtro que deja pocas filas, o
+  // ninguna, no corre los encabezados.
+  let gutterKept = { signature: "", digits: 1 };
+  const gutterWidth = $derived.by(() => {
+    const digits = String(Math.max(rowOffset + rows.length, 1)).length;
+    const kept = gutterKept.signature === columnSignature ? gutterKept.digits : 1;
+    gutterKept = { signature: columnSignature, digits: Math.max(digits, kept) };
+    return `calc(${gutterKept.digits}ch + 2 * var(--space-2) + 4px)`;
+  });
 
   // Mientras una columna mida al menos el ancho de su contenido, ninguna
-  // celda desborda y no hace falta recortarlas. Solo las que el usuario
-  // achico reciben overflow:hidden + ellipsis, via una regla por columna
+  // celda desborda y no hace falta recortarlas. Solo las que pasan del tope
+  // inicial o el usuario achico reciben overflow:hidden + ellipsis, via una regla por columna
   // (ver clipStyle) — ver la nota de rendimiento en la hoja de estilos.
   const clippedColumnsSelector = $derived(
     columnWidths
@@ -868,8 +1165,10 @@
     // de la fila siguiente (saltando las ocultas). A mano, no el Tab del
     // navegador: con mas de GROUP_COLS columnas cada fila esta repartida en
     // varias tablas (mosaicos) y el orden del DOM no es el de la fila. En el
-    // borde del grid, el Tab sale de el como siempre.
-    if (event.key === "Tab" && !mod && !event.altKey) {
+    // borde del grid, o tras Escape (onGridKeydown), el Tab sale de el.
+    // eventKey: WebKitGTK no nombra el Tab de Shift+Tab.
+    if (isPlainTab(event)) {
+      if (leaveOnTab) return;
       const target = neighborCell(row, col, event.shiftKey ? -1 : 1);
       if (!target) return;
       event.preventDefault();
@@ -889,7 +1188,9 @@
     // columna lo tiene (#104). Ctrl+Supr sigue siendo eliminar la fila.
     if (event.key === "Delete" && !mod && !event.altKey && !event.shiftKey) {
       event.preventDefault();
-      clearCells(row, col);
+      // La fila entera, elegida por su numero: se marca para borrar.
+      if (fullRowsSelected()) ondeleterows();
+      else clearCells(row, col);
       return;
     }
     if (event.key === "Backspace" && !mod && !event.altKey) {
@@ -1055,6 +1356,8 @@
 
   // Celdas a las que va lo que se escribe (null: solo la que se edita).
   let fillTargets = $state<RowRange[] | null>(null);
+  // Cuantas son: con una columna entera pueden ser cientos.
+  const fillCount = $derived(fillTargets ? visibleCells(fillTargets) : 0);
   // Como empezo la edicion: con una tecla (reemplaza) o con Enter/F2/doble
   // clic y el valor que tenia. Sin escribir nada, confirmar no rellena las
   // demas celdas (Enter para mirar una celda no puede pisar 500).
@@ -1094,6 +1397,8 @@
       const unchanged = previous.kind === "text" || next.kind !== "text" ? sameValue(previous, next) : editValue === "";
       if (!unchanged) {
         oncommitcell(current.row, current.col, next);
+        const problem = next.kind === "text" ? problemFor(current.col, next) : null;
+        if (problem) oneditblocked(problem);
         addEffect({ minRow: current.row, maxRow: current.row, minCol: current.col, maxCol: current.col }, "commit");
       }
     }
@@ -1108,6 +1413,15 @@
   function cellValueFor(input: CellInput, row: number, col: number): CellValue {
     const column = editInfo?.columns[col];
     return column ? resolveCell(input, column, row >= rows.length) : typeof input === "function" ? { kind: "null" } : input;
+  }
+
+  function fullRowsSelected(): boolean {
+    const ranges = selectedRanges();
+    return columns.length > 1 && ranges.length > 0 && ranges.every((range) => range.minCol === 0 && range.maxCol >= columns.length - 1) && (totalRows === 1 || ranges.some((range) => range.maxRow - range.minRow + 1 < totalRows));
+  }
+
+  export function goToCell(row: number, col: number) {
+    void moveTo({ row, col }, false);
   }
 
   // Supr: la seleccion (o la celda) a NULL / DEFAULT, sin abrir el editor.
@@ -1146,8 +1460,9 @@
     void tick().then(() => cellElement(current.row, current.col)?.focus({ preventScroll: true }));
   }
 
-  // Enter sale de la celda y se queda en ella: si se escribio algo queda
-  // como cambio pendiente; si no, solo se sale. Tab / Shift+Tab confirman y
+  // Enter confirma y baja, Shift+Enter sube, como en una planilla: escribir
+  // seguido llena una columna. Con varias celdas se queda en ellas. En la
+  // ultima fila solo sale de la celda. Tab / Shift+Tab confirman y
   // pasan a la derecha / izquierda. Si se empezo escribiendo, las flechas
   // tambien confirman y se mueven (como en una planilla); con Enter, F2 o
   // doble clic mueven el cursor dentro del texto.
@@ -1164,11 +1479,12 @@
     }
     if (event.key === "Enter" && !mod) {
       event.preventDefault();
-      finishEditing(true);
+      const next = fillTargets ? null : navigationTarget(current, event.shiftKey ? "ArrowUp" : "ArrowDown", false, navigationBounds());
+      finishEditing(true, next && next.row !== current.row ? next : null);
     } else if (event.key === "Escape") {
       event.preventDefault();
       finishEditing(false);
-    } else if (event.key === "Tab" && !mod) {
+    } else if (isPlainTab(event)) {
       event.preventDefault();
       finishEditing(true, neighborCell(current.row, current.col, event.shiftKey ? -1 : 1));
     } else if (editTyped && !mod && !event.shiftKey && event.key.startsWith("Arrow")) {
@@ -1419,13 +1735,18 @@
     return problem ? $t(`grid.${problem.key}`, problem.params) : null;
   }
 
-  // En una fila nueva, el NULL inicial de una columna obligatoria no se
-  // marca mientras se completa (se avisa al aplicar).
   function insertedProblem(value: CellValue, col: number): string | null {
     return value.kind === "text" ? problemFor(col, value) : null;
   }
 
-  function paintCell(td: HTMLTableCellElement, value: CellValue, col: number, modified: boolean) {
+  // En una fila nueva, lo que falta llenar se ve desde el principio. No impide
+  // aplicar: puede completarlo un trigger.
+  function isMissing(value: CellValue, col: number): boolean {
+    const column = editInfo?.columns[col];
+    return value.kind === "null" && !!column && !column.nullable && !column.generated;
+  }
+
+  function paintCell(td: HTMLTableCellElement, value: CellValue, col: number, modified: boolean, row = -1) {
     const parts = value.kind === "null" ? cellParts(null, col) : cellParts(value.kind === "text" ? value.value : "", col);
     // Un cambio que no encaja en su columna queda en rojo, con el motivo al
     // pasar el mouse: no hace falta esperar el error del servidor.
@@ -1440,6 +1761,11 @@
     // texto no debe seguir anunciándose como vacía, ni al revés.
     if (value.kind === "text" && value.value === "") td.setAttribute("aria-label", $t("grid.emptyString"));
     else td.removeAttribute("aria-label");
+    if (!modified || !compare || row < 0) return;
+    const was = document.createElement("del");
+    was.className = "was";
+    was.textContent = (rows[row]?.[col] ?? "NULL").slice(0, MAX_WAS) || "''";
+    td.append(was);
   }
 
   function applyEditsToDom() {
@@ -1463,7 +1789,7 @@
     for (const [key, cell] of wanted) {
       const td = cellElement(cell.row, cell.col);
       if (!td) continue; // su tanda todavia no se inserto: se parcha al llegar
-      paintCell(td, cell.value, cell.col, true);
+      paintCell(td, cell.value, cell.col, true, cell.row);
       patchedCells.set(key, cell);
     }
     for (const row of patchedRows) {
@@ -1482,6 +1808,7 @@
 
   $effect(() => {
     edits;
+    compare;
     // El motivo de las celdas en rojo, en el idioma nuevo.
     $t;
     untrack(applyEditsToDom);
@@ -1526,6 +1853,18 @@
     findMatches;
     findCurrent;
     untrack(applyFindToDom);
+  });
+
+  // Lo resaltado por el agente, igual: solo esas filas, y se vuelve a poner al
+  // montar un mosaico.
+  let markPatched = new Set<HTMLTableRowElement>();
+
+  $effect(() => {
+    const wanted = new Set<HTMLTableRowElement>();
+    for (const row of markedRows ?? []) for (const tr of untrack(() => rowElements(row))) wanted.add(tr);
+    for (const tr of wanted) tr.classList.add("row-marked");
+    for (const tr of markPatched) if (!wanted.has(tr)) tr.classList.remove("row-marked");
+    markPatched = wanted;
   });
 
   // Las franjas de lo ya montado, por la posicion visible (ver rowsHtml).
@@ -1576,7 +1915,7 @@
     if (editInfo && !editInfo.columns[col]) return "";
     if (value.kind === "text") return value.value;
     if (value.kind === "null") return "NULL";
-    return editInfo?.columns[col]?.generated ? "<generated>" : "<default>";
+    return `<${$t(editInfo?.columns[col]?.generated ? "grid.value.generated" : "grid.value.default")}>`;
   }
 
   // --- Cuerpo virtualizado por tramos -------------------------------------
@@ -1702,6 +2041,7 @@
     // mosaico se parcha de nuevo desde los cambios pendientes.
     for (const td of findPatched) if (table.contains(td)) findPatched.delete(td);
     for (const tr of hiddenPatched) if (table.contains(tr)) hiddenPatched.delete(tr);
+    for (const tr of markPatched) if (table.contains(tr)) markPatched.delete(tr);
   }
 
   // Cambios pendientes, busqueda y filas ocultas sobre un mosaico recien
@@ -1722,7 +2062,7 @@
           if (col < cols.from || col >= cols.to) continue;
           const td = tr.cells[col - cols.from];
           if (!td) continue;
-          paintCell(td, value, col, true);
+          paintCell(td, value, col, true, row);
           patchedCells.set(`${row}:${col}`, { row, col });
         }
       }
@@ -1733,6 +2073,10 @@
       if (hiddenRows?.has(row)) {
         tr.classList.add("find-hidden");
         hiddenPatched.add(tr);
+      }
+      if (markedRows?.has(row)) {
+        tr.classList.add("row-marked");
+        markPatched.add(tr);
       }
     }
     if (findMatches.length === 0) return;
@@ -2069,13 +2413,15 @@
     renderedColumns = columns;
     if (!isNewResult && bodyEl?.firstChild) return;
     // Mismas columnas que antes (ordenar, filtrar, paginar): se fijan los
-    // anchos y el cuerpo nuevo entra con un fundido corto, sin saltos.
-    // Columnas nuevas: se congelan sus anchos naturales para lo que siga.
+    // anchos. Columnas nuevas: se congelan los naturales para lo que siga. El
+    // cuerpo entra con un fundido corto, salvo que lo cuente enter().
+    // Si es la misma grilla con otras columnas, las que siguen conservan el suyo.
+    const continues = origin;
     const sameColumns = untrack(() => keptWidths?.signature === columnSignature);
     untrack(() => {
-      if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths };
+      if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths.map((width, index) => continues?.widths.get(columns[index].name) ?? width) };
     });
-    if (hadRows && sameColumns && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (hadRows && !continues && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const body = bodyEl;
       body.classList.remove("refreshing");
       void body.offsetWidth;
@@ -2090,12 +2436,14 @@
     selection = null;
     extraSelections = [];
     isDragSelecting = false;
+    untrack(clearVanished);
     // Pagina nueva: se arranca desde la primera fila; el scroll horizontal
     // se conserva (suelen ser las mismas columnas).
     // untrack: leer viewportEl no debe volver a disparar este efecto (que
     // re-renderiza el cuerpo) cuando el bind:this se resuelve.
     untrack(() => {
-      if (viewportEl) viewportEl.scrollTop = 0;
+      // Con las mismas filas, el usuario sigue donde estaba.
+      if (viewportEl && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
     });
 
     // Los anchos ya vienen calculados (naturalWidths); solo falta medir
@@ -2227,6 +2575,13 @@
   use:settleTransitions
   onselectstart={preventNativeSelection}
   onkeydown={onGridKeydown}
+  onpointerdown={() => (leaveOnTab = false)}
+  onfocusout={(event) => {
+    if (!gridEl?.contains(event.relatedTarget as Node | null)) leaveOnTab = false;
+  }}
+  onkeydowncapture={skipStage}
+  onpointerdowncapture={skipStage}
+  onwheelcapture={skipStage}
 >
   <div
     class="grid-viewport"
@@ -2240,9 +2595,18 @@
         <div
           class={`grid-effect ${effect.kind}`}
           aria-hidden="true"
-          style={`top:${effect.top}px; left:${effect.left}px; width:${effect.width}px; height:${effect.height}px;`}
-          onanimationend={() => removeEffect(effect.id)}
+          style={`top:${effect.top}px; left:${effect.left}px; width:${effect.width}px; height:${effect.height}px; animation-delay:${effect.delay ?? 0}ms;`}
+          onanimationend={() => effect.kind !== "vanish" && removeEffect(effect.id)}
         ></div>
+      {/each}
+      {#each freshColumns ?? [] as col (col)}
+        {#if widthsLocked && !staging && col < columns.length}
+          <div
+            class="fresh-column"
+            aria-hidden="true"
+            style={`top:${headerHeight}px; left:${rowNumberWidth + (columnLefts[col] ?? 0)}px; width:${columnWidths[col]}px; height:${spanHeight(0, Math.max(0, rows.length - 1))}px;`}
+          ></div>
+        {/if}
       {/each}
       {#each curtains as curtain, index (index)}
         <div
@@ -2284,6 +2648,7 @@
                 <th
                   scope="col"
                   class="column-header"
+                  class:fresh={freshColumns?.has(columnIndex)}
                   onclick={(event) => selectColumn(columnIndex, event)}
                   onmouseenter={(event) => showColumnTooltip(event, columnIndex)}
                   onmouseleave={hideColumnTooltip}
@@ -2291,7 +2656,9 @@
                   onfocusout={hideColumnTooltip}
                 >
                   <span class="column-header-content">
-                    {#if info?.isPrimaryKey}
+                    {#if freshColumns?.has(columnIndex)}
+                      <Plus size={12} class="column-type-icon" aria-label={$t("data.newColumn")} />
+                    {:else if info?.isPrimaryKey}
                       <Key size={12} class="column-type-icon pk" aria-hidden="true" />
                     {:else if info?.isForeignKey}
                       <Key size={12} class="column-type-icon fk" aria-hidden="true" />
@@ -2374,6 +2741,7 @@
                     class="row-number"
                     class:deleted={edits.deleted.has(rowIndex)}
                     class:find-hidden={hiddenRows?.has(rowIndex)}
+                    class:marked={markedRows?.has(rowIndex)}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
                     {rowOffset + rowIndex + 1}
@@ -2424,11 +2792,13 @@
                     <tr class="row-inserted">
                       {#each values as value, col (col)}
                         {@const problem = insertedProblem(value, col)}
+                        {@const missing = isMissing(value, col)}
                         <td
                           tabindex="0"
                           class:placeholder-value={value.kind !== "text"}
                           class:cell-invalid={problem !== null}
-                          use:tooltip={problem}>{insertedLabel(value, col)}</td
+                          class:cell-missing={missing}
+                          use:tooltip={problem}>{missing ? $t("grid.required") : insertedLabel(value, col)}</td
                         >
                       {/each}
                     </tr>
@@ -2450,6 +2820,9 @@
                 onkeydown={onEditorKeydown}
                 onblur={() => finishEditing(true)}
               />
+              {#if fillCount > 1}
+                <span class="fill-count" class:above={editing !== null && editing.row > 0 && editing.row === totalRows - 1} role="status">{$t("grid.edit.fills", { count: $numberFormat.format(fillCount) })}</span>
+              {/if}
               <button
                 type="button"
                 class="null-chip"
@@ -2907,7 +3280,7 @@
      Las celdas de datos son transparentes y dejan ver este fondo. Las
      franjas se pueden apagar en Ajustes (gridSettings): la clase zebra-odd
      queda en las filas y solo deja de pintarse. */
-  .data-grid.striped .grid-body-table :global(tr.zebra-odd) {
+  .data-grid.striped .grid-body-table :global(tr.zebra-odd:where(:not(.row-marked, .row-deleted))) {
     background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   }
 
@@ -2976,11 +3349,36 @@
     background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
 
+  /* Lo que tenia una celda que se propone cambiar: despues del valor nuevo,
+     que es el que no se debe cortar. */
+  .grid-body-table :global(td.cell-modified .was) {
+    margin-left: var(--space-2);
+    color: color-mix(in srgb, var(--text-primary) 80%, transparent);
+  }
+
+  /* Filas resaltadas: un velo y el trazo junto al numero, para que no
+     dependa solo del color. */
+  .grid-body-table :global(tr.row-marked) {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .row-number.marked {
+    box-shadow:
+      inset 3px 0 0 var(--accent),
+      inset -1px 0 0 var(--border);
+    color: var(--text-primary);
+  }
+
   /* Un cambio que no encaja en su columna (ver paintCell): rojo, como una
      fila a eliminar, con un borde para leerse aunque la fila sea nueva. */
+  .grid-body-table :global(td.cell-missing) {
+    color: var(--delete-red);
+  }
+
+  /* El borde grueso se sigue viendo con la celda seleccionada. */
   .grid-body-table :global(td.cell-invalid) {
     background: color-mix(in srgb, var(--danger-solid) 24%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-solid) 70%, transparent);
+    box-shadow: inset 0 0 0 2px var(--danger-solid);
   }
 
   .grid-body-table :global(tr.row-inserted) {
@@ -3031,9 +3429,95 @@
     pointer-events: none;
   }
 
+  .fresh-column {
+    position: absolute;
+    z-index: 1;
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    pointer-events: none;
+  }
+
+  .column-header.fresh {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+
+  /* Solo transform y opacidad: no vuelve a pintar las celdas de abajo. */
+  .grid-effect.write {
+    background: var(--surface-content);
+    transform-origin: right;
+    animation: effect-write 260ms cubic-bezier(0.3, 0, 0.2, 1) both;
+  }
+
+  @keyframes effect-write {
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  /* Sin rojo: salir de la vista no es borrarse de la base. */
+  .grid-effect.vanish {
+    background: var(--surface-content);
+    animation: effect-vanish 160ms ease-out both;
+  }
+
+  @keyframes effect-vanish {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Ver results/gridStage.ts. Bajo la columna # y el encabezado. */
+  .grid-body-table :global(.grid-stage) {
+    position: absolute;
+    z-index: 0;
+    left: 0;
+    overflow: hidden;
+    background: var(--surface-content);
+    pointer-events: none;
+  }
+
+  .grid-body-table :global(.grid-strip) {
+    position: absolute;
+    overflow: hidden;
+    background: var(--surface-content);
+  }
+
+  .grid-body-table :global(.grid-strip.fresh) {
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface-content));
+  }
+
+  .grid-body-table :global(.grid-strip.lifted) {
+    z-index: 1;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .column-header:global(.lifted) {
+    z-index: 1;
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .column-header:global(.renamed) .column-header-label {
+    animation: label-renamed 900ms ease-out;
+  }
+
+  @keyframes label-renamed {
+    from {
+      color: var(--accent);
+      opacity: 0;
+    }
+    25% {
+      color: var(--accent);
+      opacity: 1;
+    }
+  }
+
+  .grid-effect.value {
+    z-index: 1;
+  }
+
+  .grid-effect.value,
   .grid-effect.appear {
     background: var(--surface-content);
-    animation: effect-appear 220ms ease-out forwards;
+    animation: effect-appear 220ms ease-out both;
   }
 
   @keyframes effect-appear {
@@ -3138,6 +3622,24 @@
     box-shadow: var(--shadow-elevated);
   }
 
+  .fill-count {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: -2px;
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--text-on-accent);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .fill-count.above {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
+
   .cell-editor input {
     min-width: 0;
     height: 100%;
@@ -3237,6 +3739,7 @@
   }
 
   .column-tooltip-title {
+    overflow-wrap: anywhere;
     font-weight: var(--font-weight-heading);
   }
 

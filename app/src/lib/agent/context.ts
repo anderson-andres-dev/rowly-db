@@ -1,8 +1,13 @@
 // Lo que el agente puede saber de la ventana sin pedir permiso: que hay
 // abierto y a que base se esta conectado. Sin filas, credenciales, rutas,
 // historial ni el SQL de otras consolas.
+import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
-import { isSqlConsole } from "$lib/stores/queryConsoles";
+import { localePreference } from "$lib/i18n";
+import { hasOwnGrid, isSqlConsole, type QueryConsole } from "$lib/stores/queryConsoles";
+import { settingsPanel } from "$lib/stores/settingsPanel";
+import { sidebarCollapsed } from "$lib/stores/sidebarLayout";
+import { themeChoice } from "$lib/theming/theme";
 import type { ExplorerTable } from "$lib/types";
 
 // Un catalogo enorme no cabe en la ventana del modelo: pasado el limite se
@@ -40,11 +45,28 @@ export function workspaceContext(workspace: AgentWorkspace) {
       title: workspace.title(tab),
       ...(tab.table ? { schema: tab.table.schema, table: tab.table.name } : {}),
       ...surfaceOf(workspace, tab.id),
+      ...rowsOf(workspace, tab),
       ...(tab.id === active ? { active: true } : {}),
     })),
     // El de la consola que el usuario tiene delante, para que «esto» tenga
     // destino.
     activeSql: sql === null ? null : sql.length > MAX_SQL ? { text: cut(sql, MAX_SQL), truncated: true } : { text: sql },
+    view: viewOf(workspace),
+  };
+}
+
+// Que hay a la vista, para no pedir lo que ya esta. Solo nombres de paneles.
+function viewOf(workspace: AgentWorkspace) {
+  const panel = get(settingsPanel);
+  const theme = get(themeChoice);
+  return {
+    settings: panel.open ? panel.section : null,
+    dialogOpen: workspace.app?.modal() ?? false,
+    explorer: !!workspace.explorer() && !get(sidebarCollapsed),
+    terminal: workspace.app?.terminalOpen() ?? false,
+    history: workspace.app?.historyOpen() ?? false,
+    theme: { family: theme.family, scheme: theme.scheme },
+    language: get(localePreference),
   };
 }
 
@@ -54,6 +76,24 @@ function surfaceOf(workspace: AgentWorkspace, id: string) {
   if (!surface) return {};
   const selected = surface.definition.nodes.find((node) => node.id === surface.selected);
   return { surfaceId: id, revision: surface.revision, ...(selected ? { selectedNode: { id: selected.id, label: selected.label } } : {}) };
+}
+
+// En que va el trabajo sobre las filas de una grilla. Conteos y el SQL de sus
+// pasos, que es del agente; ni una fila.
+function rowsOf(workspace: AgentWorkspace, tab: QueryConsole) {
+  const { data } = workspace;
+  if (!data || !hasOwnGrid(tab)) return {};
+  const { steps, at, mark, proposal, decided, saved } = data.of(tab.id);
+  data.seen(tab.id);
+  const selected = data.selectedRows(tab.id).length;
+  const pending = data.pending(tab.id);
+  return {
+    ...(steps.length > 0 ? { steps: steps.map((step, index) => ({ label: step.label, ...(index === at ? { sql: step.sql, current: true } : {}) })) } : {}),
+    ...(mark ? { markedRows: { label: mark.label, matches: mark.total } } : {}),
+    ...(selected > 0 ? { selectedRows: selected } : {}),
+    ...(pending > 0 ? { unappliedChanges: { rows: pending, by: !proposal ? "the user" : data.shared(tab.id) ? "you and the user, who edited your draft" : "you" } } : {}),
+    ...(decided ? { yourLastDraft: saved ? { status: decided, rowsSaved: saved.rows, ...(saved.retouched > 0 ? { changedByUser: saved.retouched } : {}) } : decided } : {}),
+  };
 }
 
 // Sin partir un caracter de dos unidades: la mitad suelta no es texto valido

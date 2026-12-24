@@ -74,6 +74,17 @@ describe("reportes del agente", () => {
     await expect(run("update_report", { surfaceId: "c1", baseRevision: 1, operations })).rejects.toMatchObject({ code: "not_found" });
   });
 
+  it("avisar del cambio marca la pieza y exige la revision vigente", async () => {
+    const { run, surfaces } = setup();
+    await run("create_report", { definition: reportContent() });
+    await expect(run("begin_update", { surfaceId: "s1", baseRevision: 7 })).rejects.toMatchObject({ code: "conflict" });
+    await expect(run("begin_update", { surfaceId: "c1", baseRevision: 1 })).rejects.toMatchObject({ code: "not_found" });
+    expect(await run("begin_update", { surfaceId: "s1", baseRevision: 1, nodes: ["rank"] })).toEqual({ status: "started", surfaceId: "s1", revision: 1 });
+    expect(surfaces.find("s1")!.pending).toEqual({ nodes: ["rank"], page: false });
+    surfaces.cancel("s1");
+    await expect(run("update_report", { surfaceId: "s1", baseRevision: 1, operations: [{ op: "setTitle", title: "Pagos" }] })).rejects.toMatchObject({ code: "cancelled" });
+  });
+
   it("la pieza señalada aparece en el contexto", async () => {
     const { run, surfaces } = setup();
     await run("create_report", { definition: reportContent() });

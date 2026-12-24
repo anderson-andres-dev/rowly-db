@@ -1,5 +1,6 @@
 import { invoke } from "$lib/backend";
 import type { QueryRow } from "$lib/types";
+import { localValue } from "./localFormats";
 
 // Edicion del resultado desde el grid. Los cambios se acumulan como
 // pendientes (nada toca la base) hasta que el usuario los aplica; el
@@ -65,10 +66,10 @@ export function resolveCell(input: CellInput, column: EditableColumn, isNewRow: 
 // NULL y `'NULL'` es el texto NULL; en cualquier otra, el texto tal cual.
 export function typedCell(text: string): CellInput {
   return (column) => {
-    if (!column.nullable) return { kind: "text", value: text };
+    if (!column.nullable) return { kind: "text", value: localValue(text, column.dataType) };
     if (/^null$/i.test(text)) return { kind: "null" };
     if (/^'null'$/i.test(text)) return { kind: "text", value: text.slice(1, -1) };
-    return { kind: "text", value: text };
+    return { kind: "text", value: localValue(text, column.dataType) };
   };
 }
 
@@ -199,14 +200,16 @@ export function revert(edits: PendingEdits, rowCount: number, range: RowRange | 
 
 // --- Hacia el backend ---------------------------------------------------
 
-interface ColumnValue {
+export interface ColumnValue {
   column: string;
   value: CellValue;
 }
 
 export interface ResultChanges {
-  deletes: ColumnValue[][];
-  updates: { key: ColumnValue[]; set: ColumnValue[] }[];
+  // `was`: lo que mostraba la grilla en el resto de la fila.
+  deletes: { key: ColumnValue[]; was: ColumnValue[] }[];
+  // `was`: lo que mostraba la grilla en las columnas de `set`.
+  updates: { key: ColumnValue[]; set: ColumnValue[]; was: ColumnValue[] }[];
   inserts: ColumnValue[][];
 }
 
@@ -217,28 +220,101 @@ export function buildChanges(edits: PendingEdits, info: ResultEditInfo, rows: re
   const keyOf = (row: number): ColumnValue[] =>
     info.keyColumns.map((key, i) => ({ column: key, value: originalValue(rows[row][keyIndexes[i]]) }));
 
-  const deletes = [...edits.deleted].sort((a, b) => a - b).map(keyOf);
+  const restOf = (row: number): ColumnValue[] =>
+    info.columns.flatMap((column, col) => (column && !keyIndexes.includes(col) ? [{ column: column.name, value: originalValue(rows[row][col]) }] : []));
+
+  const deletes = [...edits.deleted].sort((a, b) => a - b).map((row) => ({ key: keyOf(row), was: restOf(row) }));
   const updates = [...edits.updates]
     .filter(([row]) => !edits.deleted.has(row))
     .sort(([a], [b]) => a - b)
-    .map(([row, cols]) => ({
-      key: keyOf(row),
-      set: [...cols]
-        .sort(([a], [b]) => a - b)
-        .flatMap(([col, value]) => {
-          const column = info.columns[col];
-          return column ? [{ column: column.name, value }] : [];
-        }),
-    }));
+    .map(([row, cols]) => {
+      const cells = [...cols].sort(([a], [b]) => a - b).filter(([col]) => info.columns[col]);
+      return {
+        key: keyOf(row),
+        set: cells.map(([col, value]) => ({ column: info.columns[col]!.name, value })),
+        was: cells.map(([col]) => ({ column: info.columns[col]!.name, value: originalValue(rows[row][col]) })),
+      };
+    });
   const inserts = edits.inserted.map((values) =>
     values.flatMap((value, col) => {
       const column = info.columns[col];
       // Las generadas nunca se escriben; las demas van aunque sean DEFAULT
-      // (el backend omite las DEFAULT del INSERT).
-      return column && !column.generated ? [{ column: column.name, value }] : [];
+      // (el backend omite las DEFAULT del INSERT). Un NULL en una obligatoria
+      // es que nadie la lleno: se omite, y la completa la base si sabe.
+      if (!column || column.generated) return [];
+      return [{ column: column.name, value: value.kind === "null" && !column.nullable ? { kind: "default" as const } : value }];
     }),
   );
   return { deletes, updates, inserts };
+}
+
+// Como llamar a una fila: lo que la nombra (un nombre, un titulo) o, si no
+// hay, el primer texto corto; y siempre su clave.
+export function rowLabels(edits: PendingEdits, info: ResultEditInfo, rows: readonly QueryRow[]): { deletes: string[]; updates: string[] } {
+  const texts = info.columns.flatMap((column, col) => (column && /char|text/i.test(column.dataType) && !info.keyColumns.includes(column.name) ? [col] : []));
+  const naming = texts.find((col) => /nom|name|titul|title|descri|asunto|subject/i.test(info.columns[col]!.name)) ?? texts[0];
+  const keys = info.keyColumns.map((key) => info.columns.findIndex((column) => column?.name.toLowerCase() === key.toLowerCase()));
+  const label = (row: number) => {
+    const key = keys.map((col, index) => `${info.keyColumns[index]} ${rows[row][col] ?? ""}`).join(", ");
+    const name = naming === undefined ? null : rows[row][naming]?.trim();
+    return name && name.length <= 60 ? `${name} (${key})` : key;
+  };
+  return {
+    deletes: [...edits.deleted].sort((a, b) => a - b).map(label),
+    updates: [...edits.updates.keys()].filter((row) => !edits.deleted.has(row)).sort((a, b) => a - b).map(label),
+  };
+}
+
+export type Author = "agent" | "user" | "both";
+
+// De quien es cada fila del borrador, en el orden de buildChanges. `added` es
+// lo que puso el agente.
+export function rowAuthors(edits: PendingEdits, added: PendingEdits): Author[] {
+  const inserted = (values: readonly CellValue[]): Author => {
+    if (added.inserted.includes(values)) return "agent";
+    // Una fila suya que el usuario retoco conserva algo de lo que puso.
+    const kept = added.inserted.some((own) => !edits.inserted.includes(own) && own.some((value, col) => value.kind === "text" && sameValue(value, values[col])));
+    return kept ? "both" : "user";
+  };
+  const byRow = (a: number, b: number) => a - b;
+  return [
+    ...[...edits.deleted].sort(byRow).map((row): Author => (added.deleted.has(row) ? "agent" : "user")),
+    ...[...edits.updates.keys()]
+      .filter((row) => !edits.deleted.has(row))
+      .sort(byRow)
+      .map((row): Author => {
+        const cells = [...edits.updates.get(row)!];
+        const own = cells.filter(([col, value]) => {
+          const put = added.updates.get(row)?.get(col);
+          return put !== undefined && sameValue(put, value);
+        }).length;
+        return own === cells.length ? "agent" : own === 0 ? "user" : "both";
+      }),
+    ...edits.inserted.map(inserted),
+  ];
+}
+
+// Cuantas de las filas guardadas ya no estan entre las que se ven.
+export function rowsGone(updates: ResultChanges["updates"], info: ResultEditInfo, rows: readonly QueryRow[]): number {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const at = info.keyColumns.map((key) => info.columns.findIndex((column) => column !== null && same(column.name, key)));
+  const found = new Set(rows.map((row) => JSON.stringify(at.map((col) => row[col]))));
+  return updates.filter(({ key, set }) => {
+    const now = info.keyColumns.map((name) => {
+      const { value } = (set.find((item) => same(item.column, name)) ?? key.find((item) => same(item.column, name)))!;
+      return value.kind === "text" ? value.value : null;
+    });
+    return !found.has(JSON.stringify(now));
+  }).length;
+}
+
+// Lo contrario de lo que se aplico, para devolverlo. Solo ediciones: una fila
+// borrada o nueva no vuelve igual (su clave la pone la base).
+export function inverseOf(changes: ResultChanges): ResultChanges | null {
+  if (changes.deletes.length > 0 || changes.inserts.length > 0 || changes.updates.length === 0) return null;
+  const same = (a: ColumnValue, b: ColumnValue) => a.column.toLowerCase() === b.column.toLowerCase();
+  if (changes.updates.some(({ key, set }) => set.some((item) => item.value.kind === "default" || key.some((part) => same(part, item))))) return null;
+  return { deletes: [], inserts: [], updates: changes.updates.map(({ key, set, was }) => ({ key, set: was, was: set })) };
 }
 
 export interface ChangeError {

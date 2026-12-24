@@ -22,9 +22,11 @@ export interface ResultEditState {
   blockedReason: string | null;
   edits: PendingEdits;
   history: EditStep[];
+  // Lo deshecho, para rehacerlo; un cambio nuevo lo vacia.
+  undone: EditStep[];
 }
 
-const EMPTY_STATE: ResultEditState = { sql: null, info: null, blockedReason: null, edits: EMPTY_EDITS, history: [] };
+const EMPTY_STATE: ResultEditState = { sql: null, info: null, blockedReason: null, edits: EMPTY_EDITS, history: [], undone: [] };
 
 export const resultEdits = writable<Record<string, ResultEditState>>({});
 
@@ -48,6 +50,7 @@ export function resetResultEdits(consoleId: string, sql: string): boolean {
     blockedReason: sameSql ? current.blockedReason : null,
     edits: EMPTY_EDITS,
     history: [],
+    undone: [],
   }));
   return sameSql && (current.info !== null || current.blockedReason !== null);
 }
@@ -61,7 +64,7 @@ export function commitResultEdits(consoleId: string, edits: PendingEdits, at: Ro
   patch(consoleId, (current) => {
     if (edits === current.edits) return current;
     const history = [...current.history, { edits: current.edits, at }];
-    return { ...current, edits, history: history.slice(-MAX_HISTORY) };
+    return { ...current, edits, history: history.slice(-MAX_HISTORY), undone: [] };
   });
 }
 
@@ -70,13 +73,26 @@ export function undoResultEdit(consoleId: string): EditStep | null {
   const current = editStateFor(get(resultEdits), consoleId);
   const step = current.history.at(-1);
   if (!step) return null;
-  patch(consoleId, (state) => ({ ...state, edits: step.edits, history: state.history.slice(0, -1) }));
+  patch(consoleId, (state) => ({ ...state, edits: step.edits, history: state.history.slice(0, -1), undone: [...state.undone, { edits: state.edits, at: step.at }] }));
+  return step;
+}
+
+// Vuelve a hacer lo ultimo deshecho.
+export function redoResultEdit(consoleId: string): EditStep | null {
+  const step = editStateFor(get(resultEdits), consoleId).undone.at(-1);
+  if (!step) return null;
+  patch(consoleId, (state) => ({
+    ...state,
+    edits: step.edits,
+    history: [...state.history, { edits: state.edits, at: step.at }].slice(-MAX_HISTORY),
+    undone: state.undone.slice(0, -1),
+  }));
   return step;
 }
 
 // Descartar o aplicar: se vacia todo, historial incluido.
 export function clearResultPendingEdits(consoleId: string) {
-  patch(consoleId, (current) => ({ ...current, edits: EMPTY_EDITS, history: [] }));
+  patch(consoleId, (current) => ({ ...current, edits: EMPTY_EDITS, history: [], undone: [] }));
 }
 
 export function forgetResultEdits(consoleId: string) {

@@ -16,6 +16,7 @@
     count,
     current,
     capped,
+    partial = null,
     error,
     onnext,
     onprevious,
@@ -28,6 +29,8 @@
     // Indice (base 0) de la coincidencia actual, -1 si no hay.
     current: number;
     capped: boolean;
+    // Filas cargadas, si la tabla tiene mas: solo se busco en ellas.
+    partial?: number | null;
     error: string | null;
     onnext: () => void;
     onprevious: () => void;
@@ -66,7 +69,7 @@
   const status = $derived.by(() => {
     if (error) return $t("results.find.invalid");
     if (query === "") return "";
-    if (count === 0) return $t("results.find.noMatches");
+    if (count === 0) return partial ? $t("results.find.noMatchesLoaded", { count: $numberFormat.format(partial) }) : $t("results.find.noMatches");
     const total = `${$numberFormat.format(count)}${capped ? "+" : ""}`;
     return $t("results.find.position", { current: $numberFormat.format(current + 1), total });
   });

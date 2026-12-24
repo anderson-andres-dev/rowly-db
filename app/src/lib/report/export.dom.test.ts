@@ -58,10 +58,18 @@ it("dice lo mismo que la pantalla: valores, periodo y lo que falta", async () =>
   const whole = text(reportPage(await surfaceOf("report", reportContent()), context).body);
   expect(whole).toContain("1.969");
   expect(whole).toContain("Enero 2026");
-  expect(whole).toContain("+1 más");
+  // Seis filas caben: esconder una ocupa lo mismo.
+  expect(whole).not.toContain("más");
   expect(whole).not.toContain("filas");
   const cut = text(reportPage(await surfaceOf("report", reportContent(), true), context).body);
   expect(cut.match(/6 de 1\.240 filas/g)).toHaveLength(2);
+});
+
+it("lleva la conclusion y las advertencias", async () => {
+  const surface = await surfaceOf("report", { ...reportContent(), finding: "Ana paga casi todo.", notes: "Sin anuladas." });
+  const text = read(reportPage(surface, context).body).page.querySelector("header")!.textContent!;
+  expect(text).toContain("Ana paga casi todo.");
+  expect(text).toContain("Sin anuladas.");
 });
 
 it("un dibujo va como imagen, quieto y con los colores claros", async () => {
@@ -77,4 +85,23 @@ it("un dibujo va como imagen, quieto y con los colores claros", async () => {
   for (const name of ["xmlns", "width", "height", "viewBox"]) expect(tag.split(` ${name}="`)).toHaveLength(2);
   expect(page.querySelector(".note")!.textContent).toBe("Ejemplo simulado");
   }
+});
+
+it("un chart va como imagen SVG, en la reticula y con su ancho", async () => {
+  const content = {
+    ...reportContent(),
+    nodes: [
+      { id: "mix", type: "chart", kind: "donut", label: "Partes", dataset: "clients", fields: { category: "name", value: "total" }, width: "half" },
+      { id: "rank", type: "chart", kind: "horizontalBar", label: "Ranking", dataset: "clients", fields: { category: "name", value: "total" }, width: "half" },
+    ],
+  };
+  const { page } = read(reportPage(await surfaceOf("report", content), context).body);
+  expect([...page.querySelectorAll(".grid section")].map((section) => section.getAttribute("style"))).toEqual(["grid-column:span 6", "grid-column:span 6"]);
+  for (const image of page.querySelectorAll("img")) {
+    const svg = decodeURIComponent(image.getAttribute("src")!);
+    expect(svg).toMatch(/^data:image\/svg\+xml,<svg/);
+    expect(svg).not.toContain("<script");
+    expect(image.getAttribute("alt")).toContain("1.954");
+  }
+  expect(page.querySelectorAll("img")).toHaveLength(2);
 });

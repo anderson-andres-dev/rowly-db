@@ -19,6 +19,8 @@
   const { agent, request, signal, answer, done } = prompt;
 
   const RING = 2 * Math.PI * 8;
+  // El plazo solo se enseña cuando ya apura.
+  const WARN_MS = 30_000;
 
   let dialog: HTMLDialogElement;
   let cancelButton: HTMLButtonElement;
@@ -35,6 +37,15 @@
     }
     if (statement !== "writeInProduction") return $t(`workspace.guard.${statement}` as MessageKey);
     return table ? $t("agent.write.unknownIn", { table }) : $t("agent.write.unknown");
+  });
+
+  // El titulo dice que hace, no siempre «modificar».
+  const verb = $derived.by(() => {
+    const first = /^\s*(?:(?:--[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*(\w+)/.exec(request.sql)?.[1].toUpperCase() ?? "";
+    if (["DELETE", "TRUNCATE"].includes(first)) return "delete";
+    if (["INSERT"].includes(first)) return "insert";
+    if (["CREATE", "ALTER", "DROP", "RENAME"].includes(first)) return "structure";
+    return "title";
   });
 
   onMount(() => {
@@ -67,6 +78,7 @@
   class="review-dialog agent-write"
   class:production
   aria-labelledby="agent-write-title"
+  aria-describedby="agent-write-summary"
   bind:this={dialog}
   use:ignoresTyping
   oncancel={(event) => {
@@ -81,42 +93,34 @@
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} /></span>
     <div class="review-heading-content">
-      <h2 id="agent-write-title">{$t("agent.write.title", { agent: AGENT_NAMES[agent] })}</h2>
+      <h2 id="agent-write-title">{$t(`agent.write.${verb}`, { agent: AGENT_NAMES[agent] })}</h2>
+      <p class="review-heading-summary" id="agent-write-summary">{effect}</p>
+      <p class="review-place">
+        {profile?.name ?? ""}
+        {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
+      </p>
     </div>
   </header>
-  <dl class="review-facts">
-    <dt>{$t("agent.connection")}</dt>
-    <dd>
-      {profile?.name ?? ""}
-      {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
-    </dd>
-    <dt>{$t("agent.write.schema")}</dt>
-    <dd>{request.schema}</dd>
-    <dt>{$t("agent.write.effect")}</dt>
-    <dd>{effect}</dd>
-    <dt>{$t("agent.write.limit")}</dt>
-    <dd>{$t("agent.write.seconds", { count: $numberFormat.format(request.timeoutMs / 1000) })}</dd>
-    <dt>{$t("agent.write.leaving")}</dt>
-    <dd>{$t(request.sharesRows ? "agent.write.leavingResult" : "agent.write.leavingNone")}</dd>
-  </dl>
   <!-- Con foco, un SQL largo se recorre con el teclado. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre class="review-sql" class:expired tabindex="0" aria-label="SQL">{@html highlightSql(request.sql)}</pre>
   <footer data-dialog-actions>
-    <span class="timer" role={expired ? "alert" : "timer"}>
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <circle cx="10" cy="10" r="8" />
-        <circle
-          class="left"
-          cx="10"
-          cy="10"
-          r="8"
-          stroke-dasharray={RING}
-          stroke-dashoffset={RING * (1 - left / request.expiresInMs)}
-        />
-      </svg>
-      {expired ? $t("agent.write.expired") : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
-    </span>
+    {#if left <= WARN_MS}
+      <span class="timer" role={expired ? "alert" : "timer"}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8" />
+          <circle
+            class="left"
+            cx="10"
+            cy="10"
+            r="8"
+            stroke-dasharray={RING}
+            stroke-dashoffset={RING * (1 - left / Math.min(WARN_MS, request.expiresInMs))}
+          />
+        </svg>
+        {expired ? $t("agent.write.expired") : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+      </span>
+    {/if}
     <button type="button" class="action-button secondary" bind:this={cancelButton} onclick={() => respond("cancel")}>
       {$t(expired ? "common.close" : "common.cancel")}
     </button>
@@ -133,10 +137,11 @@
 <style>
   .agent-write {
     --review-tone: var(--danger);
-    width: min(34rem, calc(100vw - 2rem));
+    width: min(30rem, calc(100vw - 2rem));
   }
 
   .review-sql {
+    max-height: 12rem;
     transition: opacity 220ms;
   }
 

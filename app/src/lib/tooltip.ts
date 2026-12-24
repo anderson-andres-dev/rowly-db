@@ -47,6 +47,8 @@ function ensureElement(): HTMLDivElement {
   shortcutSpan.className = "app-tooltip-shortcut";
   element.append(labelSpan, shortcutSpan);
   document.body.append(element);
+  // Al escribir estorba, aunque el puntero siga encima de su dueño.
+  window.addEventListener("keydown", () => hide(), true);
   return element;
 }
 

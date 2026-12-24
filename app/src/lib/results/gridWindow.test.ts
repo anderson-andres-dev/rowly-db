@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupCount, groupWindow, rowAtVisual } from "./gridWindow";
+import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual } from "./gridWindow";
 
 function prefix(rowCount: number, hidden: Set<number>): Int32Array {
   const out = new Int32Array(rowCount + 1);
@@ -103,5 +103,14 @@ describe("groupWindow", () => {
   it("scroll mas alla del final queda en el ultimo grupo", () => {
     const last = groupCount(100) - 1;
     expect(groupWindow({ ...base, left: 999_999, width: 800 })!.visible).toEqual({ from: last, to: last });
+  });
+});
+
+describe("initialColumnWidth", () => {
+  it("el mayor entre encabezado y contenido, con minimo y tope", () => {
+    expect(initialColumnWidth(90, 120, 40)).toBe(120);
+    expect(initialColumnWidth(10, 0, 40)).toBe(40);
+    expect(initialColumnWidth(60, 728, 40)).toBe(280);
+    expect(initialColumnWidth(650, 40, 40)).toBe(280);
   });
 });

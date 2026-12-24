@@ -11,12 +11,12 @@ export interface Dataset {
   total: number | null;
 }
 
-function column(data: Dataset, name: string): number {
+export function column(data: Dataset, name: string): number {
   const exact = data.columns.indexOf(name);
   return exact !== -1 ? exact : data.columns.findIndex((other) => other.toLowerCase() === name.toLowerCase());
 }
 
-function numeric(value: string | null): number | null {
+export function numeric(value: string | null): number | null {
   if (value === null || value.trim() === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
@@ -56,6 +56,41 @@ export interface Point {
 
 const MAX_YEARS = 30;
 
+// "2026-01" tambien si llega como el primer dia del mes.
+export function monthOf(text: string): string | null {
+  const match = /^(\d{4}-\d{2})(?:-01(?:[ T]00:00(?::00)?.*)?)?$/.exec(text);
+  return match && isMonth(match[1]) ? match[1] : null;
+}
+
+// Una fecha "2026-01-05", con o sin hora, como instante sin zona horaria.
+export function dateOf(text: string | null): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text?.trim() ?? "");
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+  const time = Date.UTC(year, month - 1, day, hour || 0, minute || 0, second || 0);
+  return new Date(time).getUTCDate() === day ? time : null;
+}
+
+// "lon,lat" de una ruta.
+export function lonLatOf(text: string | null): [number, number] | null {
+  const parts = text?.split(",") ?? [];
+  if (parts.length !== 2) return null;
+  const [lon, lat] = parts.map((part) => numeric(part.trim()));
+  return lon !== null && lat !== null && Math.abs(lon) <= 180 && Math.abs(lat) <= 90 ? [lon, lat] : null;
+}
+
+// La geometria GeoJSON de una fila, o la de un Feature entero.
+export function geometryOf(text: string | null): { type: string; coordinates: unknown } | null {
+  if (text === null) return null;
+  try {
+    const parsed = JSON.parse(text);
+    const geometry = parsed?.type === "Feature" ? parsed.geometry : parsed;
+    return (geometry?.type === "Polygon" || geometry?.type === "MultiPolygon") && Array.isArray(geometry.coordinates) ? geometry : null;
+  } catch {
+    return null;
+  }
+}
+
 // Meses seguidos aunque falten filas: un hueco no se dibuja como si los
 // extremos fueran vecinos.
 export function points(data: Dataset, node: Pick<LineChartNode, "x" | "value">): Point[] {
@@ -63,10 +98,7 @@ export function points(data: Dataset, node: Pick<LineChartNode, "x" | "value">):
   const found = data.rows
     .filter((row) => row[x] !== null)
     .map((row) => ({ x: row[x]!, value: numeric(row[value]) }));
-  const months = found.map((point) => {
-    const match = /^(\d{4}-\d{2})(?:-01(?:[ T]00:00(?::00)?.*)?)?$/.exec(point.x);
-    return match && isMonth(match[1]) ? match[1] : null;
-  });
+  const months = found.map((point) => monthOf(point.x));
   if (found.length === 0 || months.some((month) => month === null) || new Set(months).size !== months.length) {
     return found.map((point) => ({ ...point, month: null }));
   }
@@ -83,6 +115,9 @@ export function options(data: Dataset, name: string): string[] {
   return [...new Set(data.rows.map((row) => row[at]).filter((value): value is string => value !== null && value !== ""))];
 }
 
+// Los graficos cuyos x e y son numeros.
+const COORDINATES = new Set(["scatter", "bubble", "pointMap"]);
+
 // Lo que un nodo pide de su dataset y no esta, o no es un numero.
 export function bindingErrors(node: ReportNode, data: Record<string, Dataset>): string[] {
   const errors: string[] = [];
@@ -96,9 +131,25 @@ export function bindingErrors(node: ReportNode, data: Record<string, Dataset>): 
       errors.push(`nodes.${node.id}: "${name}" is not a number in every row.`);
     }
   };
+  // La forma se comprueba sin repetir el valor: el agente no puede verlo.
+  const form = (dataset: string, name: string, read: (value: string) => unknown, wanted: string) => {
+    const found = data[dataset];
+    if (!found) return;
+    const at = column(found, name);
+    if (at !== -1 && found.rows.some((row) => row[at] !== null && read(row[at]) === null)) errors.push(`nodes.${node.id}: "${name}" is not ${wanted} in every row.`);
+  };
   const measures: Measure[] = node.type === "metric" ? [node] : node.type === "figures" ? node.items : [];
   for (const item of measures) if (item.value) check(item.dataset, item.value, item.aggregate !== "count");
-  if (node.type === "barList" || node.type === "stackedBar") {
+  if (node.type === "chart") {
+    for (const [role, name] of Object.entries(node.fields ?? {})) {
+      const numbers = ["value", "value2", "size", "open", "high", "low", "close", "goal"].includes(role) || ((role === "x" || role === "y") && COORDINATES.has(node.kind));
+      check(node.dataset, name, numbers);
+      if (role === "start" || role === "end" || (role === "x" && node.kind === "calendar")) form(node.dataset, name, dateOf, "a date as 2026-01-31");
+      else if (role === "geometry") form(node.dataset, name, geometryOf, "a GeoJSON Polygon or MultiPolygon");
+      else if (node.kind === "routes" && (role === "source" || role === "target")) form(node.dataset, name, lonLatOf, 'a point as "longitude,latitude"');
+    }
+    for (const name of node.columns ?? []) check(node.dataset, name, true);
+  } else if (node.type === "barList" || node.type === "stackedBar") {
     check(node.dataset, node.category, false);
     check(node.dataset, node.value, true);
   } else if (node.type === "lineChart") {
@@ -116,7 +167,9 @@ export function isBlank(data: Dataset): boolean {
 }
 
 // Lo que se ve de un ranking antes de «+N mas».
-export const TOP = 5;
+const TOP = 5;
+// Esconder una o dos filas ocupa lo mismo que mostrarlas.
+export const topOf = <T>(all: T[]): T[] => (all.length <= TOP + 2 ? all : all.slice(0, TOP));
 const PARTS = 6;
 
 // Un ranking y, si se compara, lo del mes anterior a la misma escala.

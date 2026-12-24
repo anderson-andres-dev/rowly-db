@@ -12,7 +12,8 @@ type DatasetRun =
   | { type: "rows"; columns: QueryColumn[]; rows: (string | null)[][]; truncated: boolean; total: number | null }
   | ({ type: "failed"; message: unknown } & Omit<DatasetFailure, "message">);
 
-const readFrom = (generation: number | null): ReadDataset => async (sql, params, signal) => {
+// `limit`: mas filas que las de un reporte (resaltar compara con la grilla).
+export const readFrom = (generation: number | null, limit?: number): ReadDataset => async (sql, params, signal) => {
   if (generation === null) {
     return {
       message: backendText({ key: "noActiveConnection" }),
@@ -24,7 +25,7 @@ const readFrom = (generation: number | null): ReadDataset => async (sql, params,
   const stop = () => void cancelQuery(executionId);
   signal.addEventListener("abort", stop, { once: true });
   try {
-    const run = await invoke<DatasetRun>("read_report_dataset", { request: { sql, params, generation, executionId } });
+    const run = await invoke<DatasetRun>("read_report_dataset", { request: { sql, params, generation, executionId, ...(limit ? { limit } : {}) } });
     if (run.type === "failed") return { message: backendText(run.message), offline: run.offline, agent: run.agent };
     return { columns: run.columns.map((column) => column.name), rows: run.rows, truncated: run.truncated, total: run.total };
   } finally {
@@ -34,7 +35,7 @@ const readFrom = (generation: number | null): ReadDataset => async (sql, params,
 
 // Una pestaña nueva pasa al frente salvo que el usuario este escribiendo en
 // un editor: ahi se crea detras y su loader avisa.
-const typing = () => !!document.activeElement?.closest(".cm-editor");
+export const typing = () => !!document.activeElement?.closest(".cm-editor");
 
 let returnTo: string | undefined;
 

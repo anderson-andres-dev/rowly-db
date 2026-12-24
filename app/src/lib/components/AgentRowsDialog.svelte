@@ -2,11 +2,10 @@
   import { onMount } from "svelte";
   import { Send } from "@lucide/svelte";
   import Checkbox from "$lib/components/Checkbox.svelte";
-  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { AGENT_COMPANIES, AGENT_NAMES } from "$lib/agent/bridge";
   import type { RowsPrompt } from "$lib/agent/prompts";
   import { closeOnAbort, ignoresTyping } from "$lib/agent/promptDialog";
-  import { numberFormat, t } from "$lib/i18n";
+  import { t } from "$lib/i18n";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 
   // El agente pide leer filas: salen del equipo hacia su proveedor.
@@ -22,8 +21,6 @@
   let remember = $state(false);
   let shown = $state(false);
   let answered = false;
-
-  const count = $derived($numberFormat.format(request.rows.length));
 
   onMount(() => {
     dialog.showModal();
@@ -59,31 +56,12 @@
     <div class="review-heading-content">
       <h2 id="agent-rows-title">{$t("agent.rows.title", { agent: AGENT_NAMES[agent] })}</h2>
       <p class="review-heading-summary" id="agent-rows-summary">
-        {$t("agent.rows.summary", { company: AGENT_COMPANIES[agent] })}
+        {$t("agent.rows.summary", { company: AGENT_COMPANIES[agent], connection: profile?.name ?? "" })}
       </p>
     </div>
   </header>
-  <dl class="review-facts">
-    <dt>{$t("agent.connection")}</dt>
-    <dd>
-      {profile?.name ?? ""}
-      {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
-    </dd>
-    <dt>{$t("agent.rows.columns")}</dt>
-    <dd class="mono">{request.columns.join(", ")}</dd>
-    <dt>{$t("agent.rows.rows")}</dt>
-    <dd>
-      {$t("agent.rows.volume", {
-        count,
-        max: $numberFormat.format(request.maxRows),
-        size: $numberFormat.format(request.maxBytes / 1024),
-      })}
-    </dd>
-    <dt>{$t("agent.rows.lasting")}</dt>
-    <dd>{$t(remember ? "agent.rows.lastingAlways" : "agent.rows.lastingSession")}</dd>
-  </dl>
-  <button type="button" class="more" aria-expanded={shown} onclick={() => (shown = !shown)}>
-    {$t(shown ? "agent.rows.hide" : request.rows.length === 1 ? "agent.rows.showOne" : "agent.rows.showOther", { count })}
+  <button type="button" class="review-more" aria-expanded={shown} onclick={() => (shown = !shown)}>
+    {$t(shown ? "agent.rows.hide" : "agent.rows.show")}
   </button>
   {#if shown}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -105,7 +83,7 @@
     </div>
   {/if}
   {#if request.canRemember && profile}
-    <Checkbox bind:checked={remember} label={$t("agent.rows.remember", { connection: profile.name })} />
+    <Checkbox bind:checked={remember} label={$t("agent.rows.remember")} />
   {/if}
   <footer data-dialog-actions>
     <button type="button" class="action-button secondary" bind:this={denyButton} onclick={() => respond(false)}>
@@ -117,32 +95,9 @@
 
 <style>
   .agent-rows {
-    width: min(30rem, calc(100vw - 2rem));
+    width: min(26rem, calc(100vw - 2rem));
   }
 
-  .mono {
-    max-height: 4.5rem;
-    overflow: auto;
-    font-family: var(--font-mono);
-  }
-
-  .more {
-    align-self: center;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .more:hover {
-    color: var(--text-primary);
-  }
-
-  .more:focus-visible,
   .sample:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;

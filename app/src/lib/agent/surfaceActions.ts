@@ -3,9 +3,12 @@
 // pueda corregir.
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { AgentActionError } from "$lib/agent/bridge";
+import { chartGuide } from "$lib/report/charts/guide";
 import { DRAWING_GUIDE } from "$lib/report/drawing";
-import type { SurfaceDefinition } from "$lib/report/schema";
-import { Interrupted, ReadFailed, isEmpty, type Surface } from "$lib/report/surfaces";
+import { MAX_BARS } from "$lib/report/charts/catalog";
+import { column } from "$lib/report/data";
+import type { ReportDefinition, SurfaceDefinition } from "$lib/report/schema";
+import { Interrupted, ReadFailed, findingOf, isEmpty, type Surface } from "$lib/report/surfaces";
 import { Invalid, readDefinition } from "$lib/report/validate";
 import { isSqlConsole } from "$lib/stores/queryConsoles";
 
@@ -20,7 +23,7 @@ function agentError(error: unknown): unknown {
   if (error instanceof Interrupted) {
     return error.reason === "replaced"
       ? new AgentActionError("conflict", "The user changed the report meanwhile. Read it again with get_report.", true)
-      : new AgentActionError("cancelled", "The user stopped it. Do not try again unless they ask.");
+      : new AgentActionError("cancelled", "The user stopped it. Do not try again unless they ask; then call begin_update first.");
   }
   return error;
 }
@@ -33,6 +36,18 @@ async function translated<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+// Lo que tienen elegido los filtros. Un valor que salio de la base no se
+// cuenta: es dato, y nadie dio permiso para enviarlo.
+function visibleValues(definition: ReportDefinition, values: Surface["values"]) {
+  return Object.fromEntries(
+    definition.parameters.map((item) => {
+      const value = values[item.id] ?? null;
+      const known = item.type === "month" || !item.optionsFrom || value === null || value === item.value;
+      return [item.id, known ? value : "(chosen by the user)"];
+    }),
+  );
+}
+
 // Que se leyo, sin una sola fila.
 function summary(surface: Surface) {
   const datasets = Object.entries(surface.data).map(([id, data]) => ({
@@ -40,13 +55,27 @@ function summary(surface: Surface) {
     rows: data.rows.length,
     ...(data.truncated ? { truncated: true, totalRows: data.total, hint: "Only the first rows are drawn. Aggregate in SQL." } : {}),
   }));
+  const { definition } = surface;
+  const cut = definition.nodes.flatMap((node) => {
+    if (node.type !== "chart" || !node.fields?.category || !surface.data[node.dataset]) return [];
+    const limit = node.kind === "donut" || node.kind === "rose" ? 6 : node.kind === "horizontalBar" ? MAX_BARS : Infinity;
+    const at = column(surface.data[node.dataset], node.fields.category);
+    const of = new Set(surface.data[node.dataset].rows.map((row) => row[at])).size;
+    return of > limit ? [{ node: node.id, of, drawn: limit === 6 ? "the 5 largest, the rest as Others" : `the ${limit} largest` }] : [];
+  });
+  const text = definition.kind === "report" ? { finding: findingOf(surface) ? "shown" : "none" } : {};
   return {
     surfaceId: surface.id,
     revision: surface.revision,
+    ...(definition.kind === "report" && definition.parameters.length > 0 ? { showing: visibleValues(definition, surface.values) } : {}),
+    ...text,
+    ...(cut.length > 0 ? { cut, cutHint: "Not everything is drawn: tell the user, or choose another chart." } : {}),
     ...(datasets.length > 0 ? { datasets } : {}),
     ...(isEmpty(surface) ? { empty: true, hint: "No data for these values: the user sees an empty state." } : {}),
   };
 }
+
+const needsCharts = (definition: SurfaceDefinition) => definition.nodes.some((node) => node.type === "lineChart" || node.type === "chart");
 
 const flat = (sql: string) => sql.replace(/\s+/g, " ").trim();
 
@@ -91,13 +120,23 @@ export function surfaceActions(workspace: AgentWorkspace) {
     return sources;
   }
 
+  // El reporte sobre el que se puede empezar a cambiar.
+  function editable(id: string, baseRevision: number): Surface {
+    const current = surface(id);
+    if (current.busy?.what === "create") throw new AgentActionError("not_ready", "It is still being created.", true);
+    if (current.busy?.what === "agent") throw new AgentActionError("busy", "Another change is running. Wait for it.", true);
+    if (current.revision !== baseRevision) {
+      throw new AgentActionError("conflict", `It is at revision ${current.revision}. Read it again with get_report.`, true, { revision: current.revision });
+    }
+    return current;
+  }
+
   return {
     create_report: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
         if (!workspace.explorer()) throw new AgentActionError("no_connection", "This window has no database connection.", true);
         const report = readDefinition("report", definition, surfaces.lexical());
-        const charts = report.nodes.some((node) => node.type === "lineChart");
-        const created = await surfaces.create(report, { signal, prepare: charts ? workspace.loadCharts : undefined });
+        const created = await surfaces.create(report, { signal, prepare: needsCharts(report) ? workspace.loadCharts : undefined });
         return { status: "created", ...summary(created) };
       }),
     create_explanation: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
@@ -108,34 +147,26 @@ export function surfaceActions(workspace: AgentWorkspace) {
       }),
     get_report({ surfaceId }: { surfaceId: string }) {
       const { definition, revision, values, compare, selected } = surface(surfaceId);
-      // Un valor que salio de la base no se cuenta: es dato, y nadie dio
-      // permiso para enviarlo.
-      const visible =
-        definition.kind === "report"
-          ? Object.fromEntries(
-              definition.parameters.map((item) => {
-                const value = values[item.id] ?? null;
-                const known = item.type === "month" || !item.optionsFrom || value === null || value === item.value;
-                return [item.id, known ? value : "(chosen by the user)"];
-              }),
-            )
-          : undefined;
+      const visible = definition.kind === "report" ? visibleValues(definition, values) : undefined;
       return { surfaceId, revision, definition, ...(visible ? { values: visible, compare } : {}), selectedNode: selected };
+    },
+    begin_update({ surfaceId, baseRevision, nodes = [] }: { surfaceId: string; baseRevision: number; nodes?: string[] }) {
+      const { revision } = editable(surfaceId, baseRevision);
+      surfaces.beginUpdate(surfaceId, nodes);
+      return { status: "started", surfaceId, revision };
     },
     update_report: (
       { surfaceId, baseRevision, operations }: { surfaceId: string; baseRevision: number; operations: unknown[] },
       signal: AbortSignal,
     ) =>
       translated(async () => {
-        const current = surface(surfaceId);
-        if (current.busy?.what === "create") throw new AgentActionError("not_ready", "It is still being created.", true);
-        if (current.busy?.what === "agent") throw new AgentActionError("busy", "Another change is running. Wait for it.", true);
-        if (current.busy?.what === "values") throw new AgentActionError("busy", "The user is changing its month or filters. Wait and read it again.", true);
-        if (current.revision !== baseRevision) {
-          throw new AgentActionError("conflict", `It is at revision ${current.revision}. Read it again with get_report.`, true, { revision: current.revision });
+        if (editable(surfaceId, baseRevision).busy?.what === "values") {
+          throw new AgentActionError("busy", "The user is changing its month or filters. Wait and read it again.", true);
         }
-        return { status: "updated", ...summary(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf })) };
+        const prepare = (definition: SurfaceDefinition) => (needsCharts(definition) ? workspace.loadCharts() : undefined);
+        return { status: "updated", ...summary(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf, prepare })) };
       }),
+    get_chart_catalog: ({ subject }: { subject: string }) => chartGuide(subject),
     get_drawing_guide: () => DRAWING_GUIDE,
   };
 }

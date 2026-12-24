@@ -33,6 +33,9 @@ pub(crate) enum Agent {
 /// Sin esta no se puede abrir Codex: es la que le quita la shell.
 const CODEX_SHELL: &str = "shell_tool";
 
+/// La que le deja preguntar con opciones en su terminal, si la conoce.
+const CODEX_ASK: &str = "default_mode_request_user_input";
+
 /// Lo que Codex trae encendido y un agente de Rowly no usa. `code_mode_host`
 /// no esta: por ahi llama a las herramientas MCP, y su JavaScript no tiene
 /// archivos, procesos ni red. Cada version conoce las suyas, y un nombre que
@@ -90,9 +93,10 @@ impl Agent {
         let url = format!("http://127.0.0.1:{port}/mcp");
         match self {
             Agent::Claude => vec![
-                // Sin herramientas integradas: ni shell, ni archivos, ni red.
+                // De las integradas, solo la de preguntar al usuario: ni shell,
+                // ni archivos, ni red.
                 "--tools".into(),
-                String::new(),
+                "AskUserQuestion".into(),
                 "--strict-mcp-config".into(),
                 // Quien autoriza cada accion es Rowly.
                 "--allowedTools".into(),
@@ -112,7 +116,13 @@ impl Agent {
                 for feature in &codex.off {
                     args.extend(["--disable".into(), (*feature).into()]);
                 }
+                if codex.asks {
+                    args.extend(["--enable".into(), CODEX_ASK.into()]);
+                }
                 let mut set = |setting: String| args.extend(["-c".into(), setting]);
+                if codex.asks {
+                    set("suppress_unstable_features_warning=true".into());
+                }
                 set("web_search=disabled".into());
                 set("approval_policy=never".into());
                 set("sandbox_mode=read-only".into());
@@ -171,6 +181,7 @@ impl Agent {
 struct CodexSetup {
     /// Las de `CODEX_OFF` que esta version conoce.
     off: Vec<&'static str>,
+    asks: bool,
     /// Los servidores MCP del usuario, que no participan de esta sesion.
     servers: Vec<String>,
     /// El nombre del servidor de Rowly, que ninguno del usuario usa: Codex
@@ -229,7 +240,12 @@ impl CodexSetup {
         while servers.contains(&name) {
             name.push('_');
         }
-        Some(Self { off, servers, name })
+        Some(Self {
+            asks: known.contains(&CODEX_ASK),
+            off,
+            servers,
+            name,
+        })
     }
 }
 
@@ -442,7 +458,7 @@ mod tests {
     #[test]
     fn the_cli_starts_without_its_own_tools() {
         let claude = Agent::Claude.arguments(1, &CodexSetup::default());
-        assert_eq!(claude[..2], ["--tools".to_string(), String::new()]);
+        assert_eq!(claude[..2], ["--tools", "AskUserQuestion"]);
         assert!(claude.contains(&"--strict-mcp-config".to_string()));
         let mine = setup(r#"[{"name":"github"},{"name":"rowly"}]"#).unwrap();
         let codex = Agent::Codex.arguments(1, &mine).join(" ");

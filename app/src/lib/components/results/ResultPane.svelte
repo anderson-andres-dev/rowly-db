@@ -1,7 +1,11 @@
 <script lang="ts">
+  import type { Played } from "$lib/data/liveData";
+  import type { Transition } from "$lib/data/transition";
+  import { fade } from "svelte/transition";
+  import Loader from "$lib/components/Loader.svelte";
   import EncodingPicker from "$lib/components/EncodingPicker.svelte";
   import type { TextEncoding } from "$lib/textEncoding";
-  import { formatDecimal, type SelectionSummary } from "$lib/results/gridSelectionSummary";
+  import type { SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
   import { tabScroll } from "$lib/tabScroll";
@@ -14,7 +18,7 @@
     SquareArrowRightExit,
     Table,
     TableProperties,
-    Undo2,
+    Bot, Redo2, Undo2,
     X,
     Check,
     ChevronDown,
@@ -91,7 +95,10 @@
     edits = EMPTY_EDITS,
     onedits = () => {},
     lastEditStep = null,
+    canRedo = false,
     onundo = () => {},
+    onredo = () => null,
+    onrestore,
     onreload = () => {},
     onpreview = () => {},
     onsubmit = () => {},
@@ -100,6 +107,9 @@
     onencodingchange = () => {},
     outputLog = [],
     consoleRunning = false,
+    reading = false,
+    loading = false,
+    onprevious = null,
     oncancelquery,
     cancellingQuery = false,
     tabs = [],
@@ -121,11 +131,15 @@
     showOutputTab = true,
     tabCommands = true,
     onterminal,
+    onagent,
     dimmed = false,
     commandZone = "results",
     columnFilters = new Map(),
     onfilterchange = () => {},
     loadColumnValues,
+    markedRows = null,
+    freshColumns = null,
+    compare = false,
     ondetach,
   }: {
     isExecuting: boolean;
@@ -150,7 +164,12 @@
     onedits?: (edits: PendingEdits, at: RowRange | null) => void;
     // Ultimo paso deshacible (para saber a donde llevar el grid al deshacer).
     lastEditStep?: EditStep | null;
+    canRedo?: boolean;
     onundo?: () => void;
+    // Rehace lo ultimo deshecho y dice donde; null si no habia.
+    onredo?: () => EditStep | null;
+    // Con esto, lo ultimo que se guardo se puede devolver.
+    onrestore?: () => void;
     // Vuelve a ejecutar la consulta del resultado (misma pagina).
     onreload?: () => void;
     onpreview?: () => void;
@@ -166,6 +185,12 @@
     outputLog?: LogEntry[];
     // Hay una ejecucion nueva en curso en la consola (indicador de la Salida).
     consoleRunning?: boolean;
+    // El agente esta consultando para esta grilla.
+    reading?: boolean;
+    // El cargador, sin esperar a ver si tarda.
+    loading?: boolean;
+    // Sin filas: volver al paso anterior.
+    onprevious?: { label: string; run: () => void } | null;
     // Interrumpe la ejecucion en curso; el boton sale junto a cada indicador
     // de "ejecutando" (y Esc hace lo mismo, comando cancel-query).
     oncancelquery?: () => void;
@@ -216,6 +241,8 @@
     // Con esto, al final de la fila el icono de la terminal (solo el del
     // grupo de arriba a la derecha): la abre, como Ctrl+T.
     onterminal?: () => void;
+    // Junto a ella, el agente: con su nombre, para que se sepa que esta.
+    onagent?: () => void;
     // Un grupo sin el foco: su carpeta elegida en gris, no en acento.
     dimmed?: boolean;
     // Donde responden los atajos del grid: una tabla abierta en un grupo del
@@ -229,6 +256,10 @@
     // Los valores del embudo en todo el resultado (la base); null: se
     // cuentan los de las filas cargadas.
     loadColumnValues?: (column: number) => Promise<ValueCount[] | null>;
+    // Filas resaltadas y, con cambios propuestos, lo anterior en cada celda.
+    markedRows?: ReadonlySet<number> | null;
+    freshColumns?: ReadonlySet<number> | null;
+    compare?: boolean;
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
 
@@ -277,6 +308,7 @@
   const rows = $derived(result?.type === "resultSet" ? result.rows : []);
   const pending = $derived(pendingCount(edits));
   const editable = $derived(editInfo !== null && !isExecuting);
+  const readOnlyReason = $derived(editInfo === null ? editBlockedReason : null);
 
   function shortcutKeys(id: string): string {
     return $shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "";
@@ -329,6 +361,13 @@
       onnotice($t("results.selectRowsToDelete"));
       return;
     }
+    // Todas ya marcadas: se les quita la marca, sin tocar sus otros cambios.
+    const chosen = ranges.flatMap(({ minRow, maxRow }) => Array.from({ length: maxRow - minRow + 1 }, (_, index) => minRow + index));
+    if (chosen.every((row) => edits.deleted.has(row))) {
+      const deleted = new Set([...edits.deleted].filter((row) => !chosen.includes(row)));
+      onedits({ ...edits, deleted }, { minRow: Math.min(...chosen), maxRow: Math.max(...chosen), minCol: 0, maxCol: lastCol });
+      return;
+    }
     // Varios rangos (Ctrl+clic en filas salteadas): se marcan todas sus
     // filas en un solo paso de deshacer.
     const fullRanges = ranges.map((range) => ({ ...range, minCol: 0, maxCol: lastCol }));
@@ -379,6 +418,41 @@
 
   const canRevert = $derived(lastEditStep !== null);
 
+  // Con el borrador vacio, deshacer ofrece devolver lo ultimo guardado.
+  function undoOrRestore() {
+    if (canRevert) void revertChanges();
+    else if (pending === 0) onrestore?.();
+  }
+
+  // A la celda que hay que corregir, con el foco en ella.
+  export async function goToCell(row: number, col: number) {
+    const at = { minRow: row, maxRow: row, minCol: col, maxCol: col };
+    // Recien recargado, la grilla tarda unos cuadros en volver a montarse.
+    for (let frame = 0; !grid && frame < 30; frame++) await new Promise(requestAnimationFrame);
+    await grid?.reveal(at);
+    grid?.flash(at);
+    grid?.goToCell(row, col);
+  }
+
+  async function redoChanges() {
+    const step = onredo();
+    if (!step?.at) return;
+    await tick();
+    await grid?.reveal(step.at);
+    grid?.flash(step.at);
+  }
+
+  // Los botones de la barra devuelven el foco a la grilla: si no, el Ctrl+Z
+  // siguiente no llega a ella.
+  function fromToolbar(run: () => void) {
+    return () => {
+      run();
+      void tick().then(() => {
+        if (document.activeElement?.closest(".toolbar-group") || document.activeElement === document.body) grid?.focusCell();
+      });
+    };
+  }
+
   // Ctrl+V: el bloque del portapapeles se vuelve cambios pendientes (un solo
   // paso de deshacer). Las filas que falten se crean y aparecen con su
   // animacion; lo pegado queda seleccionado y destella.
@@ -410,9 +484,44 @@
   let findResult = $state<FindResult>({ matches: [], error: null, capped: false });
   let findBar = $state<ReturnType<typeof FindBar>>();
 
+  // Las filas que toca la seleccion, para el agente («estas»).
+  export function selectedRows(): number[] {
+    const chosen = new Set<number>();
+    for (const range of grid?.selectedRanges() ?? []) {
+      for (let row = range.minRow; row <= Math.min(range.maxRow, rows.length - 1); row++) if (!hiddenRows?.has(row)) chosen.add(row);
+    }
+    return [...chosen];
+  }
+
+  export async function reveal(range: RowRange) {
+    await tick();
+    await grid?.reveal(range);
+    grid?.flash(range);
+  }
+
+  // Los cambios del agente se ven ocurrir (DataGrid.svelte).
+  // Desde que empieza a irse lo anterior, el cargador ya no pinta nada.
+  let arriving = $state(false);
+  $effect(() => {
+    result;
+    arriving = false;
+  });
+  export async function leave(change: Transition) {
+    if (!grid) return;
+    arriving = true;
+    await grid.leave(change);
+  }
+  export const enter = async (change: Transition) => void (await grid?.enter(change));
+  export async function play(played: Played) {
+    // Sin filas, el grid recien se monta con la primera nueva.
+    await tick();
+    void grid?.play(played);
+  }
+  export const undo = () => canRevert && (void revertChanges(), true);
+  export const showColumn = (col: number) => void grid?.showColumn(col);
+
   // Para el comando find con el resultado como zona activa (Workspace).
   export function toggleFind() {
-
     if (showingResult) openFind();
   }
 
@@ -517,16 +626,21 @@
   // cada cambio de filtros; mientras llegan, siguen los anteriores de esa
   // columna (las casillas cambian al instante, los conteos al llegar).
   let serverValues = $state<{ column: number; values: ValueCount[] } | null>(null);
+  // La columna de la que ya respondio la base, aunque no los haya dado.
+  let answeredColumn = $state<number | null>(null);
   $effect(() => {
     const column = filterPopover?.column;
     void columnFilters;
     if (column === undefined || !loadColumnValues) {
       serverValues = null;
+      answeredColumn = null;
       return;
     }
     let stale = false;
     void loadColumnValues(column).then((values) => {
-      if (!stale) serverValues = values ? { column, values } : null;
+      if (stale) return;
+      serverValues = values ? { column, values } : null;
+      answeredColumn = column;
     });
     return () => {
       stale = true;
@@ -606,7 +720,9 @@
   function inGrid(run: () => void) {
     return () => {
       const active = document.activeElement;
-      if (!gridScroll || !active || !gridScroll.contains(active) || active.closest("input, textarea")) return false;
+      if (!gridScroll || !active || active.closest("input, textarea")) return false;
+      const toolbar = active.closest(".result-toolbar");
+      if (!gridScroll.contains(active) && !(toolbar && paneRoot?.contains(toolbar))) return false;
       run();
     };
   }
@@ -615,9 +731,8 @@
     registerCommands(commandZone, {
       "add-result-row": inGrid(addNewRow),
       "delete-result-rows": inGrid(deleteSelectedRows),
-      "revert-result-changes": inGrid(() => {
-        if (canRevert) void revertChanges();
-      }),
+      "revert-result-changes": inGrid(undoOrRestore),
+      "redo-result-changes": inGrid(() => void redoChanges()),
       "submit-result-changes": inGrid(() => {
         if (pending > 0) onsubmit();
       }),
@@ -754,6 +869,17 @@
         >
           <Icon iconNode={TERMINAL_ICON} size={14} aria-hidden="true" />
         </button>
+        {#if onagent}
+          <button
+            type="button"
+            class="strip-agent"
+            data-no-zone-focus
+            use:tooltip={{ label: $t("agent.ask"), shortcut: shortcutKeys("open-agent") }}
+            onclick={onagent}
+          >
+            <Bot size={14} aria-hidden="true" />{$t("agent.ask")}
+          </button>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -785,6 +911,7 @@
             label={$t("results.addRow")}
             shortcut={shortcutKeys("add-result-row")}
             disabled={!editable}
+            disabledReason={readOnlyReason}
             onclick={addNewRow}
           />
           <ToolbarButton
@@ -792,14 +919,22 @@
             label={$t("results.deleteRows")}
             shortcut={shortcutKeys("delete-result-rows")}
             disabled={!editable || gridSelection === null}
-            onclick={deleteSelectedRows}
+            disabledReason={readOnlyReason}
+            onclick={fromToolbar(deleteSelectedRows)}
           />
           <ToolbarButton
             icon={Undo2}
-            label={$t("results.undo")}
+            label={$t(canRevert || !onrestore ? "results.undo" : "results.undoSaved")}
             shortcut={shortcutKeys("revert-result-changes")}
-            disabled={!canRevert || isExecuting}
-            onclick={() => void revertChanges()}
+            disabled={(!canRevert && !(onrestore && pending === 0)) || isExecuting}
+            onclick={fromToolbar(undoOrRestore)}
+          />
+          <ToolbarButton
+            icon={Redo2}
+            label={$t("shortcuts.redo-result-changes.label")}
+            shortcut={shortcutKeys("redo-result-changes")}
+            disabled={!canRedo || isExecuting}
+            onclick={fromToolbar(() => void redoChanges())}
           />
         </div>
         <div class="toolbar-group">
@@ -881,6 +1016,7 @@
           current={findCurrent}
           capped={findResult.capped}
           error={findResult.error}
+          partial={result?.type === "resultSet" && result.truncated ? result.rows.length : null}
           onnext={() => stepFind(1)}
           onprevious={() => stepFind(-1)}
           onclose={closeFind}
@@ -891,6 +1027,7 @@
         <ColumnFilterPopover
           column={result.columns[column]?.name ?? ""}
           values={filterValues}
+          loading={loadColumnValues !== undefined && answeredColumn !== column}
           excluded={columnFilters.get(column) ?? new Set()}
           matches={filterMatches}
           position={filterPopover.position}
@@ -972,7 +1109,12 @@
              resultados no desarma el grid y el siguiente no vuelve a medir
              ni a mover las columnas. -->
         {#if result.rows.length === 0 && edits.inserted.length === 0}
-          <p class="empty-rows">{$t("results.noRows")}</p>
+          <div class="empty-rows">
+            <p>{$t("results.noRows")}</p>
+            {#if onprevious && !isExecuting}
+              <button type="button" class="action-button secondary small" onclick={onprevious.run}>{$t("results.backTo", { step: onprevious.label })}</button>
+            {/if}
+          </div>
         {/if}
         {#if result}
           <DataGrid
@@ -987,6 +1129,7 @@
             oncommitcell={commitCell}
             onfillcells={fillSelectedCells}
             oneditblocked={onnotice}
+            ondeleterows={deleteSelectedRows}
             onselectionchange={(range) => (gridSelection = range)}
             onselectionsummary={(summary) => (selectionSummary = summary)}
             copyFormat={$copySettings.format}
@@ -996,6 +1139,9 @@
             findMatches={findOpen ? findResult.matches : []}
             findCurrent={findOpen ? findCurrent : -1}
             {hiddenRows}
+            {markedRows}
+            {freshColumns}
+            {compare}
             {filteredColumns}
             onfilter={openColumnFilter}
             {sort}
@@ -1003,10 +1149,10 @@
             {onsort}
           />
         {/if}
-        {#if isExecuting}
-          <div class="busy-overlay running-state">
-            <div class="spinner" role="status" aria-label={$t("results.loadingPage")}></div>
-            {@render cancelButton()}
+        {#if (isExecuting || reading) && !arriving}
+          <div class="busy-overlay running-state" class:now={loading} out:fade={{ duration: 120 }}>
+            <Loader size={56} label={$t("results.loadingPage")} />
+            {#if isExecuting}{@render cancelButton()}{/if}
           </div>
         {/if}
       </div>
@@ -1035,15 +1181,15 @@
             {$t(result.rows.length === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
               count: $numberFormat.format(result.rows.length),
             })}
-          {/if}<span class="wide-only">
-            · {$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
+          {/if}<span class="wide-only"
+            >{" · "}{$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
               count: result.columns.length,
             })}</span
-          ><span class="not-narrow"> · {result.executionTimeMs} ms</span>
+          ><span class="not-narrow">{" · "}{result.executionTimeMs} ms</span>
           {#if result.truncated && !page?.pageable}
-            <span class="truncated" use:tooltip={$t("results.stats.truncatedTitle")}>
-              · {$t("results.stats.truncated")}
-            </span>
+            <span class="truncated" use:tooltip={$t("results.stats.truncatedTitle")}
+              >{" · "}{$t("results.stats.truncated")}</span
+            >
           {/if}
         </span>
         {#if page}
@@ -1061,21 +1207,24 @@
           />
         {/if}
         <!-- A la derecha: con mas de una celda, cuantas filas y celdas y, si
-             hay numeros en columnas numericas, su suma exacta; y el encoding
-             de la pestaña al final. -->
+             hay numeros en columnas numericas, su suma exacta y su promedio,
+             escritos como en las celdas; y el encoding de la pestaña al
+             final. -->
         <div class="status-right">
           {#if selectionSummary && selectionSummary.cells > 1}
             {@const cells = $t("results.selection.cells", { count: $numberFormat.format(selectionSummary.cells) })}
-            {@const sum = selectionSummary.sum === null ? null : formatDecimal(selectionSummary.sum, $numberFormat)}
+            {@const { sum, average } = selectionSummary}
             <!-- Tres versiones, de la completa a la minima: se ve la que cabe
                  (@container, abajo). La suma es lo ultimo que se va. -->
             <span class="selection-summary wide-only">
               {$t(selectionSummary.rows === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
                 count: $numberFormat.format(selectionSummary.rows),
-              })} · {cells}{#if sum !== null}
-                · {$t("results.selection.sum", { value: sum })}{/if}
+              })} · {cells}{#if sum !== null}{" · "}{$t("results.selection.sum", { value: sum })}{/if}{#if average !== null}{" · "}{$t(
+                  "results.selection.average",
+                  { value: average },
+                )}{/if}
             </span>
-            <span class="selection-summary medium-only">{cells}{#if sum !== null} · Σ {sum}{/if}</span>
+            <span class="selection-summary medium-only">{cells}{#if sum !== null}{" · Σ "}{sum}{/if}</span>
             <span class="selection-summary narrow-only">{sum !== null ? `Σ ${sum}` : cells}</span>
           {/if}
           {#if fileEncoding}
@@ -1130,6 +1279,13 @@
     user-select: none;
   }
 
+  .empty-rows p {
+    margin: 0 0 var(--space-3);
+  }
+
+  .empty-rows button {
+    pointer-events: auto;
+  }
 
   .centered {
     display: flex;
@@ -1294,6 +1450,29 @@
      sobre esa linea para que la elegida la tape; los margenes negativos lo
      compensan. Las zonas reservadas no toman clics. */
   /* El icono de la terminal, al final de la fila. */
+  .strip-agent {
+    display: flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    gap: var(--space-1);
+    height: 1.75rem;
+    margin-right: var(--space-2);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .strip-agent:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
   .strip-terminal {
     display: grid;
     width: 1.75rem;
@@ -1380,9 +1559,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: color-mix(in srgb, var(--surface-content) 55%, transparent);
-    animation: overlay-in 120ms ease;
+    background: color-mix(in srgb, var(--surface-content) 72%, transparent);
+    /* Una consulta rapida termina antes de que se vea: sin parpadeo. */
+    animation: overlay-in 120ms ease 150ms both;
   }
+
+  /* La pidio el agente: el usuario no hizo clic y tiene que ver que empezo. */
+  .busy-overlay.now {
+    animation-delay: 0ms;
+  }
+
 
   @keyframes overlay-in {
     from {

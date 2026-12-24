@@ -59,7 +59,7 @@ Reports and explanations the AI agent creates: validated definition, datasets re
 - Terms (es): reporte, informe, explicación, gráfico, dibujo, reportes guardados, exportar HTML, imprimir, dataset, tendencia, ranking
 - Terms (en): report, explanation, chart, drawing, saved reports, export HTML, print, dataset, trend, ranking, ECharts
 - Files: `app/src/lib/report/`, `app/src/lib/components/report/`, `app/src-tauri/src/services/report_query.rs`, `app/src-tauri/src/services/report_schema.json`, `app/src-tauri/src/commands/report.rs`, `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/commands/artifacts.rs`
-- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
+- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
 - Related: [`ai-agent`](#ai-agent), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -70,8 +70,8 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Domain: `backend`
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
-- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/shellControls.ts`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/dataActions.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`, `app/src/lib/data/liveData.test.ts`, `app/src/lib/data/liveSql.test.ts`, `app/src/lib/data/motion.test.ts`, `app/src/lib/data/transition.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -360,8 +360,8 @@ Editing data from the grid: changing cells, NULL and DEFAULT, inserting and dele
 - Domain: `frontend`
 - Terms (es): editar celdas, insertar fila, NULL, DEFAULT, aplicar cambios, vista previa de cambios, eliminar fila, guardar cambios
 - Terms (en): edit cells, insert row, delete row, NULL, DEFAULT, apply changes, changes preview
-- Files: `app/src/lib/components/results/ChangesPreview.svelte`, `app/src/lib/results/resultEditing.ts`, `app/src/lib/workspace/resultChanges.ts`, `app/src/lib/stores/resultEdits.ts`, `app/src-tauri/src/services/result_editing.rs`, `crates/engine/src/editing.rs`
-- Tests: `app/src-tauri/src/services/result_editing.rs`, `app/src/lib/results/resultEditing.test.ts`, `app/src/lib/stores/resultEdits.test.ts`, `app/src/lib/workspace/resultChanges.test.ts`, `crates/engine/src/editing.rs`
+- Files: `app/src/lib/results/localFormats.ts`, `app/src/lib/results/constraintErrors.ts`, `app/src/lib/components/results/ChangesPreview.svelte`, `app/src/lib/results/resultEditing.ts`, `app/src/lib/workspace/resultChanges.ts`, `app/src/lib/stores/resultEdits.ts`, `app/src-tauri/src/services/result_editing.rs`, `crates/engine/src/editing.rs`
+- Tests: `app/src-tauri/src/services/result_editing.rs`, `app/src/lib/results/constraintErrors.test.ts`, `app/src/lib/results/localFormats.test.ts`, `app/src/lib/results/resultEditing.test.ts`, `app/src/lib/stores/resultEdits.test.ts`, `app/src/lib/workspace/resultChanges.test.ts`, `crates/engine/src/editing.rs`
 - Related: [`results-grid`](#results-grid), [`execution-guard`](#execution-guard)
 
 ## results-export-copy
@@ -393,8 +393,8 @@ The results grid: virtual scrolling, cell navigation and selection, drag-select 
 - Domain: `frontend`
 - Terms (es): grilla, rejilla, celdas, selección, scroll, JSON, buscar en resultados, columnas, filas
 - Terms (en): grid, cells, selection, virtual scrolling, autoscroll, find in results, rows
-- Files: `app/src/lib/components/results/DataGrid.svelte`, `app/src/lib/components/results/FindBar.svelte`, `app/src/lib/components/results/ToolbarButton.svelte`, `app/src/lib/results/cellTypes.ts`, `app/src/lib/results/gridAutoScroll.ts`, `app/src/lib/results/gridFind.ts`, `app/src/lib/results/gridNavigation.ts`, `app/src/lib/results/gridSelectionSummary.ts`, `app/src/lib/results/gridWindow.ts`, `app/src/lib/results/jsonHighlight.ts`, `app/src/lib/stores/gridSettings.ts`
-- Tests: `app/src/lib/results/cellTypes.test.ts`, `app/src/lib/results/gridAutoScroll.test.ts`, `app/src/lib/results/gridFind.test.ts`, `app/src/lib/results/gridNavigation.test.ts`, `app/src/lib/results/gridSelectionSummary.test.ts`, `app/src/lib/results/gridWindow.test.ts`, `app/src/lib/results/jsonHighlight.test.ts`, `app/src/lib/stores/gridSettings.test.ts`
+- Files: `app/src/lib/components/results/DataGrid.svelte`, `app/src/lib/components/results/FindBar.svelte`, `app/src/lib/components/results/ToolbarButton.svelte`, `app/src/lib/results/cellTypes.ts`, `app/src/lib/results/gridAutoScroll.ts`, `app/src/lib/results/gridFind.ts`, `app/src/lib/results/gridNavigation.ts`, `app/src/lib/results/gridSelectionSummary.ts`, `app/src/lib/results/gridStage.ts`, `app/src/lib/results/gridWindow.ts`, `app/src/lib/results/jsonHighlight.ts`, `app/src/lib/stores/gridSettings.ts`
+- Tests: `app/src/lib/results/cellTypes.test.ts`, `app/src/lib/results/gridAutoScroll.test.ts`, `app/src/lib/results/gridFind.test.ts`, `app/src/lib/results/gridNavigation.dom.test.ts`, `app/src/lib/results/gridNavigation.test.ts`, `app/src/lib/results/gridSelectionSummary.test.ts`, `app/src/lib/results/gridWindow.test.ts`, `app/src/lib/results/jsonHighlight.test.ts`, `app/src/lib/stores/gridSettings.test.ts`
 - Related: [`results-editing`](#results-editing), [`results-filter-sort`](#results-filter-sort), [`results-export-copy`](#results-export-copy), [`result-tabs`](#result-tabs)
 
 ## results-paging
@@ -415,7 +415,7 @@ Settings panel, themes, icons and motion.
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento
 - Terms (en): settings, preferences, theme, dark, light, palette, motion, animations
-- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/styles/`
+- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/styles/`
 - Tests: `app/src/lib/motion.dom.test.ts`, `app/src/lib/onePerFrame.test.ts`, `app/src/lib/theming/codemirrorTheme.test.ts`, `app/src/lib/theming/palettes.test.ts`
 - Related: [`ui-components`](#ui-components), [`i18n`](#i18n)
 
@@ -449,8 +449,8 @@ Running SQL: splitting statements, executing the selection or the statement unde
 - Domain: `frontend`
 - Terms (es): ejecutar, Ctrl+Enter, sentencia, consulta, cancelar, registro de ejecución, dividir sentencias
 - Terms (en): run, execute, statement, query, cancel, execution log, split statements
-- Files: `app/src/lib/workspace/executionSession.ts`, `app/src/lib/queryExecution.ts`, `app/src/lib/sqlStatements.ts`, `app/src/lib/editor/executionMarker.ts`, `app/src/lib/editor/statementIndex.ts`, `app/src/lib/stores/executionLog.ts`, `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `crates/driver-core/src/query_cancel.rs`
-- Tests: `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `app/src/lib/editor/blankLines.test.ts`, `app/src/lib/editor/executionMarker.test.ts`, `app/src/lib/editor/largeDocuments.test.ts`, `app/src/lib/editor/statementIndex.test.ts`, `app/src/lib/sqlMixedCorpus.test.ts`, `app/src/lib/sqlStatements.test.ts`, `app/src/lib/workspace/executionSession.test.ts`, `app/tests/e2e/run.mjs`, `crates/driver-core/src/query_cancel.rs`
+- Files: `app/src/lib/workspace/executionSession.ts`, `app/src/lib/workspace/staleResults.ts`, `app/src/lib/queryExecution.ts`, `app/src/lib/sqlStatements.ts`, `app/src/lib/editor/executionMarker.ts`, `app/src/lib/editor/statementIndex.ts`, `app/src/lib/stores/executionLog.ts`, `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `crates/driver-core/src/query_cancel.rs`
+- Tests: `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `app/src/lib/editor/blankLines.test.ts`, `app/src/lib/editor/executionMarker.test.ts`, `app/src/lib/editor/largeDocuments.test.ts`, `app/src/lib/editor/statementIndex.test.ts`, `app/src/lib/sqlMixedCorpus.test.ts`, `app/src/lib/sqlStatements.test.ts`, `app/src/lib/workspace/executionSession.test.ts`, `app/src/lib/workspace/staleResults.test.ts`, `app/tests/e2e/run.mjs`, `crates/driver-core/src/query_cancel.rs`
 - Related: [`execution-guard`](#execution-guard), [`query-parameters`](#query-parameters), [`result-tabs`](#result-tabs), [`sql-editor`](#sql-editor)
 - Docs: [docs/ARCHITECTURE.md#how-sql-flows](../../docs/ARCHITECTURE.md#how-sql-flows)
 

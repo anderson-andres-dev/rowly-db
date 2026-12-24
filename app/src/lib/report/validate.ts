@@ -4,12 +4,15 @@
 // en ingles, porque los lee el modelo.
 import type { SqlLexical } from "$lib/sqlStatements";
 import { findParameters } from "$lib/workspace/parameters";
+import { CATALOG } from "./charts/catalog";
 import { checkDrawing } from "./drawing";
 import { isMonth, monthsBetween } from "./periods";
 import schemas from "../../../src-tauri/src/services/report_schema.json";
 import {
   SCHEMA_VERSION,
   datasetsOf,
+  type ChartNode,
+  type ChartRole,
   type ExplanationDefinition,
   type ReportDefinition,
   type SurfaceDefinition,
@@ -107,6 +110,7 @@ export function assertShape(value: unknown, schema: string, path: string): void 
 
 // Lo que lleva cada tipo ademas de id, type y label: [obligatorio, opcional].
 const FIELDS: Record<SurfaceNode["type"], [string[], string[]]> = {
+  chart: [["kind", "dataset"], ["fields", "columns", "unit", "parameter"]],
   metric: [["dataset"], ["value", "aggregate", "unit"]],
   figures: [["items"], []],
   barList: [["dataset", "category", "value"], ["unit"]],
@@ -117,17 +121,40 @@ const FIELDS: Record<SurfaceNode["type"], [string[], string[]]> = {
   drawing: [["svg", "alt"], ["evidence", "tabId"]],
 };
 
-function checkNode(node: SurfaceNode, path: string, errors: string[]) {
+// Que columnas hacen cada papel depende del grafico (charts/catalog.ts).
+function checkChart(node: ChartNode, path: string, errors: string[]) {
+  const spec = CATALOG[node.kind];
+  const given = Object.keys(node.fields ?? {}) as ChartRole[];
+  const wide = !!node.columns;
+  if (wide && !spec.columns) errors.push(`${path}: ${node.kind} does not take "columns".`);
+  if (wide && spec.columns && node.columns!.length < spec.columns.min) errors.push(`${path}: ${node.kind} needs at least ${spec.columns.min} columns.`);
+  if (!wide && spec.columns?.required) errors.push(`${path}: ${node.kind} needs "columns" (at least ${spec.columns.min}).`);
+  // columns reemplaza a value y series; donde son obligatorias, series agrupa.
+  const replaced = wide && spec.columns && !spec.columns.required ? ["value", "series"] : [];
+  for (const role of spec.needs) {
+    if (!given.includes(role) && !replaced.includes(role)) errors.push(`${path}.fields: ${node.kind} needs "${role}".`);
+  }
+  for (const role of given) {
+    if (replaced.includes(role)) errors.push(`${path}.fields: use "${role}" or "columns", not both.`);
+    else if (!spec.needs.includes(role) && !spec.takes.includes(role)) errors.push(`${path}.fields: ${node.kind} does not use "${role}".`);
+  }
+  // Varias series salen de series o de columns.
+  if (spec.columns && spec.columns.min > 1 && !wide && !given.includes("series")) errors.push(`${path}: ${node.kind} compares series: give fields.series or "columns".`);
+  if (node.parameter !== undefined && !spec.months) errors.push(`${path}: ${node.kind} has no months to pick: omit "parameter".`);
+}
+
+function checkNode(node: SurfaceNode, path: string, errors: string[], report = false) {
   const [required, optional] = FIELDS[node.type];
   for (const name of required) if (!Object.hasOwn(node, name)) errors.push(`${path}: ${node.type} needs "${name}".`);
   for (const name of Object.keys(node)) {
-    if (!["id", "type", "label", ...required, ...optional].includes(name)) errors.push(`${path}: ${node.type} does not use "${name}".`);
+    if (!["id", "type", "label", ...required, ...optional, ...(report ? ["width"] : [])].includes(name)) errors.push(`${path}: ${node.type} does not use "${name}".`);
   }
   if (errors.length > 0) return;
   const measures = node.type === "metric" ? [node] : node.type === "figures" ? node.items : [];
   for (const measure of measures) {
     if (measure.aggregate !== "count" && !measure.value) errors.push(`${path}: "value" is missing (only aggregate "count" can omit it).`);
   }
+  if (node.type === "chart") checkChart(node, path, errors);
   if (node.type === "ideaSteps") {
     if (node.steps.length > 5) errors.push(`${path}.steps: at most 5 in ideaSteps.`);
     if (node.steps.some((step) => !step.icon || "code" in step)) errors.push(`${path}.steps: each one needs an icon and no code.`);
@@ -198,9 +225,9 @@ function checkReport(report: ReportDefinition, lexical: SqlLexical, errors: stri
   if (month.length > 1) errors.push("parameters: only one month.");
   if (report.compare !== undefined && month.length === 0) errors.push("compare: needs a month parameter.");
   for (const node of report.nodes) {
-    checkNode(node, `nodes.${node.id}`, errors);
+    checkNode(node, `nodes.${node.id}`, errors, true);
     for (const id of errors.length > 0 ? [] : datasetsOf(node)) if (!datasets.has(id)) errors.push(`nodes.${node.id}: there is no dataset "${id}".`);
-    if (node.type === "lineChart" && node.parameter && !month.some((item) => item.id === node.parameter)) {
+    if ((node.type === "lineChart" || node.type === "chart") && node.parameter && !month.some((item) => item.id === node.parameter)) {
       errors.push(`nodes.${node.id}: "${node.parameter}" is not a month parameter.`);
     }
   }

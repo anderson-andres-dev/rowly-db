@@ -5,13 +5,19 @@
 // se carga. Los colores son siempre los claros: es papel.
 import type { translate } from "$lib/i18n";
 import { highlightSql } from "$lib/editor/highlight";
-import { palettes, type EditorPalette, type ShellPalette } from "$lib/theming/palettes";
-import { measure, partsOf, points, ranking, TOP } from "./data";
+import { chartPalettes, palettes, type EditorPalette, type ShellPalette } from "$lib/theming/palettes";
+// Se importa solo al exportar: ECharts sigue fuera del arranque.
+import { drawChart } from "./charts/render";
+import { chartHeight, defaultWidth } from "./charts/catalog";
+import { reportTones } from "./tones";
+import { describeChart } from "./charts/describe";
+import { measure, partsOf, points, ranking, topOf } from "./data";
 import { DRAWING_COLORS, drawingMarkup } from "./drawing";
-import { formatNumber, rowsLabel, variation, variationText, withUnit } from "./labels";
+import { layout } from "./layout";
+import { formatNumber, labelUnit, rowsLabel, valueUnit, variation } from "./labels";
 import { monthName, shiftMonth } from "./periods";
-import type { CategoryNode, FiguresNode, IdeaIcon, LineChartNode, MetricNode, SurfaceNode } from "./schema";
-import { isEmpty, isSaved, monthParameter, previousOf, type Surface } from "./surfaces";
+import type { CategoryNode, ChartNode, FiguresNode, IdeaIcon, LineChartNode, MetricNode, SurfaceNode } from "./schema";
+import { comparing, findingOf, isEmpty, isSaved, monthParameter, previousOf, type Surface } from "./surfaces";
 
 export interface ExportContext {
   locale: string;
@@ -31,6 +37,9 @@ export interface Page {
 }
 
 const PAPER: { shell: ShellPalette; editor: EditorPalette } = palettes.rowly.light!;
+// El ancho de la hoja sin sus margenes.
+const SHEET = 936;
+const GUTTER = 32;
 const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const [CHART_WIDTH, CHART_HEIGHT] = [960, 220];
 const STEP_COLORS = [PAPER.editor.function, PAPER.editor.keyword, PAPER.editor.string, PAPER.shell.accent, PAPER.editor.number];
@@ -62,19 +71,25 @@ function metric(node: MetricNode, surface: Surface, { t, locale }: ExportContext
   const [data, previous] = [surface.data[node.dataset], surface.previous[node.dataset]];
   const value = measure(data, node);
   const month = monthParameter(surface.definition);
-  const change = month && previous && !data.truncated && !previous.truncated ? variation(value, measure(previous, node)) : null;
+  const change = month && comparing(surface) && previous && !data.truncated && !previous.truncated ? variation(value, measure(previous, node), node.unit, surface.values[month.id]!, t, locale) : null;
   return (
-    label(withUnit(rowsLabel(node.label, data, t, locale), node.unit)) +
-    `<p class="hero">${value === null ? "–" : escapeHtml(formatNumber(value, locale))}</p>` +
-    (change === null ? "" : `<p class="delta${change < 0 ? " down" : ""}">${escapeHtml(variationText(change, surface.values[month!.id]!, t, locale))}</p>`)
+    label(labelUnit(rowsLabel(node.label, data, t, locale), node.unit)) +
+    `<p class="hero">${value === null ? "–" : escapeHtml(valueUnit(formatNumber(value, locale), node.unit))}</p>` +
+    (change === null ? "" : `<p class="delta${change.tone === "up" ? "" : ` ${change.tone}`}">${escapeHtml(change.text)}</p>`)
   );
 }
 
 function figures(node: FiguresNode, surface: Surface, { t, locale }: ExportContext): string {
   const items = node.items.map((item) => {
     const value = measure(surface.data[item.dataset], item);
-    const name = withUnit(rowsLabel(item.label, surface.data[item.dataset], t, locale), item.unit);
-    return `<div><dt>${escapeHtml(name)}</dt><dd>${value === null ? "–" : escapeHtml(formatNumber(value, locale))}</dd></div>`;
+    const name = labelUnit(rowsLabel(item.label, surface.data[item.dataset], t, locale), item.unit);
+    const [data, previous] = [surface.data[item.dataset], surface.previous[item.dataset]];
+    const month = monthParameter(surface.definition);
+    const change = month && comparing(surface) && previous && !data.truncated && !previous.truncated ? variation(value, measure(previous, item), item.unit, surface.values[month.id]!, t, locale) : null;
+    return (
+      `<div><dt>${escapeHtml(name)}</dt><dd>${value === null ? "–" : escapeHtml(valueUnit(formatNumber(value, locale), item.unit))}</dd>` +
+      `${change === null ? "" : `<dd class="change">${escapeHtml(change.text)}</dd>`}</div>`
+    );
   });
   return `<dl class="figures">${items.join("")}</dl>`;
 }
@@ -84,17 +99,19 @@ function rank(node: CategoryNode, surface: Surface, { t, locale }: ExportContext
   const { all, old, share } = ranking(surface.data[node.dataset], previousOf(surface, node.dataset), node);
   const month = monthParameter(surface.definition);
   const before = month && surface.values[month.id] ? monthName(shiftMonth(surface.values[month.id]!, -1), locale, "short") : "";
+  const shown = all.map(({ value }) => value);
   const row = (item: (typeof all)[number]) => {
     const last = old?.get(item.name) ?? 0;
     return (
       `<li><span>${escapeHtml(item.name?.trim() || t("report.noName"))}</span>` +
-      `<b>${old ? `<small>${escapeHtml(`${before} ${formatNumber(last, locale)}`)}</small> ` : ""}${escapeHtml(formatNumber(item.value, locale))}</b>` +
+      `<b>${old ? `<small>${escapeHtml(`${before} ${formatNumber(last, locale, shown)}`)}</small> ` : ""}${escapeHtml(formatNumber(item.value, locale, shown))}</b>` +
       `<i><u ${width(share(item.value))}></u>${last > 0 ? `<s style="left:${(share(last) * 100).toFixed(1)}%"></s>` : ""}</i></li>`
     );
   };
-  const rest = all.slice(TOP);
+  const top = topOf(all);
+  const rest = all.slice(top.length);
   return (
-    `<ol class="rank">${all.slice(0, TOP).map(row).join("")}</ol>` +
+    `<ol class="rank">${top.map(row).join("")}</ol>` +
     (rest.length === 0
       ? ""
       : `<details><summary>${escapeHtml(t("report.more", { count: formatNumber(rest.length, locale) }))}</summary><ol class="rank">${rest.map(row).join("")}</ol></details>`)
@@ -131,6 +148,34 @@ function trend(node: LineChartNode, surface: Surface, { locale, chart }: ExportC
   return image(svg, spoken.join(", "), CHART_WIDTH);
 }
 
+function chartPiece(node: ChartNode, surface: Surface, { locale, t }: ExportContext, span: number): string {
+  const data = surface.data[node.dataset];
+  const room = Math.round((SHEET - GUTTER * 11 / 12) * (span / 12));
+  const height = chartHeight(node.kind, data, node);
+  const drawn = drawChart(
+    {
+      node,
+      data,
+      palette: { ...PAPER.shell, surfaceContent: "#ffffff" },
+      colors: chartPalettes.rowly.light!,
+      tones: reportTones(surface, t, locale),
+      font: FONT,
+      locale,
+      t,
+      month: node.parameter ? surface.values[node.parameter] : null,
+      pickable: false,
+      still: true,
+    },
+    room,
+    height,
+  );
+  if ("note" in drawn) return `<p>${escapeHtml(t(`charts.${drawn.note}`))}</p>`;
+  const picture = image(drawn.svg, describeChart(node, data, node.label, locale), room);
+  if (!drawn.shown) return picture;
+  const [shown, total] = drawn.shown.map((count) => formatNumber(count, locale));
+  return `${picture}<p>${escapeHtml(t("charts.shown", { shown, total }))}</p>`;
+}
+
 // Quieto: una imagen no espera a que termine una animacion para imprimirse.
 function drawing(svg: string, alt: string, t: ExportContext["t"]): string {
   const drawn = drawingMarkup(svg);
@@ -147,19 +192,26 @@ function drawing(svg: string, alt: string, t: ExportContext["t"]): string {
   return image(still, alt, drawn.width);
 }
 
-function piece(node: SurfaceNode, surface: Surface, context: ExportContext): string {
+function piece(node: SurfaceNode, surface: Surface, context: ExportContext, span = 12): string {
   const { t, locale } = context;
   switch (node.type) {
     case "metric":
       return metric(node, surface, context);
     case "figures":
       return figures(node, surface, context);
+    case "chart":
     case "barList":
     case "stackedBar":
     case "lineChart":
       return (
-        label(withUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit)) +
-        (node.type === "lineChart" ? trend(node, surface, context) : node.type === "barList" ? rank(node, surface, context) : parts(node, surface, context))
+        label(labelUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit)) +
+        (node.type === "chart"
+          ? chartPiece(node, surface, context, span)
+          : node.type === "lineChart"
+            ? trend(node, surface, context)
+            : node.type === "barList"
+              ? rank(node, surface, context)
+              : parts(node, surface, context))
       );
     case "drawing":
       return drawing(node.svg, node.alt, t);
@@ -200,10 +252,13 @@ const STYLE = `
 .hero{font-size:44px;font-weight:600;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
 .delta{color:${shell.success};font-size:12px;font-weight:600}
 .delta.down{color:${shell.danger}}
+.delta.same{color:inherit}
 .figures{display:flex;flex-wrap:wrap;gap:16px 40px}
 .figures dt{color:${shell.textSecondary};font-size:12px}
+.finding{margin-top:12px!important;color:${shell.textPrimary}!important;font-size:16px!important;font-weight:500;line-height:1.5}
 .figures dd{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.pair{display:grid;grid-template-columns:3fr 2fr;gap:0 48px}
+.figures .change{color:${shell.textSecondary};font-size:12px;font-weight:400}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0 ${GUTTER}px}
 .rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;margin-bottom:10px;break-inside:avoid}
 .rank span,.legend span{overflow-wrap:anywhere}
 .rank b,.legend b{font-weight:400;font-variant-numeric:tabular-nums}
@@ -226,34 +281,28 @@ const STYLE = `
 .query dd{font-family:ui-monospace,'JetBrains Mono',Consolas,monospace;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
 .s-kw{color:${editor.keyword}}.s-str{color:${editor.string}}.s-num{color:${editor.number}}.s-com{color:${editor.comment}}
 .note{margin-top:16px!important;text-align:center}
-@media (max-width:640px){.pair{display:block}.page{padding:24px 16px}}
+@media (max-width:640px){.grid{display:block}.page{padding:24px 16px}}
 @media print{.page summary{list-style:none}.page{max-width:none;padding:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 `;
 
 export function reportPage(surface: Surface, context: ExportContext): Page {
   const { definition } = surface;
   const { t, locale } = context;
-  const section = (node: SurfaceNode) => `<section>${piece(node, surface, context)}${provenance(node, surface, t)}</section>`;
+  const section = (node: SurfaceNode, span = 12) =>
+    `<section${span === 12 ? "" : ` style="grid-column:span ${span}"`}>${piece(node, surface, context, span)}${provenance(node, surface, t)}</section>`;
   let body = "";
   if (isEmpty(surface)) body = `<p>${escapeHtml((definition.kind === "report" && definition.empty) || t("report.empty"))}</p>`;
-  else if (definition.kind === "explanation") body = definition.nodes.map(section).join("");
+  else if (definition.kind === "explanation") body = definition.nodes.map((node) => section(node)).join("");
   else {
     const top = definition.nodes.filter((node) => node.type === "metric" || node.type === "figures");
-    if (top.length > 0) body += `<div class="lead">${top.map(section).join("")}</div>`;
-    let pair: SurfaceNode[] = [];
-    const flush = () => {
-      if (pair.length > 0) body += pair.length === 2 ? `<div class="pair">${pair.map(section).join("")}</div>` : section(pair[0]);
-      pair = [];
-    };
-    for (const node of definition.nodes) {
-      if (node.type === "metric" || node.type === "figures") continue;
-      const small = node.type === "barList" || node.type === "stackedBar";
-      if (!small || pair.length === 2) flush();
-      if (small) pair.push(node);
-      else body += section(node);
-    }
-    flush();
+    if (top.length > 0) body += `<div class="lead">${top.map((node) => section(node)).join("")}</div>`;
+    // La misma reticula que en pantalla.
+    body += `<div class="grid">${layout(definition.nodes).map(({ node, span }) => section(node!, span)).join("")}</div>`;
   }
+  const finding = isEmpty(surface) ? null : findingOf(surface);
+  const since = finding?.since ? `${t("report.since", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(finding.since) })} ` : "";
+  const notes = definition.kind === "report" && definition.notes ? `<p>${escapeHtml(definition.notes)}</p>` : "";
+  const said = (finding ? `<p class="finding">${escapeHtml(since + finding.text)}</p>` : "") + notes;
   // Fuera de la app el año no se sobreentiende.
   const chosen = (definition.kind === "report" ? definition.parameters : []).flatMap((item) => {
     const value = surface.values[item.id];
@@ -265,7 +314,7 @@ export function reportPage(surface: Surface, context: ExportContext): Page {
     title: definition.title,
     style: STYLE,
     body:
-      `<div class="page"><header><h1>${escapeHtml(definition.title)}</h1>${chosen.length > 0 ? `<p>${escapeHtml(chosen.join(", "))}</p>` : ""}</header>` +
+      `<div class="page"><header><h1>${escapeHtml(definition.title)}</h1>${chosen.length > 0 ? `<p>${escapeHtml(chosen.join(", "))}</p>` : ""}${said}</header>` +
       `<main>${body}</main><footer>${escapeHtml(facts.join(", "))}</footer></div>`,
   };
 }

@@ -226,13 +226,27 @@ pub struct RowUpdate {
     /// Valores ORIGINALES de la clave primaria: identifican la fila.
     pub key: Vec<ColumnValue>,
     pub set: Vec<ColumnValue>,
+    /// Lo que mostraba la grilla en las columnas de `set`: si otra sesion lo
+    /// cambio, la sentencia no toca ninguna fila y no se pisa nada.
+    #[serde(default)]
+    pub was: Vec<ColumnValue>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RowDelete {
+    pub key: Vec<ColumnValue>,
+    /// Lo que mostraba la grilla en el resto de la fila: si otra sesion la
+    /// cambio, ya no es la fila que se decidio borrar.
+    #[serde(default)]
+    pub was: Vec<ColumnValue>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResultChanges {
     #[serde(default)]
-    pub deletes: Vec<Vec<ColumnValue>>,
+    pub deletes: Vec<RowDelete>,
     #[serde(default)]
     pub updates: Vec<RowUpdate>,
     #[serde(default)]
@@ -268,10 +282,10 @@ pub fn build_change_statements(
     };
     let mut statements = Vec::new();
 
-    for key in &changes.deletes {
+    for row in &changes.deletes {
         statements.push(format!(
             "DELETE\nFROM {target}\nWHERE {};",
-            where_clause(dialect, backslash_escapes, key)
+            where_clause(dialect, backslash_escapes, &unchanged(&row.key, &row.was))
         ));
     }
 
@@ -293,7 +307,11 @@ pub fn build_change_statements(
             .join(", ");
         statements.push(format!(
             "UPDATE {target}\nSET {set}\nWHERE {};",
-            where_clause(dialect, backslash_escapes, &update.key)
+            where_clause(
+                dialect,
+                backslash_escapes,
+                &unchanged(&update.key, &update.was)
+            )
         ));
     }
 
@@ -326,6 +344,14 @@ pub fn build_change_statements(
     statements
 }
 
+/// La clave y lo que mostraba la grilla, de lo que se compara con exactitud.
+fn unchanged(key: &[ColumnValue], was: &[ColumnValue]) -> Vec<ColumnValue> {
+    key.iter()
+        .chain(was.iter().filter(|item| is_comparable(item)))
+        .cloned()
+        .collect()
+}
+
 fn where_clause(dialect: Dialect, backslash_escapes: bool, key: &[ColumnValue]) -> String {
     key.iter()
         .map(|item| match item.value {
@@ -349,6 +375,42 @@ fn literal(dialect: Dialect, backslash_escapes: bool, item: &ColumnValue) -> Str
         }
         CellValue::Text(text) => dialect.string_literal_with(text, backslash_escapes),
     }
+}
+
+/// Si el texto que mostro la grilla se puede comparar con `=` y da igual
+/// cuando no cambio. Un flotante no vuelve de su texto, y JSON, binarios y
+/// tipos propios no se comparan como texto.
+fn is_comparable(item: &ColumnValue) -> bool {
+    if item.value == CellValue::Null {
+        return true;
+    }
+    let data_type = item.data_type.to_ascii_lowercase();
+    if data_type.contains('[') || data_type.contains("interval") || data_type.contains("point") {
+        return false;
+    }
+    [
+        "tinyint",
+        "smallint",
+        "mediumint",
+        "int",
+        "bigint",
+        "decimal",
+        "numeric",
+        "varchar",
+        "char",
+        "text",
+        "tinytext",
+        "mediumtext",
+        "longtext",
+        "enum",
+        "date",
+        "time",
+        "year",
+        "bool",
+        "uuid",
+    ]
+    .iter()
+    .any(|known| data_type.starts_with(known))
 }
 
 fn is_numeric_type(data_type: &str) -> bool {
@@ -525,6 +587,37 @@ mod tests {
     }
 
     #[test]
+    fn una_edicion_exige_que_la_fila_siga_como_se_mostro() {
+        let item = |column: &str, data_type: &str, value: Option<&str>| ColumnValue {
+            column: column.into(),
+            data_type: data_type.into(),
+            value: value.map_or(CellValue::Null, |text| CellValue::Text(text.into())),
+        };
+        let changes = ResultChanges {
+            updates: vec![RowUpdate {
+                key: vec![item("id", "int", Some("7"))],
+                set: vec![item("saldo", "decimal(10,2)", Some("5"))],
+                was: vec![
+                    item("saldo", "decimal(10,2)", Some("4.50")),
+                    item("nota", "text", None),
+                    item("tasa", "double", Some("0.1")),
+                    item("datos", "json", Some("{}")),
+                    item("etiquetas", "text[]", Some("{a}")),
+                ],
+            }],
+            ..Default::default()
+        };
+        let sql = build_change_statements(MYSQL, true, None, "t", &changes).remove(0);
+        assert!(
+            sql.contains("4.50") && sql.contains("nota IS NULL"),
+            "{sql}"
+        );
+        for skipped in ["tasa", "datos", "etiquetas"] {
+            assert!(!sql.contains(skipped), "{sql}");
+        }
+    }
+
+    #[test]
     fn select_simple_es_editable() {
         let query = analyze_editable_query(
             "SELECT * FROM core.incidents WHERE id > 3 ORDER BY id",
@@ -591,8 +684,16 @@ mod tests {
     #[test]
     fn genera_delete_update_insert_en_orden() {
         let changes = ResultChanges {
-            deletes: vec![vec![value("pinc_codi", "int", CellValue::Text("7".into()))]],
+            deletes: vec![RowDelete {
+                key: vec![value("pinc_codi", "int", CellValue::Text("7".into()))],
+                was: vec![
+                    value("pinc_orig", "varchar(10)", CellValue::Null),
+                    // Un flotante no se compara: el texto no es su valor exacto.
+                    value("peso", "double", CellValue::Text("0.1".into())),
+                ],
+            }],
             updates: vec![RowUpdate {
+                was: Vec::new(),
                 key: vec![value("pinc_codi", "int", CellValue::Text("24".into()))],
                 set: vec![value(
                     "pinc_seve",
@@ -609,7 +710,8 @@ mod tests {
         assert_eq!(
             build_change_statements(MYSQL, true, Some("core"), "incidents", &changes),
             vec![
-                "DELETE\nFROM core.incidents\nWHERE pinc_codi = 7;".to_string(),
+                "DELETE\nFROM core.incidents\nWHERE pinc_codi = 7 AND pinc_orig IS NULL;"
+                    .to_string(),
                 "UPDATE core.incidents\nSET pinc_seve = 'error'\nWHERE pinc_codi = 24;".to_string(),
                 "INSERT INTO core.incidents (pinc_orig, pinc_seve)\nVALUES (NULL, 'o''hara');"
                     .to_string(),

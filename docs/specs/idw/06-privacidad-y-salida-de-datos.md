@@ -54,7 +54,7 @@ La primera herramienta que intente devolver contenido protegido muestra:
 - Opción para recordar solo en esa conexión.
 - Opción para cancelar.
 
-El diálogo sigue la pantalla `rows` de la maqueta. La vista previa se abre con «Ver las filas». El permiso se revoca desde el modal de agente, pantalla `revoke`.
+El diálogo sigue la pantalla `rows` de la maqueta. Muestra una pregunta, una frase con la conexión y el destino, y la casilla «No volver a preguntar en esta conexión». Las columnas y filas exactas se abren con «Ver qué se comparte». El permiso se revoca desde el modal de agente, pantalla `revoke`.
 
 La concesión de sesión se liga al ID de sesión y a la identidad de conexión. Termina al cerrar el CLI, la ventana o la aplicación. Una reconexión invalida solicitudes pendientes, aunque el consentimiento de la misma sesión pueda volver a evaluarse contra la identidad actual.
 

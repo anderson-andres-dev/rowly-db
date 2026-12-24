@@ -25,6 +25,7 @@
     oninfo,
     onexit,
     onerror,
+    onasksfolder,
   }: {
     visible: boolean;
     focused?: boolean;
@@ -37,6 +38,8 @@
     // El programa termino: el dueño quita la sesion. Su codigo, si lo dio.
     onexit: (code: number | null) => void;
     onerror: (message: string) => void;
+    // El CLI del agente pregunta (o deja de preguntar) si confia en su carpeta.
+    onasksfolder?: (asking: boolean) => void;
   } = $props();
 
   // Lo procesado por xterm se confirma al backend de a 64 KiB (no por tecla);
@@ -91,11 +94,37 @@
     term.write(batch, () => {
       outputWriting = false;
       written(size);
+      if (task.kind === "agent" && onasksfolder) watchFolder.set(undefined);
       if (queuedBytes && !destroyed) outputFrame = requestAnimationFrame(flushOutput);
     });
   }
 
+  // Un CLI pinta sin parar mientras trabaja y calla mientras espera. Lo que
+  // pinta como eco de una tecla no cuenta.
+  const WORKING_MS = 1200;
+  let lastOutput = 0;
+  let lastInput = 0;
+  export function working(): boolean {
+    const now = Date.now();
+    return task.kind === "agent" && now - lastOutput < WORKING_MS && now - lastInput > WORKING_MS;
+  }
+
+  // Al arrancar por primera vez el CLI pregunta, en ingles, si confia en la
+  // carpeta. Se mira lo que hay en pantalla hasta que deja de preguntar.
+  let askingFolder = false;
+  const watchFolder = onePerFrame(() => {
+    if (!term || destroyed) return;
+    const { active } = term.buffer;
+    let text = "";
+    for (let row = 0; row < term.rows; row++) text += ` ${active.getLine(active.baseY + row)?.translateToString(true) ?? ""}`;
+    const asking = /\btrust\b[^?]*\b(folder|directory|files)\b/i.test(text) && /\b(yes|no)\b/i.test(text);
+    if (asking === askingFolder) return;
+    askingFolder = asking;
+    onasksfolder?.(asking);
+  });
+
   function enqueueOutput(bytes: Uint8Array) {
+    lastOutput = Date.now();
     outputQueue.push(bytes);
     queuedBytes += bytes.length;
     if (!outputWriting && outputFrame === null) outputFrame = requestAnimationFrame(flushOutput);
@@ -177,6 +206,9 @@
     term = new Terminal({
       scrollback: 5000,
       cursorBlink: false,
+      // Los grises de un CLI, legibles sobre cualquier tema. xterm exige la
+      // mitad al texto atenuado, y con el se pinta lo que escribio el usuario.
+      minimumContrastRatio: task.kind === "agent" ? 9 : 4.5,
       fontFamily: FONT_FAMILY,
       fontSize: 13,
     });
@@ -210,7 +242,17 @@
     oninfo(info);
     const id = info.id;
     if (task.kind === "shell" && task.typed) typeAhead(id, task.typed);
-    opened.onData((data) => void writeTerminal(id, data).catch(() => {}));
+    // Solo lo que se escribe: ni las flechas, ni el foco o el raton, que
+    // tambien llegan por onData.
+    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection.ontyping?.());
+    opened.onData((data) => {
+      lastInput = Date.now();
+      // Ni el foco ni el raton escriben: lo demas ya es texto del usuario.
+      if (!placing && !/^\x1b\[(?:[IO]$|[<M])/.test(data)) reference = 0;
+      // Ctrl+Z suspenderia el CLI sin un shell que lo reanude: se quedaria muerto.
+      if (task.kind === "agent" && data === "\x1a") return;
+      void writeTerminal(id, data).catch(() => {});
+    });
     opened.onBinary((data) => void writeTerminal(id, data, true).catch(() => {}));
     opened.attachCustomKeyEventHandler(clipboardKeys);
     observer = new ResizeObserver(() => refit.set(undefined));
@@ -222,6 +264,7 @@
     destroyed = true;
     observer?.disconnect();
     refit.cancel();
+    watchFolder.cancel();
     if (outputFrame !== null) cancelAnimationFrame(outputFrame);
     outputFrame = null;
     outputQueue = [];
@@ -237,7 +280,23 @@
   export function focus() { if (visible) term?.focus(); }
 
   // Como si se pegara: un dialogo del CLI no lo toma por una respuesta.
-  export function insert(text: string) { term?.paste(text); }
+  export function insert(text: string) {
+    reference = 0;
+    term?.paste(text);
+  }
+
+  // La pieza o el dato señalado: reemplaza al anterior si desde entonces no se
+  // escribio nada; vacio, solo lo borra.
+  let reference = 0;
+  let placing = false;
+  export function refer(text: string) {
+    if (!term || !info) return;
+    placing = true;
+    if (reference > 0) term.input("\x7f".repeat(reference), false);
+    if (text) term.paste(text);
+    placing = false;
+    reference = [...text].length;
+  }
 
   // Varias sesiones pueden verse a la vez; solo una recibe el teclado.
   $effect(() => {

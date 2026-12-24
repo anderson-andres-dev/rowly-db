@@ -56,6 +56,7 @@ El catálogo es el de la [maqueta](mockups/index.html). No se agregan piezas sin
 | `barList` | Ranking con barra, marca de comparación y «más» |
 | `stackedBar` | Partes de un total con leyenda |
 | `lineChart` | Serie con el punto del periodo activo |
+| `chart` | Uno de los 46 tipos de `app/src/lib/report/charts/catalog.ts`, con el papel de cada columna |
 | `ideaSteps` | Pasos ilustrados de una idea |
 | `querySteps` | Cláusulas de una consulta |
 | `code` | SQL bajo demanda |
@@ -64,13 +65,15 @@ El catálogo es el de la [maqueta](mockups/index.html). No se agregan piezas sin
 
 Los parámetros declarados (mes, ciudad, comparar) generan controles compartidos. Cambiarlos vuelve a ejecutar lecturas sin llamar al agente. Nunca ejecuta escrituras.
 
-La disposición es una: protagonista y cifras, tendencia, y dos columnas. El agente decide contenido y orden.
+La disposición es una retícula de 12 columnas (`app/src/lib/report/layout.ts`). El agente decide contenido y orden, y puede pedir un ancho semántico: `third`, `half`, `twoThirds` o `full`. Rowly DB completa cada fila.
 
 ### Gráficos
 
-Un solo adaptador importa Apache ECharts, con renderizado SVG y solo los módulos usados. El modelo entrega series y semántica en el contrato de Rowly DB, nunca opciones de ECharts. El tema sale de los tokens. Las listas, barras apiladas y pasos son componentes propios.
+Un solo adaptador importa Apache ECharts, con renderizado SVG y en un trozo diferido que se descarga con el primer gráfico. El modelo entrega series y semántica en el contrato de Rowly DB, nunca opciones de ECharts. El tema sale de los tokens. Las listas, barras apiladas y pasos son componentes propios.
 
-Las series usan un solo tono. Varias series exigen una paleta validada por tema.
+Una serie usa un solo tono. Varias series usan la paleta categórica del tema, cuyo contraste comprueba `palettes.test.ts`.
+
+`get_chart_catalog` recibe el tema del reporte y devuelve las preguntas habituales de ese dominio y los tipos que las responden (`charts/guide.ts`). Así un reporte de asistencia no repite la forma de uno de ventas.
 
 ### Bloque de dibujo
 

@@ -2,8 +2,10 @@ import type { CellValue, RowRange } from "$lib/results/resultEditing";
 
 // Lo que dice la barra del resultado sobre la seleccion: cuantas filas y
 // celdas (las ocultas por "Filtrar filas" no cuentan, y lo que se solapa con
-// Ctrl+clic no cuenta dos veces) y la suma de las celdas numericas. Se suma
-// en decimal exacto: 0.1 + 0.2 da 0.3 y un DECIMAL(18,2) no pierde centavos.
+// Ctrl+clic no cuenta dos veces) y la suma y el promedio de las celdas
+// numericas. Se suma en decimal exacto: 0.1 + 0.2 da 0.3 y un DECIMAL(18,2) no
+// pierde centavos. Las claves (primaria o foranea) no se mezclan con las
+// cantidades: solo se suman si no hay otra columna numerica.
 
 export interface SelectionSummary {
   rows: number;
@@ -11,6 +13,9 @@ export interface SelectionSummary {
   // La suma exacta como texto ("1234.50"), o null si no hay celdas
   // numericas en columnas numericas.
   sum: string | null;
+  // El promedio, redondeado a los decimales de la suma (dos como minimo). null
+  // con menos de dos valores.
+  average: string | null;
   // Cifras decimales de la suma (las del valor con mas decimales).
   scale: number;
 }
@@ -72,24 +77,44 @@ class DecimalSum {
   }
 
   toString(): string {
-    const negative = this.total < 0n;
-    const digits = (negative ? -this.total : this.total).toString().padStart(this.scale + 1, "0");
-    const whole = digits.slice(0, digits.length - this.scale);
-    const fraction = digits.slice(digits.length - this.scale);
-    return `${negative ? "-" : ""}${whole}${this.scale > 0 ? `.${fraction}` : ""}`;
+    return decimalText(this.total, this.scale);
   }
+
+  average(): string {
+    const scale = Math.max(this.scale, 2);
+    const total = this.total * 10n ** BigInt(scale - this.scale);
+    const count = BigInt(this.count);
+    // Al mas cercano; la division de BigInt trunca hacia cero.
+    const half = total < 0n ? -count : count;
+    const text = decimalText((2n * total + half) / (2n * count), scale);
+    // Los decimales que la suma no tenia solo quedan si dicen algo.
+    return this.scale === 0 ? text.replace(/\.?0+$/, "") : text;
+  }
+}
+
+function decimalText(value: bigint, scale: number): string {
+  const negative = value < 0n;
+  const digits = (negative ? -value : value).toString().padStart(scale + 1, "0");
+  const whole = digits.slice(0, digits.length - scale);
+  const fraction = digits.slice(digits.length - scale);
+  return `${negative ? "-" : ""}${whole}${scale > 0 ? `.${fraction}` : ""}`;
 }
 
 export interface SummaryInput {
   ranges: readonly RowRange[];
   columnTypes: readonly string[];
+  // Columnas de clave primaria o foranea.
+  isKey?: (col: number) => boolean;
   totalRows: number;
   value: (row: number, col: number) => CellValue;
   hidden: (row: number) => boolean;
 }
 
-export function summarizeSelection({ ranges, columnTypes, totalRows, value, hidden }: SummaryInput): SelectionSummary {
+export function summarizeSelection({ ranges, columnTypes, isKey, totalRows, value, hidden }: SummaryInput): SelectionSummary {
   const numeric = columnTypes.map(isNumericType);
+  const inSelection = (col: number) => ranges.some((range) => col >= range.minCol && col <= range.maxCol);
+  const measures = numeric.map((is, col) => is && !isKey?.(col));
+  const summed = measures.some((is, col) => is && inSelection(col)) ? measures : numeric;
   const sum = new DecimalSum();
   const rows = new Set<number>();
   // Con un solo rango no hay solapes: no hace falta recordar cada celda.
@@ -108,21 +133,17 @@ export function summarizeSelection({ ranges, columnTypes, totalRows, value, hidd
           seen.add(key);
         }
         cells++;
-        if (!numeric[col]) continue;
+        if (!summed[col]) continue;
         const cell = value(row, col);
         if (cell.kind === "text") sum.add(cell.value);
       }
     }
   }
-  return { rows: rows.size, cells, sum: sum.count > 0 ? sum.toString() : null, scale: sum.scale };
-}
-
-// La suma exacta con los separadores del idioma: la parte entera como BigInt
-// (sin perder digitos) y los decimales tal cual.
-export function formatDecimal(text: string, format: Intl.NumberFormat): string {
-  const negative = text.startsWith("-");
-  const [whole, fraction] = text.replace(/^[+-]/, "").split(".");
-  const separator = format.formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
-  const formatted = format.format(BigInt(whole));
-  return `${negative ? "-" : ""}${formatted}${fraction ? `${separator}${fraction}` : ""}`;
+  return {
+    rows: rows.size,
+    cells,
+    sum: sum.count > 0 ? sum.toString() : null,
+    average: sum.count > 1 ? sum.average() : null,
+    scale: sum.scale,
+  };
 }

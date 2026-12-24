@@ -1,40 +1,51 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { flip } from "svelte/animate";
+  import { fade } from "svelte/transition";
   import { Check, Code, Download, Inbox, RefreshCw, Save, Square, Undo2, WifiOff } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import Loader from "$lib/components/Loader.svelte";
   import Select from "$lib/components/Select.svelte";
   import Categories from "./Categories.svelte";
+  import Chart from "./Chart.svelte";
   import Drawing from "./Drawing.svelte";
   import Metric from "./Metric.svelte";
   import Steps from "./Steps.svelte";
   import Trend from "./Trend.svelte";
-  import { formatNumber, rowsLabel, rowsNote, valueName, withUnit } from "$lib/report/labels";
+  import { formatNumber, labelUnit, rowsLabel, valueName } from "$lib/report/labels";
   import { highlightSql } from "$lib/editor/highlight";
   import { locale, t } from "$lib/i18n";
   import { options as optionValues } from "$lib/report/data";
+  import { layout } from "$lib/report/layout";
   import { monthName, monthsBetween, shiftMonth } from "$lib/report/periods";
   import { logPrint, saveHtml } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
+  import { reportTones } from "$lib/report/tones";
+  import { tryFormatSqlBlock } from "$lib/editor/formatter";
+  import type { SqlProfile } from "$lib/engines";
+  import { registerSurfaceControls } from "$lib/report/surfaceControls";
   import { datasetsOf, type Parameter, type SurfaceNode } from "$lib/report/schema";
-  import { isEmpty, isSaved, monthParameter, previousOf, type Surface, type Values } from "$lib/report/surfaces";
+  import { comparing, findingOf, isEmpty, isSaved, monthParameter, previousOf, type Surface, type Values } from "$lib/report/surfaces";
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { tooltip } from "$lib/tooltip";
   import { iconMarkup } from "./icons";
 
   // Un reporte o una explicacion del agente en su pestaña. Rowly coloca las
-  // piezas: la cifra protagonista y las menores arriba, los graficos a todo el
-  // ancho y los rankings de a dos.
-  let { surface, saveKeys, connection, onsave, oninsert, onexplain, onopensql }: {
+  // piezas: la cifra protagonista y las menores arriba y lo demas en la
+  // reticula de report/layout.
+  let { surface, saveKeys, connection, profile, onsave, onrefer, onexplain, onopensql }: {
     surface: Surface;
     // El atajo de guardar y el nombre de la conexion, para rotularlos.
     saveKeys: string;
     connection: string;
+    // Como se escribe el SQL de esta conexion, para mostrarlo ordenado.
+    profile: SqlProfile | null;
     onsave: () => void;
-    // Deja un texto escrito en la terminal del agente, sin enviarlo.
-    oninsert: (text: string) => void;
-    // Lo mismo, pero sin agente abierto pide elegir uno.
+    // Deja escrito en la terminal del agente lo que se señala, en lugar de lo
+    // señalado antes y sin enviarlo; vacio, lo retira.
+    onrefer: (text: string) => void;
+    // Deja un texto cualquiera, y sin agente abierto pide elegir uno.
     onexplain: (text: string) => void;
     onopensql: (sql: string) => void;
   } = $props();
@@ -54,38 +65,68 @@
   const values = $derived(surface.busy?.values ?? surface.values);
   const compare = $derived(surface.busy?.compare ?? surface.compare);
 
+  // --- Trabajo en curso ------------------------------------------------------
+  // Un cambio de mes que llega enseguida no hace parpadear nada.
+  const SLOW_MS = 150;
+  const reading = $derived(surface.busy?.what === "values");
+  let slow = $state(false);
+  $effect(() => {
+    if (!reading) return;
+    const timer = setTimeout(() => (slow = true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      slow = false;
+    };
+  });
+
+  const agentWorking = $derived(surface.pending !== null || surface.busy?.what === "agent");
+  // Una explicacion muestra una vista a la vez: se marca entera.
+  const pageWorking = $derived(!!surface.pending?.page || (definition.kind === "explanation" && agentWorking));
+  const agentNodes = $derived(pageWorking ? [] : [...new Set([...(surface.pending?.nodes ?? []), ...(surface.busy?.what === "agent" ? surface.busy.nodes : [])])]);
+  const working = $derived(new Set([...agentNodes, ...(slow ? (surface.busy?.nodes ?? []) : [])]));
+  const stoppable = $derived(agentWorking || surface.busy !== null);
+  const loading = $derived(agentWorking || slow);
+  const announcement = $derived.by(() => {
+    if (!agentWorking) return "";
+    const names = agentNodes.map((id) => definition.nodes.find((node) => node.id === id)?.label ?? $t("report.newPiece"));
+    return names.length > 0 ? $t("report.workingPieces", { names: names.join(", ") }) : $t("report.working");
+  });
+
   // --- Disposicion ----------------------------------------------------------
   const lead = $derived((report?.nodes ?? []).filter((node) => node.type === "metric" || node.type === "figures"));
-  // Los rankings y partes seguidos van de a dos.
-  const rows = $derived.by(() => {
-    const grouped: SurfaceNode[][] = [];
-    for (const node of report?.nodes ?? []) {
-      if (node.type === "metric" || node.type === "figures") continue;
-      const last = grouped.at(-1);
-      const small = node.type === "barList" || node.type === "stackedBar";
-      if (small && last?.length === 1 && (last[0].type === "barList" || last[0].type === "stackedBar")) last.push(node);
-      else grouped.push([node]);
-    }
-    return grouped;
-  });
+  const placed = $derived(report ? layout(report.nodes, agentNodes) : []);
   const shownNode = $derived(definition.kind === "explanation" ? definition.nodes[Math.min(view, definition.nodes.length - 1)] : null);
+  const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
+
+  // Si lo que cambia no esta a la vista, se va hasta alli: a una pieza que ya
+  // existe, desde que se anuncia; a una nueva, cuando se sabe donde queda.
+  const exists = (id: string) => definition.nodes.some((node) => node.id === id);
+  const changing = $derived(agentWorking ? agentNodes.find(exists) : (surface.added ?? surface.touched[0]));
+  $effect(() => {
+    const id = changing;
+    if (!id || creating) return;
+    void tick().then(() => {
+      const piece = host?.querySelector(`[data-node="${id}"]`);
+      if (!host || !piece) return;
+      const box = piece.getBoundingClientRect();
+      const frame = host.getBoundingClientRect();
+      if (box.top >= frame.top && box.bottom <= frame.bottom) return;
+      const margin = Math.max(72, (frame.height - box.height) / 2);
+      host.scrollBy?.({ top: box.top - frame.top - margin, behavior: motion ? "smooth" : "auto" });
+    });
+  });
+
+  const tones = $derived(reportTones(surface, $t, $locale));
+  const finding = $derived(empty || creating ? null : findingOf(surface));
 
   // --- Textos ----------------------------------------------------------------
-  // La primera consulta cuyas filas no llegaron todas: la de la cifra, si es
-  // una de ellas.
-  const partial = $derived.by(() => {
-    const ids = [...lead, ...(report?.nodes ?? [])].flatMap(datasetsOf);
-    const id = ids.find((name) => surface.data[name]?.truncated);
-    return id ? { id, count: surface.data[id].rows.length, total: surface.data[id].total } : null;
-  });
-
   const partLabel = (label: string, dataset: string) => rowsLabel(label, surface.data[dataset], $t, $locale);
 
   function leadLabel(node: SurfaceNode): string {
     if (node.type !== "metric") return node.label;
     // Tras un cambio que no llego, la cifra dice de que mes es.
     const label = surface.notice && month && shownMonth ? $t("report.inMonth", { label: node.label, month: monthName(shownMonth, $locale, "inline", years) }) : node.label;
-    return withUnit(partLabel(label, node.dataset), node.unit);
+    return labelUnit(partLabel(label, node.dataset), node.unit);
   }
 
   const notice = $derived.by(() => {
@@ -132,12 +173,63 @@
     return shown.map((item) => `${item.sql.trim().replace(/;$/, "")};`).join("\n\n");
   });
 
+  // Ordenado para leerlo: el agente lo manda en una sola linea.
+  let tidy = $state("");
+  $effect(() => {
+    if (!sqlOpen) return;
+    const [text, engine] = [sql, profile];
+    let gone = false;
+    tidy = text;
+    if (engine) void tryFormatSqlBlock(text, engine, 90).then((result) => {
+      if (!gone && result.ok) tidy = result.text;
+    });
+    return () => (gone = true);
+  });
+
   // --- Acciones --------------------------------------------------------------
+  // Un clic en un control de dentro, o al terminar de marcar texto, no señala.
+  function onpick(event: MouseEvent, node: SurfaceNode) {
+    if ((event.target as Element).closest("button, a, input, [data-no-select]") || window.getSelection()?.toString()) return;
+    select(node);
+  }
+
   function select(node: SurfaceNode) {
     if (surface.selected === node.id) return;
     surfaces.select(surface.id, node.id);
-    oninsert(`${node.label} `);
+    referred = null;
+    onrefer(`${node.label} `);
   }
+
+  // El dato del que se va a preguntar, para verlo en su fila.
+  let referred = $state<{ node: string; name: string } | null>(null);
+  const filterFor = (name: string) => report?.parameters.find((item) => item.type === "choice" && choicesOf(item).includes(name));
+  function chosenIn(node: SurfaceNode): string | null {
+    if (referred && surface.selected === node.id && referred.node === node.id) return referred.name;
+    const filter = report?.parameters.find((item) => item.type === "choice" && values[item.id] !== null);
+    return (filter && values[filter.id]) ?? null;
+  }
+  const hintFor = (name: string) => {
+    const filter = filterFor(name);
+    return $t(!filter ? "report.askAbout" : values[filter.id] === name ? "report.unfilter" : "report.filterBy", { name });
+  };
+
+  function release() {
+    surfaces.select(surface.id, null);
+    onrefer("");
+  }
+
+  // Un dato tocado: si un filtro del reporte lo ofrece, lo aplica o lo quita;
+  // si no, queda señalado para preguntar por el.
+  function pickDatum(node: SurfaceNode, name: string) {
+    const filter = filterFor(name);
+    if (filter) return void surfaces.setValues(surface.id, { values: { [filter.id]: values[filter.id] === name ? null : name } });
+    surfaces.select(surface.id, node.id);
+    referred = { node: node.id, name };
+    onrefer(`${node.label}: ${name} `);
+  }
+
+  const choicesOf = (parameter: Parameter): string[] =>
+    parameter.type !== "choice" ? [] : (parameter.options ?? (parameter.optionsFrom && surface.data[parameter.optionsFrom.dataset] ? optionValues(surface.data[parameter.optionsFrom.dataset], parameter.optionsFrom.column) : []));
 
   function setMonth(value: string) {
     if (month && value >= month.from && value <= month.to) void surfaces.setValues(surface.id, { values: { [month.id]: value } });
@@ -147,9 +239,9 @@
     if (event.defaultPrevented || event.altKey) return;
     const control = event.ctrlKey || event.metaKey;
     if (event.key === "Escape" && !control) {
-      if (surface.busy) surfaces.cancel(surface.id);
+      if (stoppable) surfaces.cancel(surface.id);
       else if (sqlOpen) sqlOpen = false;
-      else if (surface.selected) surfaces.select(surface.id, null);
+      else if (surface.selected) release();
       else return;
     } else if (control && event.key.toLowerCase() === "z") {
       if (event.shiftKey) surfaces.redo(surface.id);
@@ -193,6 +285,9 @@
     }
   }
 
+  // El agente exporta por aqui (agent/appActions.ts).
+  $effect(() => registerSurfaceControls(surface.id, { exportHtml: () => void toHtml(), print: () => void print() }));
+
   function openExport() {
     const box = exportButton!.getBoundingClientRect();
     menu = { x: box.right, y: box.bottom + 4 };
@@ -209,11 +304,12 @@
     };
   });
 
-  // Al terminar de crear, el loader se va: el foco que tenia sigue aqui.
+  // Lo que tenia el foco puede irse (el loader, un aviso): el foco sigue aqui.
+  let held = false;
   $effect(() => {
-    if (creating) return;
+    void [creating, surface.busy, surface.notice, empty];
     void tick().then(() => {
-      if (document.activeElement === document.body && host?.dataset.focused === "true") host.focus({ preventScroll: true });
+      if (held && document.activeElement === document.body) host?.focus({ preventScroll: true });
     });
   });
 </script>
@@ -225,40 +321,53 @@
     class="piece"
     class:selected={surface.selected === node.id}
     class:touched={surface.touched.includes(node.id)}
-    class:stale={surface.busy?.nodes.includes(node.id)}
+    class:working={working.has(node.id)}
     style:--wave={`${wave * 65}ms`}
     data-node={node.id}
     tabindex="0"
     aria-label={node.label}
+    aria-busy={working.has(node.id)}
     aria-current={surface.selected === node.id ? "true" : undefined}
-    onclick={() => select(node)}
+    onclick={(event) => onpick(event, node)}
     onkeydown={(event) => {
       if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
       select(node);
     }}
   >
-    {#if node.type === "metric" || node.type === "figures"}
-      <Metric
-        {node}
-        data={surface.data}
-        previous={surface.previous}
-        label={leadLabel(node)}
-        rowsLabel={partLabel}
-        month={shownMonth}
-      />
-    {:else if node.type === "barList" || node.type === "stackedBar"}
-      <Categories
-        {node}
-        data={surface.data[node.dataset]}
-        label={withUnit(partLabel(node.label, node.dataset), node.unit)}
-        previous={previousOf(surface, node.dataset)}
-        before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale) : null}
-      />
-    {:else if node.type === "lineChart"}
-      <Trend {node} label={withUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
-    {:else if node.type === "drawing"}
-      <Drawing {node} />
+    <div class="body">
+      {#if node.type === "metric" || node.type === "figures"}
+        <Metric
+          {node}
+          data={surface.data}
+          previous={comparing(surface) ? surface.previous : {}}
+          label={leadLabel(node)}
+          rowsLabel={partLabel}
+          month={shownMonth}
+        />
+      {:else if node.type === "barList" || node.type === "stackedBar"}
+        <Categories
+          {node}
+          data={surface.data[node.dataset]}
+          label={labelUnit(partLabel(node.label, node.dataset), node.unit)}
+          ondatum={(name) => pickDatum(node, name)}
+          chosen={chosenIn(node)}
+          hint={hintFor}
+          previous={previousOf(surface, node.dataset)}
+          before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale) : null}
+        />
+      {:else if node.type === "lineChart"}
+        <Trend {node} label={labelUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
+      {:else if node.type === "chart"}
+        <Chart {node} {tones} ondatum={(name) => pickDatum(node, name)} label={labelUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
+      {:else if node.type === "drawing"}
+        <Drawing {node} />
+      {/if}
+    </div>
+    {#if working.has(node.id)}
+      <div class="veil" aria-hidden="true" transition:fade={{ duration: motion }}>
+        <Loader size={node.type === "metric" || node.type === "figures" ? 16 : 56} label={$t("report.querying")} />
+      </div>
     {/if}
   </section>
 {/snippet}
@@ -269,13 +378,16 @@
   bind:this={host}
   role="region"
   aria-label={definition.title}
-  aria-busy={surface.busy !== null}
+  aria-busy={stoppable}
   tabindex="-1"
   data-surface
   {onkeydown}
-  onfocusin={() => host && (host.dataset.focused = "true")}
-  onfocusout={() => host && (host.dataset.focused = "false")}
+  onfocusin={() => (held = true)}
+  onfocusout={(event) => {
+    if (event.relatedTarget && !host?.contains(event.relatedTarget as Node)) held = false;
+  }}
 >
+  <span class="spoken" role="status">{announcement}</span>
   <div class="column" class:report-enter={surface.fresh && !creating}>
     {#if creating}
       <div class="making">
@@ -286,7 +398,7 @@
       <header>
         <div class="title">
           <h2>{definition.title}</h2>
-          {#if surface.busy}<Loader size={16} label={$t("report.querying")} />{/if}
+          {#if loading}<span aria-hidden="true"><Loader size={16} label={$t("report.querying")} /></span>{/if}
         </div>
         <div class="controls">
           {#if notice}
@@ -314,14 +426,14 @@
                 onchange={setMonth}
               />
             {:else}
-              {@const choices = parameter.options ?? (parameter.optionsFrom ? optionValues(surface.data[parameter.optionsFrom.dataset], parameter.optionsFrom.column) : [])}
+              {@const choices = choicesOf(parameter)}
               <Select
                 compact
                 quiet
                 label={parameter.label}
                 value={values[parameter.id] ?? ""}
                 searchable={choices.length > 12}
-                options={[{ value: "", label: parameter.label }, ...choices.map((value) => ({ value, label: value }))]}
+                options={[{ value: "", label: $t("report.any", { label: parameter.label }) }, ...choices.map((value) => ({ value, label: value }))]}
                 onchange={(value) => void surfaces.setValues(surface.id, { values: { [parameter.id]: value || null } })}
               />
             {/if}
@@ -349,28 +461,16 @@
             </div>
           {/if}
           <span class="actions">
-            {#if surface.busy}
-              <button
-                type="button"
-                class="ui-icon-button"
-                aria-label={$t("report.stop")}
-                use:tooltip={{ label: $t("report.stop"), shortcut: "Esc" }}
-                onclick={() => surfaces.cancel(surface.id)}
-              >
-                <Square size={15} aria-hidden="true" />
-              </button>
-            {:else}
-              <button
-                type="button"
-                class="ui-icon-button"
-                aria-label={$t("report.undo")}
-                aria-disabled={surface.past.length === 0}
-                use:tooltip={{ label: $t("report.undo"), shortcut: "Ctrl+Z" }}
-                onclick={() => surfaces.undo(surface.id)}
-              >
-                <Undo2 size={15} aria-hidden="true" />
-              </button>
-            {/if}
+            <button
+              type="button"
+              class="ui-icon-button"
+              aria-label={loading ? $t("report.stop") : $t("report.undo")}
+              aria-disabled={!loading && surface.past.length === 0}
+              use:tooltip={loading ? { label: $t("report.stop"), shortcut: "Esc" } : { label: $t("report.undo"), shortcut: "Ctrl+Z" }}
+              onclick={() => (loading ? surfaces.cancel(surface.id) : surfaces.undo(surface.id))}
+            >
+              {#if loading}<Square size={15} aria-hidden="true" />{:else}<Undo2 size={15} aria-hidden="true" />{/if}
+            </button>
             {#if report}
               <button
                 type="button"
@@ -383,19 +483,17 @@
                 <Code size={15} aria-hidden="true" />
               </button>
             {/if}
-            {#if saved}
-              <span class="saved" role="status"><Check size={15} aria-hidden="true" />{$t("report.saved")}</span>
-            {:else}
-              <button
-                type="button"
-                class="ui-icon-button"
-                aria-label={$t("common.save")}
-                use:tooltip={{ label: $t("common.save"), shortcut: saveKeys }}
-                onclick={onsave}
-              >
-                <Save size={15} aria-hidden="true" />
-              </button>
-            {/if}
+            <button
+              type="button"
+              class="ui-icon-button"
+              class:saved
+              aria-label={saved ? $t("report.saved") : $t("common.save")}
+              aria-disabled={saved}
+              use:tooltip={saved ? null : { label: $t("common.save"), shortcut: saveKeys }}
+              onclick={() => saved || onsave()}
+            >
+              {#if saved}<Check size={15} aria-hidden="true" />{$t("report.saved")}{:else}<Save size={15} aria-hidden="true" />{/if}
+            </button>
             <button
               type="button"
               class="ui-icon-button"
@@ -412,72 +510,91 @@
         </div>
       </header>
 
-      {#if partial && !empty}
-        <div
-          class="meter"
-          role="img"
-          aria-label={rowsNote(surface.data[partial.id], $t, $locale)}
-        >
-          {#if partial.total}<i style:width={`${Math.max(1, (partial.count / partial.total) * 100)}%`}></i>{/if}
+      {#if report && (finding || report.notes)}
+        <div class="said">
+          {#if finding}
+            <p class="finding">
+              {#if finding.since}<span>{$t("report.since", { date: new Intl.DateTimeFormat($locale, { dateStyle: "medium" }).format(finding.since) })}</span>{/if}
+              {finding.text}
+            </p>
+          {/if}
+          {#if report.notes}<p>{report.notes}</p>{/if}
         </div>
       {/if}
 
       {#if sqlOpen && report}
         <div class="sql">
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(sql)}</pre>
-          <button type="button" class="action-button secondary" onclick={() => onopensql(sql)}>{$t("report.openSql")}</button>
+          <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(tidy)}</pre>
+          <button type="button" class="action-button secondary" onclick={() => onopensql(tidy)}>{$t("report.openSql")}</button>
         </div>
       {/if}
 
-      {#if empty}
-        <div class="void" role="status">
-          <Inbox size={56} strokeWidth={1.2} aria-hidden="true" />
-          <span>{report?.empty || $t("report.empty")}</span>
-          {#if fallback}
-            <button type="button" class="action-button secondary" onclick={() => void surfaces.setValues(surface.id, { values: fallback })}>
-              {fallbackText(fallback)}
-            </button>
-          {/if}
-        </div>
-      {:else if report}
-        {#if lead.length > 0}
-          <div class="lead">
-            {#each lead as node, index (node.id)}{@render piece(node, index)}{/each}
+      <div class="content">
+        {#if pageWorking}
+          <div class="page-veil" aria-hidden="true" transition:fade={{ duration: motion }}>
+            <Loader size={56} label={$t("report.querying")} />
           </div>
         {/if}
-        {#each rows as row, index (row[0].id)}
-          {#if row.length === 2}
-            <div class="split">
-              {#each row as node (node.id)}{@render piece(node, Math.min(index + 1, 2))}{/each}
-            </div>
-          {:else}
-            {@render piece(row[0], Math.min(index + 1, 2))}
-          {/if}
-        {/each}
-      {:else if shownNode}
-        <div class="over">
-          <div class="explained" class:dim={stale} inert={stale}>
-            {#key shownNode.id}
-              {#if shownNode.type === "drawing"}
-                <div class="drawn"><Drawing node={shownNode} /></div>
-              {:else if shownNode.type === "ideaSteps" || shownNode.type === "querySteps"}
-                <Steps node={shownNode} />
+        <div class="pieces" class:dimmed={pageWorking}>
+          {#if empty}
+            <div class="void" role="status">
+              <Inbox size={56} strokeWidth={1.2} aria-hidden="true" />
+              <span>{report?.empty || $t("report.empty")}</span>
+              {#if fallback}
+                <button type="button" class="action-button secondary" onclick={() => void surfaces.setValues(surface.id, { values: fallback })}>
+                  {fallbackText(fallback)}
+                </button>
               {/if}
-            {/key}
-            {#if provenance}<span class="provenance">{provenance}</span>{/if}
-          </div>
-          {#if stale}
-            <div class="center">
-              <button type="button" class="notice warning large" onclick={() => onexplain($t("report.explainRequest", { title: definition.title }))}>
-                <RefreshCw size={14} aria-hidden="true" />
-                {$t("report.explainAgain")}
-              </button>
-              <span role="status">{$t("report.stale")}</span>
+            </div>
+          {:else if report}
+            {#if lead.length > 0}
+              <div class="lead">
+                {#each lead as node, index (node.id)}
+                  <div class="cell" animate:flip={{ duration: motion }} in:fade={{ duration: motion }}>{@render piece(node, index)}</div>
+                {/each}
+              </div>
+            {/if}
+            {#if placed.length > 0}
+              <div class="grid">
+                {#each placed as item, index (item.id)}
+                  <div class="cell" style:--span={item.span} animate:flip={{ duration: motion }} in:fade={{ duration: motion }}>
+                    {#if item.node}
+                      {@render piece(item.node, Math.min(index + 1, 3))}
+                    {:else}
+                      <div class="slot" data-node={item.id} aria-hidden="true">
+                        <Loader size={56} label={$t("report.querying")} />
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {:else if shownNode}
+            <div class="over">
+              <div class="explained" class:dim={stale} inert={stale}>
+                {#key shownNode.id}
+                  {#if shownNode.type === "drawing"}
+                    <div class="drawn"><Drawing node={shownNode} /></div>
+                  {:else if shownNode.type === "ideaSteps" || shownNode.type === "querySteps"}
+                    <Steps node={shownNode} />
+                  {/if}
+                {/key}
+                {#if provenance}<span class="provenance">{provenance}</span>{/if}
+              </div>
+              {#if stale}
+                <div class="center">
+                  <button type="button" class="notice warning large" onclick={() => onexplain($t("report.explainRequest", { title: definition.title }))}>
+                    <RefreshCw size={14} aria-hidden="true" />
+                    {$t("report.explainAgain")}
+                  </button>
+                  <span role="status">{$t("report.stale")}</span>
+                </div>
+              {/if}
             </div>
           {/if}
         </div>
-      {/if}
+      </div>
     {/if}
   </div>
 </div>
@@ -512,17 +629,21 @@
     outline: none;
   }
 
-  /* Cabecera y cuerpo comparten ancho y margen. */
+  /* Cabecera y cuerpo comparten ancho y margen. El margen lateral es mayor que
+     el relleno de una pieza: su halo no toca el borde. */
   .column {
+    --report-section: calc(var(--space-6) * 2 + var(--space-2));
+    --report-gutter: calc(var(--space-6) * 2);
+
     position: relative;
     display: flex;
-    max-width: 1040px;
+    max-width: 1120px;
     min-height: 100%;
     box-sizing: border-box;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--report-section);
     margin: 0 auto;
-    padding: var(--space-4) 32px;
+    padding: var(--space-6) clamp(var(--space-6), 6cqi, 48px) var(--report-gutter);
   }
 
   header,
@@ -534,10 +655,19 @@
     align-items: center;
   }
 
+  /* Los filtros siguen a la vista: explican lo que cambia mas abajo. */
   header {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    margin-top: calc(var(--space-3) * -1);
+    padding-block: var(--space-3);
+    background: var(--surface-content);
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-3) var(--space-6);
+    /* Compacta, con aire debajo sin llegar al de una seccion. */
+    margin-bottom: calc((var(--space-4) + var(--space-3)) * -1);
   }
 
   .title {
@@ -548,12 +678,40 @@
   h2 {
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
     font-weight: 600;
     letter-spacing: -0.01em;
   }
 
+  /* La respuesta y lo que hay que saber para leerla, bajo el titulo. */
+  .said {
+    max-width: 76ch;
+    margin-top: calc(var(--space-6) * -1);
+  }
+
+  .said p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .said .finding {
+    margin-bottom: var(--space-1);
+    color: var(--text-primary);
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  .finding span {
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
   .controls {
+    flex: 1 1 auto;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: var(--space-2);
   }
@@ -567,12 +725,12 @@
 
   .actions {
     gap: 2px;
-    margin-left: var(--space-2);
+    margin-left: auto;
+    padding-left: var(--space-2);
   }
 
   .saved {
-    display: inline-flex;
-    align-items: center;
+    width: auto;
     gap: var(--space-1);
     padding: 0 var(--space-1);
     color: var(--success);
@@ -585,68 +743,142 @@
     opacity: 0.4;
   }
 
+  .ui-icon-button.saved[aria-disabled="true"] {
+    opacity: 1;
+  }
+
+  .spoken {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* --- Piezas ------------------------------------------------------------- */
+  /* El relleno se compensa con margen: el contenido sigue en la reticula y el
+     halo tiene aire sin mover nada. */
   .piece {
     position: relative;
     min-width: 0;
+    margin: calc(var(--space-4) * -1);
+    padding: var(--space-4);
     border-radius: var(--radius-md);
-    outline: 1px solid transparent;
-    outline-offset: 10px;
+    outline: 2px solid transparent;
+    outline-offset: 0;
     cursor: pointer;
     transition:
-      outline-color var(--duration-fast),
-      opacity 220ms var(--report-soft);
+      background-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
 
   .piece:hover {
-    outline-color: var(--control-border);
+    background: color-mix(in srgb, var(--text-primary) 3%, transparent);
   }
 
   .piece.selected {
-    outline: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .piece:focus-visible {
-    outline: 2px solid var(--focus-ring);
+    outline-color: var(--focus-ring);
   }
 
-  .piece.stale {
-    opacity: 0.45;
+  .body {
+    transition: opacity 220ms var(--report-soft);
   }
 
-  .piece.touched {
-    outline: 2px solid var(--accent);
+  .piece.working .body,
+  .pieces.dimmed {
+    opacity: 0.35;
+  }
+
+  .veil {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  /* Un claro bajo el cargador: sus puntos no se mezclan con las cifras. */
+  .veil :global(> *) {
+    padding: var(--space-3);
+    border-radius: 50%;
+    background: var(--surface-content);
+  }
+
+  .slot {
+    display: grid;
+    min-height: 220px;
+    place-items: center;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--text-primary) 3%, transparent);
   }
 
   .piece :global(.report-label) {
     display: block;
-    margin-bottom: var(--space-2);
+    margin-bottom: var(--space-3);
     color: var(--text-secondary);
     font-size: 0.75rem;
+  }
+
+  .content,
+  .pieces {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .pieces {
+    gap: var(--report-section);
+    transition: opacity 220ms var(--report-soft);
+  }
+
+  /* En medio de lo que se ve, aunque el reporte sea mas largo. */
+  .page-veil {
+    position: sticky;
+    z-index: 1;
+    top: 50%;
+    display: grid;
+    height: 0;
+    place-items: center;
+    pointer-events: none;
   }
 
   .lead {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--space-4) 64px;
+    gap: calc(var(--space-6) + var(--space-4)) 64px;
   }
 
-  .split {
+  .cell {
+    min-width: 0;
+  }
+
+  .grid {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     align-items: start;
-    gap: 48px;
+    gap: var(--report-section) var(--report-gutter);
   }
 
-  @container (max-width: 720px) {
-    .column {
-      padding: var(--space-4) var(--space-6);
+  .grid .cell {
+    grid-column: span var(--span);
+  }
+
+  @container (max-width: 760px) {
+    /* Una sola columna: doce con su separacion no caben. */
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: calc(var(--space-6) + var(--space-4));
     }
 
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 32px;
+    .grid .cell {
+      grid-column: 1 / -1;
     }
   }
 
@@ -677,7 +909,8 @@
     min-height: 1.75rem;
     align-items: center;
     gap: 6px;
-    padding: 0 10px;
+    padding: var(--space-1) 10px;
+    text-align: left;
     border: 1px solid var(--danger);
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--danger) 14%, transparent);
@@ -711,18 +944,8 @@
     outline-offset: 2px;
   }
 
-  .meter {
-    height: 3px;
-    flex: none;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  }
-
-  .meter i {
-    display: block;
-    height: 100%;
-    border-radius: 2px;
-    background: var(--warning);
+  .sql {
+    margin-top: calc(var(--space-6) * -1);
   }
 
   .sql {
@@ -793,7 +1016,11 @@
     }
 
     .piece.touched {
-      animation: glow 1.8s ease-in-out infinite;
+      animation: flash 1.8s ease-out;
+    }
+
+    .piece.touched .body {
+      animation: appear 260ms var(--report-soft);
     }
 
     .center {
@@ -807,8 +1034,14 @@
 
   @media (prefers-reduced-motion: reduce) {
     .piece,
+    .body,
+    .pieces,
     .explained {
       transition: none;
+    }
+
+    .piece.touched {
+      box-shadow: inset 0 0 0 1px var(--accent);
     }
   }
 
@@ -819,9 +1052,16 @@
     }
   }
 
-  @keyframes glow {
-    50% {
-      outline-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  @keyframes flash {
+    0%,
+    30% {
+      background: color-mix(in srgb, var(--accent) 9%, transparent);
+    }
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0.35;
     }
   }
 

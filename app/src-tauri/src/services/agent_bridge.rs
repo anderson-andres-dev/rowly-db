@@ -63,6 +63,9 @@ pub(crate) enum AgentEvent {
     /// Como acabo una modificacion aprobada. Sin respuesta, y aunque la sesion
     /// ya se haya cerrado: el usuario la aprobo y tiene que saberlo.
     Finished { args: Value },
+    /// Empezo una lectura para la grilla (`tabId` y `label`), que la espera a
+    /// la vista. `null` cuando termina, como sea que termine.
+    Reading { reading: Value },
     /// La accion ya no espera respuesta: la cancelo el CLI o vencio.
     Cancelled { id: u64 },
 }

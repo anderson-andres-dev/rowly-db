@@ -394,7 +394,8 @@
     border-color var(--duration-fast);
 }
 
-[aria-checked="true"] > .ui-checkbox-box {
+[aria-checked="true"] > .ui-checkbox-box,
+[aria-checked="mixed"] > .ui-checkbox-box {
   border-color: var(--accent);
   background: var(--accent);
 }

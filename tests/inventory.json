@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 176,
-    "tests": 1733,
-    "ignored": 39,
+    "files": 189,
+    "tests": 1919,
+    "ignored": 40,
     "byDecision": {
-      "keep": 176,
+      "keep": 189,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 168,
+      "pr": 181,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -257,7 +257,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 10,
+      "tests": 13,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -273,7 +273,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -549,6 +549,37 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/agent/appActions.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/appActions.ts",
+      "property": "cada comando del registro esta clasificado, ninguno de los del usuario se ejecuta, los ajustes se validan sin cambiar nada y el agente no ve permisos ni rutas",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 20,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "actions",
+        "appActions",
+        "i18n",
+        "sqlStatements",
+        "stores/editorSettings",
+        "stores/queryConsoles",
+        "stores/settingsPanel",
+        "stores/sidebarLayout",
+        "theming/theme",
+        "types",
+        "workspace/commands"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/agent/bridge.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/agent/bridge.ts",
@@ -562,6 +593,29 @@
       "environment": "node",
       "dependencies": [
         "bridge"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/dataActions.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/agent/dataActions.ts",
+      "property": "Filas de una grilla para el agente: recibe conteos y nunca filas, y se le nombran las tablas parecidas para que pregunte",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "actions",
+        "context",
+        "dataActions",
+        "types"
       ],
       "external": [
         "vitest"
@@ -763,6 +817,98 @@
         "vitest"
       ],
       "durationMs": 18
+    },
+    {
+      "path": "app/src/lib/data/liveData.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/liveData.ts",
+      "property": "El trabajo sobre una grilla con el agente: pasos, filas resaltadas, borradores que se acumulan y la decision del usuario; nunca pierde ediciones suyas",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 13,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines/mysql",
+        "liveData",
+        "results/resultEditing",
+        "stores/queryConsoles",
+        "stores/resultEdits",
+        "types"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/data/liveSql.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/liveSql.ts",
+      "property": "SQL que ubica las filas de una grilla: claves, condiciones y valores que se guardan",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines/mysql",
+        "engines/postgres",
+        "liveSql",
+        "results/resultEditing"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/data/motion.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/motion.ts",
+      "property": "Como se muestra un cambio de la grilla: filas o columnas que viajan, o un cargador si casi todo es otro",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "motion",
+        "transition",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/data/transition.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/transition.ts",
+      "property": "Que columnas, filas y celdas cambiaron entre dos resultados de la misma grilla",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 4,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "transition",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/dialogKeys.test.ts",
@@ -1882,6 +2028,41 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/report/charts/charts.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/charts/build.ts",
+      "property": "Catalogo, guia y validacion de los graficos coinciden; todos se dibujan, tambien con datos hostiles, sin inyectar ni revelar valores",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 107,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "../../../../src-tauri/src/services/report_schema.json",
+        "../data",
+        "../schema",
+        "../validate",
+        "base",
+        "cartesian",
+        "catalog",
+        "describe",
+        "guide",
+        "i18n",
+        "render",
+        "samples",
+        "shape",
+        "sqlStatements",
+        "theming/palettes",
+        "view"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/report/data.test.ts",
       "domain": "desktop",
       "owner": "app/src/lib/report/data.ts",
@@ -1944,6 +2125,48 @@
         "sqlStatements",
         "surfaces",
         "validate"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/labels.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/labels.ts",
+      "property": "La variacion de una cifra se dice en porcentaje o en puntos, y nunca como 0 % si cambio",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "i18n",
+        "labels"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/layout.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/layout.ts",
+      "property": "La reticula de un reporte llena filas de 12 columnas en el orden del agente, sin huecos y sin mover lo visible al llegar una pieza nueva",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "layout",
+        "schema"
       ],
       "external": [
         "vitest"
@@ -2064,6 +2287,26 @@
       "durationMs": 38
     },
     {
+      "path": "app/src/lib/results/constraintErrors.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/constraintErrors.ts",
+      "property": "Un rechazo por clave foranea nombra la otra tabla, y sin el nombre queda la frase general",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "constraintErrors"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/results/filterBuilder.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/filterBuilder.ts",
@@ -2151,6 +2394,26 @@
         "vitest"
       ],
       "durationMs": 12
+    },
+    {
+      "path": "app/src/lib/results/gridNavigation.dom.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/gridNavigation.ts",
+      "property": "Tras Escape, Tab y Shift+Tab salen de la grilla al control vecino",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "gridNavigation"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/results/gridNavigation.test.ts",
@@ -2252,6 +2515,28 @@
         "vitest"
       ],
       "durationMs": 8
+    },
+    {
+      "path": "app/src/lib/results/localFormats.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/localFormats.ts",
+      "property": "Numeros y fechas escritos a la manera local, valor ambiguo marcado, y devolver lo guardado",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "cellTypes",
+        "localFormats",
+        "resultEditing"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/results/outputCopy.test.ts",
@@ -3021,6 +3306,27 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/workspace/staleResults.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/workspace/staleResults.ts",
+      "property": "Que grillas se recargan cuando el agente escribe con SQL, sin repetir consultas con efectos",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "sqlStatements",
+        "staleResults"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/workspace/tabCommands.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/workspace/tabCommands.ts",
@@ -3438,7 +3744,7 @@
       ],
       "kind": "rust",
       "crate": "crates/engine",
-      "tests": 8,
+      "tests": 9,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -3656,8 +3962,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 15,
-      "ignored": 15,
+      "tests": 16,
+      "ignored": 16,
       "environment": "real-server",
       "env": [],
       "durationMs": null

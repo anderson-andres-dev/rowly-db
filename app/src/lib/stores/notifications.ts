@@ -6,6 +6,7 @@ export interface Notice {
   id: number;
   message: string;
   kind: "error" | "success";
+  action?: { label: string; run: () => void };
 }
 
 export const notice = writable<Notice | null>(null);
@@ -13,19 +14,19 @@ export const notice = writable<Notice | null>(null);
 let nextId = 1;
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 
-function show(message: string, kind: Notice["kind"]): void {
+function show(message: string, kind: Notice["kind"], action?: Notice["action"]): void {
   const id = nextId++;
-  notice.set({ id, message, kind });
+  notice.set({ id, message, kind, ...(action ? { action } : {}) });
   if (hideTimer) clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => dismissNotice(id), 6000);
+  hideTimer = setTimeout(() => dismissNotice(id), action ? 12_000 : 6000);
 }
 
 export function notifyError(error: unknown): void {
   show(error instanceof Error ? error.message : String(error), "error");
 }
 
-export function notifySuccess(message: string): void {
-  show(message, "success");
+export function notifySuccess(message: string, action?: Notice["action"]): void {
+  show(message, "success", action);
 }
 
 export function dismissNotice(id: number): void {
