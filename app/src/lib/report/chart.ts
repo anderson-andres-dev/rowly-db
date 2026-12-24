@@ -1,13 +1,12 @@
-// El unico lugar que conoce ECharts. Se importa al abrir el primer grafico:
-// quien no abre reportes no lo descarga. El agente nunca manda opciones de
-// ECharts, solo la serie (schema.ts).
-import { LineChart } from "echarts/charts";
-import { GridComponent, MarkPointComponent, TooltipComponent } from "echarts/components";
-import { graphic, init, use, type EChartsCoreOption } from "echarts/core";
-import { SVGRenderer } from "echarts/renderers";
+// La puerta a ECharts (con charts/render.ts). Se importa al abrir el primer
+// grafico: quien no abre reportes no lo descarga. El agente nunca manda
+// opciones de ECharts, solo la serie (schema.ts).
+import { graphic, init, type EChartsCoreOption } from "echarts/core";
 import type { ShellPalette } from "$lib/theming/palettes";
+// Registra las series, tambien la de este grafico.
+import { repaintClips } from "./charts/render";
 
-use([LineChart, GridComponent, TooltipComponent, MarkPointComponent, SVGRenderer]);
+export { drawChart, mountChart } from "./charts/render";
 
 export interface LineChartView {
   points: { label: string; value: number | null }[];
@@ -121,6 +120,7 @@ export function mountLineChart(element: HTMLElement, first: LineChartView, onpic
     const [px, py] = chart.convertToPixel({ gridIndex: 0 }, [index, point.value]);
     return Math.hypot(px - x, py - y) <= REACH_PX ? index : null;
   }
+  chart.on("finished", () => repaintClips(element));
   const canvas = chart.getZr();
   canvas.on("mousemove", (event) => {
     if (view.pickable) canvas.setCursorStyle(near(event.offsetX, event.offsetY) === null ? "inherit" : "pointer");

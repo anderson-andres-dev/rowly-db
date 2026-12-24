@@ -3,6 +3,9 @@ import { defineMessages } from "../define";
 // Los reportes y explicaciones del agente.
 export default defineMessages({
   es: {
+    "working": "Actualizando el reporte",
+    "workingPieces": "Actualizando {names}",
+    "newPiece": "Pieza nueva",
     "querying": "Consultando",
     "drawing": "Dibujando",
     "stop": "Detener",
@@ -45,6 +48,9 @@ export default defineMessages({
     "changedColumns": "«{title}» ya no encaja con la base: cambió una columna",
   },
   en: {
+    "working": "Updating the report",
+    "workingPieces": "Updating {names}",
+    "newPiece": "New piece",
     "querying": "Querying",
     "drawing": "Drawing",
     "stop": "Stop",
@@ -87,6 +93,9 @@ export default defineMessages({
     "changedColumns": "“{title}” no longer matches the database: a column changed",
   },
   "pt-BR": {
+    "working": "Atualizando o relatório",
+    "workingPieces": "Atualizando {names}",
+    "newPiece": "Nova peça",
     "querying": "Consultando",
     "drawing": "Desenhando",
     "stop": "Parar",
@@ -129,6 +138,9 @@ export default defineMessages({
     "changedColumns": "“{title}” não corresponde mais ao banco: uma coluna mudou",
   },
   fr: {
+    "working": "Actualisation du rapport",
+    "workingPieces": "Actualisation : {names}",
+    "newPiece": "Nouvel élément",
     "querying": "Requête en cours",
     "drawing": "Dessin en cours",
     "stop": "Arrêter",
@@ -171,6 +183,9 @@ export default defineMessages({
     "changedColumns": "« {title} » ne correspond plus à la base : une colonne a changé",
   },
   de: {
+    "working": "Bericht wird aktualisiert",
+    "workingPieces": "Wird aktualisiert: {names}",
+    "newPiece": "Neues Element",
     "querying": "Abfragen",
     "drawing": "Zeichnen",
     "stop": "Stoppen",

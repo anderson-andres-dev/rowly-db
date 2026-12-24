@@ -57,7 +57,7 @@
     "required": ["id", "type", "label"],
     "properties": {
       "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$" },
-      "type": { "enum": ["metric", "figures", "barList", "stackedBar", "lineChart", "drawing"] },
+      "type": { "enum": ["metric", "figures", "chart", "barList", "stackedBar", "lineChart", "drawing"] },
       "label": { "type": "string", "maxLength": 40, "description": "What it measures, one or two words." },
       "dataset": { "type": "string", "maxLength": 30 },
       "value": { "type": "string", "maxLength": 128, "description": "Numeric column." },
@@ -84,6 +84,15 @@
           }
         }
       },
+      "kind": { "enum": ["line", "stepLine", "area", "stackedArea", "stream", "bar", "horizontalBar", "groupedBar", "stackedBars", "percentBars", "divergingBar", "lollipop", "pictogram", "polarBar", "combo", "pareto", "waterfall", "bullet", "slope", "bump", "gauge", "progressRings", "donut", "rose", "treemap", "sunburst", "tree", "funnel", "radar", "parallel", "scatter", "bubble", "pulse", "histogram", "boxplot", "errorRange", "candlestick", "heatmap", "calendar", "gantt", "sankey", "chord", "network", "routes", "pointMap", "choropleth"], "description": "chart: read get_chart_catalog first; it says which kind answers what and the fields it needs." },
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "chart: which column of the dataset plays each part.",
+        "properties": { "x": { "type": "string", "maxLength": 128 }, "y": { "type": "string", "maxLength": 128 }, "category": { "type": "string", "maxLength": 128 }, "series": { "type": "string", "maxLength": 128 }, "value": { "type": "string", "maxLength": 128 }, "value2": { "type": "string", "maxLength": 128 }, "size": { "type": "string", "maxLength": 128 }, "source": { "type": "string", "maxLength": 128 }, "target": { "type": "string", "maxLength": 128 }, "parent": { "type": "string", "maxLength": 128 }, "open": { "type": "string", "maxLength": 128 }, "high": { "type": "string", "maxLength": 128 }, "low": { "type": "string", "maxLength": 128 }, "close": { "type": "string", "maxLength": 128 }, "start": { "type": "string", "maxLength": 128 }, "end": { "type": "string", "maxLength": 128 }, "goal": { "type": "string", "maxLength": 128 }, "geometry": { "type": "string", "maxLength": 128 } }
+      },
+      "columns": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "maxLength": 128 }, "description": "chart: numeric columns drawn side by side, for the kinds that take them. Their names are shown: alias them in SQL for people." },
+      "width": { "enum": ["third", "half", "twoThirds", "full"], "description": "Room it asks for. Omit it: Rowly DB knows what each kind needs." },
       "svg": { "type": "string", "maxLength": 40000, "description": "drawing: read get_drawing_guide first." },
       "alt": { "type": "string", "maxLength": 300, "description": "drawing: what it shows, for who cannot see it." }
     }

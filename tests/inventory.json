@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 176,
-    "tests": 1733,
+    "files": 178,
+    "tests": 1758,
     "ignored": 39,
     "byDecision": {
-      "keep": 176,
+      "keep": 178,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 168,
+      "pr": 170,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -544,6 +544,37 @@
         "types"
       ],
       "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/appActions.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/appActions.ts",
+      "property": "cada comando del registro esta clasificado, ninguno de los del usuario se ejecuta, los ajustes se validan sin cambiar nada y el agente no ve permisos ni rutas",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 20,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "actions",
+        "appActions",
+        "i18n",
+        "sqlStatements",
+        "stores/editorSettings",
+        "stores/queryConsoles",
+        "stores/settingsPanel",
+        "stores/sidebarLayout",
+        "theming/theme",
+        "types",
+        "workspace/commands"
+      ],
+      "external": [
+        "svelte",
         "vitest"
       ],
       "durationMs": null
@@ -1882,6 +1913,22 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/report/charts/charts.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/charts/build.ts",
+      "property": "Catalogo, guia y validacion de los graficos coinciden; todos se dibujan, tambien con datos hostiles, sin inyectar ni revelar valores",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 107,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": ["charts", "data", "schema", "validate"],
+      "external": ["vitest"],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/report/data.test.ts",
       "domain": "desktop",
       "owner": "app/src/lib/report/data.ts",
@@ -1944,6 +1991,27 @@
         "sqlStatements",
         "surfaces",
         "validate"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/layout.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/layout.ts",
+      "property": "La reticula de un reporte llena filas de 12 columnas en el orden del agente, sin huecos y sin mover lo visible al llegar una pieza nueva",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "layout",
+        "schema"
       ],
       "external": [
         "vitest"

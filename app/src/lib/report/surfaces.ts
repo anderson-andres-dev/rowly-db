@@ -76,6 +76,13 @@ export interface Notice {
   compare: boolean;
 }
 
+// Lo que el agente avisa que esta cambiando, antes de mandarlo. Un id que no
+// existe es una pieza nueva; `page`, la pagina entera.
+export interface Pending {
+  nodes: string[];
+  page: boolean;
+}
+
 export interface Surface extends Content {
   id: string;
   // Sube con cada cambio de la definicion: el agente parte de una.
@@ -89,6 +96,8 @@ export interface Surface extends Content {
     values: Values;
     compare: boolean;
   };
+  // Aparte de `busy`: el usuario sigue usando el reporte mientras.
+  pending: Pending | null;
   notice: Notice | null;
   // Cuando se leyo lo que se ve.
   at: number | null;
@@ -147,8 +156,10 @@ export class ReadFailed extends Error {
 
 const MAX_HISTORY = 20;
 const MAX_PARALLEL = 3;
-// Lo que brilla una pieza cambiada sin tener que consultar nada.
+// Lo que dura el destello de una pieza cambiada.
 const TOUCH_MS = 1800;
+// Un aviso sin update_report no se queda girando.
+export const PENDING_MS = 120_000;
 
 const isFailure = (result: Dataset | DatasetFailure): result is DatasetFailure => "agent" in result;
 
@@ -211,10 +222,27 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   const store = writable<Record<string, Surface>>({});
   const loads = new Map<string, AbortController>();
   const glows = new Map<string, ReturnType<typeof setTimeout>>();
+  const expiries = new Map<string, ReturnType<typeof setTimeout>>();
+  // Los trabajos que el usuario detuvo: su update_report ya no entra.
+  const stopped = new Set<string>();
 
   const find = (id: string): Surface | undefined => get(store)[id];
   function change(id: string, next: Partial<Surface>) {
     store.update((all) => (all[id] ? { ...all, [id]: { ...all[id], ...next } } : all));
+  }
+
+  function announce(id: string, pending: Pending | null) {
+    clearTimeout(expiries.get(id));
+    expiries.delete(id);
+    if (pending) expiries.set(id, setTimeout(() => announce(id, null), PENDING_MS));
+    change(id, { pending });
+  }
+
+  function beginUpdate(id: string, nodes: string[]) {
+    stopped.delete(id);
+    clearTimeout(glows.get(id));
+    change(id, { touched: [] });
+    announce(id, { nodes: [...new Set(nodes)], page: nodes.length === 0 });
   }
 
   function begin(id: string): AbortController {
@@ -391,7 +419,13 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     if (notice) void setValues(id, { values: notice.values, compare: notice.compare });
   }
 
+  // Primero lo que pidio el usuario; si no, el trabajo del agente.
   function cancel(id: string) {
+    const surface = find(id);
+    if (surface?.busy?.what !== "values" && (surface?.pending || surface?.busy?.what === "agent")) {
+      stopped.add(id);
+      announce(id, null);
+    }
     loads.get(id)?.abort(new Interrupted("cancelled"));
   }
 
@@ -399,6 +433,9 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     loads.get(id)?.abort(new Interrupted("closed"));
     clearTimeout(glows.get(id));
     glows.delete(id);
+    clearTimeout(expiries.get(id));
+    expiries.delete(id);
+    stopped.delete(id);
     if (find(id)) store.update(({ [id]: _closed, ...rest }) => rest);
   }
 
@@ -425,7 +462,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     const saved = stored ? { id: stored.id, version: stored.version, profile: stored.profile, key: contentKey(target) } : null;
     const busy = { what: "create" as const, drawing: false, nodes: [], values: target.values, compare: target.compare };
     const surface: Surface = {
-      ...target, id, data: {}, previous: {}, source: null, revision: 1, busy, notice: null, at: null, selected: null, touched: [], fresh: true,
+      ...target, id, data: {}, previous: {}, source: null, revision: 1, busy, pending: null, notice: null, at: null, selected: null, touched: [], fresh: true,
       past: [], future: [], full: null, saved,
     };
     store.update((all) => ({ ...all, [id]: surface }));
@@ -458,8 +495,14 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   async function update(
     id: string,
     operations: unknown[],
-    options: { signal?: AbortSignal; sources?: (definition: SurfaceDefinition, current: Surface) => Surface["sources"] } = {},
+    options: {
+      signal?: AbortSignal;
+      sources?: (definition: SurfaceDefinition, current: Surface) => Surface["sources"];
+      // Lo que hace falta para dibujar lo nuevo.
+      prepare?: (definition: SurfaceDefinition) => Promise<unknown> | undefined;
+    } = {},
   ): Promise<Surface> {
+    if (stopped.has(id)) throw new Interrupted("cancelled");
     const surface = find(id)!;
     const patched = applyOperations(surface.definition, operations, surface.lexical);
     const known = initialValues(patched.definition);
@@ -473,21 +516,27 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     const compare = patched.compare ?? (monthParameter(patched.definition) ? surface.compare : false);
     const sources = options.sources?.(patched.definition, surface) ?? surface.sources;
     const touched = [...new Set([...patched.touched, ...affected({ ...surface, definition: patched.definition }, values, compare)])];
-    const busy = { what: "agent" as const, drawing: false, nodes: [], values, compare };
+    // El loader del aviso sigue en las mismas piezas y suma las que tocan.
+    const nodes = [...new Set([...(surface.pending?.nodes ?? []), ...touched])];
+    const busy = { what: "agent" as const, drawing: false, nodes, values, compare };
     clearTimeout(glows.get(id));
-    const started = run(id, { definition: patched.definition, values, compare, sources, lexical: surface.lexical }, { known: contentOf(surface), signal: options.signal });
-    change(id, { busy, touched, notice: null });
+    clearTimeout(expiries.get(id));
+    const prepare = options.prepare && (async () => options.prepare!(patched.definition));
+    const started = run(id, { definition: patched.definition, values, compare, sources, lexical: surface.lexical }, { known: contentOf(surface), signal: options.signal, prepare });
+    change(id, { busy, touched: [], notice: null });
     try {
       const content = await started;
       if (!find(id)) throw new Interrupted("closed");
-      apply(id, content, { revision: surface.revision + 1 });
+      apply(id, content, { revision: surface.revision + 1, touched, pending: null });
       tabs.rename(id, content.definition.title);
       glows.set(id, setTimeout(() => change(id, { touched: [] }), TOUCH_MS));
       return find(id)!;
     } catch (error) {
+      const reason = error instanceof Interrupted ? error.reason : null;
       // Si la reemplazo un cambio del usuario, `busy` ya es del suyo.
-      if (!(error instanceof Interrupted && error.reason === "replaced")) change(id, { busy: null });
-      change(id, { touched: [] });
+      if (reason !== "replaced") change(id, { busy: null });
+      // El agente corrige y reenvia: el aviso sigue, salvo que se detenga.
+      announce(id, reason === "cancelled" ? null : (find(id)?.pending ?? null));
       throw error;
     }
   }
@@ -523,6 +572,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     const surface = find(id);
     const target = surface?.[from].at(-1);
     if (!surface || !target || surface.busy) return;
+    // El aviso era sobre lo que se deja de ver.
+    if (target.definition !== surface.definition) announce(id, null);
     change(id, {
       ...target,
       [from]: surface[from].slice(0, -1),
@@ -543,8 +594,12 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     const month = monthParameter(definition);
     if (definition.kind !== "report" || !month) return null;
     for (const node of definition.nodes) {
-      if (node.type !== "lineChart" || node.parameter !== month.id) continue;
-      const last = points(data[node.dataset], node).findLast((point) => point.month && point.value && point.month !== surface.values[month.id] && point.month >= month.from && point.month <= month.to);
+      if ((node.type !== "lineChart" && node.type !== "chart") || node.parameter !== month.id) continue;
+      const fields = node.type === "chart" ? node.fields : { x: node.x, value: node.value };
+      const x = fields?.x ?? (node.type === "chart" ? node.fields?.category : undefined);
+      const value = fields?.value ?? (node.type === "chart" ? (node.fields?.y ?? node.columns?.[0]) : undefined);
+      if (!x || !value) continue;
+      const last = points(data[node.dataset], { x, value }).findLast((point) => point.month && point.value && point.month !== surface.values[month.id] && point.month >= month.from && point.month <= month.to);
       if (last) return { ...surface.values, [month.id]: last.month };
     }
     return null;
@@ -559,6 +614,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     setValues,
     retry,
     cancel,
+    beginUpdate,
     forget,
     fallback,
     undo: (id: string) => travel(id, "past", "future"),

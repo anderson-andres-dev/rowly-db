@@ -59,7 +59,7 @@ Reports and explanations the AI agent creates: validated definition, datasets re
 - Terms (es): reporte, informe, explicación, gráfico, dibujo, reportes guardados, exportar HTML, imprimir, dataset, tendencia, ranking
 - Terms (en): report, explanation, chart, drawing, saved reports, export HTML, print, dataset, trend, ranking, ECharts
 - Files: `app/src/lib/report/`, `app/src/lib/components/report/`, `app/src-tauri/src/services/report_query.rs`, `app/src-tauri/src/services/report_schema.json`, `app/src-tauri/src/commands/report.rs`, `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/commands/artifacts.rs`
-- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
+- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
 - Related: [`ai-agent`](#ai-agent), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -71,7 +71,7 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
 - Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 

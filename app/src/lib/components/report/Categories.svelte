@@ -40,7 +40,7 @@
       </div>
     {/each}
     {#if all.length > TOP}
-      <button type="button" class="more" onclick={(event) => { event.stopPropagation(); expanded = !expanded; }}>
+      <button type="button" class="more" aria-expanded={expanded} onclick={(event) => { event.stopPropagation(); expanded = !expanded; }}>
         {expanded ? $t("report.less") : $t("report.more", { count: formatNumber(all.length - TOP, $locale) })}
       </button>
     {/if}

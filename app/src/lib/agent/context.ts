@@ -1,8 +1,13 @@
 // Lo que el agente puede saber de la ventana sin pedir permiso: que hay
 // abierto y a que base se esta conectado. Sin filas, credenciales, rutas,
 // historial ni el SQL de otras consolas.
+import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
+import { localePreference } from "$lib/i18n";
 import { isSqlConsole } from "$lib/stores/queryConsoles";
+import { settingsPanel } from "$lib/stores/settingsPanel";
+import { sidebarCollapsed } from "$lib/stores/sidebarLayout";
+import { themeChoice } from "$lib/theming/theme";
 import type { ExplorerTable } from "$lib/types";
 
 // Un catalogo enorme no cabe en la ventana del modelo: pasado el limite se
@@ -45,6 +50,22 @@ export function workspaceContext(workspace: AgentWorkspace) {
     // El de la consola que el usuario tiene delante, para que «esto» tenga
     // destino.
     activeSql: sql === null ? null : sql.length > MAX_SQL ? { text: cut(sql, MAX_SQL), truncated: true } : { text: sql },
+    view: viewOf(workspace),
+  };
+}
+
+// Que hay a la vista, para no pedir lo que ya esta. Solo nombres de paneles.
+function viewOf(workspace: AgentWorkspace) {
+  const panel = get(settingsPanel);
+  const theme = get(themeChoice);
+  return {
+    settings: panel.open ? panel.section : null,
+    dialogOpen: workspace.app?.modal() ?? false,
+    explorer: !!workspace.explorer() && !get(sidebarCollapsed),
+    terminal: workspace.app?.terminalOpen() ?? false,
+    history: workspace.app?.historyOpen() ?? false,
+    theme: { family: theme.family, scheme: theme.scheme },
+    language: get(localePreference),
   };
 }
 

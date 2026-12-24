@@ -3,7 +3,7 @@
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
   import { registerCommand, registerCommands } from "$lib/workspace/commands";
-  import { registerTabCommands } from "$lib/workspace/tabCommands";
+  import { registerTabCommands, stepTab } from "$lib/workspace/tabCommands";
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
   import { tabEnter, tabExit } from "$lib/motion";
@@ -508,6 +508,20 @@
         results: () => executions,
         pendingChanges: (key) => pendingEditsCount(key),
         prompts: agentPrompts,
+        view: {
+          terminalOpen: () => terminalActive,
+          historyOpen: () => historyOpen,
+          hideTerminal: () => closeTerminal(),
+          newTerminal: () => openSession({ kind: "shell" }),
+          focusEditor: () => {
+            sqlEditor?.focus();
+            return !!sqlEditor;
+          },
+          // Sin llevar el teclado al grupo nuevo: quien pide escribe en la terminal.
+          splitEditor: (side) => pickTile(null, side, false, false),
+          exportResults,
+          resultTab: showResultTab,
+        },
       }),
     ),
     generation: () => $databaseExplorer?.context.generation ?? null,
@@ -797,6 +811,25 @@
     };
   });
 
+  // La tabla enfocada o la pestaña de resultado a la vista, como al paginar.
+  function exportResults(): boolean {
+    const key = activeConsole?.table ? activeConsole.id : resultConsole ? viewKey : null;
+    if (key === null || executionForConsole($queryConsoles, key).result?.type !== "resultSet") return false;
+    exportFor = key;
+    return true;
+  }
+
+  // Como Ctrl+Tab y Ctrl+1..9 con el foco en el resultado: las del grupo
+  // enfocado.
+  function showResultTab(to: { delta: 1 | -1 } | { index: number }): boolean {
+    if (!resultConsole || resultTabs.length === 0) return false;
+    const keys = resultLayout ? groupTabs(resultLayout, resultLayout.focus, resultKeys) : resultKeys;
+    const key = "delta" in to ? stepTab(keys, selectedTab, to.delta) : keys[to.index];
+    if (!key) return false;
+    selectTab(resultConsole.id, key);
+    return true;
+  }
+
   function exportTableName(key: string): string {
     const info = editStateFor($resultEdits, key).info;
     return info ? `${info.target.schema}.${info.target.table}` : (labelForKey(key) ?? $t("grid.defaultTableName"));
@@ -1011,20 +1044,22 @@
       }));
   });
 
-  function pickTile(id: string | null, side: "right" | "bottom", whole: boolean) {
+  // false: no se pudo partir.
+  function pickTile(id: string | null, side: "right" | "bottom", whole: boolean, focus = true): boolean {
     pickerOpen = false;
-    if (!editorLayout) return;
+    if (!editorLayout) return false;
     const group = freshEditorGroup();
     const tree = place(editorLayout.tree, whole ? WHOLE : editorLayout.focus, group, side);
     if (editorMosaic && !editorMosaic.fits(tree)) {
       notifyError($t("mosaic.noRoom"));
-      return;
+      return false;
     }
     const chosen = id ?? createQueryConsole(profileId);
     const ids = consoleIds.includes(chosen) ? consoleIds : [...consoleIds, chosen];
     setEditorGroups(profileId, normalizeGroups(moveTab({ ...editorLayout, tree }, chosen, group, ids), ids));
     activateQueryConsole(profileId, chosen);
-    void tick().then(() => focusTab(chosen));
+    if (focus) void tick().then(() => focusTab(chosen));
+    return true;
   }
 
   function closePicker(refocus: boolean) {
@@ -1063,6 +1098,13 @@
       focusTab(id);
       return element;
     }),
+  );
+  // Sin una consola a la vista, un reporte no tiene resultado debajo: se queda
+  // con todo el alto y, del panel, solo la fila de la terminal.
+  const reading = $derived(
+    !!activeConsole?.surface &&
+      !terminalActive &&
+      !Object.values(editorLayout?.selected ?? {}).some((id) => consoles.some((item) => item.id === id && isSqlConsole(item))),
   );
 
   // --- Resultado en grupos (workspace/tabGroups.ts) -------------------------
@@ -1312,7 +1354,7 @@
   <!-- Sin consola, el panel inferior existe solo si ya se abrio la terminal
        (para no perder sus sesiones), y se ve solo con ella activa. -->
   {#if activeConsole || TerminalDock}
-  <section class="workspace-body" class:idle={!activeConsole && !terminalActive} bind:this={workspaceBody}>
+  <section class="workspace-body" class:idle={!activeConsole && !terminalActive} class:reading bind:this={workspaceBody}>
     {#if activeConsole}
     <div
       class="editor-pane"
@@ -1350,7 +1392,7 @@
             label={$t("mosaic.picker.label")}
             placeholder={$t("mosaic.picker.search")}
             newLabel={$t("mosaic.picker.new")}
-            onpick={pickTile}
+            onpick={(id, side, whole) => pickTile(id, side, whole)}
             onclose={closePicker}
           />
         {/if}
@@ -1414,7 +1456,7 @@
                     aria-selected={item.id === chosen}
                     onclick={() => activateQueryConsole(profileId, item.id)}
                   >
-                    {#if item.surface && item.id !== chosen && $surfaces[item.id]?.busy}
+                    {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
                       <Loader size={12} label={$t("report.querying")} />
                     {:else if item.surface === "report"}
                       <ChartBar size={12} aria-hidden="true" />
@@ -1624,8 +1666,8 @@
         consoleRunning={liveExecution.isExecuting}
         terminal={TerminalDock ? terminalDock : undefined}
         {terminalActive}
-        tiles={resultConsole ? resultTiles : undefined}
-        onterminal={resultConsole ? undefined : () => openTerminal()}
+        tiles={resultConsole && !reading ? resultTiles : undefined}
+        onterminal={resultConsole && !reading ? undefined : () => openTerminal()}
       />
       {#snippet resultTiles()}
         {#if resultLayout}
@@ -2140,6 +2182,23 @@
     flex: 1;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  .reading .editor-pane {
+    flex-grow: 1;
+  }
+
+  .reading .splitter {
+    display: none;
+  }
+
+  .reading .result-region {
+    flex: none;
+    height: 38px;
+  }
+
+  .reading .result-region :global(.pane-view) {
+    visibility: hidden;
   }
 
   /* Enfocada entera (sin grid), la marca es el destello de la zona. */

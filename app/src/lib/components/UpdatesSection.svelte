@@ -282,7 +282,7 @@
   {/if}
 
   <div class="set-group prefs">
-    <div class="set-row">
+    <div class="set-row" data-setting="check-updates-on-start">
       <span class="set-label" id="auto-check-label">{$t("updates.autoCheck")}</span>
       <button
         class="ui-switch"
@@ -295,7 +295,7 @@
         <span></span>
       </button>
     </div>
-    <div class="set-row">
+    <div class="set-row" data-setting="prerelease-updates">
       <span class="set-label" id="prereleases-label">{$t("updates.prereleases")}</span>
       <button
         class="ui-switch"

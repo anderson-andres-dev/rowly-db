@@ -2,11 +2,18 @@
 // operaciones que ya son dueños de cada cosa, leidos en el momento.
 import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
+import type { AppWindow } from "$lib/agent/appActions";
 import { AGENT_NAMES, AgentActionError } from "$lib/agent/bridge";
 import type { AgentPrompts } from "$lib/agent/prompts";
 import { surfaces } from "$lib/report/reports";
+import { openSaved, refreshSaved, savedReports } from "$lib/report/saved";
+import { surfaceControls } from "$lib/report/surfaceControls";
+import { shellControls } from "$lib/shellControls";
+import { openSettings } from "$lib/stores/settingsPanel";
+import { checkForUpdates } from "$lib/stores/updates";
 import { backendText } from "$lib/backend";
 import { activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { notifyError } from "$lib/stores/notifications";
 import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
 import {
   activateQueryConsole,
@@ -24,6 +31,12 @@ import type { ExecutionFlow } from "$lib/workspace/executionSession";
 
 const EDITOR_WAIT_MS = 3000;
 
+// Lo de la vista que solo sabe el componente de la ventana.
+type ViewPort = Pick<
+  AppWindow,
+  "terminalOpen" | "historyOpen" | "hideTerminal" | "newTerminal" | "focusEditor" | "splitEditor" | "exportResults" | "resultTab"
+>;
+
 export function createAgentWorkspace(options: {
   profileId: () => string;
   // El editor montado de una consola: su texto manda sobre el del store.
@@ -34,6 +47,7 @@ export function createAgentWorkspace(options: {
   // Cambios sin aplicar en una pestaña de resultado.
   pendingChanges: (key: string) => number;
   prompts: AgentPrompts;
+  view?: ViewPort;
 }): AgentWorkspace {
   const { profileId } = options;
   const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId());
@@ -74,7 +88,40 @@ export function createAgentWorkspace(options: {
     throw new AgentActionError("not_ready", "The editor of that console did not open.", true);
   }
 
+  const app: AppWindow | undefined = options.view && {
+    ...options.view,
+    // Ajustes es un modal que el agente si maneja.
+    modal: () => !!document.querySelector("dialog[open]:not([data-settings])"),
+    keepFocus() {
+      const held = document.activeElement;
+      return () => {
+        if (held instanceof HTMLElement && held.isConnected && document.activeElement !== held) held.focus({ preventScroll: true });
+      };
+    },
+    async savedReports() {
+      await refreshSaved(profileId());
+      return get(savedReports).items;
+    },
+    // Se abre con su loader; leerlo puede tardar mas que la respuesta.
+    openReport: (report) => void openSaved(report).catch(notifyError),
+    exportReport(kind) {
+      const id = activeTab();
+      const controls = id === null ? undefined : surfaceControls(id);
+      if (!controls) return false;
+      if (kind === "html") controls.exportHtml();
+      else controls.print();
+      return true;
+    },
+    refreshExplorer: () => shellControls()?.refreshExplorer() ?? false,
+    openPicker: (kind) => shellControls()?.openPicker(kind) ?? false,
+    checkUpdates() {
+      openSettings("updates");
+      void checkForUpdates();
+    },
+  };
+
   return {
+    app,
     explorer: () => get(databaseExplorer),
     profile: () => get(activeProfile),
     tabs,
@@ -93,6 +140,8 @@ export function createAgentWorkspace(options: {
     async showResult(agent, sql, response) {
       if (response.type !== "completed") return;
       const consoleId = resultConsole();
+      // Con un reporte delante, el panel del resultado no se ve.
+      if (tabs().find((item) => item.id === activeTab())?.surface) activateQueryConsole(profileId(), consoleId);
       await options.results().external(consoleId, {
         source: AGENT_NAMES[agent],
         sql,

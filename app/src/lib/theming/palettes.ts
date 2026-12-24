@@ -785,3 +785,39 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 		}
 	}
 };
+
+// Los colores de las series de un grafico, en orden fijo: el primero es el
+// acento del tema. Seis; lo que sobra se junta en «Otros». Calculados para que
+// vecinos se distingan tambien con daltonismo (OKLab: >= 16, y >= 9 en
+// protanopia y deuteranopia) y con 3:1 de contraste sobre `surfaceContent`.
+export const chartPalettes: Record<ThemeFamily, { dark: string[]; light?: string[] }> = {
+	rowly: {
+		dark: ['#2EB8AA', '#B44684', '#B69CFF', '#FD8D78', '#1D7CB4', '#A47811'],
+		light: ['#0B8281', '#8C76FA', '#980266', '#E3604A', '#1767B5', '#8F5E00']
+	},
+	datagrip: {
+		dark: ['#3871E1', '#DCA829', '#C77DBB', '#42864E', '#47C5D2', '#A85E37'],
+		light: ['#3574F0', '#C27D04', '#871094', '#289EBF', '#067D17', '#D4568A']
+	},
+	vscode: {
+		dark: ['#297AA0', '#DCA829', '#C1433F', '#C59BF1', '#57833D', '#45CBA9'],
+		light: ['#005FB8', '#BF8803', '#A31515', '#098658', '#6A4CE2', '#D4568A']
+	},
+	onedark: {
+		dark: ['#4D78CC', '#D4AA5A', '#5A823A', '#DC8DF3', '#D34C4F', '#45CBA9']
+	},
+	dracula: {
+		dark: ['#BD93F9', '#C94795', '#02D457', '#828800', '#29AAC0', '#E76624']
+	},
+	nord: {
+		dark: ['#88C0D0', '#E76624', '#C07EB6', '#698D44', '#4785BF', '#D2AB5A']
+	},
+	gruvbox: {
+		dark: ['#FE8019', '#1374D3', '#538341', '#B6B923', '#B5627B', '#9887EF'],
+		light: ['#AF3A03', '#449666', '#6A4CE2', '#B57614', '#C36EA1', '#746F03']
+	},
+	solarized: {
+		dark: ['#268BD2', '#D7AA3C', '#D33682', '#859900', '#4BC8BD', '#CB4B16'],
+		light: ['#268BD2', '#AF0064', '#A07800', '#18978E', '#CB4B16', '#542DC4']
+	}
+};

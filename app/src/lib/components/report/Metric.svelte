@@ -47,7 +47,7 @@
   .hero {
     display: block;
     overflow-wrap: anywhere;
-    font-size: clamp(1.75rem, 7cqi, 2.75rem);
+    font-size: clamp(2.5rem, 8cqi, 4.5rem);
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     letter-spacing: -0.04em;
@@ -78,7 +78,7 @@
 
   .figures b {
     display: block;
-    font-size: 1.5rem;
+    font-size: 1.75rem;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     line-height: 1.2;

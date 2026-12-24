@@ -81,7 +81,7 @@
 <style>
   .chart {
     width: 100%;
-    height: 104px;
+    height: 220px;
   }
 
   @media (prefers-reduced-motion: no-preference) {

@@ -62,6 +62,15 @@ Decidido en F1: `focus_tab` cubre a `focus_console`, porque una consola es una p
 
 El movimiento de mosaicos se agrega solo después de extraer un caso de uso reversible de `Workspace.svelte`. F2 agrega `run_query`; `create_console` con SQL cubre `propose_query`. F3 y F4 agregan acciones de superficies y artefactos.
 
+Los reportes expresivos agregan:
+
+- `get_chart_catalog(subject)`: tipos de gráfico y guía del dominio.
+- `begin_update(surfaceId, baseRevision, nodes)`: señala las piezas que van a cambiar. No modifica el reporte.
+- `list_app_actions()` y `run_app_action(id)`: comandos de la ventana, con su disponibilidad.
+- `open_settings(section, setting)` y `change_setting(id, value)`: ventana de Ajustes y sus valores.
+
+Las acciones marcadas `asksUser` abren su diálogo y la decisión queda en manos del usuario. Las que envían cambios a la base responden `user_only`.
+
 ### Contexto mínimo
 
 `get_workspace_context` puede devolver:

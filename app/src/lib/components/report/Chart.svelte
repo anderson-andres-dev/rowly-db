@@ -1,0 +1,106 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { locale, t } from "$lib/i18n";
+  import type { mountChart } from "$lib/report/chart";
+  import { chartHeight } from "$lib/report/charts/catalog";
+  import { describeChart } from "$lib/report/charts/describe";
+  import type { ChartInput, Note } from "$lib/report/charts/view";
+  import type { Dataset } from "$lib/report/data";
+  import type { ChartNode } from "$lib/report/schema";
+  import { chartPalette, shellPalette } from "$lib/theming/theme";
+
+  // Una pieza `chart`: monta el dibujo, lo actualiza y lo suelta.
+  let { node, data, label, month, onmonth }: {
+    node: ChartNode;
+    data: Dataset;
+    label: string;
+    // El mes elegido, si el grafico lo marca.
+    month: string | null;
+    onmonth: (month: string) => void;
+  } = $props();
+
+  let host = $state<HTMLElement>();
+  let note = $state<Note | null>(null);
+  // El que pide el dibujo, si depende del ancho.
+  let fitted = $state<number | null>(null);
+  let chart: ReturnType<typeof mountChart> | null = null;
+
+  const height = $derived(chartHeight(node.kind, data, node));
+  const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const input = $derived<ChartInput>({
+    node,
+    data,
+    palette: $shellPalette,
+    colors: $chartPalette,
+    font: getComputedStyle(document.documentElement).getPropertyValue("--font-family"),
+    locale: $locale,
+    t: $t,
+    month,
+    pickable: node.parameter !== undefined,
+    still: reduced(),
+  });
+  const spoken = $derived(note ? `${label}: ${$t(`charts.${note}`)}` : describeChart(node, data, label, $locale));
+
+  onMount(() => {
+    let gone = false;
+    void import("$lib/report/chart").then((module) => {
+      if (gone || !host) return;
+      chart = module.mountChart(host, input, (picked) => onmonth(picked), (found) => (note = found), (found) => (fitted = found));
+    });
+    return () => {
+      gone = true;
+      chart?.destroy();
+    };
+  });
+
+  $effect(() => {
+    const next = input;
+    chart?.update(next);
+  });
+</script>
+
+<span class="report-label">{label}</span>
+<!-- El clic en un mes lo elige; en el resto, señala la pieza. Con el teclado,
+     el mes se elige en la cabecera. -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="chart"
+  style:height={`${fitted ?? height}px`}
+  role="img"
+  aria-label={spoken}
+  onclick={(event) => {
+    if (chart?.pick(event)) event.stopPropagation();
+  }}
+>
+  <div class="canvas" class:hidden={note !== null} bind:this={host}></div>
+  {#if note}<span class="note">{$t(`charts.${note}`)}</span>{/if}
+</div>
+
+<style>
+  .chart {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  .canvas.hidden {
+    visibility: hidden;
+  }
+
+  .note {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    text-align: center;
+  }
+</style>

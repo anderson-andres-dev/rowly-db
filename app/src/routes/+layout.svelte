@@ -35,8 +35,11 @@
     MIN_SIDEBAR_WIDTH,
     clampSidebarWidth,
     releaseSidebarDrag,
+    sidebarCollapsed,
     sidebarWidth,
   } from "$lib/stores/sidebarLayout";
+  import { registerShellControls } from "$lib/shellControls";
+  import { closeSettings, openSettings, settingsPanel } from "$lib/stores/settingsPanel";
   import { initThemeEffects } from "$lib/theming/theme";
   import { initLocaleEffects, t } from "$lib/i18n";
   import { checkOnStartup, newerRelease } from "$lib/stores/updates";
@@ -66,8 +69,6 @@
 
   let cleanupThemeEffects: (() => void) | undefined;
   let cleanupLocaleEffects: (() => void) | undefined;
-  let settingsOpen = $state(false);
-  let settingsSection = $state<"general" | "shortcuts">("general");
 
   // Hoja de atajos (Ctrl+?): al cerrarla con Esc, el foco vuelve a donde
   // estaba.
@@ -91,10 +92,8 @@
 
   function customizeShortcuts() {
     closeShortcutSheet(false);
-    settingsSection = "shortcuts";
-    settingsOpen = true;
+    openSettings("shortcuts");
   }
-  let sidebarCollapsed = $state(false);
   let refreshingTables = $state(false);
   let sidebar = $state<HTMLElement>();
   // Ancho en vivo mientras se arrastra el borde del sidebar; null fuera del
@@ -244,7 +243,7 @@
 
   function toggleSidebar(): boolean {
     if (!$connection.connected) return false;
-    sidebarCollapsed = !sidebarCollapsed;
+    $sidebarCollapsed = !$sidebarCollapsed;
     return true;
   }
 
@@ -282,7 +281,7 @@
       handle.removeEventListener("pointercancel", onUp);
       live.flush();
       const release = releaseSidebarDrag(dragWidth ?? $sidebarWidth);
-      if (release.collapse) sidebarCollapsed = true;
+      if (release.collapse) $sidebarCollapsed = true;
       else sidebarWidth.set(release.width);
       dragWidth = null;
     }
@@ -296,7 +295,7 @@
     const step = event.shiftKey ? 40 : 10;
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      if ($sidebarWidth <= MIN_SIDEBAR_WIDTH) sidebarCollapsed = true;
+      if ($sidebarWidth <= MIN_SIDEBAR_WIDTH) $sidebarCollapsed = true;
       else sidebarWidth.set(clampSidebarWidth($sidebarWidth - step));
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
@@ -320,6 +319,16 @@
   let cleanupKeybindings: (() => void) | undefined;
   let cleanupNumpadFix: (() => void) | undefined;
   let cleanupCommands: (() => void) | undefined;
+  let cleanupShellControls: (() => void) | undefined;
+
+  // El selector se abre como con un clic; elegir sigue siendo del usuario.
+  function openPicker(kind: "schemas" | "databases"): boolean {
+    const button = sidebar?.querySelector<HTMLButtonElement>(`[data-picker="${kind}"]`);
+    if (!button) return false;
+    button.focus({ preventScroll: true });
+    if (button.getAttribute("aria-expanded") !== "true") button.click();
+    return true;
+  }
 
   onMount(() => {
     installDialogMotion();
@@ -331,7 +340,7 @@
     if (getCurrentWindow().label === "main") void checkOnStartup();
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
-    const shortcutsBlocked = () => settingsOpen || !!document.querySelector("dialog[open]");
+    const shortcutsBlocked = () => $settingsPanel.open || !!document.querySelector("dialog[open]");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
@@ -342,10 +351,7 @@
     const cleanupSidebarCommands = registerCommands("global", {
       "toggle-sidebar": toggleSidebar,
       "shortcut-sheet": toggleShortcutSheet,
-      "open-settings": () => {
-        settingsSection = "general";
-        settingsOpen = true;
-      },
+      "open-settings": () => openSettings("general"),
     });
     const cleanupExplorerFind = registerCommands("explorer", { find: findInSidebar });
     const cleanupFilesFind = registerCommands("files", { find: findInSidebar });
@@ -354,10 +360,19 @@
       cleanupExplorerFind();
       cleanupFilesFind();
     };
+    cleanupShellControls = registerShellControls({
+      refreshExplorer: () => {
+        if (!activeProfile || refreshingTables) return false;
+        void handleRefreshTables();
+        return true;
+      },
+      openPicker,
+    });
+
     // Ir al sidebar con el teclado lo abre si estaba plegado.
     setSidebarRevealer(async () => {
       if (!$connection.connected) return;
-      sidebarCollapsed = false;
+      $sidebarCollapsed = false;
       await tick();
     });
   });
@@ -366,6 +381,7 @@
     cleanupThemeEffects?.();
     cleanupLocaleEffects?.();
     cleanupCommands?.();
+    cleanupShellControls?.();
     cleanupKeybindings?.();
     cleanupNumpadFix?.();
     cleanupFocusZones?.();
@@ -396,7 +412,7 @@
     {#if $connection.connected}
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
-      {#if sidebarCollapsed}
+      {#if $sidebarCollapsed}
         <button
           class="icon-button"
           type="button"
@@ -404,7 +420,7 @@
             ? $t("shell.showTablesPanelWithKeys", { keys: toggleSidebarKeys })
             : $t("shell.showTablesPanel")}
           aria-label={$t("shell.showTablesPanel")}
-          onclick={() => (sidebarCollapsed = false)}
+          onclick={() => ($sidebarCollapsed = false)}
           in:fade={{ duration: 120 }}
         >
           <PanelLeftOpen size={16} aria-hidden="true" />
@@ -433,13 +449,10 @@
       class="icon-button"
       type="button"
       use:tooltip={$t("shell.settings")}
-      aria-label={settingsOpen ? $t("shell.closeSettings") : $t("shell.openSettings")}
-      aria-expanded={settingsOpen}
-      aria-pressed={settingsOpen}
-      onclick={() => {
-        settingsSection = "general";
-        settingsOpen = !settingsOpen;
-      }}
+      aria-label={$settingsPanel.open ? $t("shell.closeSettings") : $t("shell.openSettings")}
+      aria-expanded={$settingsPanel.open}
+      aria-pressed={$settingsPanel.open}
+      onclick={() => ($settingsPanel.open ? closeSettings() : openSettings("general"))}
     >
       <Settings size={17} aria-hidden="true" />
       {#if $newerRelease}
@@ -477,10 +490,10 @@
 
   <aside
     class="sidebar"
-    class:collapsed={sidebarCollapsed}
+    class:collapsed={$sidebarCollapsed}
     class:resizing={dragWidth !== null}
     style:--sidebar-width={`${liveSidebarWidth}px`}
-    aria-hidden={!$connection.connected || sidebarCollapsed}
+    aria-hidden={!$connection.connected || $sidebarCollapsed}
     bind:this={sidebar}
   >
     {#if $connection.connected}
@@ -502,7 +515,7 @@
           loadingSchemas={$explorerLoading}
           hideShortcut={toggleSidebarKeys}
           onrefresh={handleRefreshTables}
-          onhide={() => (sidebarCollapsed = true)}
+          onhide={() => ($sidebarCollapsed = true)}
           onopenfile={() => void openSqlFileWithDialog(profileId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
           onopentable={(schema, name) => openTableConsole(profileId, schema, name)}
@@ -538,7 +551,7 @@
           </div>
         {/if}
       </div>
-      {#if !sidebarCollapsed}
+      {#if !$sidebarCollapsed}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div
@@ -568,8 +581,8 @@
   {#if sheetOpen}
     <ShortcutSheet onclose={closeShortcutSheet} oncustomize={customizeShortcuts} />
   {/if}
-  {#if settingsOpen}
-    <SettingsPanel initialSection={settingsSection} onclose={() => (settingsOpen = false)} />
+  {#if $settingsPanel.open}
+    <SettingsPanel />
   {/if}
 </div>
 

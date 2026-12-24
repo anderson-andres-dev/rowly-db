@@ -2,6 +2,7 @@
 // (workspace/commands.ts): cada accion recibe datos, los comprueba contra el
 // estado de ESTA ventana y llama al caso de uso que ya posee la operacion.
 // Rust ya valido la forma de la entrada (services/agent_tools.rs).
+import { appActions, type AppWindow } from "$lib/agent/appActions";
 import { AgentActionError, type AgentActionHandler, type AgentKind } from "$lib/agent/bridge";
 import { tableStructure, workspaceContext } from "$lib/agent/context";
 import type { AgentPrompts, RowsRequest, WriteRequest } from "$lib/agent/prompts";
@@ -33,9 +34,12 @@ export interface AgentWorkspace {
   confirmWrite: AgentPrompts["confirmWrite"];
   shareRows: AgentPrompts["shareRows"];
   // Los reportes y explicaciones abiertos.
-  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update">;
+  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update" | "beginUpdate">;
   // El dibujo de los graficos, que se descarga la primera vez.
   loadCharts(): Promise<unknown>;
+  // Manejar la aplicacion. Sin ella (pruebas de otras acciones) no hay vista
+  // que contar.
+  app?: AppWindow;
 }
 
 export interface TableCandidate {
@@ -90,6 +94,7 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
 
   const actions: Record<string, Action> = {
     ...surfaceActions(workspace),
+    ...appActions(workspace),
     get_workspace_context: () => workspaceContext(workspace),
     describe_table({ schema, table }: { schema?: string; table: string }) {
       const explorer = connected();

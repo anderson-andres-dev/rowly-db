@@ -30,7 +30,7 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     showResult: vi.fn(async () => {}),
     confirmWrite: vi.fn(),
     shareRows: vi.fn(),
-    surfaces: { lexical: () => STANDARD_LEXICAL, find: vi.fn(), create: vi.fn(), update: vi.fn() },
+    surfaces: { lexical: () => STANDARD_LEXICAL, find: vi.fn(), create: vi.fn(), update: vi.fn(), beginUpdate: vi.fn() },
     loadCharts: vi.fn(async () => {}),
   };
   const run = createAgentActions({

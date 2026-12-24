@@ -78,3 +78,22 @@ it("un dibujo va como imagen, quieto y con los colores claros", async () => {
   expect(page.querySelector(".note")!.textContent).toBe("Ejemplo simulado");
   }
 });
+
+it("un chart va como imagen SVG, en la reticula y con su ancho", async () => {
+  const content = {
+    ...reportContent(),
+    nodes: [
+      { id: "mix", type: "chart", kind: "donut", label: "Partes", dataset: "clients", fields: { category: "name", value: "total" }, width: "half" },
+      { id: "rank", type: "chart", kind: "horizontalBar", label: "Ranking", dataset: "clients", fields: { category: "name", value: "total" }, width: "half" },
+    ],
+  };
+  const { page } = read(reportPage(await surfaceOf("report", content), context).body);
+  expect([...page.querySelectorAll(".grid section")].map((section) => section.getAttribute("style"))).toEqual(["grid-column:span 6", "grid-column:span 6"]);
+  for (const image of page.querySelectorAll("img")) {
+    const svg = decodeURIComponent(image.getAttribute("src")!);
+    expect(svg).toMatch(/^data:image\/svg\+xml,<svg/);
+    expect(svg).not.toContain("<script");
+    expect(image.getAttribute("alt")).toContain("1.954");
+  }
+  expect(page.querySelectorAll("img")).toHaveLength(2);
+});

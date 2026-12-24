@@ -4,6 +4,7 @@ import {
 	THEME_FAMILIES,
 	resolveScheme,
 	themeVariant,
+	chartPalettes,
 	type ShellPalette,
 	type EditorPalette,
 	type ThemeFamily,
@@ -137,6 +138,12 @@ export const shellPalette: Readable<ShellPalette> = derived(
 export const editorPalette: Readable<EditorPalette> = derived(
 	[themeChoice, effectiveScheme],
 	([$themeChoice, $effectiveScheme]) => themeVariant($themeChoice.family, $effectiveScheme).editor
+);
+
+// Los colores de las series de un grafico, en orden fijo.
+export const chartPalette: Readable<string[]> = derived(
+	[themeChoice, effectiveScheme],
+	([$themeChoice, $effectiveScheme]) => chartPalettes[$themeChoice.family][$effectiveScheme] ?? chartPalettes[$themeChoice.family].dark
 );
 
 // --- efecto secundario ------------------------------------------------

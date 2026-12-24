@@ -5,12 +5,17 @@
 // se carga. Los colores son siempre los claros: es papel.
 import type { translate } from "$lib/i18n";
 import { highlightSql } from "$lib/editor/highlight";
-import { palettes, type EditorPalette, type ShellPalette } from "$lib/theming/palettes";
+import { chartPalettes, palettes, type EditorPalette, type ShellPalette } from "$lib/theming/palettes";
+// Se importa solo al exportar: ECharts sigue fuera del arranque.
+import { drawChart } from "./charts/render";
+import { chartHeight, defaultWidth } from "./charts/catalog";
+import { describeChart } from "./charts/describe";
 import { measure, partsOf, points, ranking, TOP } from "./data";
 import { DRAWING_COLORS, drawingMarkup } from "./drawing";
+import { layout } from "./layout";
 import { formatNumber, rowsLabel, variation, variationText, withUnit } from "./labels";
 import { monthName, shiftMonth } from "./periods";
-import type { CategoryNode, FiguresNode, IdeaIcon, LineChartNode, MetricNode, SurfaceNode } from "./schema";
+import type { CategoryNode, ChartNode, FiguresNode, IdeaIcon, LineChartNode, MetricNode, SurfaceNode } from "./schema";
 import { isEmpty, isSaved, monthParameter, previousOf, type Surface } from "./surfaces";
 
 export interface ExportContext {
@@ -31,6 +36,9 @@ export interface Page {
 }
 
 const PAPER: { shell: ShellPalette; editor: EditorPalette } = palettes.rowly.light!;
+// El ancho de la hoja sin sus margenes.
+const SHEET = 936;
+const GUTTER = 32;
 const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const [CHART_WIDTH, CHART_HEIGHT] = [960, 220];
 const STEP_COLORS = [PAPER.editor.function, PAPER.editor.keyword, PAPER.editor.string, PAPER.shell.accent, PAPER.editor.number];
@@ -131,6 +139,30 @@ function trend(node: LineChartNode, surface: Surface, { locale, chart }: ExportC
   return image(svg, spoken.join(", "), CHART_WIDTH);
 }
 
+function chartPiece(node: ChartNode, surface: Surface, { locale, t }: ExportContext, span: number): string {
+  const data = surface.data[node.dataset];
+  const room = Math.round((SHEET - GUTTER * 11 / 12) * (span / 12));
+  const height = chartHeight(node.kind, data, node);
+  const drawn = drawChart(
+    {
+      node,
+      data,
+      palette: { ...PAPER.shell, surfaceContent: "#ffffff" },
+      colors: chartPalettes.rowly.light!,
+      font: FONT,
+      locale,
+      t,
+      month: node.parameter ? surface.values[node.parameter] : null,
+      pickable: false,
+      still: true,
+    },
+    room,
+    height,
+  );
+  if ("note" in drawn) return `<p>${escapeHtml(t(`charts.${drawn.note}`))}</p>`;
+  return image(drawn.svg, describeChart(node, data, node.label, locale), room);
+}
+
 // Quieto: una imagen no espera a que termine una animacion para imprimirse.
 function drawing(svg: string, alt: string, t: ExportContext["t"]): string {
   const drawn = drawingMarkup(svg);
@@ -147,19 +179,26 @@ function drawing(svg: string, alt: string, t: ExportContext["t"]): string {
   return image(still, alt, drawn.width);
 }
 
-function piece(node: SurfaceNode, surface: Surface, context: ExportContext): string {
+function piece(node: SurfaceNode, surface: Surface, context: ExportContext, span = 12): string {
   const { t, locale } = context;
   switch (node.type) {
     case "metric":
       return metric(node, surface, context);
     case "figures":
       return figures(node, surface, context);
+    case "chart":
     case "barList":
     case "stackedBar":
     case "lineChart":
       return (
         label(withUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit)) +
-        (node.type === "lineChart" ? trend(node, surface, context) : node.type === "barList" ? rank(node, surface, context) : parts(node, surface, context))
+        (node.type === "chart"
+          ? chartPiece(node, surface, context, span)
+          : node.type === "lineChart"
+            ? trend(node, surface, context)
+            : node.type === "barList"
+              ? rank(node, surface, context)
+              : parts(node, surface, context))
       );
     case "drawing":
       return drawing(node.svg, node.alt, t);
@@ -203,7 +242,7 @@ const STYLE = `
 .figures{display:flex;flex-wrap:wrap;gap:16px 40px}
 .figures dt{color:${shell.textSecondary};font-size:12px}
 .figures dd{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.pair{display:grid;grid-template-columns:3fr 2fr;gap:0 48px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0 ${GUTTER}px}
 .rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;margin-bottom:10px;break-inside:avoid}
 .rank span,.legend span{overflow-wrap:anywhere}
 .rank b,.legend b{font-weight:400;font-variant-numeric:tabular-nums}
@@ -226,33 +265,23 @@ const STYLE = `
 .query dd{font-family:ui-monospace,'JetBrains Mono',Consolas,monospace;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
 .s-kw{color:${editor.keyword}}.s-str{color:${editor.string}}.s-num{color:${editor.number}}.s-com{color:${editor.comment}}
 .note{margin-top:16px!important;text-align:center}
-@media (max-width:640px){.pair{display:block}.page{padding:24px 16px}}
+@media (max-width:640px){.grid{display:block}.page{padding:24px 16px}}
 @media print{.page summary{list-style:none}.page{max-width:none;padding:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 `;
 
 export function reportPage(surface: Surface, context: ExportContext): Page {
   const { definition } = surface;
   const { t, locale } = context;
-  const section = (node: SurfaceNode) => `<section>${piece(node, surface, context)}${provenance(node, surface, t)}</section>`;
+  const section = (node: SurfaceNode, span = 12) =>
+    `<section${span === 12 ? "" : ` style="grid-column:span ${span}"`}>${piece(node, surface, context, span)}${provenance(node, surface, t)}</section>`;
   let body = "";
   if (isEmpty(surface)) body = `<p>${escapeHtml((definition.kind === "report" && definition.empty) || t("report.empty"))}</p>`;
-  else if (definition.kind === "explanation") body = definition.nodes.map(section).join("");
+  else if (definition.kind === "explanation") body = definition.nodes.map((node) => section(node)).join("");
   else {
     const top = definition.nodes.filter((node) => node.type === "metric" || node.type === "figures");
-    if (top.length > 0) body += `<div class="lead">${top.map(section).join("")}</div>`;
-    let pair: SurfaceNode[] = [];
-    const flush = () => {
-      if (pair.length > 0) body += pair.length === 2 ? `<div class="pair">${pair.map(section).join("")}</div>` : section(pair[0]);
-      pair = [];
-    };
-    for (const node of definition.nodes) {
-      if (node.type === "metric" || node.type === "figures") continue;
-      const small = node.type === "barList" || node.type === "stackedBar";
-      if (!small || pair.length === 2) flush();
-      if (small) pair.push(node);
-      else body += section(node);
-    }
-    flush();
+    if (top.length > 0) body += `<div class="lead">${top.map((node) => section(node)).join("")}</div>`;
+    // La misma reticula que en pantalla.
+    body += `<div class="grid">${layout(definition.nodes).map(({ node, span }) => section(node!, span)).join("")}</div>`;
   }
   // Fuera de la app el año no se sobreentiende.
   const chosen = (definition.kind === "report" ? definition.parameters : []).flatMap((item) => {

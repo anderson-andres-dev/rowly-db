@@ -3,6 +3,7 @@
 // pueda corregir.
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { AgentActionError } from "$lib/agent/bridge";
+import { chartGuide } from "$lib/report/charts/guide";
 import { DRAWING_GUIDE } from "$lib/report/drawing";
 import type { SurfaceDefinition } from "$lib/report/schema";
 import { Interrupted, ReadFailed, isEmpty, type Surface } from "$lib/report/surfaces";
@@ -20,7 +21,7 @@ function agentError(error: unknown): unknown {
   if (error instanceof Interrupted) {
     return error.reason === "replaced"
       ? new AgentActionError("conflict", "The user changed the report meanwhile. Read it again with get_report.", true)
-      : new AgentActionError("cancelled", "The user stopped it. Do not try again unless they ask.");
+      : new AgentActionError("cancelled", "The user stopped it. Do not try again unless they ask; then call begin_update first.");
   }
   return error;
 }
@@ -47,6 +48,8 @@ function summary(surface: Surface) {
     ...(isEmpty(surface) ? { empty: true, hint: "No data for these values: the user sees an empty state." } : {}),
   };
 }
+
+const needsCharts = (definition: SurfaceDefinition) => definition.nodes.some((node) => node.type === "lineChart" || node.type === "chart");
 
 const flat = (sql: string) => sql.replace(/\s+/g, " ").trim();
 
@@ -91,13 +94,23 @@ export function surfaceActions(workspace: AgentWorkspace) {
     return sources;
   }
 
+  // El reporte sobre el que se puede empezar a cambiar.
+  function editable(id: string, baseRevision: number): Surface {
+    const current = surface(id);
+    if (current.busy?.what === "create") throw new AgentActionError("not_ready", "It is still being created.", true);
+    if (current.busy?.what === "agent") throw new AgentActionError("busy", "Another change is running. Wait for it.", true);
+    if (current.revision !== baseRevision) {
+      throw new AgentActionError("conflict", `It is at revision ${current.revision}. Read it again with get_report.`, true, { revision: current.revision });
+    }
+    return current;
+  }
+
   return {
     create_report: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
         if (!workspace.explorer()) throw new AgentActionError("no_connection", "This window has no database connection.", true);
         const report = readDefinition("report", definition, surfaces.lexical());
-        const charts = report.nodes.some((node) => node.type === "lineChart");
-        const created = await surfaces.create(report, { signal, prepare: charts ? workspace.loadCharts : undefined });
+        const created = await surfaces.create(report, { signal, prepare: needsCharts(report) ? workspace.loadCharts : undefined });
         return { status: "created", ...summary(created) };
       }),
     create_explanation: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
@@ -122,20 +135,23 @@ export function surfaceActions(workspace: AgentWorkspace) {
           : undefined;
       return { surfaceId, revision, definition, ...(visible ? { values: visible, compare } : {}), selectedNode: selected };
     },
+    begin_update({ surfaceId, baseRevision, nodes = [] }: { surfaceId: string; baseRevision: number; nodes?: string[] }) {
+      const { revision } = editable(surfaceId, baseRevision);
+      surfaces.beginUpdate(surfaceId, nodes);
+      return { status: "started", surfaceId, revision };
+    },
     update_report: (
       { surfaceId, baseRevision, operations }: { surfaceId: string; baseRevision: number; operations: unknown[] },
       signal: AbortSignal,
     ) =>
       translated(async () => {
-        const current = surface(surfaceId);
-        if (current.busy?.what === "create") throw new AgentActionError("not_ready", "It is still being created.", true);
-        if (current.busy?.what === "agent") throw new AgentActionError("busy", "Another change is running. Wait for it.", true);
-        if (current.busy?.what === "values") throw new AgentActionError("busy", "The user is changing its month or filters. Wait and read it again.", true);
-        if (current.revision !== baseRevision) {
-          throw new AgentActionError("conflict", `It is at revision ${current.revision}. Read it again with get_report.`, true, { revision: current.revision });
+        if (editable(surfaceId, baseRevision).busy?.what === "values") {
+          throw new AgentActionError("busy", "The user is changing its month or filters. Wait and read it again.", true);
         }
-        return { status: "updated", ...summary(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf })) };
+        const prepare = (definition: SurfaceDefinition) => (needsCharts(definition) ? workspace.loadCharts() : undefined);
+        return { status: "updated", ...summary(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf, prepare })) };
       }),
+    get_chart_catalog: ({ subject }: { subject: string }) => chartGuide(subject),
     get_drawing_guide: () => DRAWING_GUIDE,
   };
 }
