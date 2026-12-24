@@ -59,7 +59,7 @@ El servicio acepta un origen `manual` o `agent`, pero no crea dos caminos. El or
 
 1. Se realizan las validaciones y la clasificación.
 2. Rust crea una solicitud pendiente y muestra el diálogo en la ventana vinculada.
-3. El diálogo muestra SQL exacto, conexión, entorno, clase de operación, alcance, timeout, límites y datos que podrían salir.
+3. El diálogo muestra alcance, conexión, entorno y SQL exacto. El plazo aparece en los últimos 30 segundos.
 4. Si el usuario cancela, la solicitud termina sin ejecutar.
 5. Si confirma, Rust crea y canjea una aprobación de un solo uso contra la solicitud guardada.
 6. El servicio vuelve a validar contexto, ticket y SQL antes de ejecutar.

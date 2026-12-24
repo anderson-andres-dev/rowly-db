@@ -82,22 +82,38 @@
   gap: var(--space-2);
 }
 
-/* Lo que hay que saber antes de decidir: nombre y valor, sin adornos. */
-.review-dialog .review-facts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px var(--space-4);
+/* Donde ocurre: la conexion y su entorno. */
+.review-dialog .review-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
+  color: var(--text-secondary);
   font-size: 0.8125rem;
 }
 
-.review-dialog .review-facts dt {
+/* El detalle, para quien lo quiera ver. */
+.review-dialog .review-more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.review-dialog .review-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+.review-dialog .review-more:hover {
+  color: var(--text-primary);
+}
+
+.review-dialog .review-more:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .review-sql {

@@ -96,6 +96,10 @@
     return null;
   }
 
+  // Lo que propone el agente ya se vio en la grilla: su SQL queda a un clic.
+  let sqlOpen = $state(false);
+  const sqlShown = $derived(!proposal || sqlOpen);
+
   // Cada intento fallido "golpea": el aviso de error se sacude y la
   // sentencia culpable destella y queda a la vista. Asi un reintento que
   // choca con el mismo error se nota, sin que el modal parpadee.
@@ -106,6 +110,8 @@
   $effect(() => {
     if (!error || error === lastError) return;
     lastError = error;
+    // La sentencia que fallo tiene que verse.
+    sqlOpen = true;
     attempt += 1;
     void tick().then(() => {
       codeBox?.querySelector("li.failed")?.scrollIntoView({ block: "nearest" });
@@ -143,6 +149,7 @@
 <dialog
   class="review-dialog changes-dialog"
   class:production
+  class:compact={!sqlShown}
   tabindex="-1"
   aria-labelledby="changes-preview-title"
   bind:this={dialog}
@@ -160,31 +167,38 @@
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} strokeWidth={2.25} /></span>
     <div class="review-heading-content">
-      <h2 id="changes-preview-title">{proposal ? $t("agent.write.title", { agent: AGENT_NAMES[proposal.agent] }) : $t("results.changes.title")}</h2>
-      <div class="summary">
-        {#each summary as item (item.tone)}
-          {@const label = $t(item.count === 1 ? item.one : item.many, { count: item.count })}
-          <span class={`kind ${item.tone}`} use:tooltip={label} aria-label={label}>
-            {item.keyword}<span class="count" aria-hidden="true">{item.count}</span>
-          </span>
-        {/each}
-      </div>
+      <h2 id="changes-preview-title">{proposal ? $t("agent.proposal.title", { agent: AGENT_NAMES[proposal.agent] }) : $t("results.changes.title")}</h2>
+      {#if proposal}
+        <p class="review-heading-summary">
+          {summary.map((item) => $t(item.count === 1 ? item.one : item.many, { count: item.count })).join(", ")}
+        </p>
+      {:else}
+        <div class="summary">
+          {#each summary as item (item.tone)}
+            {@const label = $t(item.count === 1 ? item.one : item.many, { count: item.count })}
+            <span class={`kind ${item.tone}`} use:tooltip={label} aria-label={label}>
+              {item.keyword}<span class="count" aria-hidden="true">{item.count}</span>
+            </span>
+          {/each}
+        </div>
+      {/if}
+      {#if proposal?.profile}
+        <p class="review-place">
+          {proposal.profile.name}
+          {#if proposal.profile.environment}<EnvironmentBadge environment={proposal.profile.environment} />{/if}
+        </p>
+      {/if}
     </div>
   </header>
 
-  {#if proposal?.profile}
-    <dl class="review-facts">
-      <dt>{$t("agent.connection")}</dt>
-      <dd>
-        {proposal.profile.name}
-        {#if proposal.profile.environment}<EnvironmentBadge environment={proposal.profile.environment} />{/if}
-      </dd>
-    </dl>
-  {/if}
-
   <!-- Una fila por linea: el numero en su propia columna (no seleccionable)
        y el codigo resaltado al lado. -->
-  <div class="code" role="region" aria-label={$t("results.changes.sql")} bind:this={codeBox}>
+  {#if proposal}
+    <button type="button" class="review-more" aria-expanded={sqlShown} onclick={() => (sqlOpen = !sqlOpen)}>
+      {$t(sqlShown ? "agent.proposal.hideSql" : "agent.proposal.showSql")}
+    </button>
+  {/if}
+  <div class="code" hidden={!sqlShown} role="region" aria-label={$t("results.changes.sql")} bind:this={codeBox}>
     {#key attempt}
       <ol>
         {#each lines as line, index (index)}
@@ -230,6 +244,10 @@
 <style>
   .changes-dialog {
     width: min(46rem, calc(100vw - 2rem));
+  }
+
+  .changes-dialog.compact {
+    width: min(26rem, calc(100vw - 2rem));
   }
 
   .summary {
