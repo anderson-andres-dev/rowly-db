@@ -1402,6 +1402,7 @@
           "app/src-tauri/src/commands/agent.rs",
           "app/src/lib/agent/",
           "app/src/lib/data/",
+          "app/src/lib/shellControls.ts",
           "app/src/lib/components/results/DataTrail.svelte",
           "app/src/lib/components/AgentPicker.svelte",
           "app/src/lib/components/AgentLogo.svelte",
@@ -1486,6 +1487,7 @@
         },
         "entry": [
           "app/src/lib/components/SettingsPanel.svelte",
+          "app/src/lib/stores/settingsPanel.ts",
           "app/src/lib/theming/",
           "app/src/lib/iconOptics.ts",
           "app/src/lib/motion.ts",

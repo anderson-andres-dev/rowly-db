@@ -70,7 +70,7 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Domain: `backend`
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
-- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/shellControls.ts`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
 - Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/dataActions.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
@@ -415,7 +415,7 @@ Settings panel, themes, icons and motion.
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento
 - Terms (en): settings, preferences, theme, dark, light, palette, motion, animations
-- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/styles/`
+- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/styles/`
 - Tests: `app/src/lib/motion.dom.test.ts`, `app/src/lib/onePerFrame.test.ts`, `app/src/lib/theming/codemirrorTheme.test.ts`, `app/src/lib/theming/palettes.test.ts`
 - Related: [`ui-components`](#ui-components), [`i18n`](#i18n)
 
