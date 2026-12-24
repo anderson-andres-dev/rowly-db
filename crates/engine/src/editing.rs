@@ -234,9 +234,19 @@ pub struct RowUpdate {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RowDelete {
+    pub key: Vec<ColumnValue>,
+    /// Lo que mostraba la grilla en el resto de la fila: si otra sesion la
+    /// cambio, ya no es la fila que se decidio borrar.
+    #[serde(default)]
+    pub was: Vec<ColumnValue>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResultChanges {
     #[serde(default)]
-    pub deletes: Vec<Vec<ColumnValue>>,
+    pub deletes: Vec<RowDelete>,
     #[serde(default)]
     pub updates: Vec<RowUpdate>,
     #[serde(default)]
@@ -272,10 +282,10 @@ pub fn build_change_statements(
     };
     let mut statements = Vec::new();
 
-    for key in &changes.deletes {
+    for row in &changes.deletes {
         statements.push(format!(
             "DELETE\nFROM {target}\nWHERE {};",
-            where_clause(dialect, backslash_escapes, key)
+            where_clause(dialect, backslash_escapes, &unchanged(&row.key, &row.was))
         ));
     }
 
@@ -300,12 +310,7 @@ pub fn build_change_statements(
             where_clause(
                 dialect,
                 backslash_escapes,
-                &update
-                    .key
-                    .iter()
-                    .chain(update.was.iter().filter(|item| is_comparable(item)))
-                    .cloned()
-                    .collect::<Vec<_>>()
+                &unchanged(&update.key, &update.was)
             )
         ));
     }
@@ -337,6 +342,14 @@ pub fn build_change_statements(
     }
 
     statements
+}
+
+/// La clave y lo que mostraba la grilla, de lo que se compara con exactitud.
+fn unchanged(key: &[ColumnValue], was: &[ColumnValue]) -> Vec<ColumnValue> {
+    key.iter()
+        .chain(was.iter().filter(|item| is_comparable(item)))
+        .cloned()
+        .collect()
 }
 
 fn where_clause(dialect: Dialect, backslash_escapes: bool, key: &[ColumnValue]) -> String {
@@ -671,7 +684,14 @@ mod tests {
     #[test]
     fn genera_delete_update_insert_en_orden() {
         let changes = ResultChanges {
-            deletes: vec![vec![value("pinc_codi", "int", CellValue::Text("7".into()))]],
+            deletes: vec![RowDelete {
+                key: vec![value("pinc_codi", "int", CellValue::Text("7".into()))],
+                was: vec![
+                    value("pinc_orig", "varchar(10)", CellValue::Null),
+                    // Un flotante no se compara: el texto no es su valor exacto.
+                    value("peso", "double", CellValue::Text("0.1".into())),
+                ],
+            }],
             updates: vec![RowUpdate {
                 was: Vec::new(),
                 key: vec![value("pinc_codi", "int", CellValue::Text("24".into()))],
@@ -690,7 +710,8 @@ mod tests {
         assert_eq!(
             build_change_statements(MYSQL, true, Some("core"), "incidents", &changes),
             vec![
-                "DELETE\nFROM core.incidents\nWHERE pinc_codi = 7;".to_string(),
+                "DELETE\nFROM core.incidents\nWHERE pinc_codi = 7 AND pinc_orig IS NULL;"
+                    .to_string(),
                 "UPDATE core.incidents\nSET pinc_seve = 'error'\nWHERE pinc_codi = 24;".to_string(),
                 "INSERT INTO core.incidents (pinc_orig, pinc_seve)\nVALUES (NULL, 'o''hara');"
                     .to_string(),

@@ -415,6 +415,8 @@
   // A la celda que hay que corregir, con el foco en ella.
   export async function goToCell(row: number, col: number) {
     const at = { minRow: row, maxRow: row, minCol: col, maxCol: col };
+    // Recien recargado, la grilla tarda unos cuadros en volver a montarse.
+    for (let frame = 0; !grid && frame < 30; frame++) await new Promise(requestAnimationFrame);
     await grid?.reveal(at);
     grid?.flash(at);
     grid?.goToCell(row, col);

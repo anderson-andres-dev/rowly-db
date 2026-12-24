@@ -1,5 +1,7 @@
 // Las acciones del agente sobre las filas de una grilla. Lo que hacen es de
 // lib/data/liveData.ts; aqui se cuenta, sin una sola fila.
+import { get } from "svelte/store";
+import { t } from "$lib/i18n";
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { AgentActionError, type AgentKind } from "$lib/agent/bridge";
 import type { EditRequest, LiveData } from "$lib/data/liveData";
@@ -40,7 +42,7 @@ export function dataActions(workspace: AgentWorkspace) {
       };
       // No se puede aplicar todavia: que pregunte ya, sin esperar.
       if (missing.length > 0) {
-        return { status: "incomplete", ...drafted, missing, hint: "The new row is in the grid. Ask the user for those required values." };
+        return { status: "incomplete", ...drafted, missing, hint: `The new row is in the grid. In one plain sentence, say what is missing in everyday words (what each column means, not its name) and that they can tell you or press «${get(t)("data.complete")}» over the grid. No question form.` };
       }
       // Falta otra parte del mismo pedido: el usuario decide una sola vez.
       if (more) return { status: "drafted", ...drafted, hint: "Send the next part now. The last one, without more, waits for the user." };

@@ -11,6 +11,7 @@
   import TerminalSession from "$lib/components/TerminalSession.svelte";
   import TabOutline from "$lib/components/TabOutline.svelte";
   import MosaicArea from "$lib/components/MosaicArea.svelte";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
   import { choose, emptyGroups, groupTabs, mergeGroup, moveTab, normalizeGroups, type TabGroups } from "$lib/workspace/tabGroups";
@@ -39,7 +40,7 @@
     quiet?: boolean;
   } = $props();
 
-  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; task: SessionTask };
+  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; asksFolder?: boolean; task: SessionTask };
   let sessions = $state<Session[]>([]);
   let layout = $state<TabGroups>(emptyGroups("t0"));
   let root: HTMLDivElement;
@@ -108,9 +109,14 @@
   function sessionConnection(key: string): AgentConnection {
     return {
       ...agentConnection,
-      handle(action, args, signal, agent) {
+      async handle(action, args, signal, agent) {
         if (action === "show_terminal" && !visible && keys.includes(key)) layout = choose(layout, key);
-        return agentConnection.handle(action, args, signal, agent);
+        attending.set(key, (attending.get(key) ?? 0) + 1);
+        try {
+          return await agentConnection.handle(action, args, signal, agent);
+        } finally {
+          attending.set(key, attending.get(key)! - 1);
+        }
       },
     };
   }
@@ -168,7 +174,18 @@
     sessions = sessions.map(s => !s.closing && layout.member[s.key] === group ? moved[index++] : s);
   }
 
+  // Lo cierra el usuario: con el agente trabajando se pregunta, porque lo que
+  // hacia se pierde.
+  let interrupting = $state<string | null>(null);
+  // Peticiones suyas que Rowly atiende ahora mismo, por sesion.
+  const attending = new Map<string, number>();
+  function requestClose(key: string) {
+    if (views[key]?.working() || (attending.get(key) ?? 0) > 0) interrupting = key;
+    else close(key);
+  }
+
   function close(key: string) {
+    if (interrupting === key) interrupting = null;
     const session = open.find(s => s.key === key);
     if (!session) return;
     const group = layout.member[key];
@@ -263,7 +280,7 @@
     });
     const cleanupSessions = registerCommands("global", {
       "new-terminal-session": () => focused() && (add(), true),
-      "close-terminal-session": () => focused() && !!active && (close(active), true),
+      "close-terminal-session": () => focused() && !!active && (requestClose(active), true),
     });
     return () => { cleanupTabs(); cleanup(); cleanupSessions(); };
   });
@@ -312,7 +329,7 @@
                     {#if "agent" in session.task}<Bot size={12} aria-hidden="true" />{:else}<span class="prompt" aria-hidden="true">&gt;_</span>{/if}<span>{session.label}</span>
                   </button>
                 {/if}
-                <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: session.label })} onclick={() => close(session.key)}>
+                <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: session.label })} onclick={() => requestClose(session.key)}>
                   <X size={11} aria-hidden="true" />
                 </button>
               </div>
@@ -334,6 +351,9 @@
             <ArrowLeft size={14} aria-hidden="true" />
           </button>
         </div>
+        {#each open.filter((item) => item.key === layout.selected[group] && item.asksFolder && "agent" in item.task) as item (item.key)}
+          <p class="folder-hint" role="status">{$t("agent.asksFolder", { agent: "agent" in item.task ? AGENT_NAMES[item.task.agent] : "" })}</p>
+        {/each}
         <div class="sessions-body" style:background={$editorPalette.background} bind:this={bodies[group]}></div>
       </div>
     {/snippet}
@@ -350,9 +370,21 @@
       <TerminalSession bind:this={views[session.key]}
         visible={visible && !session.closing && layout.selected[layout.member[session.key]] === session.key}
         focused={visible && !quiet && active === session.key} {profileId} task={session.task} connection={sessionConnection(session.key)}
-        oninfo={(info) => { session.info = info; runningSince.set(session.key, Date.now()); }} onexit={(code) => ended(session, code)} {onerror} />
+        oninfo={(info) => { session.info = info; runningSince.set(session.key, Date.now()); }} onexit={(code) => ended(session, code)} {onerror} onasksfolder={(asking) => (session.asksFolder = asking)} />
     </div>
   {/each}
+  {#if interrupting}
+    {@const session = open.find((item) => item.key === interrupting)}
+    {#if session && "agent" in session.task}
+      <ConfirmDialog
+        title={$t("agent.interrupt.title", { agent: AGENT_NAMES[session.task.agent] })}
+        message={$t("agent.interrupt.message")}
+        confirmLabel={$t("common.close")}
+        onconfirm={() => interrupting && close(interrupting)}
+        oncancel={() => { interrupting = null; focus(); }}
+      />
+    {/if}
+  {/if}
 </div>
 
 <style>
@@ -384,6 +416,15 @@
     background: var(--surface);
     color: var(--text-primary);
     font: inherit;
+  }
+
+  .folder-hint {
+    flex: none;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-content);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
   }
 
   .strip-button {

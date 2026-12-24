@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { locale, t } from "$lib/i18n";
+  import { locale, numberFormat, t } from "$lib/i18n";
   import type { mountChart } from "$lib/report/chart";
   import { chartHeight } from "$lib/report/charts/catalog";
   import { describeChart } from "$lib/report/charts/describe";
@@ -23,6 +23,8 @@
   let note = $state<Note | null>(null);
   // El que pide el dibujo, si depende del ancho.
   let fitted = $state<number | null>(null);
+  // Lo que no cupo, para que nadie lea el dibujo como el total.
+  let shown = $state<[number, number] | null>(null);
   let chart: ReturnType<typeof mountChart> | null = null;
 
   const height = $derived(chartHeight(node.kind, data, node));
@@ -39,13 +41,17 @@
     pickable: node.parameter !== undefined,
     still: reduced(),
   });
+  const partial = $derived(shown ? $t("charts.shown", { shown: $numberFormat.format(shown[0]), total: $numberFormat.format(shown[1]) }) : null);
   const spoken = $derived(note ? `${label}: ${$t(`charts.${note}`)}` : describeChart(node, data, label, $locale));
 
   onMount(() => {
     let gone = false;
     void import("$lib/report/chart").then((module) => {
       if (gone || !host) return;
-      chart = module.mountChart(host, input, (picked) => onmonth(picked), (found) => (note = found), (found) => (fitted = found));
+      chart = module.mountChart(host, input, (picked) => onmonth(picked), (found) => (note = found), (built) => {
+        fitted = built.height ?? null;
+        shown = built.shown ?? null;
+      });
     });
     return () => {
       gone = true;
@@ -76,6 +82,7 @@
   <div class="canvas" class:hidden={note !== null} bind:this={host}></div>
   {#if note}<span class="note">{$t(`charts.${note}`)}</span>{/if}
 </div>
+{#if partial}<p class="partial">{partial}</p>{/if}
 
 <style>
   .chart {
@@ -91,6 +98,12 @@
 
   .canvas.hidden {
     visibility: hidden;
+  }
+
+  .partial {
+    margin: var(--space-1) 0 0;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
   }
 
   .note {

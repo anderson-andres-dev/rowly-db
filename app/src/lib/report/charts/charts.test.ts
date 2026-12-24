@@ -264,6 +264,30 @@ describe("grupos y escalas", () => {
     }
   });
 
+  it("la cascada suma todos los pasos, y los que no caben van en Otros", () => {
+    const rows = Array.from({ length: 30 }, (_, at) => [`p${at}`, "10"]);
+    const node: ChartNode = { id: "w", type: "chart", kind: "waterfall", label: "w", dataset: "d", fields: { x: "p", value: "v" } };
+    const built = buildChart({ ...input(node, { columns: ["p", "v"], rows, total: 30, truncated: false }), width: 900, height: 300 }) as any;
+    expect(built.option.xAxis.data.slice(-2)).toEqual(["Otros", "Total"]);
+    expect(built.option.series[0].data.at(-1)).toEqual([16, 0, 300]);
+    expect(built.shown).toBeUndefined();
+  });
+
+  it("lo que un grafico recorta se dice, y con todo a la vista no se dice nada", () => {
+    const rows = Array.from({ length: 35 }, (_, at) => [`c${at}`, `${at + 1}`, "5"]);
+    const data: Dataset = { columns: ["c", "v", "w"], rows, total: 35, truncated: false };
+    const shown = (kind: ChartKind, fields: ChartNode["fields"], from = data) =>
+      (buildChart({ ...input({ id: "k", type: "chart", kind, label: "k", dataset: "d", fields }, from), width: 900, height: 300 }) as { shown?: [number, number] }).shown;
+    expect(shown("divergingBar", { category: "c", value: "v" })).toEqual([20, 35]);
+    expect(shown("slope", { category: "c", value: "v", value2: "w" })).toEqual([10, 35]);
+    expect(shown("funnel", { category: "c", value: "v" })).toEqual([8, 35]);
+    expect(shown("histogram", { x: "c", value: "v" })).toBeUndefined();
+    for (const kind of CHART_KINDS) {
+      const built = buildChart({ ...input(sampleNode(kind), SAMPLES[kind][1]), width: 900, height: 400 });
+      expect("shown" in built ? built.shown : undefined, kind).toBeUndefined();
+    }
+  });
+
   it("un extremo no aplasta la escala y la leyenda dice que hay mas", () => {
     expect(scaleCap([10, 11, 12, 13, 14, 15, 5000])).toBeLessThan(100);
     expect(scaleCap([10, 20, 30, 40, 50, 60])).toBe(60);

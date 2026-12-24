@@ -493,7 +493,7 @@ export function createLiveData(port: LivePort) {
       else drafts.delete(key);
       patch(key, { proposal: agent, decided: null });
       port.play(key, played(base, next, rows.length));
-      return { changed: touched.length, unchanged, pending: pendingCount(next), missing: missingIn(next, info) };
+      return { changed: touched.length, unchanged, pending: pendingCount(next), missing: [...new Set(missingIn(next, info, rows.length).map(({ name }) => name))] };
     },
 
     // Lo que decide el usuario sobre el borrador. Si vuelve a escribirle al
@@ -546,6 +546,8 @@ export function createLiveData(port: LivePort) {
     proposed: (key: string) => live(key).proposal,
     // El borrador del agente, retocado por el usuario.
     shared: (key: string) => live(key).proposal !== null && !untouched(key),
+    // Lo que puso el agente en un borrador que el usuario tambien toco.
+    byAgent: (key: string) => (live(key).proposal !== null && !untouched(key) ? (authored.get(key) ?? null) : null),
     of: live,
     destroy() {
       for (const stop of stops) stop();
@@ -670,9 +672,9 @@ function touchedRows(before: PendingEdits, after: PendingEdits, rowCount: number
 }
 
 // Obligatorias de las filas nuevas que nadie lleno: hay que preguntarlas.
-function missingIn(edits: PendingEdits, info: ResultEditInfo): string[] {
-  return info.columns.flatMap((column, col) =>
-    column && !column.nullable && edits.inserted.some((values) => values[col].kind === "null") ? [column.name] : [],
+export function missingIn(edits: PendingEdits, info: ResultEditInfo, rowCount: number): { row: number; col: number; name: string }[] {
+  return edits.inserted.flatMap((values, index) =>
+    info.columns.flatMap((column, col) => (column && !column.nullable && !column.generated && values[col].kind === "null" ? [{ row: rowCount + index, col, name: column.name }] : [])),
   );
 }
 

@@ -206,7 +206,8 @@ export interface ColumnValue {
 }
 
 export interface ResultChanges {
-  deletes: ColumnValue[][];
+  // `was`: lo que mostraba la grilla en el resto de la fila.
+  deletes: { key: ColumnValue[]; was: ColumnValue[] }[];
   // `was`: lo que mostraba la grilla en las columnas de `set`.
   updates: { key: ColumnValue[]; set: ColumnValue[]; was: ColumnValue[] }[];
   inserts: ColumnValue[][];
@@ -219,7 +220,10 @@ export function buildChanges(edits: PendingEdits, info: ResultEditInfo, rows: re
   const keyOf = (row: number): ColumnValue[] =>
     info.keyColumns.map((key, i) => ({ column: key, value: originalValue(rows[row][keyIndexes[i]]) }));
 
-  const deletes = [...edits.deleted].sort((a, b) => a - b).map(keyOf);
+  const restOf = (row: number): ColumnValue[] =>
+    info.columns.flatMap((column, col) => (column && !keyIndexes.includes(col) ? [{ column: column.name, value: originalValue(rows[row][col]) }] : []));
+
+  const deletes = [...edits.deleted].sort((a, b) => a - b).map((row) => ({ key: keyOf(row), was: restOf(row) }));
   const updates = [...edits.updates]
     .filter(([row]) => !edits.deleted.has(row))
     .sort(([a], [b]) => a - b)
@@ -259,6 +263,49 @@ export function rowLabels(edits: PendingEdits, info: ResultEditInfo, rows: reado
     deletes: [...edits.deleted].sort((a, b) => a - b).map(label),
     updates: [...edits.updates.keys()].filter((row) => !edits.deleted.has(row)).sort((a, b) => a - b).map(label),
   };
+}
+
+export type Author = "agent" | "user" | "both";
+
+// De quien es cada fila del borrador, en el orden de buildChanges. `added` es
+// lo que puso el agente.
+export function rowAuthors(edits: PendingEdits, added: PendingEdits): Author[] {
+  const inserted = (values: readonly CellValue[]): Author => {
+    if (added.inserted.includes(values)) return "agent";
+    // Una fila suya que el usuario retoco conserva algo de lo que puso.
+    const kept = added.inserted.some((own) => !edits.inserted.includes(own) && own.some((value, col) => value.kind === "text" && sameValue(value, values[col])));
+    return kept ? "both" : "user";
+  };
+  const byRow = (a: number, b: number) => a - b;
+  return [
+    ...[...edits.deleted].sort(byRow).map((row): Author => (added.deleted.has(row) ? "agent" : "user")),
+    ...[...edits.updates.keys()]
+      .filter((row) => !edits.deleted.has(row))
+      .sort(byRow)
+      .map((row): Author => {
+        const cells = [...edits.updates.get(row)!];
+        const own = cells.filter(([col, value]) => {
+          const put = added.updates.get(row)?.get(col);
+          return put !== undefined && sameValue(put, value);
+        }).length;
+        return own === cells.length ? "agent" : own === 0 ? "user" : "both";
+      }),
+    ...edits.inserted.map(inserted),
+  ];
+}
+
+// Cuantas de las filas guardadas ya no estan entre las que se ven.
+export function rowsGone(updates: ResultChanges["updates"], info: ResultEditInfo, rows: readonly QueryRow[]): number {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const at = info.keyColumns.map((key) => info.columns.findIndex((column) => column !== null && same(column.name, key)));
+  const found = new Set(rows.map((row) => JSON.stringify(at.map((col) => row[col]))));
+  return updates.filter(({ key, set }) => {
+    const now = info.keyColumns.map((name) => {
+      const { value } = (set.find((item) => same(item.column, name)) ?? key.find((item) => same(item.column, name)))!;
+      return value.kind === "text" ? value.value : null;
+    });
+    return !found.has(JSON.stringify(now));
+  }).length;
 }
 
 // Lo contrario de lo que se aplico, para devolverlo. Solo ediciones: una fila

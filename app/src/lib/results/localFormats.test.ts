@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { typeProblem } from "./cellTypes";
 import { localValue } from "./localFormats";
 import { EMPTY_EDITS, buildChanges, inverseOf, rowLabels, type EditableColumn, type ResultEditInfo } from "./resultEditing";
@@ -39,6 +39,20 @@ describe("lo que se guarda", () => {
   const column = (name: string, dataType: string, nullable = true): EditableColumn => ({ name, dataType, nullable, isPrimaryKey: name === "id", defaultValue: null, generated: false });
   const info: ResultEditInfo = { target: { schema: "s", table: "clientes" }, columns: [column("id", "int", false), column("cedula", "char(10)", false), column("nombre", "varchar(80)")], keyColumns: ["id"] };
   const rows = [["1", "0102", "Ana"], ["2", "0103", null]];
+
+  it("hoy y ahora, en los idiomas de la app, solo en columnas de fecha", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 4, 9, 5, 7));
+    try {
+      expect(localValue("Hoy", "date")).toBe("2026-12-04");
+      expect(localValue("ahora", "date")).toBe("2026-12-04");
+      expect(localValue("aujourd’hui", "datetime")).toBe("2026-12-04 00:00:00");
+      expect(localValue(" now ", "timestamp without time zone")).toBe("2026-12-04 09:05:07");
+      expect(localValue("hoy", "varchar(20)")).toBe("hoy");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("devolverlo solo vale para ediciones", () => {
     const edits = { ...EMPTY_EDITS, updates: new Map([[1, new Map([[2, { kind: "text" as const, value: "Bea" }]])]]) };

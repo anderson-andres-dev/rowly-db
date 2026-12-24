@@ -1,5 +1,5 @@
 // Como la gente escribe numeros y fechas ("24,99", "$ 1.250,50",
-// "31/12/1990"), a la forma que entiende la base. Solo lo que tiene una unica
+// "31/12/1990", "hoy"), a la forma que entiende la base. Solo lo que tiene una unica
 // lectura: "1.250" o "05/06/2026" se dejan como estan, y cellTypes.ts los
 // marca para que el usuario decida.
 
@@ -10,7 +10,7 @@ const DATED = /^(date|timestamp)/i;
 export function localValue(text: string, dataType: string): string {
   const type = dataType.trim();
   if (FRACTIONAL.test(type) || WHOLE.test(type)) return localNumber(text) ?? text;
-  if (DATED.test(type)) return localDate(text) ?? text;
+  if (DATED.test(type)) return localDate(text) ?? spokenDate(text, /^date$/i.test(type)) ?? text;
   return text;
 }
 
@@ -28,6 +28,20 @@ function localNumber(text: string): string | null {
   // Una sola coma y tres cifras: mil doscientos cincuenta, o uno con veinticinco.
   if (dots === 0 && commas === 1 && fraction!.length === 3) return null;
   return `${whole.startsWith("-") ? "-" : ""}${groups.join("")}${fraction ? `.${fraction}` : ""}`;
+}
+
+// La fecha de hoy y la hora de ahora, dichas en los idiomas de la app.
+const TODAY = /^(hoy|today|hoje|aujourd['’]hui|heute)$/i;
+const NOW = /^(ahora|now|agora|maintenant|jetzt)$/i;
+const two = (value: number) => String(value).padStart(2, "0");
+
+function spokenDate(text: string, dateOnly: boolean): string | null {
+  const word = text.trim();
+  if (!TODAY.test(word) && !NOW.test(word)) return null;
+  const at = new Date();
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  if (dateOnly) return day;
+  return `${day} ${NOW.test(word) ? [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join(":") : "00:00:00"}`;
 }
 
 function localDate(text: string): string | null {

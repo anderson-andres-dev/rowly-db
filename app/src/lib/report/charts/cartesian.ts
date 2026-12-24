@@ -1,6 +1,6 @@
 // Los que viven sobre dos ejes: tiempo, comparacion y ranking.
-import { alpha, amount, axisName, base, categoryAxis, colorOf, compact, gap, gray, grid, inkOn, label, legend, mix, number, percent, ramp, signed, timeLabel, tip, tooltip, truncate, valueAxis, wrapped } from "./base";
-import { niceStep, partList, quantile, records, roleName, tableOf, type Series, type Table } from "./shape";
+import { alpha, amount, axisName, base, categoryAxis, colorOf, compact, cut, gap, gray, grid, inkOn, label, legend, mix, number, percent, ramp, signed, timeLabel, tip, tooltip, truncate, valueAxis, wrapped } from "./base";
+import { cutTable, niceStep, partList, quantile, records, roleName, tableOf, type Series, type Table } from "./shape";
 import type { Builder, ChartView } from "./view";
 
 const blank = (table: { keys: string[]; series: Series[] }) => table.keys.length === 0 || table.series.every((item) => item.values.every((value) => value === null));
@@ -88,6 +88,7 @@ function lines(view: ChartView, step: boolean, area: boolean, stacked: boolean) 
     };
   });
   return {
+    ...cutTable(table),
     months: table.months,
     hit: "point" as const,
     option: {
@@ -111,6 +112,7 @@ export const stream: Builder = (view) => {
   const table = tableOf(view, { by: "x", limit: 400 });
   if (blank(table)) return { note: "empty" };
   return {
+    ...cutTable(table),
     option: {
       ...base(view),
       color: table.series.map((item, index) => colorOf(view, index, item.rest)),
@@ -151,6 +153,7 @@ export const pulse: Builder = (view) => {
   const last = lastIndex(values);
   const color = view.colors[0];
   return {
+    ...cutTable(table),
     months: table.months,
     hit: "point",
     option: {
@@ -221,6 +224,7 @@ function columns(view: ChartView, mode: Bars) {
   }));
   const tooltips = axisTip(view, table);
   return {
+    ...cutTable(table),
     months: table.months,
     hit: "column" as const,
     option: {
@@ -362,7 +366,9 @@ export const divergingBar: Builder = (view) => {
     const sums = merged.get(record.name("category")) ?? [0, 0];
     merged.set(record.name("category"), [sums[0] + (right ?? 0), sums[1] + (left ?? 0)]);
   }
-  const items = [...merged].sort(([, a], [, b]) => b[0] - b[1] - (a[0] - a[1])).slice(0, 20);
+  const all = [...merged].sort(([, a], [, b]) => b[0] - b[1] - (a[0] - a[1]));
+  // Los dos extremos: quien esta mas arriba y quien mas abajo.
+  const items = all.length > 20 ? [...all.slice(0, 10), ...all.slice(-10)] : all;
   if (items.length === 0) return { note: "empty" };
   const names = items.map(([name]) => name);
   const reach = Math.max(1e-9, ...items.flatMap(([, [right, left]]) => [Math.abs(right), Math.abs(left)]));
@@ -381,6 +387,7 @@ export const divergingBar: Builder = (view) => {
     : [{ name: view.node.label, type: "bar", barMaxWidth: 14, data: data(items.map(([, [value]]) => value), (value) => (value < 0 ? down : up), (value) => signed(view, value)) }];
   const low = !!opposite || items.some(([, [value]]) => value < 0);
   return {
+    ...cut(items.length, all.length),
     option: {
       ...base(view),
       grid: grid({ top: opposite ? 32 : 4, right: 8, left: 4 }),
@@ -410,6 +417,7 @@ export const combo: Builder = (view) => {
   const room = view.width / Math.max(1, table.keys.length);
   const marked = view.month === null ? -1 : table.months.indexOf(view.month);
   return {
+    ...cutTable(first),
     months: table.months,
     hit: "column",
     option: {
@@ -476,16 +484,17 @@ export const pareto: Builder = (view) => {
 };
 
 export const waterfall: Builder = (view) => {
-  const steps = records(view)
+  const all = records(view)
     .filter((record) => record.text("x") !== null && record.number("value") !== null)
-    .slice(0, 16)
     .map((record) => ({ name: record.name("x"), value: record.number("value")! }));
-  if (steps.length === 0) return { note: "empty" };
+  if (all.length === 0) return { note: "empty" };
+  // El total es de todos los pasos: los que no caben van juntos.
+  const steps = all.length > 16 ? [...all.slice(0, 15), { name: view.t("report.others"), value: all.slice(15).reduce((total, step) => total + step.value, 0) }] : all;
   let running = 0;
   const blocks = steps.map(({ name, value }) => ({ name, value, from: running, to: (running += value), total: false }));
   blocks.push({ name: view.t("charts.total"), value: running, from: 0, to: running, total: true });
-  const axis = tableOf({ ...view, node: { ...view.node, columns: undefined } }, { by: "x", limit: 16 });
-  const names = blocks.map((block, at) => (block.total ? block.name : (axis.labels[at] ?? block.name)));
+  const axis = tableOf({ ...view, node: { ...view.node, columns: undefined } }, { by: "x", limit: 10_000 });
+  const names = blocks.map((block) => axis.labels[axis.keys.indexOf(block.name)] ?? block.name);
   const color = (block: (typeof blocks)[number]) => (block.total ? view.colors[0] : block.value < 0 ? view.palette.danger : view.palette.success);
   const written = (block: (typeof blocks)[number]) => (block.total ? number(view, block.value) : signed(view, block.value));
   const room = view.width / blocks.length;
@@ -527,16 +536,17 @@ export const waterfall: Builder = (view) => {
 };
 
 export const bullet: Builder = (view) => {
-  const items = records(view)
+  const all = records(view)
     .filter((record) => record.text("category") !== null && record.number("value") !== null)
-    .slice(0, 10)
     .map((record) => ({ name: record.name("category"), value: record.number("value")!, goal: record.number("goal") }));
+  const items = all.slice(0, 10);
   if (items.length === 0) return { note: "empty" };
   const max = Math.max(1e-9, ...items.flatMap((item) => [item.value, item.goal ?? 0]));
   const color = view.colors[0];
   const written = (item: (typeof items)[number]) => (item.goal === null ? number(view, item.value) : `${number(view, item.value)} / ${number(view, item.goal)}`);
   const right = Math.min(150, 16 + Math.max(...items.map((item) => written(item).length)) * 7);
   return {
+    ...cut(items.length, all.length),
     option: {
       ...base(view),
       grid: grid({ top: 4, right }),
@@ -577,10 +587,10 @@ export const bullet: Builder = (view) => {
 };
 
 export const slope: Builder = (view) => {
-  const items = records(view)
+  const every = records(view)
     .filter((record) => record.text("category") !== null && record.number("value") !== null && record.number("value2") !== null)
-    .slice(0, 10)
     .map((record) => ({ name: record.name("category"), before: record.number("value")!, after: record.number("value2")! }));
+  const items = every.slice(0, 10);
   if (items.length === 0) return { note: "empty" };
   const ends = [roleName(view.node, "value"), roleName(view.node, "value2")];
   const side = Math.min(180, Math.max(96, view.width * 0.3));
@@ -596,6 +606,7 @@ export const slope: Builder = (view) => {
   const before = apart(items.map((item) => pixel(item.before)), 14, top, view.height - 6);
   const after = apart(items.map((item) => pixel(item.after)), 14, top, view.height - 6);
   return {
+    ...cut(items.length, every.length),
     option: {
       ...base(view),
       grid: { left: side, right: side, top, bottom },
@@ -642,6 +653,7 @@ export const bump: Builder = (view) => {
   );
   const side = Math.min(150, Math.max(80, view.width * 0.18));
   return {
+    ...cutTable(table),
     option: {
       ...base(view),
       grid: { left: 48, right: side, top: 12, bottom: 24 },
@@ -677,10 +689,10 @@ export const bump: Builder = (view) => {
 // --- Relacion y distribucion -------------------------------------------------
 function points(view: ChartView, bubble: boolean) {
   const limit = bubble ? 200 : 500;
-  const all = records(view)
+  const found = records(view)
     .map((record) => ({ x: record.number("x"), y: record.number("y"), size: record.number("size"), name: record.text("category"), group: view.node.fields?.series ? record.name("series") : "" }))
-    .filter((point) => point.x !== null && point.y !== null && (!bubble || (point.size ?? 0) > 0))
-    .slice(0, limit);
+    .filter((point) => point.x !== null && point.y !== null && (!bubble || (point.size ?? 0) > 0));
+  const all = found.slice(0, limit);
   if (all.length === 0) return { note: "empty" as const };
   const groups = [...new Set(all.map((point) => point.group))].sort((a, b) => a.localeCompare(b, view.locale, { numeric: true }));
   const heavy = [...groups].sort((a, b) => all.filter((point) => point.group === b).length - all.filter((point) => point.group === a).length).slice(0, groups.length > 6 ? 5 : 6);
@@ -707,6 +719,7 @@ function points(view: ChartView, bubble: boolean) {
     };
   });
   return {
+    ...cut(all.length, found.length),
     option: {
       ...base(view),
       grid: grid({ top: many ? 56 : 32, right: 20, bottom: 22 }),
@@ -732,7 +745,7 @@ export const histogram: Builder = (view) => {
   const rows = records(view);
   let buckets: { name: string; count: number }[];
   if (view.node.fields?.x) {
-    buckets = rows.filter((record) => record.text("x") !== null).map((record) => ({ name: record.name("x"), count: record.number("value") ?? 0 })).slice(0, 40);
+    buckets = rows.filter((record) => record.text("x") !== null).map((record) => ({ name: record.name("x"), count: record.number("value") ?? 0 }));
   } else {
     const values = rows.map((record) => record.number("value")).filter((value): value is number => value !== null);
     if (values.length === 0) return { note: "empty" };
@@ -773,7 +786,8 @@ export const boxplot: Builder = (view) => {
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(value);
   }
-  const names = [...groups.keys()].slice(0, 12);
+  const all = [...groups.keys()];
+  const names = all.slice(0, 12);
   if (names.length === 0) return { note: "empty" };
   const outliers: [number, number][] = [];
   const boxes = names.map((name, at) => {
@@ -786,6 +800,7 @@ export const boxplot: Builder = (view) => {
   });
   const color = view.colors[0];
   return {
+    ...cut(names.length, all.length),
     option: {
       ...base(view),
       grid: grid({ top: 16 }),
@@ -811,13 +826,14 @@ export const boxplot: Builder = (view) => {
 };
 
 export const errorRange: Builder = (view) => {
-  const items = records(view)
+  const all = records(view)
     .filter((record) => record.text("category") !== null && record.number("value") !== null)
-    .slice(0, 16)
     .map((record) => ({ name: record.name("category"), value: record.number("value")!, low: record.number("low") ?? record.number("value")!, high: record.number("high") ?? record.number("value")! }));
+  const items = all.slice(0, 16);
   if (items.length === 0) return { note: "empty" };
   const color = view.colors[0];
   return {
+    ...cut(items.length, all.length),
     option: {
       ...base(view),
       grid: grid({ top: 16 }),
@@ -857,10 +873,10 @@ export const errorRange: Builder = (view) => {
 };
 
 export const candlestick: Builder = (view) => {
-  const rows = records(view)
+  const all = records(view)
     .map((record) => ({ x: record.text("x"), open: record.number("open"), high: record.number("high"), low: record.number("low"), close: record.number("close") }))
-    .filter((row) => row.x !== null && row.open !== null && row.high !== null && row.low !== null && row.close !== null)
-    .slice(-90);
+    .filter((row) => row.x !== null && row.open !== null && row.high !== null && row.low !== null && row.close !== null);
+  const rows = all.slice(-90);
   if (rows.length === 0) return { note: "empty" };
   const axis = tableOf({ ...view, node: { ...view.node, columns: undefined, fields: { x: view.node.fields?.x } } }, { by: "x", limit: 10_000 });
   const at = new Map(axis.keys.map((key, index) => [key, index]));
@@ -868,6 +884,7 @@ export const candlestick: Builder = (view) => {
   const long = rows.map((row) => axis.long[at.get(row.x!.trim())!] ?? row.x!);
   const { success, danger, surfaceContent } = view.palette;
   return {
+    ...cut(rows.length, all.length),
     months: rows.map((row) => axis.months[at.get(row.x!.trim())!] ?? null),
     hit: "column",
     option: {
@@ -905,8 +922,8 @@ export const heatmap: Builder = (view) => {
   if (rows.length === 0) return { note: "empty" };
   // Numeros (horas) en orden; lo demas, como lo mando el SQL.
   const order = (names: string[]) => (names.every((name) => !Number.isNaN(Number(name))) ? names.sort((a, b) => Number(a) - Number(b)) : names);
-  const across = order([...new Set(rows.map((record) => record.name("x")))]).slice(0, 40);
-  const down = order([...new Set(rows.map((record) => record.name("y")))]).slice(0, 20);
+  const [columns, lines] = [order([...new Set(rows.map((record) => record.name("x")))]), order([...new Set(rows.map((record) => record.name("y")))])];
+  const [across, down] = [columns.slice(0, 40), lines.slice(0, 20)];
   const sums = new Map<string, [number, number, number]>();
   for (const record of rows) {
     const [x, y] = [across.indexOf(record.name("x")), down.indexOf(record.name("y"))];
@@ -922,6 +939,7 @@ export const heatmap: Builder = (view) => {
   const scale = heatScale(view, cells.map((cell) => cell[2]));
   const room = (view.width - 96) / across.length;
   return {
+    ...cut(across.length * down.length, columns.length * lines.length),
     option: {
       ...base(view),
       grid: grid({ top: 4, right: 4 }),

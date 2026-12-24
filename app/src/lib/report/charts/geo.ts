@@ -1,7 +1,7 @@
 // Sobre el plano: x es longitud e y latitud. No hay mapa base; el coropletico
 // dibuja la geometria que venga en las filas.
 import { geometryOf, lonLatOf } from "../data";
-import { alpha, amount, base, label, number, tip, tooltip, truncate } from "./base";
+import { alpha, amount, base, cut, label, number, tip, tooltip, truncate } from "./base";
 import { heatScale } from "./cartesian";
 import { records } from "./shape";
 import type { Builder, ChartView, GeoMap } from "./view";
@@ -30,14 +30,15 @@ function plane(view: ChartView, points: LonLat[]) {
 const coordinates = ([lon, lat]: LonLat) => `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
 
 export const pointMap: Builder = (view) => {
-  const points = records(view)
+  const all = records(view)
     .map((record) => ({ lon: record.number("x"), lat: record.number("y"), name: record.text("category")?.trim() ?? "", value: record.number("value") }))
-    .filter((point) => point.lon !== null && point.lat !== null && Math.abs(point.lon) <= 180 && Math.abs(point.lat) <= 90)
-    .slice(0, 500);
+    .filter((point) => point.lon !== null && point.lat !== null && Math.abs(point.lon) <= 180 && Math.abs(point.lat) <= 90);
+  const points = all.slice(0, 500);
   if (points.length === 0) return { note: "empty" };
   const max = Math.max(...points.map((point) => point.value ?? 0), 1e-9);
   const named = new Set([...points].sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 10));
   return {
+    ...cut(points.length, all.length),
     option: {
       ...base(view),
       ...plane(view, points.map((point) => [point.lon!, point.lat!])),
@@ -62,10 +63,10 @@ export const pointMap: Builder = (view) => {
 };
 
 export const routes: Builder = (view) => {
-  const found = records(view)
+  const all = records(view)
     .map((record) => ({ from: lonLatOf(record.text("source")), to: lonLatOf(record.text("target")), value: record.number("value") }))
-    .filter((route): route is { from: LonLat; to: LonLat; value: number | null } => route.from !== null && route.to !== null)
-    .slice(0, 100);
+    .filter((route): route is { from: LonLat; to: LonLat; value: number | null } => route.from !== null && route.to !== null);
+  const found = all.slice(0, 100);
   if (found.length === 0) return { note: "empty" };
   const max = Math.max(...found.map((route) => Math.abs(route.value ?? 0)), 1e-9);
   const ends = (side: "from" | "to") => [...new Map(found.map((route) => [route[side].join(), route[side]])).values()];
@@ -78,6 +79,7 @@ export const routes: Builder = (view) => {
     data: ends(side),
   });
   return {
+    ...cut(found.length, all.length),
     option: {
       ...base(view),
       ...plane(view, found.flatMap((route) => [route.from, route.to])),

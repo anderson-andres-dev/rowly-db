@@ -26,6 +26,8 @@ export interface Table extends Axis {
   // Con un rango demasiado largo para una posicion por dia: el instante de
   // cada clave, para un eje proporcional.
   time?: number[];
+  // Las posiciones que hay, si no se quedaron todas.
+  of?: number;
 }
 
 const DAY = 86_400_000;
@@ -106,6 +108,9 @@ export function capSeries(series: Series[], others: string): Series[] {
   ];
 }
 
+// Lo que la tabla dejo fuera, para decirlo bajo el dibujo.
+export const cutTable = (table: Table): { shown?: [number, number] } => (table.of ? { shown: [table.keys.length, table.of] } : {});
+
 export interface TableOptions {
   // El papel del eje: `x` conserva el orden de las filas; `category`, ordena
   // por tamaño.
@@ -162,10 +167,12 @@ export function tableOf(view: Pick<ChartView, "data" | "node" | "t" | "locale">,
   if (by === "x") {
     if (time) return { ...axisOf(keys, locale), series, time };
     const from = Math.max(0, keys.length - limit);
+    const of = from > 0 ? { of: keys.length } : {};
     keys = keys.slice(from);
     series = series.map((item) => ({ ...item, values: item.values.slice(from) }));
-    return { ...axisOf(keys, locale), series };
+    return { ...axisOf(keys, locale), series, ...of };
   }
+  let of: { of?: number } = {};
   if (!keep) {
     const weight = keys.map((_, index) => magnitude(series.map((item) => item.values[index])));
     const order = keys.map((_, index) => index).sort((a, b) => weight[b] - weight[a]);
@@ -177,10 +184,11 @@ export function tableOf(view: Pick<ChartView, "data" | "node" | "t" | "locale">,
     }));
     keys = [...top.map((index) => keys[index]), ...(rest.length ? [t("report.others")] : [])];
   } else if (keys.length > limit) {
+    of = { of: keys.length };
     keys = keys.slice(0, limit);
     series = series.map((item) => ({ ...item, values: item.values.slice(0, limit) }));
   }
-  return { keys, labels: keys, long: keys, months: keys.map(() => null), series };
+  return { keys, labels: keys, long: keys, months: keys.map(() => null), series, ...of };
 }
 
 export interface Part {

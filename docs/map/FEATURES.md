@@ -361,7 +361,7 @@ Editing data from the grid: changing cells, NULL and DEFAULT, inserting and dele
 - Terms (es): editar celdas, insertar fila, NULL, DEFAULT, aplicar cambios, vista previa de cambios, eliminar fila, guardar cambios
 - Terms (en): edit cells, insert row, delete row, NULL, DEFAULT, apply changes, changes preview
 - Files: `app/src/lib/results/localFormats.ts`, `app/src/lib/results/constraintErrors.ts`, `app/src/lib/components/results/ChangesPreview.svelte`, `app/src/lib/results/resultEditing.ts`, `app/src/lib/workspace/resultChanges.ts`, `app/src/lib/stores/resultEdits.ts`, `app/src-tauri/src/services/result_editing.rs`, `crates/engine/src/editing.rs`
-- Tests: `app/src-tauri/src/services/result_editing.rs`, `app/src/lib/results/localFormats.test.ts`, `app/src/lib/results/resultEditing.test.ts`, `app/src/lib/stores/resultEdits.test.ts`, `app/src/lib/workspace/resultChanges.test.ts`, `crates/engine/src/editing.rs`
+- Tests: `app/src-tauri/src/services/result_editing.rs`, `app/src/lib/results/constraintErrors.test.ts`, `app/src/lib/results/localFormats.test.ts`, `app/src/lib/results/resultEditing.test.ts`, `app/src/lib/stores/resultEdits.test.ts`, `app/src/lib/workspace/resultChanges.test.ts`, `crates/engine/src/editing.rs`
 - Related: [`results-grid`](#results-grid), [`execution-guard`](#execution-guard)
 
 ## results-export-copy

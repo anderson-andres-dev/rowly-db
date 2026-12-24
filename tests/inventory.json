@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 184,
-    "tests": 1903,
+    "files": 186,
+    "tests": 1908,
     "ignored": 40,
     "byDecision": {
-      "keep": 184,
+      "keep": 186,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 176,
+      "pr": 178,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2244,6 +2244,26 @@
       "durationMs": 38
     },
     {
+      "path": "app/src/lib/results/constraintErrors.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/constraintErrors.ts",
+      "property": "Un rechazo por clave foranea nombra la otra tabla, y sin el nombre queda la frase general",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "constraintErrors"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/results/filterBuilder.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/filterBuilder.ts",
@@ -3218,6 +3238,27 @@
       "external": [
         "Orders",
         "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/workspace/staleResults.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/workspace/staleResults.ts",
+      "property": "Que grillas se recargan cuando el agente escribe con SQL, sin repetir consultas con efectos",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "sqlStatements",
+        "staleResults"
+      ],
+      "external": [
         "vitest"
       ],
       "durationMs": null

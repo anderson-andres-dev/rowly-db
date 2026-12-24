@@ -9,7 +9,7 @@
   import { constraintMessage } from "$lib/results/constraintErrors";
   import { blocksHeldEnter, confirmsOnEnter } from "$lib/dialogKeys";
   import { highlightSql } from "$lib/editor/highlight";
-  import type { CellValue, ChangeError, ResultChanges } from "$lib/results/resultEditing";
+  import { inverseOf, type Author, type CellValue, type ChangeError, type ResultChanges } from "$lib/results/resultEditing";
 
   // Vista previa de los cambios pendientes: el SQL exacto que se va a
   // ejecutar. Llega ya generado (el padre lo pide al backend ANTES de abrir
@@ -45,7 +45,7 @@
     proposal?: { agent: AgentKind; profile: ConnectionProfile | null; shared: boolean } | null;
     table: string;
     // Como se llama cada fila (resultEditing.ts, rowLabels).
-    labels?: { deletes: string[]; updates: string[] };
+    labels?: { deletes: string[]; updates: string[]; authors?: Author[] };
     // Devuelve lo que se guardo antes.
     restore?: boolean;
     onapply: () => void;
@@ -125,6 +125,16 @@
       cells: values.filter((item) => item.value.kind === "text").map((item) => ({ column: item.column, was: null, now: shownValue(item.value) })),
     })),
   ]);
+  // Lo que se guarde ya no tendra «Deshacer».
+  const irreversible = $derived(!restore && inverseOf(changes) === null);
+  const author = (index: number) => {
+    const who = labels.authors?.[index];
+    if (!who || !proposal) return null;
+    const agent = AGENT_NAMES[proposal.agent];
+    return who === "agent" ? agent : $t(who === "user" ? "data.byYou" : "data.byBoth", { agent });
+  };
+  const plain = $derived(constraintMessage(error?.code ?? null, error?.message));
+
   // Una sentencia por fila, en el mismo orden: la que fallo se señala.
   const failedRow = $derived(error && statements.length === listed.length ? error.statementIndex : null);
 
@@ -141,8 +151,9 @@
   $effect(() => {
     if (!error || error === lastError) return;
     lastError = error;
-    // La sentencia que fallo tiene que verse.
-    sqlOpen = true;
+    // La fila culpable queda marcada; el SQL solo se abre si la causa no se
+    // pudo decir en palabras.
+    if (!plain) sqlOpen = true;
     attempt += 1;
     void tick().then(() => {
       codeBox?.querySelector("li.failed")?.scrollIntoView({ block: "nearest" });
@@ -216,6 +227,7 @@
   <ul class="listed" tabindex="-1">
     {#each listed.slice(0, MAX_LISTED) as row, index (index)}
       <li class={row.tone} class:failed={failedRow === index}>
+        {#if author(index)}<span class="author">{author(index)}</span>{/if}
         {#if row.name}<span class="row-name">{#if row.tone === "delete"}<del>{row.name}</del>{:else}{row.name}{/if}</span>{/if}
         {#each row.cells as cell (cell.column)}
           <span class="cell">
@@ -249,13 +261,15 @@
     {/key}
   </div>
 
+  {#if irreversible && !error}<p class="lasting">{$t("results.changes.lasting")}</p>{/if}
+
   {#if error}
     {#key attempt}
       <div class="apply-error" class:nudge={attempt > 1} role="alert">
         <strong>{$t("results.changes.notApplied")}</strong>
         <!-- Armado como un solo texto: Svelte recorta los espacios en los bordes
              de los bloques {#if} y pegaba "Sentencia 1:" al mensaje. -->
-        {#if constraintMessage(error?.code ?? null)}<span>{$t(constraintMessage(error?.code ?? null)!)}</span>{/if}
+        {#if plain}<span>{$t(plain.key, plain.params)}</span>{/if}
         <span>{errorDetail}</span>
       </div>
     {/key}
@@ -290,7 +304,7 @@
     display: grid;
     max-height: min(18rem, 40vh);
     margin: 0;
-    padding: 0 var(--space-5);
+    padding: 0;
     gap: var(--space-2);
     overflow: auto;
     list-style: none;
@@ -307,6 +321,18 @@
   .row-name {
     flex-basis: 100%;
     overflow-wrap: anywhere;
+  }
+
+  .author {
+    flex-basis: 100%;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .lasting {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
   }
 
   .listed .failed {

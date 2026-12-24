@@ -1,7 +1,7 @@
 // Los redondos: partes de un total, avance, perfiles y ejes paralelos.
 import { column, numeric } from "../data";
-import { alpha, amount, base, colorOf, compact, gap, label, legend, number, percent, ramp, tip, tooltip, truncate } from "./base";
-import { niceStep, partList, records, roleName, tableOf } from "./shape";
+import { alpha, amount, base, colorOf, compact, cut, gap, label, legend, number, percent, ramp, tip, tooltip, truncate } from "./base";
+import { cutTable, niceStep, partList, records, roleName, tableOf } from "./shape";
 import type { Builder, ChartView } from "./view";
 
 function pie(view: ChartView, rose: boolean) {
@@ -66,14 +66,15 @@ export const donut: Builder = (view) => pie(view, false);
 export const rose: Builder = (view) => pie(view, true);
 
 export const funnel: Builder = (view) => {
-  const stages = records(view)
+  const all = records(view)
     .filter((record) => record.text("category") !== null && (record.number("value") ?? -1) >= 0)
-    .slice(0, 8)
     .map((record) => ({ name: record.name("category"), value: record.number("value")! }));
+  const stages = all.slice(0, 8);
   if (stages.length === 0 || stages.every((stage) => stage.value === 0)) return { note: "empty" };
   const first = stages[0].value || Math.max(...stages.map((stage) => stage.value));
   const side = Math.min(180, view.width * 0.42);
   return {
+    ...cut(stages.length, all.length),
     option: {
       ...base(view),
       tooltip: tooltip(view, (item: { dataIndex: number }) =>
@@ -115,6 +116,7 @@ export const polarBar: Builder = (view) => {
   if (!values.some((value) => (value ?? 0) > 0)) return { note: "empty" };
   const max = Math.max(...values.map((value) => value ?? 0));
   return {
+    ...cutTable(table),
     option: {
       ...base(view),
       tooltip: tooltip(view, (item: { dataIndex: number }) => tip(table.keys[item.dataIndex], [{ label: "", value: amount(view, values[item.dataIndex]) }])),
@@ -185,10 +187,10 @@ export const gauge: Builder = (view) => {
 };
 
 export const progressRings: Builder = (view) => {
-  const items = records(view)
+  const all = records(view)
     .filter((record) => record.text("category") !== null && record.number("value") !== null)
-    .slice(0, 4)
     .map((record) => ({ name: record.name("category"), value: record.number("value")!, goal: record.number("goal") }));
+  const items = all.slice(0, 4);
   if (items.length === 0) return { note: "empty" };
   const perRow = view.width / items.length < 92 ? 2 : items.length;
   const rows = Math.ceil(items.length / perRow);
@@ -196,6 +198,7 @@ export const progressRings: Builder = (view) => {
   const radius = Math.max(24, Math.min(cellWidth / 2 - 10, (cellHeight - 28) / 2, 64));
   const share = (item: (typeof items)[number]) => ((item.goal ?? 100) > 0 ? item.value / (item.goal ?? 100) : 0);
   return {
+    ...cut(items.length, all.length),
     option: {
       ...base(view),
       tooltip: tooltip(view, (found: { seriesIndex: number }) => {
@@ -224,6 +227,7 @@ export const radar: Builder = (view) => {
   const many = series.length > 1;
   const radius = Math.min(view.width / 2 - 72, (view.height - (many ? 68 : 44)) / 2);
   return {
+    ...(table.of ? cutTable(table) : cut(series.length, table.series.length)),
     option: {
       ...base(view),
       legend: legend(view, names),
@@ -262,10 +266,10 @@ export const radar: Builder = (view) => {
 export const parallel: Builder = (view) => {
   const columns = view.node.columns ?? [];
   const at = columns.map((name) => column(view.data, name));
-  const rows = records(view)
+  const all = records(view)
     .map((record) => ({ name: view.node.fields?.category ? record.name("category") : "", group: view.node.fields?.series ? record.name("series") : "", values: at.map((index) => numeric(record.row[index])) }))
-    .filter((row) => row.values.every((value) => value !== null))
-    .slice(0, 200);
+    .filter((row) => row.values.every((value) => value !== null));
+  const rows = all.slice(0, 200);
   if (rows.length === 0) return { note: "empty" };
   const groups = [...new Set(rows.map((row) => row.group))].sort((a, b) => a.localeCompare(b, view.locale, { numeric: true }));
   const kept = groups.slice(0, groups.length > 6 ? 5 : 6);
@@ -273,6 +277,7 @@ export const parallel: Builder = (view) => {
   const names = shown.map((group) => group ?? view.t("report.others"));
   const many = shown.length > 1;
   return {
+    ...cut(rows.length, all.length),
     option: {
       ...base(view),
       legend: legend(view, names),

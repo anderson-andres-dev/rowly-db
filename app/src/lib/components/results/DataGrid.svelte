@@ -10,7 +10,7 @@
   import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key, Plus } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
   import type { ColumnCatalogInfo, QueryColumn, QueryRow, SortKey } from "$lib/types";
-  import { t } from "$lib/i18n";
+  import { numberFormat, t } from "$lib/i18n";
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
   import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupWindow, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
@@ -1158,6 +1158,8 @@
 
   // Celdas a las que va lo que se escribe (null: solo la que se edita).
   let fillTargets = $state<RowRange[] | null>(null);
+  // Cuantas son: con una columna entera pueden ser cientos.
+  const fillCount = $derived(fillTargets ? visibleCells(fillTargets) : 0);
   // Como empezo la edicion: con una tecla (reemplaza) o con Enter/F2/doble
   // clic y el valor que tenia. Sin escribir nada, confirmar no rellena las
   // demas celdas (Enter para mirar una celda no puede pisar 500).
@@ -1217,7 +1219,7 @@
 
   function fullRowsSelected(): boolean {
     const ranges = selectedRanges();
-    return columns.length > 1 && ranges.length > 0 && ranges.every((range) => range.minCol === 0 && range.maxCol >= columns.length - 1) && ranges.some((range) => range.maxRow - range.minRow + 1 < totalRows);
+    return columns.length > 1 && ranges.length > 0 && ranges.every((range) => range.minCol === 0 && range.maxCol >= columns.length - 1) && (totalRows === 1 || ranges.some((range) => range.maxRow - range.minRow + 1 < totalRows));
   }
 
   export function goToCell(row: number, col: number) {
@@ -2610,6 +2612,9 @@
                 onkeydown={onEditorKeydown}
                 onblur={() => finishEditing(true)}
               />
+              {#if fillCount > 1}
+                <span class="fill-count" class:above={editing !== null && editing.row > 0 && editing.row === totalRows - 1} role="status">{$t("grid.edit.fills", { count: $numberFormat.format(fillCount) })}</span>
+              {/if}
               <button
                 type="button"
                 class="null-chip"
@@ -3357,6 +3362,24 @@
     border-radius: 2px;
     background: var(--surface-content);
     box-shadow: var(--shadow-elevated);
+  }
+
+  .fill-count {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: -2px;
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--text-on-accent);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .fill-count.above {
+    top: auto;
+    bottom: calc(100% + 4px);
   }
 
   .cell-editor input {

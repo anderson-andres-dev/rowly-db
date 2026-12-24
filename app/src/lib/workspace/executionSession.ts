@@ -196,6 +196,8 @@ export interface ExecutionView {
   // Marca la sentencia `index` del script en el editor, si la consola sigue a la vista.
   markStatement(consoleId: string, index: number, outcome: "running" | QueryExecutionResult): void;
   refreshCatalog(): Promise<void>;
+  // Otro cambio datos por fuera de la grilla: lo que los muestra es viejo.
+  dataChanged?(sql: string): void;
   notifyError(error: unknown): void;
 }
 
@@ -500,6 +502,7 @@ export function createExecutionFlow(
         if (shown === OUTPUT_TAB || execution(shown).result?.type !== "resultSet") view.showTab(consoleId, key);
       }
       await refreshAfterDdl(sql, result, false);
+      if (result.type === "command") view.dataChanged?.(sql);
     },
 
     // Solicita una ejecucion nueva. No hace nada si esa consola ya esta

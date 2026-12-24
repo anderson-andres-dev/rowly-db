@@ -86,7 +86,7 @@ function apply(chart: EChartsType, built: Built, map: string | null, merge: bool
 }
 
 // El mismo grafico, quieto y sin pagina: para exportarlo.
-export function drawChart(input: ChartInput, width: number, height: number): { svg: string } | { note: Note } {
+export function drawChart(input: ChartInput, width: number, height: number): { svg: string; shown?: [number, number] } | { note: Note } {
   const built = buildChart({ ...input, still: true, width, height });
   if ("note" in built) return built;
   const map = built.map ? takeMap() : null;
@@ -94,7 +94,7 @@ export function drawChart(input: ChartInput, width: number, height: number): { s
   const chart = init(null, null, { renderer: "svg", ssr: true, width, height: built.height ?? height });
   try {
     apply(chart, built, map, true);
-    return { svg: chart.renderToSVGString() };
+    return { svg: chart.renderToSVGString(), shown: built.shown };
   } finally {
     chart.dispose();
     if (map) releaseMap(map);
@@ -113,7 +113,7 @@ const LEGEND_PX = 22;
 // Lo que puede fallar la punteria al elegir un mes.
 const REACH_PX = 28;
 
-export function mountChart(element: HTMLElement, first: ChartInput, onpick: (month: string) => void, onnote: (note: Note | null) => void, onheight: (height: number | null) => void = () => {}) {
+export function mountChart(element: HTMLElement, first: ChartInput, onpick: (month: string) => void, onnote: (note: Note | null) => void, onbuilt: (built: Pick<Built, "height" | "shown">) => void = () => {}) {
   const chart = init(element, null, { renderer: "svg" });
   let input = first;
   let built: Built | null = null;
@@ -135,11 +135,12 @@ export function mountChart(element: HTMLElement, first: ChartInput, onpick: (mon
     if ("note" in next) {
       built = null;
       chart.clear();
+      onbuilt({});
       onnote(next.note);
       return;
     }
     onnote(null);
-    onheight(next.height ?? null);
+    onbuilt({ height: next.height, shown: next.shown });
     built = next;
     if (next.map) map ??= takeMap();
     apply(chart, next, map, same);

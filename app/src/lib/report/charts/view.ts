@@ -36,6 +36,8 @@ export interface Built {
   hit?: "point" | "column";
   // Lo que mide de verdad, si depende del ancho (calendario).
   height?: number;
+  // Cuantos elementos se dibujan de los que hay, si no caben todos.
+  shown?: [number, number];
   // Solo el coropletico: el mapa que hay que registrar con este nombre.
   map?: GeoMap;
 }

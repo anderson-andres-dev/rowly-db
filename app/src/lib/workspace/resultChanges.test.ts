@@ -4,6 +4,7 @@ import type { CellValue, EditableColumn, ResultChanges, ResultEditInfo } from "$
 import { executionLog } from "$lib/stores/executionLog";
 import { finishQueryExecution } from "$lib/stores/queryConsoles";
 import {
+  clearResultPendingEdits,
   commitResultEdits,
   editStateFor,
   resetResultEdits,
@@ -38,7 +39,7 @@ const RESULT = {
 let counter = 0;
 
 // Una pestaña con el resultado de SQL, editable, y `cell` cambiada en la fila 0.
-function fixture(options: { production?: boolean; proposed?: boolean; cell?: [number, CellValue]; apply?: () => Promise<number> } = {}) {
+function fixture(options: { production?: boolean; proposed?: boolean; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
   const key = `changes-${++counter}`;
   finishQueryExecution(key, SQL, RESULT);
   resetResultEdits(key, SQL);
@@ -50,6 +51,7 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
   const errors: unknown[] = [];
   const saves: [number, boolean][] = [];
   const failures: string[] = [];
+  const gone: { gone: number; paged: boolean }[] = [];
   const sent: ResultChanges[] = [];
   const view: ChangesView = {
     text: (message, params) => (params ? `${message} ${JSON.stringify(params)}` : message),
@@ -58,8 +60,11 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     production: () => options.production ?? false,
     proposed: () => options.proposed ?? false,
     notifyError: (error) => errors.push(error),
-    reload: (reload) => reloaded.push(reload),
-    saved: (affected, restore) => saves.push([affected, restore !== null]),
+    reload: (reload) => {
+      reloaded.push(reload);
+      if (options.after) finishQueryExecution(key, SQL, options.after);
+    },
+    saved: (affected, restore, _restored, left) => (left ? gone.push(left) : saves.push([affected, restore !== null])),
     failed: (_key, error) => failures.push(error.message),
   };
   const backend: ChangesBackend = {
@@ -80,6 +85,7 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     errors,
     saves,
     failures,
+    gone,
     sent,
     pending: () => controller.pendingCount(key),
     log: () => (get(executionLog)[key] ?? []).map((entry) => `${entry.kind}: ${entry.text}`),
@@ -111,6 +117,16 @@ describe("createResultChanges", () => {
     await changes.controller.submit(changes.key, true);
     expect(changes.applied).toEqual([true]);
     expect(get(changes.controller.preview)?.dismiss).toBe(true);
+  });
+
+  it("deleting rows always goes through the review, because it cannot be put back", async () => {
+    const changes = fixture();
+    commitResultEdits(changes.key, { updates: new Map(), deleted: new Set([0]), inserted: [] }, null);
+    await changes.controller.submit(changes.key);
+    expect(changes.applied).toEqual([]);
+    expect(get(changes.controller.preview)?.changes.deletes).toHaveLength(1);
+    await changes.controller.submit(changes.key, true);
+    expect([changes.applied, changes.saves]).toEqual([[true], [[1, false]]]);
   });
 
   it("a failure applies nothing: the edits stay pending and the preview shows the error", async () => {
@@ -146,6 +162,28 @@ describe("createResultChanges", () => {
     await changes.controller.submit(changes.key, true);
     const [first, second] = changes.sent.map(({ updates }) => updates[0]);
     expect([second.key, second.set, second.was]).toEqual([first.key, first.was, first.set]);
+  });
+
+  it("says when a saved row no longer matches the query, and keeps quiet when it does", async () => {
+    const without = fixture({ after: { ...RESULT, rows: [["2", "dos"]] } as QueryExecutionResult });
+    await without.controller.submit(without.key);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(without.gone).toEqual([{ gone: 1, paged: false }]);
+    const still = fixture({ after: { ...RESULT, rows: [["1", "UNO"]] } as QueryExecutionResult });
+    await still.controller.submit(still.key);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(still.gone).toEqual([]);
+  });
+
+  it("a catalog change asks again what can be edited, except where there are pending edits", async () => {
+    const idle = fixture();
+    clearResultPendingEdits(idle.key);
+    const busy = fixture();
+    for (const { key } of [idle, busy]) setResultEditInfo(key, SQL, null, "no primary key");
+    idle.controller.recheck();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(editStateFor(get(resultEdits), idle.key).info).toEqual(INFO);
+    expect(editStateFor(get(resultEdits), busy.key).blockedReason).toBe("no primary key");
   });
 
   it("a new edit is not lost by putting back the last save", async () => {

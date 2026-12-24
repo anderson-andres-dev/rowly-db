@@ -66,6 +66,9 @@ export const colorOf = (view: ChartView, index: number, rest = false) => (rest |
 // De casi el fondo al primer color; share de 0 a 1.
 export const ramp = (view: ChartView, share: number) => mix(view.palette.surfaceContent, view.colors[0], 0.16 + 0.84 * Math.max(0, Math.min(1, share)));
 
+// Lo que se deja fuera del dibujo, para decirlo debajo.
+export const cut = (shown: number, total: number): { shown?: [number, number] } => (shown < total ? { shown: [shown, total] } : {});
+
 // --- Piezas de la opcion ---------------------------------------------------
 export interface TooltipRow {
   label: string;

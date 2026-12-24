@@ -23,6 +23,7 @@
   import { activeEngine, catalogTables, connection, databaseExplorer, isProduction, refreshCatalog } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
+  import { readsAny, writtenTables } from "$lib/workspace/staleResults";
   import { createAgentActions } from "$lib/agent/actions";
   import type { AgentConnection } from "$lib/agent/bridge";
   import { createAgentPrompts } from "$lib/agent/prompts";
@@ -48,7 +49,7 @@
   import ParametersDialog from "$lib/components/ParametersDialog.svelte";
   import ChangesPreview from "$lib/components/results/ChangesPreview.svelte";
   import DataTrail from "$lib/components/results/DataTrail.svelte";
-  import { createLiveData } from "$lib/data/liveData";
+  import { createLiveData, missingIn } from "$lib/data/liveData";
   import ExportDialog, { type ExportSummary } from "$lib/components/results/ExportDialog.svelte";
   import TableFilters from "$lib/components/results/TableFilters.svelte";
   import { copySettings } from "$lib/stores/copyFormat";
@@ -589,6 +590,11 @@
     return null;
   }
 
+  function missingCells(key: string) {
+    const { edits, info } = editStateFor($resultEdits, key);
+    const { result } = executionForConsole($queryConsoles, key);
+    return info && result?.type === "resultSet" ? missingIn(edits, info, result.rows.length) : [];
+  }
   function proposedBy(key: string) {
     const agent = liveData.proposed(key);
     return agent && { agent, profile: activeProfile ?? null, shared: liveData.shared(key) };
@@ -854,15 +860,24 @@
       liveData.applied(key, affected);
     },
     failed: (key, error) => liveData.failed(key, error.message),
-    saved: (affected, restore, restored) =>
-      notifySuccess(
-        restored ? $t("results.restored") : $t(affected === 1 ? "results.savedOne" : "results.savedOther", { count: $numberFormat.format(affected) }),
-        restore ? { label: $t("results.undoAction"), run: restore } : undefined,
-      ),
-    showCell: (key, row, col) => void (tableBodies[key] ?? resultPane)?.goToCell(row, col),
+    byAgent: (key) => liveData.byAgent(key),
+    saved: (affected, restore, restored, left) => {
+      const done = restored ? $t("results.restored") : $t(affected === 1 ? "results.savedOne" : "results.savedOther", { count: $numberFormat.format(affected) });
+      const gone = left && $t(`results.gone${left.paged ? "FromPage" : ""}${left.gone === 1 ? "One" : "Other"}`, { count: $numberFormat.format(left.gone) });
+      notifySuccess(gone ? `${done}. ${gone}` : done, restore ? { label: $t("results.undoAction"), run: restore } : undefined);
+    },
+    showCell: (key, row, col) => void paneOf(key)?.goToCell(row, col),
     notifyError,
-    reload: (key) => void reloadResult(key).then(tick).then(focusSaved),
+    reload: (key) => reloadResult(key).then(tick).then(focusSaved),
   });
+
+  // El panel que tiene la grilla de esa pestaña: el de su tabla, o el del
+  // grupo que la muestra bajo la consola.
+  function paneOf(key: string) {
+    if (tableBodies[key]) return tableBodies[key];
+    const group = resultLayout && leaves(resultLayout.tree).find((id) => resultLayout.selected[id] === key || (resultLayout.selected[id] === OUTPUT_TAB && resultConsole?.id === key));
+    return group ? resultGroups[group] : resultPane;
+  }
 
   // Guardar recarga la grilla, y la celda enfocada deja de existir: el foco
   // vuelve a lo recien guardado, salvo que ya este en otra parte.
@@ -878,7 +893,7 @@
     const { result } = executionForConsole($queryConsoles, key);
     if (result?.type !== "resultSet" || result.rows.length === 0) return;
     if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('[role="grid"], [role="toolbar"], .trail')) return;
-    void (tableBodies[key] ?? resultPane)?.goToCell(Math.min(row, result.rows.length - 1), col);
+    void paneOf(key)?.goToCell(Math.min(row, result.rows.length - 1), col);
   }
   const preview = resultChanges.preview;
   const applyingChanges = resultChanges.applying;
@@ -916,8 +931,30 @@
     newScriptTab: (consoleId) => resultKey(consoleId, addResultTab(consoleId, false)),
     fillParameters,
     markStatement: (consoleId, index, outcome) => editors[consoleId]?.markStatement(index, outcome),
-    refreshCatalog,
+    refreshCatalog: async () => {
+      await refreshCatalog();
+      resultChanges.recheck();
+    },
+    dataChanged,
     notifyError,
+  });
+
+  // Lo que el agente escribio con SQL: las grillas que leen esas tablas se
+  // recargan al verse. Con cambios sin guardar se quedan como estan.
+  let stale = $state<string[]>([]);
+  function dataChanged(sql: string) {
+    const lexical = $activeEngine?.lexical ?? STANDARD_LEXICAL;
+    const written = writtenTables(sql, $catalogTables.map((table) => table.name), lexical);
+    if (written.size === 0) return;
+    stale = Object.entries($queryConsoles.executionByConsole).flatMap(([key, { resultSql }]) => (resultSql && readsAny(resultSql, written, lexical) ? [key] : []));
+  }
+  $effect(() => {
+    const seen = [activeConsole?.id, viewKey].filter((key) => key !== undefined && stale.includes(key)) as string[];
+    if (seen.length === 0) return;
+    untrack(() => {
+      stale = stale.filter((key) => !seen.includes(key));
+      for (const key of seen) if (pendingEditsCount(key) === 0) void reloadResult(key);
+    });
   });
   const cancelling = executions.cancelling;
   const cancelExecution = executions.cancel;
@@ -1666,6 +1703,7 @@
               <DataTrail
                 {live}
                 shared={live.proposal !== null && edit.edits !== EMPTY_EDITS && liveData.shared(item.id)}
+                missing={live.proposal !== null ? [...new Set(missingCells(item.id).map(({ name }) => name))] : []}
                 pending={pendingCount(edit.edits)}
                 deleting={edit.edits.deleted.size}
                 inserting={edit.edits.inserted.length}
@@ -1676,6 +1714,10 @@
                 onunmark={() => liveData.unmark(item.id)}
                 ondiscard={() => clearResultPendingEdits(item.id)}
                 onreview={() => void openChangesPreview(item.id)}
+                oncomplete={() => {
+                  const [first] = missingCells(item.id);
+                  if (first) void tableBodies[item.id]?.goToCell(first.row, first.col);
+                }}
               />
             {/if}
             <ResultPane
@@ -2072,8 +2114,9 @@
     {/if}
     <span>{current.message}</span>
     {#if current.action}
-      {@const { label, run } = current.action}
-      <button type="button" class="notice-action" onclick={() => { dismissNotice(current.id); run(); }}>{label}</button>
+      {@const action = current.action}
+      <!-- La accion se toma antes de cerrar: sin aviso ya no hay de donde leerla. -->
+      <button type="button" class="notice-action" onclick={() => { const { run } = action; dismissNotice(current.id); run(); }}>{action.label}</button>
     {/if}
     <button type="button" class="notice-close" aria-label={$t("workspace.notice.close")} onclick={() => dismissNotice(current.id)}>
       <X size={12} aria-hidden="true" />

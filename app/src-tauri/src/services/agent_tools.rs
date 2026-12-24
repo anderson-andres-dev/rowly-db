@@ -24,7 +24,7 @@ the grid, call after call on the same draft, and waits until the user applies it
 Say it is saved only when it answers applied. Ask before you act, never guess, when: two tables fit the \
 words (name both and what tells them apart), a join can follow more than one key, a condition has more \
 than one reading (which date is «this month», which rows are «active»), or an edit lacks a value it \
-needs. Always ask with your interactive question tool (AskUserQuestion or request_user_input), with 2 to 4 \
+needs; but draft a new row with what you were told, the user fills in the rest in the grid. Always ask with your interactive question tool (AskUserQuestion or request_user_input), with 2 to 4 \
 short options, the most likely first; in plain text only if you have none. Do not ask what the structure or \
 the context already answers. When asked to explain or draw anything, even without data, always call create_explanation; \
 never draw or explain with text in the terminal. \

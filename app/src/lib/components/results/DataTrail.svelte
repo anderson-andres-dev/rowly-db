@@ -7,10 +7,12 @@
 
   // Sobre la grilla: los pasos por los que se llego a estas filas, lo
   // resaltado y los cambios que propone el agente. Sin nada de eso no existe.
-  let { live, shared = false, pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview }: {
+  let { live, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview, oncomplete }: {
     live: LiveTab;
     // El usuario tambien toco el borrador.
     shared?: boolean;
+    // Columnas obligatorias que nadie lleno en las filas nuevas.
+    missing?: string[];
     // Filas con cambios sin aplicar.
     pending: number;
     // De esas, las que se borran.
@@ -24,6 +26,8 @@
     onunmark: () => void;
     ondiscard: () => void;
     onreview: () => void;
+    // Ir a la primera celda que falta.
+    oncomplete: () => void;
   } = $props();
 
   let steps = $state<HTMLElement>();
@@ -110,10 +114,10 @@
     {#if proposal}
       <div class="proposal" role="group" aria-labelledby="data-proposal">
         <span id="data-proposal" role="status">
-          {shared ? $t("data.shared", { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) }) : $t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}
+          {shared ? $t("data.shared", { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) }) : $t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}{#if missing.length > 0}. {$t("data.missing", { columns: missing.join(", ") })}{/if}
         </span>
         <button type="button" class="action-button secondary small" disabled={busy} onclick={ondiscard}>{$t("data.discard")}</button>
-        <button type="button" class="action-button primary small" disabled={busy} onclick={onreview}>{$t("data.review")}</button>
+        <button type="button" class="action-button primary small" disabled={busy} onclick={missing.length > 0 ? oncomplete : onreview}>{$t(missing.length > 0 ? "data.complete" : "data.review")}</button>
       </div>
     {/if}
   </div>

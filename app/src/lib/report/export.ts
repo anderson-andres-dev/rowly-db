@@ -160,7 +160,10 @@ function chartPiece(node: ChartNode, surface: Surface, { locale, t }: ExportCont
     height,
   );
   if ("note" in drawn) return `<p>${escapeHtml(t(`charts.${drawn.note}`))}</p>`;
-  return image(drawn.svg, describeChart(node, data, node.label, locale), room);
+  const picture = image(drawn.svg, describeChart(node, data, node.label, locale), room);
+  if (!drawn.shown) return picture;
+  const [shown, total] = drawn.shown.map((count) => formatNumber(count, locale));
+  return `${picture}<p>${escapeHtml(t("charts.shown", { shown, total }))}</p>`;
 }
 
 // Quieto: una imagen no espera a que termine una animacion para imprimirse.

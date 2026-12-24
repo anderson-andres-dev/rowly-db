@@ -1,5 +1,5 @@
 // Jerarquias, flujos y redes.
-import { amount, base, colorOf, gap, gray, label, number, percent, soft, tip, tooltip, truncate } from "./base";
+import { amount, base, colorOf, cut, gap, gray, label, number, percent, soft, tip, tooltip, truncate } from "./base";
 import { records } from "./shape";
 import type { Builder, ChartView } from "./view";
 
@@ -215,7 +215,7 @@ interface Link {
 }
 
 // Las aristas, sumadas por par y de mayor a menor.
-function links(view: ChartView, limit: number, needsValue: boolean): Link[] {
+function links(view: ChartView, needsValue: boolean): Link[] {
   const found = new Map<string, Link>();
   for (const record of records(view)) {
     if (record.text("source") === null || record.text("target") === null) continue;
@@ -227,7 +227,7 @@ function links(view: ChartView, limit: number, needsValue: boolean): Link[] {
     link.value += value;
     found.set(key, link);
   }
-  return [...found.values()].sort((a, b) => b.value - a.value).slice(0, limit);
+  return [...found.values()].sort((a, b) => b.value - a.value);
 }
 
 // Lo que entra o sale por cada nodo, lo que sea mayor.
@@ -263,12 +263,14 @@ const linkTip = (view: ChartView) =>
   );
 
 export const sankey: Builder = (view) => {
-  const all = links(view, 40, true);
+  const found = links(view, true);
+  const all = found.slice(0, 40);
   if (all.length === 0) return { note: "empty" };
   if (cyclic(all)) return { note: "cycle" };
   const nodes = weights(all);
   const right = Math.min(170, view.width * 0.24);
   return {
+    ...cut(all.length, found.length),
     option: {
       ...base(view),
       tooltip: linkTip(view),
@@ -297,13 +299,16 @@ export const sankey: Builder = (view) => {
 };
 
 export const chord: Builder = (view) => {
-  const every = links(view, 200, true);
+  const found = links(view, true);
+  const every = found.slice(0, 200);
+  const everyone = weights(found);
   const members = new Set(weights(every).slice(0, 12).map((node) => node.name));
   const all = every.filter((link) => members.has(link.source) && members.has(link.target));
   if (all.length === 0) return { note: "empty" };
   const nodes = weights(all);
   const radius = Math.max(40, Math.min(view.width - 180, view.height - 56) / 2);
   return {
+    ...cut(nodes.length, everyone.length),
     option: {
       ...base(view),
       tooltip: linkTip(view),
@@ -352,7 +357,8 @@ function arrange(names: string[], all: Link[], ratio: number): [number, number][
 }
 
 export const network: Builder = (view) => {
-  const all = links(view, 160, false);
+  const found = links(view, false);
+  const all = found.slice(0, 160);
   if (all.length === 0) return { note: "empty" };
   const degree = new Map<string, number>();
   for (const { source, target } of all) for (const name of [source, target]) degree.set(name, (degree.get(name) ?? 0) + 1);
@@ -368,6 +374,7 @@ export const network: Builder = (view) => {
     return { type: "value", show: false, min: low === high ? low - 1 : low, max: low === high ? high + 1 : high };
   };
   return {
+    ...cut(nodes.length, new Set(found.flatMap(({ source, target }) => [source, target])).size),
     option: {
       ...base(view),
       tooltip: linkTip(view),

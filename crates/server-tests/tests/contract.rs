@@ -442,7 +442,7 @@ async fn grid_literals_follow_the_session_mode() {
 #[ignore = "requiere tools/test-dbs/up.sh"]
 async fn an_edit_applies_only_over_the_value_it_was_made_on() {
     use khipu_engine::editing::{
-        CellValue, ColumnValue, ResultChanges, RowUpdate, build_change_statements,
+        CellValue, ColumnValue, ResultChanges, RowDelete, RowUpdate, build_change_statements,
     };
     for engine in selected(Engine::ALL) {
         let connector = connector(engine).await;
@@ -532,6 +532,84 @@ async fn an_edit_applies_only_over_the_value_it_was_made_on() {
                     .remove(0);
                     assert_eq!(hit.as_deref(), Some(expected), "{engine:?} {sql}");
                 }
+            }
+        }
+        // Borrar compara la fila entera: con lo que se mostro la borra (aunque
+        // la hora tenga fracciones), y cambiada por otro la deja.
+        let (stamp, precise) = if engine.is_mysql_family() {
+            ("TIMESTAMP(6)", "NOW(6)")
+        } else {
+            ("TIMESTAMPTZ", "now()")
+        };
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("ALTER TABLE rowly_was_tmp ADD COLUMN z {stamp} NULL"),
+        )
+        .await;
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("UPDATE rowly_was_tmp SET z = {precise}, hit = 0"),
+        )
+        .await;
+        let columns = [
+            ("n", "int"),
+            ("d", "decimal(10,2)"),
+            ("c", "char(6)"),
+            ("v", "varchar(20)"),
+            ("t", "text"),
+            ("f", "date"),
+            ("h", "time"),
+            ("m", "timestamp"),
+            ("z", "timestamptz"),
+        ];
+        for id in ["1", "2"] {
+            let shown = rows(
+                engine,
+                run(
+                    connector.as_ref(),
+                    &format!("SELECT n, d, c, v, t, f, h, m, z FROM rowly_was_tmp WHERE id = {id}"),
+                )
+                .await,
+            )
+            .remove(0);
+            for (changed, left) in [(true, "1"), (false, "0")] {
+                let mut was: Vec<ColumnValue> = columns
+                    .iter()
+                    .zip(&shown)
+                    .map(|((column, data_type), value)| item(column, data_type, value.as_deref()))
+                    .collect();
+                if changed {
+                    was[0] = item("n", "int", Some("77"));
+                }
+                let changes = ResultChanges {
+                    deletes: vec![RowDelete {
+                        key: vec![item("id", "int", Some(id))],
+                        was,
+                    }],
+                    ..Default::default()
+                };
+                let sql = build_change_statements(
+                    engine.dialect(),
+                    true,
+                    None,
+                    "rowly_was_tmp",
+                    &changes,
+                )
+                .remove(0);
+                ok(engine, connector.as_ref(), sql.trim_end_matches(';')).await;
+                let remaining = rows(
+                    engine,
+                    run(
+                        connector.as_ref(),
+                        &format!("SELECT COUNT(*) FROM rowly_was_tmp WHERE id = {id}"),
+                    )
+                    .await,
+                )
+                .remove(0)
+                .remove(0);
+                assert_eq!(remaining.as_deref(), Some(left), "{engine:?} {sql}");
             }
         }
         ok(engine, connector.as_ref(), "DROP TABLE rowly_was_tmp").await;

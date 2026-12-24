@@ -12,6 +12,8 @@ import {
   pendingCount,
   resolveCell,
   revert,
+  rowAuthors,
+  rowsGone,
   setCellValue,
   typedCell,
   type EditableColumn,
@@ -48,7 +50,7 @@ describe("resultEditing", () => {
     edits = setCellValue(edits, rows, 3, 1, { kind: "text", value: "high" });
 
     expect(buildChanges(edits, info, rows)).toEqual({
-      deletes: [[{ column: "id", value: { kind: "text", value: "7" } }]],
+      deletes: [{ key: [{ column: "id", value: { kind: "text", value: "7" } }], was: [{ column: "seve", value: { kind: "text", value: "critical" } }] }],
       updates: [
         {
           key: [{ column: "id", value: { kind: "text", value: "24" } }],
@@ -58,6 +60,24 @@ describe("resultEditing", () => {
       ],
       inserts: [[{ column: "seve", value: { kind: "text", value: "high" } }]],
     });
+  });
+
+  it("dice de quien es cada fila de un borrador compartido, en el orden de las sentencias", () => {
+    const text = (value: string) => ({ kind: "text", value }) as const;
+    const added = { updates: new Map([[0, new Map([[1, text("a")]])], [2, new Map([[1, text("c")]])]]), deleted: new Set([1]), inserted: [[text("8"), text("nueva"), text("x")]] };
+    const own = added.inserted[0];
+    // El usuario corrigio la fila 2 y agrego una suya; la del agente sigue.
+    const edits = { updates: new Map([[0, new Map([[1, text("a")]])], [2, new Map([[1, text("otra")]])]]), deleted: new Set([1]), inserted: [own, [text("9"), text("mia"), text("y")]] };
+    expect(rowAuthors(edits, added)).toEqual(["agent", "agent", "user", "agent", "user"]);
+    // Retocada por el usuario, es de los dos.
+    expect(rowAuthors({ ...edits, inserted: [[text("8"), text("corregida"), text("x")]] }, added).at(-1)).toBe("both");
+  });
+
+  it("cuenta las filas guardadas que ya no estan, aunque cambiara su clave", () => {
+    const text = (value: string) => ({ kind: "text", value }) as const;
+    const update = (id: string, column: string, value: string) => ({ key: [{ column: "id", value: text(id) }], set: [{ column, value: text(value) }], was: [] });
+    expect(rowsGone([update("6", "seve", "a"), update("99", "seve", "b")], info, rows)).toBe(1);
+    expect(rowsGone([update("5", "id", "6")], info, rows)).toBe(0);
   });
 
   it("eliminar una fila nueva la quita y revertir deshace el rango", () => {

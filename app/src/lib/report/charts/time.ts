@@ -1,6 +1,6 @@
 // Calendario y cronograma.
 import { dateOf } from "../data";
-import { alpha, amount, base, colorOf, gap, grid, legend, tip, tooltip } from "./base";
+import { alpha, amount, base, colorOf, cut, gap, grid, legend, tip, tooltip } from "./base";
 import { heatScale } from "./cartesian";
 import { records, roleName } from "./shape";
 import type { Builder, ChartView } from "./view";
@@ -43,6 +43,7 @@ export const calendar: Builder = (view) => {
   const month = format(view, { month: "short" });
   const long = format(view, { dateStyle: "full" });
   return {
+    ...cut(days.length, sums.size),
     height: 22 + ranges.length * block - 26,
     option: {
       ...base(view),
@@ -78,7 +79,8 @@ export const gantt: Builder = (view) => {
     .map((record) => ({ name: record.name("category"), start: dateOf(record.text("start")), end: dateOf(record.text("end")), group: view.node.fields?.series ? record.name("series") : "" }))
     .filter((row): row is { name: string; start: number; end: number; group: string } => row.start !== null && row.end !== null && row.end >= row.start);
   if (rows.length === 0) return { note: "empty" };
-  const names = [...new Set(rows.map((row) => row.name))].slice(0, 30);
+  const all = [...new Set(rows.map((row) => row.name))];
+  const names = all.slice(0, 30);
   const bars = rows.filter((row) => names.includes(row.name));
   const groups = [...new Set(bars.map((row) => row.group))].sort((a, b) => a.localeCompare(b, view.locale, { numeric: true }));
   const kept = groups.slice(0, groups.length > 6 ? 5 : 6);
@@ -92,6 +94,7 @@ export const gantt: Builder = (view) => {
   const long = format(view, { dateStyle: "medium" });
   const nameRoom = Math.round(Math.min(180, Math.max(72, view.width * 0.24)));
   return {
+    ...cut(names.length, all.length),
     option: {
       ...base(view),
       grid: grid({ top: shown.length > 1 ? 56 : 28, right: 16 }),
