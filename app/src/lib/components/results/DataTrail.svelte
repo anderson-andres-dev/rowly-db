@@ -7,7 +7,7 @@
 
   // Sobre la grilla: los pasos por los que se llego a estas filas, lo
   // resaltado y los cambios que propone el agente. Sin nada de eso no existe.
-  let { live, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview, oncomplete }: {
+  let { live, base, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview, oncomplete }: {
     live: LiveTab;
     // El usuario tambien toco el borrador.
     shared?: boolean;
@@ -20,6 +20,8 @@
     // Y las que se agregan.
     inserting: number;
     busy: boolean;
+    // La tabla de la que saldra el primer paso, mientras se consulta.
+    base?: string;
     onstep: (index: number) => void;
     onsql: (sql: string) => void;
     onrow: (row: number) => void;
@@ -44,7 +46,7 @@
     if (rows) parts.push($t("data.rowsChange", { before: $numberFormat.format(rows[0]), after: $numberFormat.format(rows[1]) }));
     return parts.join(", ");
   });
-  const visible = $derived(live.steps.length > 0 || live.mark !== null || proposal !== null);
+  const visible = $derived(live.steps.length > 0 || live.reading !== null || live.mark !== null || proposal !== null);
 
   $effect(() => {
     marked;
@@ -55,7 +57,8 @@
   $effect(() => {
     live.at;
     live.steps.length;
-    steps?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    live.reading;
+    steps?.querySelector(".reading, [aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
   function move(direction: 1 | -1) {
@@ -66,10 +69,10 @@
 
 {#if visible}
   <div class="trail">
-    {#if live.steps.length > 0}
+    {#if live.steps.length > 0 || live.reading !== null}
       <nav class="steps" aria-label={$t("data.steps")}>
         <ol bind:this={steps}>
-          {#each live.steps as step, index (index)}
+          {#each live.reading === null ? live.steps : live.steps.slice(0, live.at + 1) as step, index (index)}
             <li class:later={index > live.at}>
               {#if index > 0}<ChevronRight size={12} aria-hidden="true" />{/if}
               <button
@@ -80,11 +83,19 @@
                 onclick={() => index !== live.at && onstep(index)}>{step.label}</button
               >
             </li>
+          {:else}
+            {#if base}<li><span class="step">{base}</span></li>{/if}
           {/each}
+          <!-- El paso que viene, ya en su sitio: al llegar las filas nada salta. -->
+          {#if live.reading}
+            <li class="reading"><ChevronRight size={12} aria-hidden="true" /><span class="step">{live.reading}</span></li>
+          {/if}
         </ol>
-        <button type="button" class="icon" aria-label={$t("report.openSql")} use:tooltip={$t("report.openSql")} onclick={() => onsql(live.steps[live.at].sql)}>
-          <CodeXml size={14} aria-hidden="true" />
-        </button>
+        {#if live.steps.length > 0}
+          <button type="button" class="icon" aria-label={$t("report.openSql")} use:tooltip={$t("report.openSql")} onclick={() => onsql(live.steps[live.at].sql)}>
+            <CodeXml size={14} aria-hidden="true" />
+          </button>
+        {/if}
       </nav>
     {/if}
     {#if changed}<span class="change" role="status">{changed}</span>{/if}
@@ -180,6 +191,10 @@
     cursor: pointer;
   }
 
+  span.step {
+    cursor: default;
+  }
+
   .step[aria-current] {
     color: var(--text-primary);
     font-weight: 600;
@@ -191,7 +206,7 @@
     font-style: italic;
   }
 
-  .step:not([aria-current], :disabled):hover,
+  button.step:not([aria-current], :disabled):hover,
   .icon:hover {
     background: var(--surface-hover);
     color: var(--text-primary);

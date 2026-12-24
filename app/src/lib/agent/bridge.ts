@@ -37,11 +37,18 @@ export class AgentActionError extends Error {
 // lo que llegue despues no debe cambiar nada.
 export type AgentActionHandler = (action: string, args: unknown, signal: AbortSignal, agent: AgentKind) => Promise<unknown>;
 
+export interface Reading {
+  tabId: string | null;
+  label: string;
+}
+
 type AgentEvent =
   | { type: "ready" }
   | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
   // Como acabo una modificacion aprobada; llega aunque la sesion se cerrara.
   | { type: "finished"; args: unknown }
+  // Empezo a consultar para una grilla; null, ya termino.
+  | { type: "reading"; reading: Reading | null }
   | { type: "cancelled"; id: number };
 
 // Lo que la ventana pone para atender al agente.
@@ -52,6 +59,8 @@ export interface AgentConnection {
   onready?: () => void;
   // El usuario le escribe al agente.
   ontyping?: () => void;
+  // Lo que devuelve se llama al terminar la consulta.
+  onreading?: (reading: Reading) => () => void;
 }
 
 export type AgentSessionView = AgentConnection & TerminalCallbacks;
@@ -74,7 +83,10 @@ export async function startAgentSession(
 ): Promise<{ session: number; terminal: TerminalInfo }> {
   const running = new Map<number, AbortController>();
   const output = new Channel<ArrayBuffer>((bytes) => view.output(new Uint8Array(bytes)));
+  let doneReading: (() => void) | undefined;
   const exit = new Channel<number | null>((code) => {
+    doneReading?.();
+    doneReading = undefined;
     for (const request of running.values()) request.abort();
     running.clear();
     view.exit(code);
@@ -110,6 +122,9 @@ export async function startAgentSession(
     else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
     else if (event.type === "finished") {
       void view.handle("show_result", event.args, new AbortController().signal, agent).catch(() => {});
+    } else if (event.type === "reading") {
+      doneReading?.();
+      doneReading = event.reading ? view.onreading?.(event.reading) : undefined;
     } else {
       running.get(event.id)?.abort();
       running.delete(event.id);

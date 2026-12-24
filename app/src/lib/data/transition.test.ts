@@ -14,6 +14,10 @@ describe("que cambio entre dos resultados", () => {
       changedCells: [{ row: 0, col: 1 }],
       removedColumns: [1],
       removedRows: [0],
+      rowFrom: [2, -1, 1],
+      colFrom: [0, 2, -1],
+      renamedColumns: [],
+      partial: false,
     });
   });
 
@@ -21,6 +25,14 @@ describe("que cambio entre dos resultados", () => {
     const before = page("ciudad activo", [["Quito", "1"], ["Loja", "1"], ["Loja", "1"]]);
     const after = page("ciudad activo total", [["Quito", "1", "5"], ["Quito", "1", "7"]]);
     expect(transition(before, after)).toMatchObject({ addedColumns: [2], addedRows: [], changedCells: [], removedRows: [1, 2] });
+  });
+
+  it("otro nombre con los mismos valores es la misma columna", () => {
+    const before = page("id nombre", [["1", "Ana"], ["2", "Luis"]]);
+    expect(transition(before, page("cliente id", [["Ana", "1"], ["Luis", "2"]]))).toMatchObject({ addedColumns: [], removedColumns: [], renamedColumns: [0], colFrom: [1, 0] });
+    // Todo igual en las dos: puede ser casualidad.
+    const flat = page("id saldo", [["1", "0"], ["2", "0"]]);
+    expect(transition(flat, page("id deuda", [["1", "0"], ["2", "0"]]))).toMatchObject({ addedColumns: [1], removedColumns: [1], renamedColumns: [] });
   });
 
   it("sin columnas en comun es otra cosa", () => {

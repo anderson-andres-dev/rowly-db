@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 186,
-    "tests": 1908,
+    "files": 187,
+    "tests": 1914,
     "ignored": 40,
     "byDecision": {
-      "keep": 186,
+      "keep": 187,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 178,
+      "pr": 179,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -868,6 +868,28 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/data/motion.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/motion.ts",
+      "property": "Como se muestra un cambio de la grilla: filas o columnas que viajan, o un cargador si casi todo es otro",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "motion",
+        "transition",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/data/transition.test.ts",
       "domain": "desktop",
       "owner": "app/src/lib/data/transition.ts",
@@ -876,7 +898,7 @@
       "gate": "pr",
       "decision": "keep",
       "kind": "ts",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "node",
       "dependencies": [

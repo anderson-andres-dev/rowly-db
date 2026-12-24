@@ -118,7 +118,7 @@ describe("pasos de una pestaña de datos", () => {
     const next = response(resultSet([["2", "34", "7"], ["3", "52", "0"]], ["id", "edad", "facturas"]));
     expect(await show("SELECT con facturas", "con facturas", tabId, null, next)).toMatchObject({ newColumns: ["facturas"] });
     expect(seen.map((item) => Object.keys(item)[0])).toEqual(["leave", "enter"]);
-    expect(seen[1].enter).toEqual({ addedColumns: [2], addedRows: [], changedCells: [], removedColumns: [1], removedRows: [0] });
+    expect(seen[1].enter).toEqual({ addedColumns: [2], addedRows: [], changedCells: [], removedColumns: [1], removedRows: [0], rowFrom: [1, 2], colFrom: [0, 2, -1], renamedColumns: [], partial: false });
     expect(data.of(tabId).change).toMatchObject({ names: ["facturas"], rows: [3, 2] });
     await data.goTo(tabId, 0);
     expect(data.of(tabId).change).toMatchObject({ names: ["nombre"], rows: [2, 3] });

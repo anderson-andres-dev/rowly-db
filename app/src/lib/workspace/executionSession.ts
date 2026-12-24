@@ -334,6 +334,8 @@ export function createExecutionFlow(
     requested: PageRequest,
     paging = false,
     record = false,
+    // La misma consulta con otro orden, filtro o datos: lo que sigue se ve moverse.
+    moving = false,
   ) {
     const consoleId = consoleOfKey(key);
     const page = execution(key).isolated ? { ...requested, isolated: true } : requested;
@@ -375,6 +377,7 @@ export function createExecutionFlow(
         });
       }
     }
+    if (moving && response.type === "completed" && !cancelled) await view.leaving?.(key, response.result);
     applyResponse(key, sql, response, paging);
     if (response.type === "completed") {
       view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
@@ -563,7 +566,7 @@ export function createExecutionFlow(
         pageSize: page.pageSize,
         sort: current.sort,
         filters: serverFilters(key),
-      });
+      }, false, false, true);
     },
 
     // Otra pagina de la consulta que produjo el resultado vigente (resultSql,
@@ -591,6 +594,8 @@ export function createExecutionFlow(
         sql,
         null,
         { offset: 0, pageSize: current.page.pageSize, sort, filters: serverFilters(key) },
+        true,
+        false,
         true,
       );
     },
@@ -690,7 +695,7 @@ export function createExecutionFlow(
         pageSize: current.page?.pageSize ?? view.defaultPageSize(),
         sort: current.sort,
         filters: serverFilters(key),
-      });
+      }, false, false, true);
     },
 
     async columnValues(key, column) {

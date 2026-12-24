@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
+  import { fade } from "svelte/transition";
+  import Loader from "$lib/components/Loader.svelte";
   import EncodingPicker from "$lib/components/EncodingPicker.svelte";
   import type { TextEncoding } from "$lib/textEncoding";
   import { formatDecimal, type SelectionSummary } from "$lib/results/gridSelectionSummary";
@@ -105,6 +107,7 @@
     onencodingchange = () => {},
     outputLog = [],
     consoleRunning = false,
+    reading = false,
     oncancelquery,
     cancellingQuery = false,
     tabs = [],
@@ -180,6 +183,8 @@
     outputLog?: LogEntry[];
     // Hay una ejecucion nueva en curso en la consola (indicador de la Salida).
     consoleRunning?: boolean;
+    // El agente esta consultando para esta grilla.
+    reading?: boolean;
     // Interrumpe la ejecucion en curso; el boton sale junto a cada indicador
     // de "ejecutando" (y Esc hace lo mismo, comando cancel-query).
     oncancelquery?: () => void;
@@ -488,7 +493,17 @@
   }
 
   // Los cambios del agente se ven ocurrir (DataGrid.svelte).
-  export const leave = async (change: Transition) => void (await grid?.leave(change));
+  // Desde que empieza a irse lo anterior, el cargador ya no pinta nada.
+  let arriving = $state(false);
+  $effect(() => {
+    result;
+    arriving = false;
+  });
+  export async function leave(change: Transition) {
+    if (!grid) return;
+    arriving = true;
+    await grid.leave(change);
+  }
   export const enter = (change: Transition) => void grid?.enter(change);
   export async function play(played: Played) {
     // Sin filas, el grid recien se monta con la primera nueva.
@@ -1116,10 +1131,10 @@
             {onsort}
           />
         {/if}
-        {#if isExecuting}
-          <div class="busy-overlay running-state">
-            <div class="spinner" role="status" aria-label={$t("results.loadingPage")}></div>
-            {@render cancelButton()}
+        {#if (isExecuting || reading) && !arriving}
+          <div class="busy-overlay running-state" class:now={reading} out:fade={{ duration: 120 }}>
+            <Loader size={56} label={$t("results.loadingPage")} />
+            {#if isExecuting}{@render cancelButton()}{/if}
           </div>
         {/if}
       </div>
@@ -1516,9 +1531,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: color-mix(in srgb, var(--surface-content) 55%, transparent);
-    animation: overlay-in 120ms ease;
+    background: color-mix(in srgb, var(--surface-content) 72%, transparent);
+    /* Una consulta rapida termina antes de que se vea: sin parpadeo. */
+    animation: overlay-in 120ms ease 150ms both;
   }
+
+  /* La pidio el agente: el usuario no hizo clic y tiene que ver que empezo. */
+  .busy-overlay.now {
+    animation-delay: 0ms;
+  }
+
 
   @keyframes overlay-in {
     from {

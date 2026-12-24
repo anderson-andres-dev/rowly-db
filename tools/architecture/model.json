@@ -849,6 +849,7 @@
         },
         "entry": [
           "app/src/lib/workspace/executionSession.ts",
+          "app/src/lib/workspace/staleResults.ts",
           "app/src/lib/queryExecution.ts",
           "app/src/lib/sqlStatements.ts",
           "app/src/lib/editor/executionMarker.ts",
@@ -978,6 +979,7 @@
           "app/src/lib/results/gridFind.ts",
           "app/src/lib/results/gridNavigation.ts",
           "app/src/lib/results/gridSelectionSummary.ts",
+          "app/src/lib/results/gridStage.ts",
           "app/src/lib/results/gridWindow.ts",
           "app/src/lib/results/jsonHighlight.ts",
           "app/src/lib/stores/gridSettings.ts"

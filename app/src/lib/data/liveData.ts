@@ -52,6 +52,8 @@ export interface LiveTab {
   change: { columns: ReadonlySet<number>; names: string[]; rows: [number, number] | null } | null;
   // Que decidio el usuario sobre el ultimo borrador del agente.
   decided: "applied" | "discarded" | "failed" | null;
+  // Lo que el agente esta consultando para esta grilla, con su nombre.
+  reading: string | null;
 }
 
 // `open`: el usuario volvio a escribirle al agente, o no contesto a tiempo.
@@ -98,12 +100,15 @@ export interface LivePort {
   play(key: string, played: Played): void;
 }
 
-const EMPTY: LiveTab = { steps: [], at: 0, mark: null, proposal: null, change: null, decided: null };
+const EMPTY: LiveTab = { steps: [], at: 0, mark: null, proposal: null, change: null, decided: null, reading: null };
 const MAX_STEPS = 20;
 // La pagina mas grande que muestra una grilla.
 const MAX_MARKED = 10_000;
 export const MAX_PROPOSED = 500;
 const EDIT_INFO_WAIT_MS = 3000;
+// Quien lo pidio mira la terminal: menos que esto y la grilla cambiaria sin que
+// se note que fue a buscar datos.
+const READING_MIN_MS = 450;
 // Menos que lo que espera Rust (agent_tools.rs, DECISION_TIMEOUT).
 const DECISION_WAIT_MS = 720_000;
 const MAX_NEW_ROWS = 50;
@@ -130,6 +135,8 @@ export function createLiveData(port: LivePort) {
   const authored = new Map<string, PendingEdits>();
   // Lo que habia en la grilla antes del resultado que esta llegando.
   const before = new Map<string, Page>();
+  // Desde cuando se ve que esta consultando, por pestaña.
+  const readingSince = new Map<string, number>();
   // La primera fila de lo recien aplicado: la recarga vuelve a ella. Infinity:
   // una fila nueva, que queda al final.
   const saved = new Map<string, number>();
@@ -154,7 +161,7 @@ export function createLiveData(port: LivePort) {
     if (!old || result.type !== "resultSet") return;
     before.set(key, old);
     const change = transition(old, result);
-    if (change && change.removedColumns.length + change.removedRows.length > 0) await port.leave(key, change);
+    if (change) await port.leave(key, change);
   }
 
   // Y lo que llega se muestra llegando.
@@ -163,6 +170,8 @@ export function createLiveData(port: LivePort) {
     before.delete(key);
     const now = page(key);
     const change = old && now ? transition(old, now) : null;
+    // Ordenar o filtrar a mano se ve igual, sin pasos que contar.
+    if (!get(tabs)[key]) return change ? port.enter(key, change) : undefined;
     if (!old || !now || !change) return patch(key, { change: null });
     patch(key, {
       change: {
@@ -173,6 +182,10 @@ export function createLiveData(port: LivePort) {
       },
     });
     port.enter(key, change);
+  }
+
+  function doneReading(key: string) {
+    if (readingSince.delete(key)) patch(key, { reading: null });
   }
 
   const untouched = (key: string) => live(key).proposal !== null && drafts.get(key) === edits(key).edits;
@@ -194,6 +207,7 @@ export function createLiveData(port: LivePort) {
         marking.get(key)?.abort();
         drafts.delete(key);
         before.delete(key);
+        readingSince.delete(key);
         saved.delete(key);
         settle(key, { status: "discarded" });
       }
@@ -393,15 +407,29 @@ export function createLiveData(port: LivePort) {
       if (id === null) id = port.openTab(steps[0].label);
       else port.focusTab(id);
       const key = id;
+      const since = readingSince.get(key);
+      if (since !== undefined) await new Promise((resolve) => setTimeout(resolve, since + READING_MIN_MS - Date.now()));
       await leaving(key, response.result);
       // Mientras salia lo anterior, el usuario pudo editarlo o cerrarlo.
       gridTab(key);
       assertNothingPending(key);
       turnIntoData(key);
       patch(key, { steps, at: steps.length - 1 });
+      doneReading(key);
       await port.flow().external(key, { source: AGENT_NAMES[agent], sql, result: response.result, page: response.page ?? null, tab: () => key });
       const change = live(key).change;
       return { tabId: key, step: steps.length - 1, ...(change && change.names.length > 0 ? { newColumns: change.names } : {}) };
+    },
+
+    // El agente salio a consultar para esa grilla (sin id, la que se ve). Lo
+    // que devuelve lo da por terminado, haya traido filas o no.
+    reading({ tabId, label }: { tabId: string | null; label: string }): () => void {
+      const key = tabId ?? port.activeTab();
+      const tab = get(queryConsoles).consoles.find((item) => item.id === key);
+      if (!key || !tab || !hasOwnGrid(tab) || !page(key)) return () => {};
+      readingSince.set(key, Date.now());
+      patch(key, { reading: label.trim() });
+      return () => doneReading(key);
     },
 
     // Volver a un paso (o avanzar): los de despues siguen ahi hasta que otro

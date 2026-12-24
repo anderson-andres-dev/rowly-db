@@ -3,7 +3,9 @@
 //! al agente le contesta metadatos; las filas, solo con permiso.
 
 use crate::services::agent_audit::{self, Entry};
-use crate::services::agent_bridge::{AgentError, AgentEvent, Host, ask_window, session_closed};
+use crate::services::agent_bridge::{
+    AgentError, AgentEvent, Host, Send_, ask_window, session_closed,
+};
 use crate::services::agent_launch::Agent;
 use crate::services::agent_privacy::Destination;
 use crate::services::query_execution::{
@@ -212,6 +214,28 @@ pub(crate) async fn show_data(
     .await
 }
 
+/// La grilla sabe que hay una lectura en curso mientras esto viva: tambien se
+/// entera si falla o la cancelan.
+struct Reading(Send_);
+
+impl Reading {
+    fn start(host: &dyn Host, session: u64, args: &ShowData) -> Option<Self> {
+        let send = host.app().agents.sender(session)?;
+        send(AgentEvent::Reading {
+            reading: json!({ "tabId": args.tab_id, "label": args.label }),
+        });
+        Some(Self(send))
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        (self.0)(AgentEvent::Reading {
+            reading: Value::Null,
+        });
+    }
+}
+
 async fn show(
     host: &dyn Host,
     session: u64,
@@ -231,6 +255,9 @@ async fn show(
         include_rows: false,
         skip_preview: false,
     };
+    let _reading = (!args.new_tab)
+        .then(|| Reading::start(host, session, &args))
+        .flatten();
     let response = run.step(&sql, None, false).await?;
     let reads = match &response {
         ExecuteQueryResponse::ConfirmationRequired { .. } => false,
@@ -980,6 +1007,10 @@ mod tests {
                     asked.lock().unwrap().push(("finished", args));
                     continue;
                 }
+                AgentEvent::Reading { reading } => {
+                    asked.lock().unwrap().push(("reading", reading));
+                    continue;
+                }
                 _ => continue,
             };
             let times = asked
@@ -1220,9 +1251,14 @@ mod tests {
             (&json!("d1"), &json!(1))
         );
         assert!(!result.to_string().contains("Emilia"));
-        assert_eq!(asked[0].0, "show_data");
-        assert_eq!(asked[0].1["sql"], "SELECT name FROM shop.customers");
-        assert!(asked[0].1["response"].to_string().contains("Emilia"));
+        // La grilla se entera antes de que lleguen las filas.
+        assert_eq!(
+            asked[0],
+            ("reading", json!({ "tabId": null, "label": "clientes" }))
+        );
+        assert_eq!(asked[1].0, "show_data");
+        assert_eq!(asked[1].1["sql"], "SELECT name FROM shop.customers");
+        assert!(asked[1].1["response"].to_string().contains("Emilia"));
     }
 
     /// Ni con aprobacion: esta herramienta no es para modificar.
@@ -1231,7 +1267,7 @@ mod tests {
         for sql in [UPDATE, "SELECT sneaky()"] {
             let (result, asked, ran) = show_it(sql, json!({ "decision": "approve" })).await;
             assert_eq!(result.unwrap_err().code, "not_a_read");
-            assert!(asked.is_empty());
+            assert!(asked.iter().all(|(action, _)| *action == "reading"));
             assert!(written(&ran).is_empty());
         }
     }

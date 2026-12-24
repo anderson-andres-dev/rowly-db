@@ -535,8 +535,8 @@
       await tick();
       await tableBodies[key]?.reveal(range);
     },
-    leave: async (key, change) => void (await tableBodies[key]?.leave(change)),
-    enter: (key, change) => tableBodies[key]?.enter(change),
+    leave: async (key, change) => void (await paneOf(key)?.leave(change)),
+    enter: (key, change) => paneOf(key)?.enter(change),
     play: (key, played) => void tableBodies[key]?.play(played),
   });
   const liveTabs = liveData.tabs;
@@ -601,6 +601,7 @@
   }
   const agentConnection: AgentConnection = {
     ontyping: () => liveData.typing(),
+    onreading: liveData.reading,
     handle: createAgentActions(
       createAgentWorkspace({
         profileId: () => profileId,
@@ -1079,8 +1080,12 @@
   const editorGrouped = $derived(leaves(editorLayout?.tree ?? null).length > 1);
   const consoleIds = $derived(consoles.map((item) => item.id));
   let editorMosaic = $state<ReturnType<typeof MosaicArea>>();
-  // El panel de cada tabla abierta en un grupo (buscar, cerrar filtros).
-  let tableBodies = $state<Record<string, ReturnType<typeof ResultPane> | undefined>>({});
+  // Al cambiar de tabla, el panel del grupo se reutiliza: se guarda por grupo, y
+  // el de cada tabla es el del grupo que la muestra.
+  let tablePanes = $state<Record<string, ReturnType<typeof ResultPane> | undefined>>({});
+  const tableBodies = $derived(
+    Object.fromEntries(Object.entries(tablePanes).flatMap(([group, pane]) => (pane && editorLayout?.selected[group] ? [[editorLayout.selected[group], pane]] : []))),
+  );
 
   function consoleLabel(id: string): string {
     const item = consoles.find((candidate) => candidate.id === id);
@@ -1702,6 +1707,7 @@
             {#if live}
               <DataTrail
                 {live}
+                base={table?.name}
                 shared={live.proposal !== null && edit.edits !== EMPTY_EDITS && liveData.shared(item.id)}
                 missing={live.proposal !== null ? [...new Set(missingCells(item.id).map(({ name }) => name))] : []}
                 pending={pendingCount(edit.edits)}
@@ -1721,7 +1727,7 @@
               />
             {/if}
             <ResultPane
-              bind:this={tableBodies[item.id]}
+              bind:this={tablePanes[group]}
               isExecuting={view.isExecuting}
               result={view.result}
               resultSql={view.resultSql}
@@ -1760,6 +1766,7 @@
               fileEncoding={fileEncoding(item)}
               onencodingchange={null}
               tableView
+              reading={(live?.reading ?? null) !== null}
               markedRows={live?.mark?.rows ?? null}
               freshColumns={live?.change?.columns ?? null}
               compare={!!live?.proposal}

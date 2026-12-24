@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
+  import { motionOf, outOfOrder } from "$lib/data/motion";
+  import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
   import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { gridSettings } from "$lib/stores/gridSettings";
   import { activeEngine } from "$lib/stores/connection";
@@ -449,8 +451,9 @@
   // De lo que tenia una celda basta el principio: lo entero esta en el SQL.
   const MAX_WAS = 80;
   //   write:  el valor se escribe (un velo que se retira hacia la derecha)
-  //   erase:  lo que se va se tapa, y sigue tapado hasta que llega lo nuevo
-  type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy" | "write" | "erase";
+  //   value:  aparece el valor de una columna nueva, bajo el tinte que la señala
+  //   vanish: lo que se va se desvanece, y no vuelve hasta que llega lo nuevo
+  type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy" | "write" | "value" | "vanish";
   interface GridEffect {
     id: number;
     kind: EffectKind;
@@ -478,7 +481,7 @@
     if (wholeRow) {
       // Todo lo visible en horizontal, desde la columna # (sticky).
       left = el.scrollLeft;
-      width = kind === "erase" ? Math.min(el.clientWidth, rowNumberWidth + tableWidth - el.scrollLeft) : el.clientWidth;
+      width = kind === "vanish" ? Math.min(el.clientWidth, rowNumberWidth + tableWidth - el.scrollLeft) : el.clientWidth;
     } else {
       left = rowNumberWidth + (columnLefts[range.minCol] ?? 0);
       width = (columnLefts[range.maxCol] ?? 0) + (columnWidths[range.maxCol] ?? 0) - (columnLefts[range.minCol] ?? 0);
@@ -502,7 +505,7 @@
   // Los hace el agente (lib/data/liveData.ts). Solo lo que esta a la vista:
   // unas decenas de velos, y cada uno empieza un poco despues del anterior.
   const CASCADE_MS = 700;
-  const ERASE_MS = 320;
+  const VANISH_MS = 160;
 
   function visibleRows(): { from: number; to: number } {
     const el = viewportEl;
@@ -523,43 +526,159 @@
   const wholeRow = (row: number): RowRange => ({ minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 });
   const oneCell = (row: number, col: number): RowRange => ({ minRow: row, maxRow: row, minCol: col, maxCol: col });
 
-  // Se borran las columnas y filas que ya no estaran.
-  export async function leave(change: Transition) {
-    if (prefersReducedMotion() || !widthsLocked) return;
-    const view = visibleRows();
-    const last = Math.min(rows.length - 1, view.to);
-    for (const col of change.removedColumns) {
-      addEffect({ minRow: Math.max(0, view.from), maxRow: last, minCol: col, maxCol: col }, "erase");
+  // Lo que habia, para que lo que sigue salga de ahi. Se toma antes del cambio.
+  interface Origin {
+    motion: "rows" | "columns" | "none";
+    // Donde estaba cada fila que va a quedar a la vista, desde el borde de arriba.
+    tops: (number | null)[];
+    // Las que se ven y quedan mas abajo de lo visible: se van viajando.
+    departing: { row: number; strip: Strip }[];
+    lefts: number[];
+    widths: Map<string, number>;
+  }
+  let origin: Origin | null = null;
+  let stage: ReturnType<typeof playStage> | null = null;
+  // La copia que se mueve ya trae su tinte.
+  let staging = $state(false);
+  let fadedHeaders: Animation[] = [];
+
+  const headerCells = () => gridEl?.querySelectorAll<HTMLElement>(".grid-header th") ?? [];
+  const rowsInView = () => Math.ceil(((viewportEl?.clientHeight ?? 0) - headerHeight) / rowHeight);
+  const within = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+
+  function rowStrip(row: number, top: number): Strip {
+    const groups = currentWindow()?.groups.visible;
+    const tables: Strip["tables"] = [];
+    for (let group = groups?.from ?? 0; groups && group <= groups.to; group++) {
+      const { from, to } = groupColumns(group);
+      const left = columnLefts[from] ?? 0;
+      tables.push({ html: batchHtml(row, row + 1, from, to, `body-batch g${group}`), left, width: (columnLefts[to - 1] ?? 0) + (columnWidths[to - 1] ?? 0) - left });
     }
-    for (const row of change.removedRows.filter((row) => inView(row, view))) addEffect(wholeRow(row), "erase");
-    if (effects.some((effect) => effect.kind === "erase")) await wait(ERASE_MS);
+    return { tables, top, left: 0, width: tableWidth, height: rowHeight };
+  }
+
+  // Lo que ya no estara se desvanece, y se anota de donde sale lo que queda.
+  export async function leave(change: Transition) {
+    stage?.remove();
+    origin = null;
+    const el = viewportEl;
+    if (!el || !widthsLocked || prefersReducedMotion()) return;
+    const count = rowsInView();
+    const motion = motionOf(change, count);
+    // Casi todo es otro: lo cuenta el cargador, y lo nuevo entra con un fundido.
+    if (motion === "reload") return;
+    const view = visibleRows();
+    const topOf = (row: number) => visualRow(row) * rowHeight - el.scrollTop;
+    const seen = rows.flatMap((_, row) => (inView(row, view) && !hiddenRows?.has(row) ? [row] : []));
+    const goesTo = new Map(change.rowFrom.map((was, row) => [was, row]));
+    const leaves = (row: number) => (goesTo.get(row) ?? -1) >= count;
+    const sameColumns = change.addedColumns.length + change.removedColumns.length === 0;
+    const mine: Origin = {
+      motion,
+      tops: change.rowFrom.slice(0, count).map((was) => (was < 0 ? null : topOf(was))),
+      departing: motion === "rows" && sameColumns ? seen.filter(leaves).map((row) => ({ row: goesTo.get(row)!, strip: rowStrip(row, topOf(row)) })) : [],
+      lefts: columnLefts,
+      widths: new Map(columns.map(({ name }, index) => [name, columnWidths[index]])),
+    };
+    origin = mine;
+    const last = seen.at(-1);
+    if (last !== undefined) {
+      for (const col of change.removedColumns) addEffect({ minRow: seen[0], maxRow: last, minCol: col, maxCol: col }, "vanish");
+    }
+    const headers = headerCells();
+    fadedHeaders = change.removedColumns.flatMap((col) => headers[col]?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: VANISH_MS, fill: "forwards" }) ?? []);
+    const gone = new Set(change.removedRows);
+    for (const row of seen) if (gone.has(row)) addEffect(wholeRow(row), "vanish");
+    if (effects.some((effect) => effect.kind === "vanish")) await wait(VANISH_MS);
     // Lo quita el resultado nuevo; si no llega, no puede quedar tapando datos.
-    setTimeout(clearErased, 400);
+    setTimeout(() => {
+      clearVanished();
+      if (origin === mine) origin = null;
+    }, 400);
   }
 
-  function clearErased() {
-    if (effects.some((effect) => effect.kind === "erase")) effects = effects.filter((effect) => effect.kind !== "erase");
+  function clearVanished() {
+    if (effects.some((effect) => effect.kind === "vanish")) effects = effects.filter((effect) => effect.kind !== "vanish");
+    for (const animation of fadedHeaders) animation.cancel();
+    fadedHeaders = [];
   }
 
-  // Se escriben las que llegaron, de arriba abajo.
+  function stripsOf({ motion, tops, departing, lefts }: Origin, change: Transition): { strips: Strip[]; headers: Animation[] } {
+    const el = viewportEl!;
+    const height = el.clientHeight - headerHeight;
+    if (motion === "rows") {
+      const strips = tops.map((was, row) => {
+        const top = visualRow(row) * rowHeight - el.scrollTop;
+        return { ...rowStrip(row, top), from: was === null ? undefined : { x: 0, y: within(was - top, height) } };
+      });
+      return { strips: [...strips, ...departing.map(({ row, strip }) => ({ ...strip, to: { x: 0, y: within(row * rowHeight - strip.top, height) } }))], headers: [] };
+    }
+    const { from, to } = visibleRows();
+    const first = rowAtVisual(Math.max(0, from), rows.length, hiddenBefore);
+    const last = Math.min(rows.length, rowAtVisual(Math.max(0, to), rows.length, hiddenBefore) + 1);
+    const top = visualRow(first) * rowHeight - el.scrollTop;
+    const moved = outOfOrder(change.colFrom);
+    const strips: Strip[] = [];
+    const headers: Animation[] = [];
+    const cells = headerCells();
+    const right = el.scrollLeft + el.clientWidth;
+    change.colFrom.forEach((was, col) => {
+      const left = columnLefts[col];
+      const width = columnWidths[col];
+      const before = was < 0 ? left : lefts[was];
+      if (Math.min(left, before) > right || Math.max(left, before) + width < el.scrollLeft) return;
+      const x = within(before - left, el.clientWidth);
+      // El hueco de una columna nueva se abre vacio; sus valores aparecen despues.
+      const tables = was < 0 ? [] : [{ html: batchHtml(first, last, col, col + 1, "body-batch"), left: 0, width }];
+      strips.push({ tables, top, left, width, height, from: { x, y: 0 }, lifted: moved.has(col), fresh: was < 0 });
+      if (x !== 0 && cells[col]) headers.push(travel(cells[col], x));
+    });
+    return { strips, headers };
+  }
+
+  // Lo que sigue viaja a su sitio y despues aparece lo nuevo.
   export async function enter(change: Transition) {
     await tick();
-    const [firstCol] = change.addedColumns;
-    if (firstCol !== undefined) {
-      await reveal({ minRow: 0, maxRow: 0, minCol: firstCol, maxCol: change.addedColumns.at(-1)! });
+    const from = origin;
+    origin = null;
+    const host = bodyEl?.parentElement;
+    let playing: typeof stage = null;
+    if (from && from.motion !== "none" && viewportEl && host && widthsLocked && rows.length > 0) {
+      const { strips, headers } = stripsOf(from, change);
+      if (moves(strips)) {
+        const lifted = from.motion === "columns" ? [...outOfOrder(change.colFrom)].flatMap((col) => headerCells()[col] ?? []) : [];
+        for (const cell of lifted) cell.classList.add("lifted");
+        playing = stage = playStage(host, { top: viewportEl.scrollTop, width: tableWidth, height: viewportEl.clientHeight - headerHeight }, strips, headers);
+        staging = true;
+        await playing.done;
+        for (const cell of lifted) cell.classList.remove("lifted");
+      } else for (const animation of headers) animation.cancel();
     }
+    const moved = from?.motion === "columns" ? [...outOfOrder(change.colFrom)] : [];
+    const target = change.addedColumns[0] ?? moved[0];
     const view = visibleRows();
-    const written: RowRange[] = [];
-    if (change.addedColumns.length > 0) {
-      for (let row = Math.max(0, view.from); row <= Math.min(rows.length - 1, view.to); row++) {
-        for (const col of change.addedColumns) written.push(oneCell(row, col));
-      }
+    const top = Math.max(0, view.from);
+    const appearing: RowRange[] = [];
+    for (let row = top; change.addedColumns.length > 0 && row <= Math.min(rows.length - 1, view.to); row++) {
+      for (const col of change.addedColumns) appearing.push(oneCell(row, col));
     }
-    cascade(written, ["write"], 24);
-    // Si todas son nuevas no hay nada que distinguir.
-    if (change.addedRows.length < rows.length) cascade(change.addedRows.filter((row) => inView(row, view)).map(wholeRow), ["write", "flash"], 40);
+    cascade(appearing, ["value"], 14);
+    staging = false;
+    await tick();
+    playing?.remove();
+    if (playing === stage) stage = null;
+    if (target !== undefined) await reveal({ minRow: top, maxRow: top, minCol: target, maxCol: target });
+    for (const col of moved) addEffect({ minRow: 0, maxRow: rows.length - 1, minCol: col, maxCol: col }, "flash");
+    const headers = headerCells();
+    for (const col of change.renamedColumns) headers[col]?.classList.add("renamed");
+    // Si todas son nuevas no hay nada que distinguir, y si faltan filas por
+    // cargar, una que aparece pudo estar en otra pagina.
+    if (!change.partial && change.addedRows.length < rows.length) cascade(change.addedRows.filter((row) => inView(row, view)).map(wholeRow), ["flash"], 40);
     cascade(change.changedCells.filter(({ row }) => inView(row, view)).map(({ row, col }) => oneCell(row, col)), ["commit"], 18);
   }
+
+  // El usuario no espera a una animacion: si toca la grilla, ya esta todo en su sitio.
+  const skipStage = () => stage?.remove();
 
   // Un borrador del agente: la fila aparece y sus valores se escriben.
   export async function play({ cells, inserted, deleted }: Played) {
@@ -2215,13 +2334,15 @@
     renderedColumns = columns;
     if (!isNewResult && bodyEl?.firstChild) return;
     // Mismas columnas que antes (ordenar, filtrar, paginar): se fijan los
-    // anchos y el cuerpo nuevo entra con un fundido corto, sin saltos.
-    // Columnas nuevas: se congelan sus anchos naturales para lo que siga.
+    // anchos. Columnas nuevas: se congelan los naturales para lo que siga. El
+    // cuerpo entra con un fundido corto, salvo que lo cuente enter().
+    // Si es la misma grilla con otras columnas, las que siguen conservan el suyo.
+    const continues = origin;
     const sameColumns = untrack(() => keptWidths?.signature === columnSignature);
     untrack(() => {
-      if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths };
+      if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths.map((width, index) => continues?.widths.get(columns[index].name) ?? width) };
     });
-    if (hadRows && sameColumns && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (hadRows && !continues && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const body = bodyEl;
       body.classList.remove("refreshing");
       void body.offsetWidth;
@@ -2236,13 +2357,14 @@
     selection = null;
     extraSelections = [];
     isDragSelecting = false;
-    untrack(clearErased);
+    untrack(clearVanished);
     // Pagina nueva: se arranca desde la primera fila; el scroll horizontal
     // se conserva (suelen ser las mismas columnas).
     // untrack: leer viewportEl no debe volver a disparar este efecto (que
     // re-renderiza el cuerpo) cuando el bind:this se resuelve.
     untrack(() => {
-      if (viewportEl) viewportEl.scrollTop = 0;
+      // Con las mismas filas, el usuario sigue donde estaba.
+      if (viewportEl && (!continues || continues.motion === "rows")) viewportEl.scrollTop = 0;
     });
 
     // Los anchos ya vienen calculados (naturalWidths); solo falta medir
@@ -2374,6 +2496,9 @@
   use:settleTransitions
   onselectstart={preventNativeSelection}
   onkeydown={onGridKeydown}
+  onkeydowncapture={skipStage}
+  onpointerdowncapture={skipStage}
+  onwheelcapture={skipStage}
 >
   <div
     class="grid-viewport"
@@ -2388,11 +2513,11 @@
           class={`grid-effect ${effect.kind}`}
           aria-hidden="true"
           style={`top:${effect.top}px; left:${effect.left}px; width:${effect.width}px; height:${effect.height}px; animation-delay:${effect.delay ?? 0}ms;`}
-          onanimationend={() => effect.kind !== "erase" && removeEffect(effect.id)}
+          onanimationend={() => effect.kind !== "vanish" && removeEffect(effect.id)}
         ></div>
       {/each}
       {#each freshColumns ?? [] as col (col)}
-        {#if widthsLocked && col < columns.length}
+        {#if widthsLocked && !staging && col < columns.length}
           <div
             class="fresh-column"
             aria-hidden="true"
@@ -3245,21 +3370,71 @@
     }
   }
 
-  .grid-effect.erase {
-    background: color-mix(in srgb, var(--delete-red) 9%, var(--surface-content));
-    transform-origin: right;
-    animation: effect-erase 300ms cubic-bezier(0.3, 0, 0.2, 1) both;
+  /* Sin rojo: salir de la vista no es borrarse de la base. */
+  .grid-effect.vanish {
+    background: var(--surface-content);
+    animation: effect-vanish 160ms ease-out both;
   }
 
-  @keyframes effect-erase {
+  @keyframes effect-vanish {
     from {
-      transform: scaleX(0);
+      opacity: 0;
     }
   }
 
+  /* Ver results/gridStage.ts. Bajo la columna # y el encabezado. */
+  .grid-body-table :global(.grid-stage) {
+    position: absolute;
+    z-index: 0;
+    left: 0;
+    overflow: hidden;
+    background: var(--surface-content);
+    pointer-events: none;
+  }
+
+  .grid-body-table :global(.grid-strip) {
+    position: absolute;
+    overflow: hidden;
+    background: var(--surface-content);
+  }
+
+  .grid-body-table :global(.grid-strip.fresh) {
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface-content));
+  }
+
+  .grid-body-table :global(.grid-strip.lifted) {
+    z-index: 1;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .column-header:global(.lifted) {
+    z-index: 1;
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .column-header:global(.renamed) .column-header-label {
+    animation: label-renamed 900ms ease-out;
+  }
+
+  @keyframes label-renamed {
+    from {
+      color: var(--accent);
+      opacity: 0;
+    }
+    25% {
+      color: var(--accent);
+      opacity: 1;
+    }
+  }
+
+  .grid-effect.value {
+    z-index: 1;
+  }
+
+  .grid-effect.value,
   .grid-effect.appear {
     background: var(--surface-content);
-    animation: effect-appear 220ms ease-out forwards;
+    animation: effect-appear 220ms ease-out both;
   }
 
   @keyframes effect-appear {

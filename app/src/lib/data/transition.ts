@@ -17,6 +17,14 @@ export interface Transition {
   // Indices en el anterior.
   removedColumns: number[];
   removedRows: number[];
+  // De donde viene cada fila y cada columna del nuevo; -1, no estaba.
+  rowFrom: number[];
+  colFrom: number[];
+  // Columnas del nuevo que solo cambiaron de nombre.
+  renamedColumns: number[];
+  // Alguno de los dos no trae todas sus filas: una fila que aparece pudo estar
+  // en otra pagina.
+  partial: boolean;
 }
 
 // Animar mas celdas no se veria: solo caben unas decenas en pantalla.
@@ -48,11 +56,13 @@ export function transition(before: Page, after: Page): Transition | null {
   const previous = new Map(before.rows.map((row, index) => [keyOf(row, 0), index]));
   const seen = new Set<string>();
   const addedRows: number[] = [];
+  const rowFrom: number[] = [];
   const changedCells: { row: number; col: number }[] = [];
   after.rows.forEach((row, index) => {
     const id = keyOf(row, 1);
     seen.add(id);
     const was = previous.get(id);
+    rowFrom.push(was ?? -1);
     if (was === undefined) addedRows.push(index);
     else if (key) {
       for (const [a, b] of kept) {
@@ -61,5 +71,37 @@ export function transition(before: Page, after: Page): Transition | null {
     }
   });
   const removedRows = before.rows.flatMap((row, index) => (seen.has(keyOf(row, 0)) ? [] : [index]));
-  return { addedColumns, addedRows, changedCells, removedColumns: [...old.values()], removedRows };
+  // Otro nombre y los mismos valores: es la misma columna.
+  const renamedColumns: number[] = [];
+  for (const index of addedColumns) {
+    const same = [...old].find(([, was]) => sameValues(before, was, after, index, rowFrom));
+    if (!same) continue;
+    renamedColumns.push(index);
+    kept.push([same[1], index]);
+    old.delete(same[0]);
+  }
+  const colFrom = after.columns.map(() => -1);
+  for (const [was, index] of kept) colFrom[index] = was;
+  return {
+    addedColumns: addedColumns.filter((index) => colFrom[index] < 0),
+    addedRows,
+    changedCells,
+    removedColumns: [...old.values()],
+    removedRows,
+    rowFrom,
+    colFrom,
+    renamedColumns,
+    partial: !!before.truncated || !!after.truncated,
+  };
+}
+
+// Con un solo valor repetido, dos columnas distintas coinciden por casualidad.
+function sameValues(before: Page, was: number, after: Page, now: number, rowFrom: readonly number[]): boolean {
+  const seen = new Set<unknown>();
+  for (const [index, from] of rowFrom.entries()) {
+    if (from < 0) continue;
+    if (before.rows[from][was] !== after.rows[index][now]) return false;
+    seen.add(after.rows[index][now]);
+  }
+  return seen.size > 1;
 }
