@@ -210,6 +210,9 @@
     oninfo(info);
     const id = info.id;
     if (task.kind === "shell" && task.typed) typeAhead(id, task.typed);
+    // Solo lo que se escribe: ni las flechas, ni el foco o el raton, que
+    // tambien llegan por onData.
+    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection.ontyping?.());
     opened.onData((data) => void writeTerminal(id, data).catch(() => {}));
     opened.onBinary((data) => void writeTerminal(id, data, true).catch(() => {}));
     opened.attachCustomKeyEventHandler(clipboardKeys);

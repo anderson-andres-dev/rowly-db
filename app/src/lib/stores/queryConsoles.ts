@@ -40,6 +40,9 @@ export interface QueryConsole {
   // Pestaña de un reporte o una explicacion del agente (su contenido es de
   // report/surfaces.ts) o de filas con las que se trabaja (data/liveData.ts); no se conserva al cerrar la app.
   surface?: "report" | "explanation" | "data";
+  // La tabla que era una pestaña de datos: al volver a abrir la app, lo es
+  // otra vez.
+  origin?: TableTab;
 }
 
 // Con editor y resultados: ni tabla ni reporte.
@@ -349,6 +352,10 @@ function queueDiskText(key: string, contents: string) {
   diskTimer = setTimeout(writeDiskTexts, DISK_DELAY_MS);
 }
 
+function asSaved({ surface: _surface, origin, ...item }: QueryConsole): QueryConsole {
+  return origin ? { ...item, table: origin } : item;
+}
+
 function persistedConsole(item: QueryConsole): PersistedConsole {
   const pending = item.textPending ? pendingPersisted.get(item.id) : undefined;
   if (pending) return pending;
@@ -421,7 +428,7 @@ function writeConsoles() {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ consoles: consoles.filter((item) => !item.surface).map(persistedConsole), activeByProfile, nextOrdinal }),
+      JSON.stringify({ consoles: consoles.filter((item) => !item.surface || item.origin).map((item) => persistedConsole(asSaved(item))), activeByProfile, nextOrdinal }),
     );
   } catch {
     // Una cuota llena no impide seguir editando durante esta sesion.
@@ -767,6 +774,15 @@ export function openSurfaceConsole(
     activeByProfile: activate ? { ...state.activeByProfile, [profileId]: item.id } : state.activeByProfile,
   });
   return item.id;
+}
+
+// La pestaña de una tabla pasa a ser de datos sin dejar de ser la misma: su
+// grilla y lo que muestra siguen ahi.
+export function turnIntoData(id: string): void {
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => (item.id === id && item.table ? { ...item, table: null, surface: "data", origin: item.table } : item)),
+  }));
 }
 
 export function setTableFilters(

@@ -182,6 +182,8 @@ export interface ExecutionView {
   shownTab(consoleId: string): string;
   // Un resultado nuevo en `key`: la edicion arranca de cero.
   resultReady(key: string, sql: string, result: QueryExecutionResult): void;
+  // Lo que hay en la grilla esta por cambiar a `result`: puede despedirlo.
+  leaving?(key: string, result: QueryExecutionResult): Promise<void>;
   // Pregunta antes de descartar cambios pendientes; false = no seguir.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
   // Las pestañas que una ejecucion nueva reemplaza (la normal y las desfijadas).
@@ -621,7 +623,10 @@ export function createExecutionFlow(
         stopQueryExecution(consoleId);
         return error;
       }
-      if (isolated) resetHeaders(consoleId, true);
+      if (isolated) {
+        await view.leaving?.(consoleId, response.result);
+        resetHeaders(consoleId, true);
+      }
       applyResponse(consoleId, sql, response, false);
       view.showTab(consoleId, response.result.type === "resultSet" ? consoleId : OUTPUT_TAB);
       view.dropUnpinned(consoleId);

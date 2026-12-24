@@ -7,12 +7,14 @@
 
   // Sobre la grilla: los pasos por los que se llego a estas filas, lo
   // resaltado y los cambios que propone el agente. Sin nada de eso no existe.
-  let { live, pending, deleting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview }: {
+  let { live, pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview }: {
     live: LiveTab;
     // Filas con cambios sin aplicar.
     pending: number;
     // De esas, las que se borran.
     deleting: number;
+    // Y las que se agregan.
+    inserting: number;
     busy: boolean;
     onstep: (index: number) => void;
     onsql: (sql: string) => void;
@@ -28,6 +30,14 @@
 
   const marked = $derived(live.mark ? [...live.mark.rows].sort((a, b) => a - b) : []);
   const proposal = $derived(pending > 0 ? live.proposal : null);
+  // Que cambio con este paso, en palabras.
+  const changed = $derived.by(() => {
+    const { names = [], rows = null } = live.change ?? {};
+    const parts: string[] = [];
+    if (names.length > 0) parts.push(`+ ${names.length > 2 ? $t("data.newColumns", { count: $numberFormat.format(names.length) }) : names.join(", ")}`);
+    if (rows) parts.push($t("data.rowsChange", { before: $numberFormat.format(rows[0]), after: $numberFormat.format(rows[1]) }));
+    return parts.join(", ");
+  });
   const visible = $derived(live.steps.length > 0 || live.mark !== null || proposal !== null);
 
   $effect(() => {
@@ -71,6 +81,7 @@
         </button>
       </nav>
     {/if}
+    {#if changed}<span class="change" role="status">{changed}</span>{/if}
     {#if live.mark}
       {@const { label, total } = live.mark}
       <div class="mark" role="group" aria-label={label}>
@@ -97,7 +108,7 @@
     {#if proposal}
       <div class="proposal" role="group" aria-labelledby="data-proposal">
         <span id="data-proposal" role="status">
-          {$t(`data.${deleting === pending ? "deletes" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}
+          {$t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}
         </span>
         <button type="button" class="action-button secondary small" disabled={busy} onclick={ondiscard}>{$t("data.discard")}</button>
         <button type="button" class="action-button primary small" disabled={busy} onclick={onreview}>{$t("data.review")}</button>
@@ -198,6 +209,11 @@
     background: none;
     color: inherit;
     cursor: pointer;
+  }
+
+  .change {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   /* El mismo trazo con que la grilla marca cada fila. */

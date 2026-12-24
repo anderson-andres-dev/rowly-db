@@ -1,11 +1,13 @@
 <script lang="ts">
+  import type { Played } from "$lib/data/liveData";
+  import type { Transition } from "$lib/data/transition";
   import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { gridSettings } from "$lib/stores/gridSettings";
   import { activeEngine } from "$lib/stores/connection";
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key, Plus } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
   import type { ColumnCatalogInfo, QueryColumn, QueryRow, SortKey } from "$lib/types";
   import { t } from "$lib/i18n";
@@ -60,6 +62,7 @@
     findCurrent = -1,
     hiddenRows = null,
     markedRows = null,
+    freshColumns = null,
     compare = false,
     sort = [],
     sortable = false,
@@ -103,6 +106,8 @@
     hiddenRows?: ReadonlySet<number> | null;
     // Filas que cumplen una condicion que pidio el agente, sin ocultar el resto.
     markedRows?: ReadonlySet<number> | null;
+    // Columnas que trajo el ultimo paso: quedan señaladas.
+    freshColumns?: ReadonlySet<number> | null;
     // Cada celda cambiada enseña tambien lo que tenia: son cambios propuestos.
     compare?: boolean;
     // Orden desde los encabezados (se aplica en la base, ver results/gridSort.ts):
@@ -440,7 +445,9 @@
   //   copy:   contorno breve sobre lo copiado
   // De lo que tenia una celda basta el principio: lo entero esta en el SQL.
   const MAX_WAS = 80;
-  type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy";
+  //   write:  el valor se escribe (un velo que se retira hacia la derecha)
+  //   erase:  lo que se va se tapa, y sigue tapado hasta que llega lo nuevo
+  type EffectKind = "appear" | "flash" | "commit" | "delete" | "copy" | "write" | "erase";
   interface GridEffect {
     id: number;
     kind: EffectKind;
@@ -448,12 +455,13 @@
     left: number;
     width: number;
     height: number;
+    delay?: number;
   }
 
   let effects = $state<GridEffect[]>([]);
   let nextEffectId = 0;
 
-  function addEffect(range: RowRange, kind: EffectKind) {
+  function addEffect(range: RowRange, kind: EffectKind, delay = 0) {
     const el = viewportEl;
     if (!el || !widthsLocked || prefersReducedMotion()) return;
     const maxRow = Math.min(range.maxRow, Math.max(0, totalRows - 1));
@@ -467,12 +475,12 @@
     if (wholeRow) {
       // Todo lo visible en horizontal, desde la columna # (sticky).
       left = el.scrollLeft;
-      width = el.clientWidth;
+      width = kind === "erase" ? Math.min(el.clientWidth, rowNumberWidth + tableWidth - el.scrollLeft) : el.clientWidth;
     } else {
       left = rowNumberWidth + (columnLefts[range.minCol] ?? 0);
       width = (columnLefts[range.maxCol] ?? 0) + (columnWidths[range.maxCol] ?? 0) - (columnLefts[range.minCol] ?? 0);
     }
-    effects = [...effects, { id: ++nextEffectId, kind, top, left, width, height }];
+    effects = [...effects, { id: ++nextEffectId, kind, top, left, width, height, delay }];
   }
 
   function removeEffect(id: number) {
@@ -485,6 +493,88 @@
 
   export function highlight(range: RowRange, kind: "appear" | "commit" | "flash") {
     addEffect(range, kind);
+  }
+
+  // --- Cambios que se ven ocurrir -----------------------------------------
+  // Los hace el agente (lib/data/liveData.ts). Solo lo que esta a la vista:
+  // unas decenas de velos, y cada uno empieza un poco despues del anterior.
+  const CASCADE_MS = 700;
+  const ERASE_MS = 320;
+
+  function visibleRows(): { from: number; to: number } {
+    const el = viewportEl;
+    if (!el) return { from: 0, to: -1 };
+    const from = Math.floor(el.scrollTop / rowHeight);
+    return { from, to: Math.ceil((el.scrollTop + el.clientHeight - headerHeight) / rowHeight) };
+  }
+
+  const inView = (row: number, { from, to }: { from: number; to: number }) => visualRow(row) >= from && visualRow(row) <= to;
+
+  function cascade(ranges: RowRange[], kinds: EffectKind[], gap: number) {
+    const step = Math.min(gap, CASCADE_MS / Math.max(1, ranges.length));
+    ranges.forEach((range, index) => {
+      for (const kind of kinds) addEffect(range, kind, index * step);
+    });
+  }
+
+  const wholeRow = (row: number): RowRange => ({ minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 });
+  const oneCell = (row: number, col: number): RowRange => ({ minRow: row, maxRow: row, minCol: col, maxCol: col });
+
+  // Se borran las columnas y filas que ya no estaran.
+  export async function leave(change: Transition) {
+    if (prefersReducedMotion() || !widthsLocked) return;
+    const view = visibleRows();
+    const last = Math.min(rows.length - 1, view.to);
+    for (const col of change.removedColumns) {
+      addEffect({ minRow: Math.max(0, view.from), maxRow: last, minCol: col, maxCol: col }, "erase");
+    }
+    for (const row of change.removedRows.filter((row) => inView(row, view))) addEffect(wholeRow(row), "erase");
+    if (effects.some((effect) => effect.kind === "erase")) await wait(ERASE_MS);
+    // Lo quita el resultado nuevo; si no llega, no puede quedar tapando datos.
+    setTimeout(clearErased, 400);
+  }
+
+  function clearErased() {
+    if (effects.some((effect) => effect.kind === "erase")) effects = effects.filter((effect) => effect.kind !== "erase");
+  }
+
+  // Se escriben las que llegaron, de arriba abajo.
+  export async function enter(change: Transition) {
+    await tick();
+    const [firstCol] = change.addedColumns;
+    if (firstCol !== undefined) {
+      await reveal({ minRow: 0, maxRow: 0, minCol: firstCol, maxCol: change.addedColumns.at(-1)! });
+    }
+    const view = visibleRows();
+    const written: RowRange[] = [];
+    if (change.addedColumns.length > 0) {
+      for (let row = Math.max(0, view.from); row <= Math.min(rows.length - 1, view.to); row++) {
+        for (const col of change.addedColumns) written.push(oneCell(row, col));
+      }
+    }
+    cascade(written, ["write"], 24);
+    // Si todas son nuevas no hay nada que distinguir.
+    if (change.addedRows.length < rows.length) cascade(change.addedRows.filter((row) => inView(row, view)).map(wholeRow), ["write", "flash"], 40);
+    cascade(change.changedCells.filter(({ row }) => inView(row, view)).map(({ row, col }) => oneCell(row, col)), ["commit"], 18);
+  }
+
+  // Un borrador del agente: la fila aparece y sus valores se escriben.
+  export async function play({ cells, inserted, deleted }: Played) {
+    await tick();
+    if (inserted.length > 0) {
+      const el = viewportEl;
+      const bottom = headerHeight + (visualRow(inserted.at(-1)!) + 1) * rowHeight;
+      if (el && bottom > el.scrollTop + el.clientHeight) {
+        // Sin deslizar: los velos se calculan sobre lo que queda a la vista.
+        el.scrollTo({ top: bottom - el.clientHeight + rowHeight, left: 0 });
+        await tick();
+      }
+    }
+    const view = visibleRows();
+    for (const row of inserted) if (inView(row, view)) addEffect(wholeRow(row), "flash");
+    const ordered = [...cells].filter(({ row }) => inView(row, view)).sort((a, b) => a.row - b.row || a.col - b.col);
+    cascade(ordered.map(({ row, col }) => oneCell(row, col)), ["write", "commit"], 90);
+    cascade(deleted.filter((row) => inView(row, view)).map(wholeRow), ["delete"], 60);
   }
 
   export function selectRange(range: RowRange) {
@@ -2121,6 +2211,7 @@
     selection = null;
     extraSelections = [];
     isDragSelecting = false;
+    untrack(clearErased);
     // Pagina nueva: se arranca desde la primera fila; el scroll horizontal
     // se conserva (suelen ser las mismas columnas).
     // untrack: leer viewportEl no debe volver a disparar este efecto (que
@@ -2271,9 +2362,18 @@
         <div
           class={`grid-effect ${effect.kind}`}
           aria-hidden="true"
-          style={`top:${effect.top}px; left:${effect.left}px; width:${effect.width}px; height:${effect.height}px;`}
-          onanimationend={() => removeEffect(effect.id)}
+          style={`top:${effect.top}px; left:${effect.left}px; width:${effect.width}px; height:${effect.height}px; animation-delay:${effect.delay ?? 0}ms;`}
+          onanimationend={() => effect.kind !== "erase" && removeEffect(effect.id)}
         ></div>
+      {/each}
+      {#each freshColumns ?? [] as col (col)}
+        {#if widthsLocked && col < columns.length}
+          <div
+            class="fresh-column"
+            aria-hidden="true"
+            style={`top:${headerHeight}px; left:${rowNumberWidth + (columnLefts[col] ?? 0)}px; width:${columnWidths[col]}px; height:${spanHeight(0, Math.max(0, rows.length - 1))}px;`}
+          ></div>
+        {/if}
       {/each}
       {#each curtains as curtain, index (index)}
         <div
@@ -2315,6 +2415,7 @@
                 <th
                   scope="col"
                   class="column-header"
+                  class:fresh={freshColumns?.has(columnIndex)}
                   onclick={(event) => selectColumn(columnIndex, event)}
                   onmouseenter={(event) => showColumnTooltip(event, columnIndex)}
                   onmouseleave={hideColumnTooltip}
@@ -2322,7 +2423,9 @@
                   onfocusout={hideColumnTooltip}
                 >
                   <span class="column-header-content">
-                    {#if info?.isPrimaryKey}
+                    {#if freshColumns?.has(columnIndex)}
+                      <Plus size={12} class="column-type-icon" aria-label={$t("data.newColumn")} />
+                    {:else if info?.isPrimaryKey}
                       <Key size={12} class="column-type-icon pk" aria-hidden="true" />
                     {:else if info?.isForeignKey}
                       <Key size={12} class="column-type-icon fk" aria-hidden="true" />
@@ -3081,6 +3184,42 @@
     position: absolute;
     z-index: 2;
     pointer-events: none;
+  }
+
+  .fresh-column {
+    position: absolute;
+    z-index: 1;
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    pointer-events: none;
+  }
+
+  .column-header.fresh {
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+
+  /* Solo transform y opacidad: no vuelve a pintar las celdas de abajo. */
+  .grid-effect.write {
+    background: var(--surface-content);
+    transform-origin: right;
+    animation: effect-write 260ms cubic-bezier(0.3, 0, 0.2, 1) both;
+  }
+
+  @keyframes effect-write {
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  .grid-effect.erase {
+    background: color-mix(in srgb, var(--delete-red) 9%, var(--surface-content));
+    transform-origin: right;
+    animation: effect-erase 300ms cubic-bezier(0.3, 0, 0.2, 1) both;
+  }
+
+  @keyframes effect-erase {
+    from {
+      transform: scaleX(0);
+    }
   }
 
   .grid-effect.appear {

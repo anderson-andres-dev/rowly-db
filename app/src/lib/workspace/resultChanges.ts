@@ -56,6 +56,8 @@ export interface ChangesView {
   production(): boolean;
   // El borrador lo propuso el agente: nunca se aplica sin ver antes el SQL.
   proposed?(key: string): boolean;
+  // Aplicados: `affected` filas. Antes de vaciar el borrador.
+  applied?(key: string, affected: number): void;
   notifyError(error: unknown): void;
   // Recarga el resultado tras aplicar: trae ids generados, defaults y lo que
   // haya cambiado un trigger.
@@ -232,6 +234,7 @@ export function createResultChanges(
           }),
         });
         error.set(null);
+        view.applied?.(key, affected);
         clearResultPendingEdits(key);
         // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
         preview.update((value) => (value ? { ...value, dismiss: true } : value));

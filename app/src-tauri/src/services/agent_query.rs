@@ -69,9 +69,12 @@ pub(crate) struct ShowData {
     params: BTreeMap<String, TypedValue>,
     /// Como se llama este paso para el usuario.
     label: String,
-    /// La pestaña que sigue; sin ella, una nueva.
+    /// La pestaña que sigue; sin ella, la grilla que se ve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tab_id: Option<String>,
+    /// Aparte, sin tocar la grilla que se ve.
+    #[serde(default)]
+    new_tab: bool,
     /// El paso del que parte; sin el, el que se ve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     after: Option<u32>,
@@ -257,8 +260,7 @@ async fn show(
     let shown = if failed {
         Value::Null
     } else {
-        let mut args =
-            json!({ "sql": sql, "label": args.label, "tabId": args.tab_id, "after": args.after });
+        let mut args = json!({ "sql": sql, "label": args.label, "tabId": args.tab_id, "newTab": args.new_tab, "after": args.after });
         args["response"] = json!(response);
         run.ask("show_data", args, SHOW_TIMEOUT).await?
     };

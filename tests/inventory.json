@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 180,
-    "tests": 1872,
+    "files": 183,
+    "tests": 1894,
     "ignored": 39,
     "byDecision": {
-      "keep": 180,
+      "keep": 183,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 172,
+      "pr": 175,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -817,6 +817,76 @@
         "vitest"
       ],
       "durationMs": 18
+    },
+    {
+      "path": "app/src/lib/data/liveData.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/liveData.ts",
+      "property": "El trabajo sobre una grilla con el agente: pasos, filas resaltadas, borradores que se acumulan y la decision del usuario; nunca pierde ediciones suyas",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 13,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines/mysql",
+        "liveData",
+        "results/resultEditing",
+        "stores/queryConsoles",
+        "stores/resultEdits",
+        "types"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/data/liveSql.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/liveSql.ts",
+      "property": "SQL que ubica las filas de una grilla: claves, condiciones y valores que se guardan",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines/mysql",
+        "engines/postgres",
+        "liveSql",
+        "results/resultEditing"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/data/transition.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/data/transition.ts",
+      "property": "Que columnas, filas y celdas cambiaron entre dos resultados de la misma grilla",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "transition",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/dialogKeys.test.ts",

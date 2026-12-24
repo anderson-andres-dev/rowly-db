@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Played } from "$lib/data/liveData";
+  import type { Transition } from "$lib/data/transition";
   import EncodingPicker from "$lib/components/EncodingPicker.svelte";
   import type { TextEncoding } from "$lib/textEncoding";
   import { formatDecimal, type SelectionSummary } from "$lib/results/gridSelectionSummary";
@@ -127,6 +129,7 @@
     onfilterchange = () => {},
     loadColumnValues,
     markedRows = null,
+    freshColumns = null,
     compare = false,
     ondetach,
   }: {
@@ -233,6 +236,7 @@
     loadColumnValues?: (column: number) => Promise<ValueCount[] | null>;
     // Filas resaltadas y, con cambios propuestos, lo anterior en cada celda.
     markedRows?: ReadonlySet<number> | null;
+    freshColumns?: ReadonlySet<number> | null;
     compare?: boolean;
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
@@ -429,6 +433,17 @@
     await grid?.reveal(range);
     grid?.flash(range);
   }
+
+  // Los cambios del agente se ven ocurrir (DataGrid.svelte).
+  export const leave = async (change: Transition) => void (await grid?.leave(change));
+  export const enter = (change: Transition) => void grid?.enter(change);
+  export async function play(played: Played) {
+    // Sin filas, el grid recien se monta con la primera nueva.
+    await tick();
+    void grid?.play(played);
+  }
+  export const undo = () => canRevert && (void revertChanges(), true);
+  export const showColumn = (col: number) => void reveal({ minRow: 0, maxRow: 0, minCol: col, maxCol: col });
 
   // Para el comando find con el resultado como zona activa (Workspace).
   export function toggleFind() {
@@ -1017,6 +1032,7 @@
             findCurrent={findOpen ? findCurrent : -1}
             {hiddenRows}
             {markedRows}
+            {freshColumns}
             {compare}
             {filteredColumns}
             onfilter={openColumnFilter}

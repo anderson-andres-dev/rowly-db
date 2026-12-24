@@ -71,9 +71,10 @@ Los reportes expresivos agregan:
 
 El trabajo sobre filas agrega:
 
-- `show_data(sql, label, tabId, after)`: un paso más en la grilla de una pestaña de datos. Solo lee.
+- `show_data(sql, label, tabId, newTab, after)`: un paso más en la grilla que se ve; con `newTab`, en otra pestaña. Solo lee.
 - `mark_rows(tabId, where, label)`: resalta las filas que cumplen la condición. Sin condición, quita el resaltado.
-- `propose_changes(tabId, where | rows, set | delete)`: borrador de hasta 500 filas en la grilla. No escribe; revisa y aplica el usuario.
+- `propose_changes(tabId, where | rows, insert | set | delete)`: borrador en la grilla, acumulable, de hasta 500 filas. No escribe; aplica el usuario. Responde `applied`, `discarded`, `still_open` si el usuario vuelve a escribir, o `incomplete` si faltan valores obligatorios.
+- `control_grid(tabId, action, column)`: página, columna a la vista, recarga y deshacer.
 - `discard_changes(tabId)`: retira el borrador del agente, si el usuario no lo retocó.
 
 `run_query` rechaza con `preview_first` un `UPDATE` o `DELETE` de una tabla. El argumento `skipPreview` lo permite cuando la grilla no puede mostrarlo; la confirmación del usuario se mantiene.

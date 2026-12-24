@@ -3,7 +3,7 @@ import { get } from "svelte/store";
 import { mysql } from "$lib/engines/mysql";
 import type { ResultEditInfo } from "$lib/results/resultEditing";
 import { executionForConsole, finishQueryExecution, openSurfaceConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
-import { commitResultEdits, editStateFor, resetResultEdits, resultEdits, setResultEditInfo, undoResultEdit } from "$lib/stores/resultEdits";
+import { clearResultPendingEdits, commitResultEdits, editStateFor, resetResultEdits, resultEdits, setResultEditInfo, undoResultEdit } from "$lib/stores/resultEdits";
 import type { ExecuteQueryResponse, QueryExecutionResult, QueryRow } from "$lib/types";
 import { MAX_PROPOSED, createLiveData, type LiveData, type LivePort, type Rows } from "./liveData";
 
@@ -29,6 +29,8 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
   const selected: number[] = [];
   let editable: ResultEditInfo | null = INFO;
   let stepError: string | null = null;
+  let active: string | null = null;
+  const seen: any[] = [];
   const land = (key: string, sql: string, result: QueryExecutionResult) => {
     finishQueryExecution(key, sql, result);
     resetResultEdits(key, sql);
@@ -39,25 +41,30 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
     flow: () => ({
       external: async (key, run) => land(key, run.sql, run.result),
       table: async (key, sql) => {
+        if (stepError === null) await data.leaving(key, resultSet());
         if (stepError === null) land(key, sql, resultSet());
         return stepError;
       },
     }),
     engine: () => mysql,
     read: async (sql, limit) => (reads.push({ sql, limit }), answer(sql)),
+    activeTab: () => active,
     openTab: (title) => openSurfaceConsole(profile, title, "data", true),
     focusTab: () => {},
     tableSql: () => "SELECT * FROM usuarios",
     selectedRows: () => selected,
-    reveal: (_key, range) => revealed.push(range),
+    reveal: async (_key, range) => void revealed.push(range),
+    leave: async (_key, change) => void seen.push({ leave: change }),
+    enter: (_key, change) => void seen.push({ enter: change }),
+    play: (_key, played) => void seen.push({ play: played }),
   };
   const data = createLiveData(port);
   live = data;
   const signal = new AbortController().signal;
   const show = (sql: string, label: string, tabId: string | null = null, after: number | null = null, result = response()) =>
-    data.show({ sql, label, tabId, after, response: result }, "claude");
+    data.show({ sql, label, tabId, newTab: false, after, response: result }, "claude");
   return {
-    data, reads, revealed, selected, signal, show, profile,
+    data, seen, reads, revealed, activate: (id: string | null) => (active = id), selected, signal, show, profile,
     editable: (info: ResultEditInfo | null) => (editable = info),
     failStep: (error: string | null) => (stepError = error),
     pending: (key: string) => editStateFor(get(resultEdits), key).edits,
@@ -82,11 +89,15 @@ describe("pasos de una pestaña de datos", () => {
     expect(labels(tabId)).toEqual(["usuarios", "Ana"]);
   });
 
-  it("desde una tabla abre otra pestaña con la tabla como primer paso", async () => {
-    const { show, labels, profile } = setup();
+  it("la tabla abierta se transforma en su misma pestaña, y otra se abre solo si se pide", async () => {
+    const { show, labels, profile, activate, data } = setup();
     const table = openTableConsole(profile, "s", "usuarios");
-    const { tabId } = await show("SELECT * FROM usuarios WHERE edad > 20", "mayores", table);
-    expect(tabId).not.toBe(table);
+    activate(table);
+    const { tabId } = await show("SELECT * FROM usuarios WHERE edad > 20", "mayores");
+    expect(tabId).toBe(table);
+    expect(get(queryConsoles).consoles.find(({ id }) => id === table)).toMatchObject({ table: null, surface: "data", origin: { name: "usuarios" } });
+    const apart = await data.show({ sql: "SELECT 1", label: "x", tabId: null, newTab: true, after: null, response: response() }, "claude");
+    expect(apart.tabId).not.toBe(table);
     expect(labels(tabId)).toEqual(["usuarios", "mayores"]);
   });
 
@@ -98,6 +109,19 @@ describe("pasos de una pestaña de datos", () => {
     expect(await data.goTo(tabId, 0)).toBe("sin conexión");
     expect(data.of(tabId).at).toBe(1);
     expect(executionForConsole(get(queryConsoles), tabId).resultSql).toBe("SELECT 2");
+  });
+
+  it("lo que cambia se muestra: primero sale lo que ya no esta, luego entra lo nuevo", async () => {
+    const { show, data, seen } = setup();
+    const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
+    expect(seen).toEqual([]);
+    const next = response(resultSet([["2", "34", "7"], ["3", "52", "0"]], ["id", "edad", "facturas"]));
+    expect(await show("SELECT con facturas", "con facturas", tabId, null, next)).toMatchObject({ newColumns: ["facturas"] });
+    expect(seen.map((item) => Object.keys(item)[0])).toEqual(["leave", "enter"]);
+    expect(seen[1].enter).toEqual({ addedColumns: [2], addedRows: [], changedCells: [], removedColumns: [1], removedRows: [0] });
+    expect(data.of(tabId).change).toMatchObject({ names: ["facturas"], rows: [3, 2] });
+    await data.goTo(tabId, 0);
+    expect(data.of(tabId).change).toMatchObject({ names: ["nombre"], rows: [2, 3] });
   });
 
   it("no pisa cambios sin aplicar ni acepta columnas repetidas", async () => {
@@ -156,7 +180,7 @@ describe("cambios propuestos", () => {
     const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
     const set = [{ column: "EDAD", expression: "edad + 1" }, { column: "nombre", value: "Eva" }];
     // La fila 3 ya tenia esos valores.
-    expect(await data.propose(tabId, "claude", { where: "edad > 20", set, delete: false }, signal)).toEqual({ rows: 1, unchanged: 1 });
+    expect(await data.propose(tabId, "claude", { where: "edad > 20", set, delete: false }, signal)).toEqual({ changed: 1, unchanged: 1, pending: 1, missing: [] });
     expect(reads[0]).toMatchObject({ limit: MAX_PROPOSED, sql: expect.stringContaining("edad + 1") });
     expect([...pending(tabId).updates.get(1)!]).toEqual([[2, { kind: "text", value: "35" }], [1, { kind: "text", value: "Eva" }]]);
     expect(data.proposed(tabId)).toBe("claude");
@@ -164,31 +188,63 @@ describe("cambios propuestos", () => {
     expect([pending(tabId).updates.size, data.proposed(tabId)]).toEqual([0, null]);
   });
 
-  it("otra propuesta reemplaza la anterior, y descartar solo quita la suya", async () => {
-    const { show, data, pending, selected, reads, signal } = setup(() => ({ rows: [["2"]], truncated: false }));
+  it("cada llamada se suma al mismo borrador, y el agente solo retira lo que nadie mas toco", async () => {
+    const { show, data, pending, selected, reads, seen, signal } = setup(() => ({ rows: [["2"]], truncated: false }));
     const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
-    await data.propose(tabId, "claude", { where: "id = 2", set: [{ column: "nombre", value: "X" }], delete: false }, signal);
+    const rename = () => data.propose(tabId, "claude", { where: "id = 2", set: [{ column: "nombre", value: "X" }] }, signal);
+    await rename();
+    expect(seen.at(-1)).toEqual({ play: { cells: [{ row: 1, col: 1 }], inserted: [], deleted: [] } });
     selected.push(1);
-    await data.propose(tabId, "claude", { rows: "selected", set: [], delete: true }, signal);
+    await data.propose(tabId, "claude", { rows: "selected", delete: true }, signal);
     expect(reads.at(-1)!.sql).toMatch(/id`? = '?2/);
-    expect([pending(tabId).updates.size, [...pending(tabId).deleted]]).toEqual([0, [1]]);
+    expect([...pending(tabId).deleted]).toEqual([1]);
     data.withdraw(tabId);
     expect(pending(tabId).deleted.size).toBe(0);
+
+    // Sobre algo del usuario: se suma, pero ya no puede quitarlo.
     commitResultEdits(tabId, { updates: new Map(), deleted: new Set([0]), inserted: [] }, null);
     expect(() => data.withdraw(tabId)).toThrow(expect.objectContaining({ code: "nothing_to_discard" }));
-    await expect(data.propose(tabId, "claude", { where: "id = 2", set: [], delete: true }, signal)).rejects.toMatchObject({ code: "pending_changes" });
-    expect([...pending(tabId).deleted]).toEqual([0]);
+    await rename();
+    expect([[...pending(tabId).deleted], pending(tabId).updates.size, data.proposed(tabId)]).toEqual([[0], 1, "claude"]);
+    expect(() => data.withdraw(tabId)).toThrow(expect.objectContaining({ code: "pending_changes" }));
   });
 
-  it("lo que el usuario retoco ya no lo toca el agente, y sigue siendo una propuesta", async () => {
-    const { show, data, pending, signal } = setup(() => ({ rows: [["2"]], truncated: false }));
+  it("agrega una fila, dice que falta y despues la completa", async () => {
+    const { show, data, pending, seen, editable, signal } = setup();
+    editable({ ...INFO, columns: [{ ...INFO.columns[0]!, defaultValue: "auto" }, { ...INFO.columns[1]!, nullable: false }, INFO.columns[2]] });
     const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
-    const propose = () => data.propose(tabId, "claude", { where: "id = 2", set: [{ column: "nombre", value: "X" }], delete: false }, signal);
+    expect(await data.propose(tabId, "claude", { insert: [{ edad: 20 }] }, signal)).toMatchObject({ changed: 1, pending: 1, missing: ["nombre"] });
+    expect(seen.at(-1)).toEqual({ play: { cells: [{ row: 3, col: 2 }], inserted: [3], deleted: [] } });
+    expect(await data.propose(tabId, "claude", { rows: "new", set: [{ column: "nombre", value: "Sol" }] }, signal)).toMatchObject({ missing: [] });
+    expect(pending(tabId).inserted).toEqual([[{ kind: "default" }, { kind: "text", value: "Sol" }, { kind: "text", value: "20" }]]);
+    await expect(data.propose(tabId, "claude", { rows: "new", newRow: 2, delete: true }, signal)).rejects.toMatchObject({ code: "no_rows" });
+    await data.propose(tabId, "claude", { rows: "new", newRow: 1, delete: true }, signal);
+    expect(pending(tabId).inserted).toHaveLength(0);
+  });
+
+  it("el agente se entera de lo que decide el usuario, y no lo retiene si le escribe", async () => {
+    const { show, data, revealed, signal } = setup(() => ({ rows: [["2"]], truncated: false }));
+    const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
+    const propose = () => data.propose(tabId, "claude", { where: "id = 2", set: [{ column: "nombre", value: "X" }] }, signal);
     await propose();
-    commitResultEdits(tabId, { ...pending(tabId), deleted: new Set([0]) }, null);
-    await expect(propose()).rejects.toMatchObject({ code: "pending_changes" });
-    expect(() => data.withdraw(tabId)).toThrow(expect.objectContaining({ code: "pending_changes" }));
-    expect([[...pending(tabId).deleted], data.proposed(tabId)]).toEqual([[0], "claude"]);
+    const open = data.decision(tabId, performance.now(), signal);
+    data.typing();
+    expect(await open).toEqual({ status: "open" });
+    // Escribio mientras se armaba el borrador: no se espera.
+    expect(await data.decision(tabId, 0, signal)).toEqual({ status: "open" });
+
+    const saved = data.decision(tabId, performance.now(), signal);
+    data.applied(tabId, 1);
+    clearResultPendingEdits(tabId);
+    // La recarga de despues vuelve a la fila que se guardo.
+    data.resultReady(tabId);
+    expect(revealed.at(-1)).toMatchObject({ minRow: 1, maxRow: 1 });
+    expect([await saved, data.of(tabId).decided]).toEqual([{ status: "applied", rows: 1 }, "applied"]);
+
+    await propose();
+    const dropped = data.decision(tabId, performance.now(), signal);
+    undoResultEdit(tabId);
+    expect([await dropped, data.of(tabId).decided]).toEqual([{ status: "discarded" }, "discarded"]);
   });
 
   it("no deja a medias lo que no se puede ver entero", async () => {

@@ -33,7 +33,7 @@ const check = args.includes("--check");
 
 function walk(dir, accept, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (["node_modules", "target", ".svelte-kit", "build", "data"].includes(entry.name)) continue;
+    if (["node_modules", "target", ".svelte-kit", "build"].includes(entry.name)) continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) walk(path, accept, out);
     else if (accept(path)) out.push(relative(ROOT, path).split(sep).join("/"));

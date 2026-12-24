@@ -50,6 +50,8 @@ export interface AgentConnection {
   // La generacion de la conexion al contestar (ConnectionEngineContext).
   generation: () => number | null;
   onready?: () => void;
+  // El usuario le escribe al agente.
+  ontyping?: () => void;
 }
 
 export type AgentSessionView = AgentConnection & TerminalCallbacks;

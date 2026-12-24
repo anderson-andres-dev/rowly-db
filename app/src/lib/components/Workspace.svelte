@@ -509,6 +509,7 @@
     flow: () => executions,
     engine: () => $activeEngine,
     read: (sql, limit, signal) => readFrom($databaseExplorer?.context.generation ?? null, limit)(sql, {}, signal),
+    activeTab: () => (activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : null),
     openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
     focusTab: (id) => {
       if (!typing()) activateQueryConsole(profileId, id);
@@ -518,7 +519,13 @@
       return executionForConsole($queryConsoles, id).resultSql ?? (table ? tableSql(table, quoteIdentifier) : "");
     },
     selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
-    reveal: (key, range) => void tick().then(() => tableBodies[key]?.reveal(range)),
+    reveal: async (key, range) => {
+      await tick();
+      await tableBodies[key]?.reveal(range);
+    },
+    leave: async (key, change) => void (await tableBodies[key]?.leave(change)),
+    enter: (key, change) => tableBodies[key]?.enter(change),
+    play: (key, played) => void tableBodies[key]?.play(played),
   });
   const liveTabs = liveData.tabs;
   onDestroy(liveData.destroy);
@@ -528,11 +535,38 @@
     if (error) notifyError(error);
   }
 
+  // Lo que el agente mueve de la grilla. Devuelve por que no se pudo.
+  async function controlGrid(key: string, action: string, column?: string): Promise<string | null> {
+    const pane = tableBodies[key];
+    const { page, result, totalRows } = executionForConsole($queryConsoles, key);
+    if (!pane || result?.type !== "resultSet") return "That tab is not a grid in sight.";
+    if (action === "undo") return pane.undo() ? null : "There is nothing to undo.";
+    if (action === "show_column") {
+      const index = result.columns.findIndex(({ name }) => name.toLowerCase() === column?.toLowerCase());
+      if (index < 0) return "That column is not in the grid.";
+      pane.showColumn(index);
+      return null;
+    }
+    if (pendingEditsCount(key) > 0) return "There are unapplied changes in the grid: they would be lost.";
+    if (action === "reload") {
+      await reloadResult(key);
+      return null;
+    }
+    if (!page) return "That result has a single page.";
+    const total = action === "last_page" ? (totalRows ?? (await countTotalRows(key))) : null;
+    const last = Math.max(0, Math.floor(((total ?? 0) - 1) / page.pageSize) * page.pageSize);
+    const offset = { first_page: 0, previous_page: page.offset - page.pageSize, next_page: page.offset + page.pageSize, last_page: last }[action];
+    if (offset === undefined || offset < 0 || (action === "next_page" && !result.truncated)) return "There is no such page.";
+    await navigatePage(key, offset, page.pageSize);
+    return null;
+  }
+
   function proposedBy(key: string) {
     const agent = liveData.proposed(key);
     return agent && { agent, profile: activeProfile ?? null };
   }
   const agentConnection: AgentConnection = {
+    ontyping: () => liveData.typing(),
     handle: createAgentActions(
       createAgentWorkspace({
         profileId: () => profileId,
@@ -545,6 +579,7 @@
           ...liveData,
           selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
           pending: (key) => pendingEditsCount(key),
+          control: controlGrid,
         },
         view: {
           terminalOpen: () => terminalActive,
@@ -785,6 +820,7 @@
     schema: () => logSchema,
     production: () => $isProduction,
     proposed: (key) => liveData.proposed(key) !== null,
+    applied: (key, affected) => liveData.applied(key, affected),
     notifyError,
     reload: (key) => void reloadResult(key),
   });
@@ -816,6 +852,7 @@
       prepareResultEditing(key, sql, result);
       liveData.resultReady(key);
     },
+    leaving: (key, result) => liveData.leaving(key, result),
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
     dropUnpinned: dropUnpinnedResults,
@@ -1571,6 +1608,7 @@
                 {live}
                 pending={pendingCount(edit.edits)}
                 deleting={edit.edits.deleted.size}
+                inserting={edit.edits.inserted.length}
                 busy={view.isExecuting || $applyingChanges}
                 onstep={(index) => void goToStep(item.id, index)}
                 onsql={openReportSql}
@@ -1618,6 +1656,7 @@
               onencodingchange={null}
               tableView
               markedRows={live?.mark?.rows ?? null}
+              freshColumns={live?.change?.columns ?? null}
               compare={!!live?.proposal}
               filters={table ? tableFiltersBar : undefined}
               filterCount={table?.where ? table.conditions.filter((condition) => condition.column).length : 0}

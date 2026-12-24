@@ -2,10 +2,10 @@
 // lib/data/liveData.ts; aqui se cuenta, sin una sola fila.
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { AgentActionError, type AgentKind } from "$lib/agent/bridge";
-import type { LiveData } from "$lib/data/liveData";
+import type { EditRequest, LiveData } from "$lib/data/liveData";
 import type { ExplorerTable } from "$lib/types";
 
-type Live = Pick<LiveData, "show" | "mark" | "unmark" | "propose" | "withdraw">;
+type Live = Pick<LiveData, "show" | "mark" | "unmark" | "propose" | "decision" | "withdraw">;
 
 export function dataActions(workspace: AgentWorkspace) {
   function live(): Live {
@@ -30,18 +30,28 @@ export function dataActions(workspace: AgentWorkspace) {
         ...(inSight < matches ? { hint: "The rest are in other pages of the grid. show_data with that condition shows them together." } : {}),
       };
     },
-    async propose_changes(
-      { tabId, ...request }: { tabId: string } & Parameters<Live["propose"]>[2],
-      signal: AbortSignal,
-      agent: AgentKind,
-    ) {
-      const { rows, unchanged } = await live().propose(tabId, agent, request, signal);
-      return {
-        status: "waiting_for_user",
-        rows,
+    async propose_changes({ tabId, ...request }: { tabId: string } & EditRequest, signal: AbortSignal, agent: AgentKind) {
+      const since = performance.now();
+      const { changed, unchanged, pending, missing } = await live().propose(tabId, agent, request, signal);
+      const drafted = {
+        rows: changed,
         ...(unchanged > 0 ? { alreadyHadThoseValues: unchanged } : {}),
-        hint: "Nothing is written yet. The user reviews and applies it above the grid.",
+        ...(pending > changed ? { rowsInDraft: pending } : {}),
       };
+      // No se puede aplicar todavia: que pregunte ya, sin esperar.
+      if (missing.length > 0) {
+        return { status: "incomplete", ...drafted, missing, hint: "The new row is in the grid. Ask the user for those required values." };
+      }
+      const decision = await live().decision(tabId, since, signal);
+      if (decision.status === "applied") return { status: "applied", rowsSaved: decision.rows };
+      if (decision.status === "discarded") return { status: "discarded" };
+      return { status: "still_open", ...drafted, hint: "Nothing is written. The draft stays in the grid and the user is writing to you." };
+    },
+    async control_grid({ tabId, action, column }: { tabId: string; action: string; column?: string }) {
+      live();
+      const failure = await workspace.data!.control(tabId, action, column);
+      if (failure) throw new AgentActionError("not_available", failure, true);
+      return { status: "done" };
     },
     discard_changes({ tabId }: { tabId: string }) {
       live().withdraw(tabId);

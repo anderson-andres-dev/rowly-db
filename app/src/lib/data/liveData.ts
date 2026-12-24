@@ -7,12 +7,23 @@ import { get, writable, type Readable } from "svelte/store";
 import { AGENT_NAMES, AgentActionError, type AgentKind } from "$lib/agent/bridge";
 import type { SqlProfile } from "$lib/engines";
 import { invalidCells } from "$lib/results/cellTypes";
-import { EMPTY_EDITS, pendingCount, sameValue, originalValue, type CellValue, type PendingEdits, type RowRange } from "$lib/results/resultEditing";
+import {
+  addRow,
+  deleteRows,
+  pendingCount,
+  setCellValue,
+  type CellValue,
+  type EditableColumn,
+  type PendingEdits,
+  type ResultEditInfo,
+  type RowRange,
+} from "$lib/results/resultEditing";
 import type { DatasetFailure } from "$lib/report/surfaces";
-import { executionForConsole, hasOwnGrid, queryConsoles } from "$lib/stores/queryConsoles";
+import { executionForConsole, hasOwnGrid, queryConsoles, turnIntoData } from "$lib/stores/queryConsoles";
 import { clearResultPendingEdits, commitResultEdits, editStateFor, resultEdits } from "$lib/stores/resultEdits";
-import type { ExecuteQueryResponse, QueryColumn, QueryRow } from "$lib/types";
+import type { ExecuteQueryResponse, QueryColumn, QueryExecutionResult, QueryRow } from "$lib/types";
 import type { ExecutionFlow } from "$lib/workspace/executionSession";
+import { transition, type Page, type Transition } from "./transition";
 import { identity, keysWhere, locate, matchingSql, storedValue } from "./liveSql";
 
 export interface DataStep {
@@ -37,6 +48,29 @@ export interface LiveTab {
   mark: RowMark | null;
   // Quien propuso el borrador que hay en la grilla.
   proposal: AgentKind | null;
+  // Lo que cambio con el ultimo paso: columnas nuevas, y cuantas filas habia.
+  change: { columns: ReadonlySet<number>; names: string[]; rows: [number, number] | null } | null;
+  // Que decidio el usuario sobre el ultimo borrador del agente.
+  decided: "applied" | "discarded" | null;
+}
+
+// `open`: el usuario volvio a escribirle al agente, o no contesto a tiempo.
+export type Decision = { status: "applied"; rows: number } | { status: "discarded" | "open" };
+
+export interface EditRequest {
+  where?: string;
+  rows?: "marked" | "selected" | "new";
+  newRow?: number;
+  set?: SetColumn[];
+  insert?: Record<string, unknown>[];
+  delete?: boolean;
+}
+
+// Lo que se ve cambiar en la grilla al dejar un borrador.
+export interface Played {
+  cells: { row: number; col: number }[];
+  inserted: number[];
+  deleted: number[];
 }
 
 export interface SetColumn {
@@ -52,19 +86,27 @@ export interface LivePort {
   engine(): SqlProfile | null;
   // Una lectura aislada (services/report_query.rs).
   read(sql: string, limit: number, signal: AbortSignal): Promise<Rows | DatasetFailure>;
+  // La pestaña con grilla que el usuario tiene delante.
+  activeTab(): string | null;
   openTab(title: string): string;
   focusTab(id: string): void;
   tableSql(id: string): string;
   selectedRows(key: string): number[];
-  reveal(key: string, range: RowRange): void;
+  reveal(key: string, range: RowRange): Promise<void>;
+  leave(key: string, change: Transition): Promise<void>;
+  enter(key: string, change: Transition): void;
+  play(key: string, played: Played): void;
 }
 
-const EMPTY: LiveTab = { steps: [], at: 0, mark: null, proposal: null };
+const EMPTY: LiveTab = { steps: [], at: 0, mark: null, proposal: null, change: null, decided: null };
 const MAX_STEPS = 20;
 // La pagina mas grande que muestra una grilla.
 const MAX_MARKED = 10_000;
 export const MAX_PROPOSED = 500;
 const EDIT_INFO_WAIT_MS = 3000;
+// Menos que lo que espera Rust (agent_tools.rs, DECISION_TIMEOUT).
+const DECISION_WAIT_MS = 720_000;
+const MAX_NEW_ROWS = 50;
 
 const failed = (result: Rows | DatasetFailure): result is DatasetFailure => "agent" in result;
 const flat = (sql: string) => sql.replace(/\s+/g, " ").trim();
@@ -84,13 +126,61 @@ export function createLiveData(port: LivePort) {
   // El borrador tal como lo dejo el agente. Si el usuario lo retoco, ya es suyo
   // tambien: ni se reemplaza ni lo descarta el agente.
   const drafts = new Map<string, PendingEdits>();
+  // Lo que habia en la grilla antes del resultado que esta llegando.
+  const before = new Map<string, Page>();
+  // La primera fila de lo recien aplicado: la recarga vuelve a ella. Infinity:
+  // una fila nueva, que queda al final.
+  const saved = new Map<string, number>();
+  // Quien espera a que el usuario decida, por pestaña.
+  const waiting = new Map<string, Set<(decision: Decision) => void>>();
+  let typedAt = -1;
+  function settle(key: string, decision: Decision) {
+    for (const resolve of waiting.get(key) ?? []) resolve(decision);
+    waiting.delete(key);
+    if (decision.status !== "open") patch(key, { decided: decision.status });
+  }
+
+  function page(key: string): Page | null {
+    const { result } = execution(key);
+    return result?.type === "resultSet" ? result : null;
+  }
+
+  // Lo que se va sale de la grilla antes de que llegue lo nuevo.
+  async function leaving(key: string, result: QueryExecutionResult) {
+    const old = page(key);
+    before.delete(key);
+    if (!old || result.type !== "resultSet") return;
+    before.set(key, old);
+    const change = transition(old, result);
+    if (change && change.removedColumns.length + change.removedRows.length > 0) await port.leave(key, change);
+  }
+
+  // Y lo que llega se muestra llegando.
+  function arrived(key: string) {
+    const old = before.get(key);
+    before.delete(key);
+    const now = page(key);
+    const change = old && now ? transition(old, now) : null;
+    if (!old || !now || !change) return patch(key, { change: null });
+    patch(key, {
+      change: {
+        columns: new Set(change.addedColumns),
+        names: change.addedColumns.map((index) => now.columns[index].name),
+        rows: old.rows.length === now.rows.length ? null : [old.rows.length, now.rows.length],
+      },
+    });
+    port.enter(key, change);
+  }
+
   const untouched = (key: string) => live(key).proposal !== null && drafts.get(key) === edits(key).edits;
 
   const stops = [
     // Aplicado, descartado o deshecho por el usuario: ya no hay propuesta.
     resultEdits.subscribe((state) => {
       for (const [key, tab] of Object.entries(get(tabs))) {
-        if (tab.proposal && pendingCount(editStateFor(state, key).edits) === 0) patch(key, { proposal: null });
+        if (!tab.proposal || pendingCount(editStateFor(state, key).edits) > 0) continue;
+        patch(key, { proposal: null });
+        if (tab.decided !== "applied") settle(key, { status: "discarded" });
       }
     }),
     queryConsoles.subscribe(({ consoles }) => {
@@ -100,6 +190,9 @@ export function createLiveData(port: LivePort) {
       for (const key of closed) {
         marking.get(key)?.abort();
         drafts.delete(key);
+        before.delete(key);
+        saved.delete(key);
+        settle(key, { status: "discarded" });
       }
       tabs.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => open.has(key))));
     }),
@@ -194,6 +287,67 @@ export function createLiveData(port: LivePort) {
     );
   }
 
+  // Cambios sobre filas que ya existen: cuales son y que valores quedan lo
+  // dice la base.
+  async function savedRows(key: string, info: ResultEditInfo, request: EditRequest, signal: AbortSignal) {
+    const { columns, rows } = shown(key);
+    const engine = port.engine();
+    if (!engine) throw new AgentActionError("no_connection", "This window has no database connection.", true);
+    let where = request.where?.trim();
+    if (request.rows === "marked") where = live(key).mark?.where;
+    if (request.rows === "selected") {
+      const chosen = port.selectedRows(key).filter((row) => row < rows.length);
+      if (chosen.length > MAX_PROPOSED) throw tooMany();
+      where = keysWhere(rows, chosen, columns, identity(columns, info), engine);
+    }
+    if (!where) {
+      throw new AgentActionError(
+        request.rows ? "no_rows" : "invalid_arguments",
+        request.rows ? `No rows are ${request.rows} in that grid. Ask the user which ones.` : "Say which rows: where, or rows.",
+        true,
+      );
+    }
+    // Cada columna: un valor fijo o algo que calcula la base por fila.
+    const expressions: string[] = [];
+    const targets = (request.set ?? []).map((item) => {
+      const { index, column } = columnFor(info, item.column);
+      if ((item.expression === undefined) === (item.value === undefined)) {
+        throw new AgentActionError("invalid_arguments", `Send value or expression for ${item.column}.`, true);
+      }
+      // Un booleano se escribe distinto en cada motor: que lo diga la base.
+      const expression = item.expression ?? (typeof item.value === "boolean" ? (item.value ? "TRUE" : "FALSE") : null);
+      const computed = expression === null ? null : expressions.push(expression) - 1;
+      return { index, column, computed, fixed: fixedValue(item.value, column) };
+    });
+
+    const { found, total, truncated } = await evaluate(key, where, expressions, MAX_PROPOSED, signal);
+    if (truncated) throw tooMany();
+    if (total === 0) throw new AgentActionError("no_rows", "No row meets that. Tell the user.", true);
+    if (found.size < total) {
+      throw new AgentActionError(
+        "rows_not_loaded",
+        "Not all of those rows are in the grid. Show just them with show_data (same table, that condition) and propose again.",
+        true,
+        { matches: total, inGrid: found.size },
+      );
+    }
+    const changes = (current: PendingEdits) => {
+      let next = current;
+      for (const [row, values] of found) {
+        if (request.delete) {
+          next = deleteRows(next, rows.length, { minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 });
+          continue;
+        }
+        for (const target of targets) {
+          const value = target.computed === null ? target.fixed : storedValue(values[target.computed], target.column);
+          next = setCellValue(next, rows, row, target.index, value);
+        }
+      }
+      return next;
+    };
+    return { changes, matched: found.size };
+  }
+
   return {
     tabs: { subscribe: tabs.subscribe } as Readable<Record<string, LiveTab>>,
     unmark,
@@ -201,7 +355,7 @@ export function createLiveData(port: LivePort) {
     // Un paso mas. Lo leyo Rust: si fallo no se llega aqui y la grilla sigue
     // como estaba.
     async show(
-      request: { sql: string; label: string; tabId: string | null; after: number | null; response: ExecuteQueryResponse },
+      request: { sql: string; label: string; tabId: string | null; newTab: boolean; after: number | null; response: ExecuteQueryResponse },
       agent: AgentKind,
     ) {
       const { sql, response } = request;
@@ -220,20 +374,15 @@ export function createLiveData(port: LivePort) {
         });
       }
       const label = request.label.trim() || sql.slice(0, 40);
-      let id = request.tabId;
+      let id = request.newTab ? null : (request.tabId ?? port.activeTab());
       let steps: DataStep[] = [];
       if (id !== null) {
         const tab = gridTab(id);
-        if (tab.table) {
-          // La tabla sigue en su pestaña y es el primer paso de esta.
-          steps = [{ label: tab.table.name, sql: port.tableSql(id) }];
-          id = null;
-        } else {
-          assertNothingPending(id);
-          if (execution(id).isExecuting) throw new AgentActionError("not_ready", "That grid is loading. Try again.", true);
-          const current = live(id);
-          steps = current.steps.slice(0, (request.after ?? current.at) + 1);
-        }
+        assertNothingPending(id);
+        if (execution(id).isExecuting) throw new AgentActionError("not_ready", "That grid is loading. Try again.", true);
+        const current = live(id);
+        // La tabla abierta es el primer paso de su propia pestaña.
+        steps = tab.table ? [{ label: tab.table.name, sql: port.tableSql(id) }] : current.steps.slice(0, (request.after ?? current.at) + 1);
       }
       if (steps.length > 0 && flat(steps.at(-1)!.sql) === flat(sql)) steps = steps.slice(0, -1);
       steps = [...steps, { label, sql }];
@@ -241,9 +390,15 @@ export function createLiveData(port: LivePort) {
       if (id === null) id = port.openTab(steps[0].label);
       else port.focusTab(id);
       const key = id;
+      await leaving(key, response.result);
+      // Mientras salia lo anterior, el usuario pudo editarlo o cerrarlo.
+      gridTab(key);
+      assertNothingPending(key);
+      turnIntoData(key);
       patch(key, { steps, at: steps.length - 1 });
       await port.flow().external(key, { source: AGENT_NAMES[agent], sql, result: response.result, page: response.page ?? null, tab: () => key });
-      return { tabId: key, step: steps.length - 1 };
+      const change = live(key).change;
+      return { tabId: key, step: steps.length - 1, ...(change && change.names.length > 0 ? { newColumns: change.names } : {}) };
     },
 
     // Volver a un paso (o avanzar): los de despues siguen ahi hasta que otro
@@ -258,7 +413,16 @@ export function createLiveData(port: LivePort) {
 
     // Otras filas en la grilla (un paso, otra pagina, una recarga): lo
     // resaltado se vuelve a evaluar sobre ellas.
+    leaving,
     resultReady(key: string) {
+      if (get(tabs)[key] || before.has(key)) arrived(key);
+      const back = saved.get(key);
+      saved.delete(key);
+      const now = back === undefined ? null : execution(key).result;
+      if (back !== undefined && now?.type === "resultSet" && now.rows.length > 0 && !(back === Infinity && now.truncated)) {
+        const row = Math.min(back, now.rows.length - 1);
+        void port.reveal(key, { minRow: row, maxRow: row, minCol: 0, maxCol: now.columns.length - 1 });
+      }
       const previous = live(key).mark;
       marking.get(key)?.abort();
       if (!previous) return;
@@ -280,104 +444,83 @@ export function createLiveData(port: LivePort) {
       const { mark: next } = await mark(key, where, label, signal);
       patch(key, { mark: next });
       port.focusTab(key);
-      if (next.rows.size > 0) port.reveal(key, { ...wholeRows(key, next.rows), maxRow: Math.min(...next.rows) });
+      if (next.rows.size > 0) void port.reveal(key, { ...wholeRows(key, next.rows), maxRow: Math.min(...next.rows) });
       return { matches: next.total, inSight: next.rows.size };
     },
 
-    async propose(
-      key: string,
-      agent: AgentKind,
-      request: { where?: string; rows?: "marked" | "selected"; set: SetColumn[]; delete: boolean },
-      signal: AbortSignal,
-    ) {
+    // Un cambio mas en el borrador de la grilla, encima de lo que ya tenga.
+    async propose(key: string, agent: AgentKind, request: EditRequest, signal: AbortSignal) {
       gridTab(key);
-      if (!untouched(key)) assertNothingPending(key);
-      if (request.delete === request.set.length > 0) {
-        throw new AgentActionError("invalid_arguments", "Send either set or delete.", true);
+      const { set = [], insert = [], rows: which } = request;
+      if ([set.length > 0, insert.length > 0, request.delete === true].filter(Boolean).length !== 1) {
+        throw new AgentActionError("invalid_arguments", "Send one of insert, set or delete.", true);
       }
-      const { columns, rows } = shown(key);
+      const { rows } = shown(key);
       const info = await editable(key, signal);
-      const engine = port.engine();
-      if (!engine) throw new AgentActionError("no_connection", "This window has no database connection.", true);
-
-      let where = request.where?.trim();
-      if (request.rows === "marked") where = live(key).mark?.where;
-      if (request.rows === "selected") {
-        const chosen = port.selectedRows(key).filter((row) => row < rows.length);
-        if (chosen.length > MAX_PROPOSED) throw tooMany();
-        where = keysWhere(rows, chosen, columns, identity(columns, info), engine);
+      const mine = untouched(key) || pending(key) === 0;
+      const now = edits(key).edits;
+      let next: PendingEdits;
+      let unchanged = 0;
+      if (insert.length > 0) next = withNewRows(now, rows, info, insert);
+      else if (which === "new") next = onNewRows(now, rows, info, request);
+      else {
+        const { changes, matched } = await savedRows(key, info, request, signal);
+        // Entre medias el usuario pudo editar: va sobre lo que haya ahora.
+        next = changes(edits(key).edits);
+        unchanged = matched - touchedRows(edits(key).edits, next, rows.length).size;
       }
-      if (!where) {
-        throw new AgentActionError(
-          request.rows ? "no_rows" : "invalid_arguments",
-          request.rows ? `No rows are ${request.rows} in that grid. Ask the user which ones.` : "Say which rows: where, or rows.",
-          true,
-        );
-      }
-
-      // Cada columna: un valor fijo o algo que calcula la base por fila.
-      const expressions: string[] = [];
-      const targets = request.set.map((item) => {
-        const index = columns.findIndex((column) => column.name.toLowerCase() === item.column.toLowerCase());
-        const column = info.columns[index];
-        if (!column || column.generated) {
-          throw new AgentActionError("not_editable", `The column ${item.column} is not in that grid or cannot be edited.`, true, {
-            columns: info.columns.flatMap((candidate) => (candidate && !candidate.generated ? [candidate.name] : [])),
-          });
-        }
-        if ((item.expression === undefined) === (item.value === undefined)) {
-          throw new AgentActionError("invalid_arguments", `Send value or expression for ${item.column}.`, true);
-        }
-        // Un booleano se escribe distinto en cada motor: que lo diga la base.
-        const expression = item.expression ?? (typeof item.value === "boolean" ? (item.value ? "TRUE" : "FALSE") : null);
-        const computed = expression === null ? null : expressions.push(expression) - 1;
-        const fixed: CellValue = item.value === null || item.value === undefined ? { kind: "null" } : { kind: "text", value: String(item.value) };
-        return { index, column, computed, fixed };
-      });
-
-      const { found, total, truncated } = await evaluate(key, where, expressions, MAX_PROPOSED, signal);
-      if (truncated) throw tooMany();
-      if (total === 0) throw new AgentActionError("no_rows", "No row meets that. Tell the user.", true);
-      if (found.size < total) {
-        throw new AgentActionError(
-          "rows_not_loaded",
-          "Not all of those rows are in the grid. Show just them with show_data (same table, that condition) and propose again.",
-          true,
-          { matches: total, inGrid: found.size },
-        );
-      }
-
-      const updates = new Map<number, Map<number, CellValue>>();
-      if (!request.delete) {
-        for (const [row, values] of found) {
-          const changed = new Map<number, CellValue>();
-          for (const target of targets) {
-            const value = target.computed === null ? target.fixed : storedValue(values[target.computed], target.column);
-            if (!sameValue(value, originalValue(rows[row][target.index]))) changed.set(target.index, value);
-          }
-          if (changed.size > 0) updates.set(row, changed);
-        }
-      }
-      const next: PendingEdits = request.delete ? { ...EMPTY_EDITS, deleted: new Set(found.keys()) } : { ...EMPTY_EDITS, updates };
-      const count = pendingCount(next);
-      if (count === 0) throw new AgentActionError("no_change", "Those rows already have those values. Tell the user.", true);
+      const base = edits(key).edits;
+      const touched = [...touchedRows(base, next, rows.length)];
+      if (touched.length === 0) throw new AgentActionError("no_change", "Those rows already have those values. Tell the user.", true);
       const invalid = invalidCells(next, info, rows);
       if (invalid.length > 0) {
         throw new AgentActionError("invalid_value", "Nothing was drafted: a value does not fit its column.", true, {
-          columns: [...new Set(invalid.map(({ col }) => columns[col].name))],
+          columns: [...new Set(invalid.map(({ col }) => info.columns[col]?.name))],
         });
       }
-      // Entre medias el usuario pudo editar.
-      if (!untouched(key)) assertNothingPending(key);
-      else clearResultPendingEdits(key);
-      const touched = request.delete ? found.keys() : updates.keys();
-      const range = wholeRows(key, touched);
-      commitResultEdits(key, next, range);
-      drafts.set(key, next);
-      patch(key, { proposal: agent });
+      const range = { ...wholeRows(key, touched) };
       port.focusTab(key);
-      port.reveal(key, { ...range, maxRow: range.minRow });
-      return { rows: count, unchanged: found.size - count };
+      // Primero se llega a la fila; asi el cambio se ve ocurrir.
+      const first = Math.min(...touched);
+      if (first < rows.length) await port.reveal(key, { ...range, minRow: first, maxRow: first });
+      if (edits(key).edits !== base) throw new AgentActionError("conflict", "The user edited the grid meanwhile. Try again.", true);
+      commitResultEdits(key, next, range);
+      if (mine) drafts.set(key, next);
+      else drafts.delete(key);
+      patch(key, { proposal: agent, decided: null });
+      port.play(key, played(base, next, rows.length));
+      return { changed: touched.length, unchanged, pending: pendingCount(next), missing: missingIn(next, info) };
+    },
+
+    // Lo que decide el usuario sobre el borrador. Si vuelve a escribirle al
+    // agente, se le atiende: el borrador sigue en la grilla.
+    decision(key: string, since: number, signal: AbortSignal): Promise<Decision> {
+      if (typedAt > since) return Promise.resolve({ status: "open" });
+      return new Promise((resolve) => {
+        const done = (decision: Decision) => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", stop);
+          waiting.get(key)?.delete(done);
+          resolve(decision);
+        };
+        const stop = () => done({ status: "open" });
+        const timer = setTimeout(stop, DECISION_WAIT_MS);
+        signal.addEventListener("abort", stop, { once: true });
+        waiting.set(key, (waiting.get(key) ?? new Set()).add(done));
+      });
+    },
+
+    typing() {
+      typedAt = performance.now();
+      for (const key of [...waiting.keys()]) settle(key, { status: "open" });
+    },
+
+    applied(key: string, rows: number) {
+      if (!live(key).proposal) return;
+      const { updates, inserted } = edits(key).edits;
+      if (inserted.length > 0) saved.set(key, Infinity);
+      else if (updates.size > 0) saved.set(key, Math.min(...updates.keys()));
+      settle(key, { status: "applied", rows });
     },
 
     // La pide el agente; el usuario descarta lo que haya, suyo o no.
@@ -395,6 +538,93 @@ export function createLiveData(port: LivePort) {
       for (const control of marking.values()) control.abort();
     },
   };
+}
+
+function columnFor(info: ResultEditInfo, name: string) {
+  const index = info.columns.findIndex((column) => column?.name.toLowerCase() === name.toLowerCase());
+  const column = info.columns[index];
+  if (!column || column.generated) {
+    throw new AgentActionError("not_editable", `The column ${name} is not in that grid or cannot be edited.`, true, {
+      columns: info.columns.flatMap((candidate) => (candidate && !candidate.generated ? [candidate.name] : [])),
+    });
+  }
+  return { index, column };
+}
+
+function fixedValue(value: unknown, column: EditableColumn): CellValue {
+  if (value === null || value === undefined) return { kind: "null" };
+  // Donde un booleano es un numero, se escribe como numero.
+  if (typeof value === "boolean" && /^(tinyint|bit)/i.test(column.dataType)) return { kind: "text", value: value ? "1" : "0" };
+  return { kind: "text", value: typeof value === "object" ? JSON.stringify(value) : String(value) };
+}
+
+function withNewRows(edits: PendingEdits, rows: readonly QueryRow[], info: ResultEditInfo, insert: Record<string, unknown>[]): PendingEdits {
+  if (insert.length > MAX_NEW_ROWS) throw new AgentActionError("too_many", `Add at most ${MAX_NEW_ROWS} rows per call.`, true);
+  let next = edits;
+  for (const values of insert) {
+    next = addRow(next, info);
+    const row = rows.length + next.inserted.length - 1;
+    for (const [name, value] of Object.entries(values)) {
+      const { index, column } = columnFor(info, name);
+      next = setCellValue(next, rows, row, index, fixedValue(value, column));
+    }
+  }
+  return next;
+}
+
+// Las filas agregadas en este borrador: todas, o una.
+function onNewRows(edits: PendingEdits, rows: readonly QueryRow[], info: ResultEditInfo, request: EditRequest): PendingEdits {
+  const chosen = edits.inserted.map((_, index) => index).filter((index) => request.newRow === undefined || index === request.newRow - 1);
+  if (chosen.length === 0) throw new AgentActionError("no_rows", "There is no such new row in the draft. Add it with insert.", true);
+  let next = edits;
+  for (const index of chosen.reverse()) {
+    const row = rows.length + index;
+    if (request.delete) next = deleteRows(next, rows.length, { minRow: row, maxRow: row, minCol: 0, maxCol: 0 });
+    for (const item of request.set ?? []) {
+      if (item.expression !== undefined) throw new AgentActionError("invalid_arguments", "A new row takes value, not expression.", true);
+      const { index, column } = columnFor(info, item.column);
+      next = setCellValue(next, rows, row, index, fixedValue(item.value, column));
+    }
+  }
+  return next;
+}
+
+const differs = (value: CellValue | undefined, other: CellValue | undefined) => JSON.stringify(value) !== JSON.stringify(other);
+
+// Que se ve cambiar de un borrador al siguiente.
+function played(before: PendingEdits, after: PendingEdits, rowCount: number): Played {
+  const cells: Played["cells"] = [];
+  for (const row of new Set([...before.updates.keys(), ...after.updates.keys()])) {
+    const was = before.updates.get(row);
+    const now = after.updates.get(row);
+    for (const col of new Set([...(was?.keys() ?? []), ...(now?.keys() ?? [])])) if (differs(was?.get(col), now?.get(col))) cells.push({ row, col });
+  }
+  const inserted: number[] = [];
+  if (after.inserted.length >= before.inserted.length) {
+    after.inserted.forEach((values, index) => {
+      const was = before.inserted[index];
+      if (!was) inserted.push(rowCount + index);
+      values.forEach((value, col) => {
+        if (was ? differs(was[col], value) : value.kind === "text") cells.push({ row: rowCount + index, col });
+      });
+    });
+  }
+  return { cells, inserted, deleted: [...after.deleted].filter((row) => !before.deleted.has(row)) };
+}
+
+function touchedRows(before: PendingEdits, after: PendingEdits, rowCount: number): Set<number> {
+  const { cells, inserted, deleted } = played(before, after, rowCount);
+  const rows = new Set([...cells.map(({ row }) => row), ...inserted, ...deleted]);
+  // Quitar una fila nueva: su lugar.
+  if (after.inserted.length < before.inserted.length) rows.add(rowCount + after.inserted.length);
+  return rows;
+}
+
+// Obligatorias de las filas nuevas que nadie lleno: hay que preguntarlas.
+function missingIn(edits: PendingEdits, info: ResultEditInfo): string[] {
+  return info.columns.flatMap((column, col) =>
+    column && !column.nullable && edits.inserted.some((values) => values[col].kind === "null") ? [column.name] : [],
+  );
 }
 
 function tooMany() {
