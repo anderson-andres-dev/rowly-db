@@ -43,6 +43,7 @@ import { init, registerMap, use, type EChartsType } from "echarts/core";
 import { LabelLayout } from "echarts/features";
 import { SVGRenderer } from "echarts/renderers";
 import { BUILDERS } from "./build";
+import { tinted } from "./shape";
 import type { Built, ChartInput, ChartView, Note } from "./view";
 
 use([
@@ -67,7 +68,7 @@ export function repaintClips(element: HTMLElement) {
   });
 }
 
-export const buildChart = (view: ChartView) => BUILDERS[view.node.kind](view);
+export const buildChart = (view: ChartView) => BUILDERS[view.node.kind]({ ...view, colors: tinted(view, view.tones) });
 
 // ECharts no olvida un mapa: los nombres se reusan y al soltar uno se vacia.
 const free: string[] = [];
@@ -165,6 +166,12 @@ export function mountChart(element: HTMLElement, first: ChartInput, onpick: (mon
   }
 
   chart.on("finished", () => repaintClips(element));
+  // El dato del ultimo clic: ECharts lo anuncia antes de que el clic llegue a
+  // la pieza.
+  let datum: string | null = null;
+  chart.on("click", (event) => {
+    datum = event.componentType === "series" ? event.name.trim() || null : null;
+  });
   const canvas = chart.getZr();
   canvas.on("mousemove", (event) => {
     if (input.pickable && monthAt(event.offsetX, event.offsetY) !== null) canvas.setCursorStyle("pointer");
@@ -177,15 +184,17 @@ export function mountChart(element: HTMLElement, first: ChartInput, onpick: (mon
   });
   size.observe(element);
   return {
-    // true si el clic fue del grafico (su leyenda o un mes) y no señala la
-    // pieza.
-    pick(event: MouseEvent): boolean {
+    // Que se toco: el grafico se queda el clic en su leyenda o en un mes; un
+    // dato lleva su nombre; el resto señala la pieza.
+    pick(event: MouseEvent): { taken: boolean; name: string | null } {
+      const name = datum;
+      datum = null;
       const box = element.getBoundingClientRect();
-      if (built && onLegend(built.option, event.clientY - box.top, box.height)) return true;
+      if (built && onLegend(built.option, event.clientY - box.top, box.height)) return { taken: true, name: null };
       const month = monthAt(event.clientX - box.left, event.clientY - box.top);
-      if (month === null) return false;
+      if (month === null) return { taken: false, name };
       onpick(month);
-      return true;
+      return { taken: true, name: null };
     },
     update(next: ChartInput) {
       const changed = next.data !== input.data || next.month !== input.month;

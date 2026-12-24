@@ -83,12 +83,14 @@
 
   // Escribe en la sesion del agente: la enfocada o, si no es de un agente, la
   // ultima abierta, que pasa al frente. false sin ninguna.
-  export function insertForAgent(text: string): boolean {
+  // `reference`: un texto que reemplaza al que se señalo antes.
+  export function insertForAgent(text: string, reference = false): boolean {
     const agents = open.filter((session) => session.task.kind === "agent" && session.info);
     const target = agents.find((session) => session.key === active) ?? agents.at(-1);
     if (!target) return false;
     layout = choose(layout, target.key);
-    views[target.key]?.insert(text);
+    if (reference) views[target.key]?.refer(text);
+    else views[target.key]?.insert(text);
     return true;
   }
 

@@ -12,7 +12,7 @@
   import Metric from "./Metric.svelte";
   import Steps from "./Steps.svelte";
   import Trend from "./Trend.svelte";
-  import { formatNumber, rowsLabel, valueName, withUnit } from "$lib/report/labels";
+  import { formatNumber, labelUnit, rowsLabel, valueName } from "$lib/report/labels";
   import { highlightSql } from "$lib/editor/highlight";
   import { locale, t } from "$lib/i18n";
   import { options as optionValues } from "$lib/report/data";
@@ -20,9 +20,12 @@
   import { monthName, monthsBetween, shiftMonth } from "$lib/report/periods";
   import { logPrint, saveHtml } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
+  import { reportTones } from "$lib/report/tones";
+  import { tryFormatSqlBlock } from "$lib/editor/formatter";
+  import type { SqlProfile } from "$lib/engines";
   import { registerSurfaceControls } from "$lib/report/surfaceControls";
   import { datasetsOf, type Parameter, type SurfaceNode } from "$lib/report/schema";
-  import { isEmpty, isSaved, monthParameter, previousOf, type Surface, type Values } from "$lib/report/surfaces";
+  import { comparing, findingOf, isEmpty, isSaved, monthParameter, previousOf, type Surface, type Values } from "$lib/report/surfaces";
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { tooltip } from "$lib/tooltip";
@@ -31,15 +34,18 @@
   // Un reporte o una explicacion del agente en su pestaña. Rowly coloca las
   // piezas: la cifra protagonista y las menores arriba y lo demas en la
   // reticula de report/layout.
-  let { surface, saveKeys, connection, onsave, oninsert, onexplain, onopensql }: {
+  let { surface, saveKeys, connection, profile, onsave, onrefer, onexplain, onopensql }: {
     surface: Surface;
     // El atajo de guardar y el nombre de la conexion, para rotularlos.
     saveKeys: string;
     connection: string;
+    // Como se escribe el SQL de esta conexion, para mostrarlo ordenado.
+    profile: SqlProfile | null;
     onsave: () => void;
-    // Deja un texto escrito en la terminal del agente, sin enviarlo.
-    oninsert: (text: string) => void;
-    // Lo mismo, pero sin agente abierto pide elegir uno.
+    // Deja escrito en la terminal del agente lo que se señala, en lugar de lo
+    // señalado antes y sin enviarlo; vacio, lo retira.
+    onrefer: (text: string) => void;
+    // Deja un texto cualquiera, y sin agente abierto pide elegir uno.
     onexplain: (text: string) => void;
     onopensql: (sql: string) => void;
   } = $props();
@@ -92,8 +98,10 @@
   const shownNode = $derived(definition.kind === "explanation" ? definition.nodes[Math.min(view, definition.nodes.length - 1)] : null);
   const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
 
-  // Si lo que cambia no esta a la vista, se va hasta alli.
-  const changing = $derived(agentNodes[0] ?? surface.touched[0]);
+  // Si lo que cambia no esta a la vista, se va hasta alli: a una pieza que ya
+  // existe, desde que se anuncia; a una nueva, cuando se sabe donde queda.
+  const exists = (id: string) => definition.nodes.some((node) => node.id === id);
+  const changing = $derived(agentWorking ? agentNodes.find(exists) : (surface.added ?? surface.touched[0]));
   $effect(() => {
     const id = changing;
     if (!id || creating) return;
@@ -103,10 +111,13 @@
       const box = piece.getBoundingClientRect();
       const frame = host.getBoundingClientRect();
       if (box.top >= frame.top && box.bottom <= frame.bottom) return;
-      const margin = Math.max(24, (frame.height - box.height) / 2);
+      const margin = Math.max(72, (frame.height - box.height) / 2);
       host.scrollBy?.({ top: box.top - frame.top - margin, behavior: motion ? "smooth" : "auto" });
     });
   });
+
+  const tones = $derived(reportTones(surface, $t, $locale));
+  const finding = $derived(empty || creating ? null : findingOf(surface));
 
   // --- Textos ----------------------------------------------------------------
   const partLabel = (label: string, dataset: string) => rowsLabel(label, surface.data[dataset], $t, $locale);
@@ -115,7 +126,7 @@
     if (node.type !== "metric") return node.label;
     // Tras un cambio que no llego, la cifra dice de que mes es.
     const label = surface.notice && month && shownMonth ? $t("report.inMonth", { label: node.label, month: monthName(shownMonth, $locale, "inline", years) }) : node.label;
-    return withUnit(partLabel(label, node.dataset), node.unit);
+    return labelUnit(partLabel(label, node.dataset), node.unit);
   }
 
   const notice = $derived.by(() => {
@@ -162,6 +173,19 @@
     return shown.map((item) => `${item.sql.trim().replace(/;$/, "")};`).join("\n\n");
   });
 
+  // Ordenado para leerlo: el agente lo manda en una sola linea.
+  let tidy = $state("");
+  $effect(() => {
+    if (!sqlOpen) return;
+    const [text, engine] = [sql, profile];
+    let gone = false;
+    tidy = text;
+    if (engine) void tryFormatSqlBlock(text, engine, 90).then((result) => {
+      if (!gone && result.ok) tidy = result.text;
+    });
+    return () => (gone = true);
+  });
+
   // --- Acciones --------------------------------------------------------------
   // Un clic en un control de dentro, o al terminar de marcar texto, no señala.
   function onpick(event: MouseEvent, node: SurfaceNode) {
@@ -172,8 +196,40 @@
   function select(node: SurfaceNode) {
     if (surface.selected === node.id) return;
     surfaces.select(surface.id, node.id);
-    oninsert(`${node.label} `);
+    referred = null;
+    onrefer(`${node.label} `);
   }
+
+  // El dato del que se va a preguntar, para verlo en su fila.
+  let referred = $state<{ node: string; name: string } | null>(null);
+  const filterFor = (name: string) => report?.parameters.find((item) => item.type === "choice" && choicesOf(item).includes(name));
+  function chosenIn(node: SurfaceNode): string | null {
+    if (referred && surface.selected === node.id && referred.node === node.id) return referred.name;
+    const filter = report?.parameters.find((item) => item.type === "choice" && values[item.id] !== null);
+    return (filter && values[filter.id]) ?? null;
+  }
+  const hintFor = (name: string) => {
+    const filter = filterFor(name);
+    return $t(!filter ? "report.askAbout" : values[filter.id] === name ? "report.unfilter" : "report.filterBy", { name });
+  };
+
+  function release() {
+    surfaces.select(surface.id, null);
+    onrefer("");
+  }
+
+  // Un dato tocado: si un filtro del reporte lo ofrece, lo aplica o lo quita;
+  // si no, queda señalado para preguntar por el.
+  function pickDatum(node: SurfaceNode, name: string) {
+    const filter = filterFor(name);
+    if (filter) return void surfaces.setValues(surface.id, { values: { [filter.id]: values[filter.id] === name ? null : name } });
+    surfaces.select(surface.id, node.id);
+    referred = { node: node.id, name };
+    onrefer(`${node.label}: ${name} `);
+  }
+
+  const choicesOf = (parameter: Parameter): string[] =>
+    parameter.type !== "choice" ? [] : (parameter.options ?? (parameter.optionsFrom && surface.data[parameter.optionsFrom.dataset] ? optionValues(surface.data[parameter.optionsFrom.dataset], parameter.optionsFrom.column) : []));
 
   function setMonth(value: string) {
     if (month && value >= month.from && value <= month.to) void surfaces.setValues(surface.id, { values: { [month.id]: value } });
@@ -185,7 +241,7 @@
     if (event.key === "Escape" && !control) {
       if (stoppable) surfaces.cancel(surface.id);
       else if (sqlOpen) sqlOpen = false;
-      else if (surface.selected) surfaces.select(surface.id, null);
+      else if (surface.selected) release();
       else return;
     } else if (control && event.key.toLowerCase() === "z") {
       if (event.shiftKey) surfaces.redo(surface.id);
@@ -284,7 +340,7 @@
         <Metric
           {node}
           data={surface.data}
-          previous={surface.previous}
+          previous={comparing(surface) ? surface.previous : {}}
           label={leadLabel(node)}
           rowsLabel={partLabel}
           month={shownMonth}
@@ -293,14 +349,17 @@
         <Categories
           {node}
           data={surface.data[node.dataset]}
-          label={withUnit(partLabel(node.label, node.dataset), node.unit)}
+          label={labelUnit(partLabel(node.label, node.dataset), node.unit)}
+          ondatum={(name) => pickDatum(node, name)}
+          chosen={chosenIn(node)}
+          hint={hintFor}
           previous={previousOf(surface, node.dataset)}
           before={shownMonth ? monthName(shiftMonth(shownMonth, -1), $locale) : null}
         />
       {:else if node.type === "lineChart"}
-        <Trend {node} label={withUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
+        <Trend {node} label={labelUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
       {:else if node.type === "chart"}
-        <Chart {node} label={withUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
+        <Chart {node} {tones} ondatum={(name) => pickDatum(node, name)} label={labelUnit(partLabel(node.label, node.dataset), node.unit)} data={surface.data[node.dataset]} month={node.parameter ? shownMonth : null} onmonth={setMonth} />
       {:else if node.type === "drawing"}
         <Drawing {node} />
       {/if}
@@ -367,14 +426,14 @@
                 onchange={setMonth}
               />
             {:else}
-              {@const choices = parameter.options ?? (parameter.optionsFrom ? optionValues(surface.data[parameter.optionsFrom.dataset], parameter.optionsFrom.column) : [])}
+              {@const choices = choicesOf(parameter)}
               <Select
                 compact
                 quiet
                 label={parameter.label}
                 value={values[parameter.id] ?? ""}
                 searchable={choices.length > 12}
-                options={[{ value: "", label: parameter.label }, ...choices.map((value) => ({ value, label: value }))]}
+                options={[{ value: "", label: $t("report.any", { label: parameter.label }) }, ...choices.map((value) => ({ value, label: value }))]}
                 onchange={(value) => void surfaces.setValues(surface.id, { values: { [parameter.id]: value || null } })}
               />
             {/if}
@@ -451,11 +510,23 @@
         </div>
       </header>
 
+      {#if report && (finding || report.notes)}
+        <div class="said">
+          {#if finding}
+            <p class="finding">
+              {#if finding.since}<span>{$t("report.since", { date: new Intl.DateTimeFormat($locale, { dateStyle: "medium" }).format(finding.since) })}</span>{/if}
+              {finding.text}
+            </p>
+          {/if}
+          {#if report.notes}<p>{report.notes}</p>{/if}
+        </div>
+      {/if}
+
       {#if sqlOpen && report}
         <div class="sql">
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(sql)}</pre>
-          <button type="button" class="action-button secondary" onclick={() => onopensql(sql)}>{$t("report.openSql")}</button>
+          <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(tidy)}</pre>
+          <button type="button" class="action-button secondary" onclick={() => onopensql(tidy)}>{$t("report.openSql")}</button>
         </div>
       {/if}
 
@@ -584,12 +655,19 @@
     align-items: center;
   }
 
+  /* Los filtros siguen a la vista: explican lo que cambia mas abajo. */
   header {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    margin-top: calc(var(--space-3) * -1);
+    padding-block: var(--space-3);
+    background: var(--surface-content);
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-3) var(--space-6);
     /* Compacta, con aire debajo sin llegar al de una seccion. */
-    margin-bottom: calc(var(--space-4) * -1);
+    margin-bottom: calc((var(--space-4) + var(--space-3)) * -1);
   }
 
   .title {
@@ -603,6 +681,32 @@
     font-size: 1.25rem;
     font-weight: 600;
     letter-spacing: -0.01em;
+  }
+
+  /* La respuesta y lo que hay que saber para leerla, bajo el titulo. */
+  .said {
+    max-width: 76ch;
+    margin-top: calc(var(--space-6) * -1);
+  }
+
+  .said p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .said .finding {
+    margin-bottom: var(--space-1);
+    color: var(--text-primary);
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  .finding span {
+    color: var(--text-secondary);
+    font-weight: 400;
   }
 
   .controls {
@@ -697,6 +801,13 @@
     display: grid;
     place-items: center;
     pointer-events: none;
+  }
+
+  /* Un claro bajo el cargador: sus puntos no se mezclan con las cifras. */
+  .veil :global(> *) {
+    padding: var(--space-3);
+    border-radius: 50%;
+    background: var(--surface-content);
   }
 
   .slot {

@@ -15,7 +15,7 @@ describe("como se cuenta un cambio de la grilla", () => {
 
   it("filtrar u ordenar: las filas que siguen viajan", () => {
     expect(motion(all, page("id nombre edad", range(0, 40).filter((id) => id % 3 === 0)))).toBe("rows");
-    expect(motion(all, page("id nombre edad", range(0, 40).reverse()))).toBe("rows");
+    expect(motion(all, page("id nombre edad", range(0, 40).reverse()), 40)).toBe("rows");
     // Un filtro sin resultados tambien se ve vaciarse.
     expect(motion(all, page("id nombre edad", []))).toBe("rows");
   });
@@ -26,9 +26,21 @@ describe("como se cuenta un cambio de la grilla", () => {
     expect(motion(all, page("id edad", range(0, 40)))).toBe("columns");
   });
 
+  it("al ordenar, solo se siguen si la mayoria ya se veia", () => {
+    expect(motion(page("id", range(0, 100)), page("id", range(0, 100).reverse()))).toBe("reload");
+    expect(motion(page("id", range(0, 8)), page("id", range(0, 8).reverse()))).toBe("rows");
+  });
+
   it("si casi todo lo que se ve es otro, no se sigue nada", () => {
     expect(motion(all, page("id nombre edad", [0, ...range(100, 140)]))).toBe("reload");
-    expect(motion(all, page("edad id nombre", range(5, 40)))).toBe("reload");
+  });
+
+  it("filtrar y mover columnas a la vez se cuenta en dos tiempos", () => {
+    expect(motion(all, page("edad id nombre", range(5, 40)))).toBe("both");
+  });
+
+  it("una fila agregada al final no mueve a las demas", () => {
+    expect(motion(page("id nombre", range(0, 5)), page("id nombre", range(0, 6)))).toBe("none");
   });
 
   it("lo mismo otra vez no se mueve", () => {

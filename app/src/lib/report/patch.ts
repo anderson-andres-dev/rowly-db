@@ -6,6 +6,7 @@ import { isMonth } from "./periods";
 
 export type Operation =
   | { op: "setTitle"; title: string }
+  | { op: "setText"; finding?: string; notes?: string }
   | { op: "setCompare"; compare: boolean }
   | { op: "setParameters"; values: Record<string, ParameterValue> }
   | { op: "putNode"; node: SurfaceNode; after?: string }
@@ -15,6 +16,7 @@ export type Operation =
 
 const NEEDS: Record<Operation["op"], [string[], string[]]> = {
   setTitle: [["title"], []],
+  setText: [[], ["finding", "notes"]],
   setCompare: [["compare"], []],
   setParameters: [["values"], []],
   putNode: [["node"], ["after"]],
@@ -63,6 +65,8 @@ export function applyOperations(current: SurfaceDefinition, input: unknown[], le
   let compare: boolean | null = null;
   const touched = new Set<string>();
   const datasets = new Set<string>();
+  // La conclusion vino con estos cambios.
+  let concluded = false;
   const report = (op: string): ReportDefinition => {
     if (next.kind !== "report") throw new Invalid([`${op}: an explanation has no such thing.`]);
     return next;
@@ -79,6 +83,12 @@ export function applyOperations(current: SurfaceDefinition, input: unknown[], le
       case "setTitle":
         next = { ...next, title: operation.title };
         break;
+      case "setText": {
+        const { op, ...texts } = operation;
+        next = { ...report(op), ...texts };
+        concluded ||= texts.finding !== undefined;
+        break;
+      }
       case "setCompare":
         next = { ...report(operation.op), compare: operation.compare };
         compare = operation.compare;
@@ -110,6 +120,17 @@ export function applyOperations(current: SurfaceDefinition, input: unknown[], le
         break;
     }
   });
+  // Si cambian los datos de los que hablaba, la conclusion ya no se sostiene;
+  // uno agregado no la toca. La misma, repetida, sigue atada a los valores con
+  // que se escribio.
+  if (next.kind === "report") {
+    const { written, finding, ...rest } = next;
+    const earlier = current.kind === "report" ? current : null;
+    const changed = [...datasets].some((id) => earlier?.datasets.some((item) => item.id === id));
+    const same = finding !== undefined && finding === earlier?.finding;
+    if (concluded && !same) next = finding ? { ...rest, finding } : rest;
+    else if (changed) next = concluded && finding ? { ...rest, finding, ...(written ? { written } : {}) } : rest;
+  }
   const definition = validateDefinition(next, lexical);
   if (definition.kind === "report") {
     const wrong = Object.entries(values).flatMap(([id, value]) => {

@@ -5,7 +5,7 @@
   import Loader from "$lib/components/Loader.svelte";
   import EncodingPicker from "$lib/components/EncodingPicker.svelte";
   import type { TextEncoding } from "$lib/textEncoding";
-  import { formatDecimal, type SelectionSummary } from "$lib/results/gridSelectionSummary";
+  import type { SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
   import { tabScroll } from "$lib/tabScroll";
@@ -108,6 +108,8 @@
     outputLog = [],
     consoleRunning = false,
     reading = false,
+    loading = false,
+    onprevious = null,
     oncancelquery,
     cancellingQuery = false,
     tabs = [],
@@ -185,6 +187,10 @@
     consoleRunning?: boolean;
     // El agente esta consultando para esta grilla.
     reading?: boolean;
+    // El cargador, sin esperar a ver si tarda.
+    loading?: boolean;
+    // Sin filas: volver al paso anterior.
+    onprevious?: { label: string; run: () => void } | null;
     // Interrumpe la ejecucion en curso; el boton sale junto a cada indicador
     // de "ejecutando" (y Esc hace lo mismo, comando cancel-query).
     oncancelquery?: () => void;
@@ -302,6 +308,7 @@
   const rows = $derived(result?.type === "resultSet" ? result.rows : []);
   const pending = $derived(pendingCount(edits));
   const editable = $derived(editInfo !== null && !isExecuting);
+  const readOnlyReason = $derived(editInfo === null ? editBlockedReason : null);
 
   function shortcutKeys(id: string): string {
     return $shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "";
@@ -504,14 +511,14 @@
     arriving = true;
     await grid.leave(change);
   }
-  export const enter = (change: Transition) => void grid?.enter(change);
+  export const enter = async (change: Transition) => void (await grid?.enter(change));
   export async function play(played: Played) {
     // Sin filas, el grid recien se monta con la primera nueva.
     await tick();
     void grid?.play(played);
   }
   export const undo = () => canRevert && (void revertChanges(), true);
-  export const showColumn = (col: number) => void reveal({ minRow: 0, maxRow: 0, minCol: col, maxCol: col });
+  export const showColumn = (col: number) => void grid?.showColumn(col);
 
   // Para el comando find con el resultado como zona activa (Workspace).
   export function toggleFind() {
@@ -619,16 +626,21 @@
   // cada cambio de filtros; mientras llegan, siguen los anteriores de esa
   // columna (las casillas cambian al instante, los conteos al llegar).
   let serverValues = $state<{ column: number; values: ValueCount[] } | null>(null);
+  // La columna de la que ya respondio la base, aunque no los haya dado.
+  let answeredColumn = $state<number | null>(null);
   $effect(() => {
     const column = filterPopover?.column;
     void columnFilters;
     if (column === undefined || !loadColumnValues) {
       serverValues = null;
+      answeredColumn = null;
       return;
     }
     let stale = false;
     void loadColumnValues(column).then((values) => {
-      if (!stale) serverValues = values ? { column, values } : null;
+      if (stale) return;
+      serverValues = values ? { column, values } : null;
+      answeredColumn = column;
     });
     return () => {
       stale = true;
@@ -899,6 +911,7 @@
             label={$t("results.addRow")}
             shortcut={shortcutKeys("add-result-row")}
             disabled={!editable}
+            disabledReason={readOnlyReason}
             onclick={addNewRow}
           />
           <ToolbarButton
@@ -906,6 +919,7 @@
             label={$t("results.deleteRows")}
             shortcut={shortcutKeys("delete-result-rows")}
             disabled={!editable || gridSelection === null}
+            disabledReason={readOnlyReason}
             onclick={fromToolbar(deleteSelectedRows)}
           />
           <ToolbarButton
@@ -915,15 +929,13 @@
             disabled={(!canRevert && !(onrestore && pending === 0)) || isExecuting}
             onclick={fromToolbar(undoOrRestore)}
           />
-          {#if canRedo}
-            <ToolbarButton
-              icon={Redo2}
-              label={$t("shortcuts.redo-result-changes.label")}
-              shortcut={shortcutKeys("redo-result-changes")}
-              disabled={isExecuting}
-              onclick={fromToolbar(() => void redoChanges())}
-            />
-          {/if}
+          <ToolbarButton
+            icon={Redo2}
+            label={$t("shortcuts.redo-result-changes.label")}
+            shortcut={shortcutKeys("redo-result-changes")}
+            disabled={!canRedo || isExecuting}
+            onclick={fromToolbar(() => void redoChanges())}
+          />
         </div>
         <div class="toolbar-group">
           <ToolbarButton
@@ -1015,6 +1027,7 @@
         <ColumnFilterPopover
           column={result.columns[column]?.name ?? ""}
           values={filterValues}
+          loading={loadColumnValues !== undefined && answeredColumn !== column}
           excluded={columnFilters.get(column) ?? new Set()}
           matches={filterMatches}
           position={filterPopover.position}
@@ -1096,7 +1109,12 @@
              resultados no desarma el grid y el siguiente no vuelve a medir
              ni a mover las columnas. -->
         {#if result.rows.length === 0 && edits.inserted.length === 0}
-          <p class="empty-rows">{$t("results.noRows")}</p>
+          <div class="empty-rows">
+            <p>{$t("results.noRows")}</p>
+            {#if onprevious && !isExecuting}
+              <button type="button" class="action-button secondary small" onclick={onprevious.run}>{$t("results.backTo", { step: onprevious.label })}</button>
+            {/if}
+          </div>
         {/if}
         {#if result}
           <DataGrid
@@ -1132,7 +1150,7 @@
           />
         {/if}
         {#if (isExecuting || reading) && !arriving}
-          <div class="busy-overlay running-state" class:now={reading} out:fade={{ duration: 120 }}>
+          <div class="busy-overlay running-state" class:now={loading} out:fade={{ duration: 120 }}>
             <Loader size={56} label={$t("results.loadingPage")} />
             {#if isExecuting}{@render cancelButton()}{/if}
           </div>
@@ -1163,15 +1181,15 @@
             {$t(result.rows.length === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
               count: $numberFormat.format(result.rows.length),
             })}
-          {/if}<span class="wide-only">
-            · {$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
+          {/if}<span class="wide-only"
+            >{" · "}{$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
               count: result.columns.length,
             })}</span
-          ><span class="not-narrow"> · {result.executionTimeMs} ms</span>
+          ><span class="not-narrow">{" · "}{result.executionTimeMs} ms</span>
           {#if result.truncated && !page?.pageable}
-            <span class="truncated" use:tooltip={$t("results.stats.truncatedTitle")}>
-              · {$t("results.stats.truncated")}
-            </span>
+            <span class="truncated" use:tooltip={$t("results.stats.truncatedTitle")}
+              >{" · "}{$t("results.stats.truncated")}</span
+            >
           {/if}
         </span>
         {#if page}
@@ -1189,21 +1207,24 @@
           />
         {/if}
         <!-- A la derecha: con mas de una celda, cuantas filas y celdas y, si
-             hay numeros en columnas numericas, su suma exacta; y el encoding
-             de la pestaña al final. -->
+             hay numeros en columnas numericas, su suma exacta y su promedio,
+             escritos como en las celdas; y el encoding de la pestaña al
+             final. -->
         <div class="status-right">
           {#if selectionSummary && selectionSummary.cells > 1}
             {@const cells = $t("results.selection.cells", { count: $numberFormat.format(selectionSummary.cells) })}
-            {@const sum = selectionSummary.sum === null ? null : formatDecimal(selectionSummary.sum, $numberFormat)}
+            {@const { sum, average } = selectionSummary}
             <!-- Tres versiones, de la completa a la minima: se ve la que cabe
                  (@container, abajo). La suma es lo ultimo que se va. -->
             <span class="selection-summary wide-only">
               {$t(selectionSummary.rows === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
                 count: $numberFormat.format(selectionSummary.rows),
-              })} · {cells}{#if sum !== null}
-                · {$t("results.selection.sum", { value: sum })}{/if}
+              })} · {cells}{#if sum !== null}{" · "}{$t("results.selection.sum", { value: sum })}{/if}{#if average !== null}{" · "}{$t(
+                  "results.selection.average",
+                  { value: average },
+                )}{/if}
             </span>
-            <span class="selection-summary medium-only">{cells}{#if sum !== null} · Σ {sum}{/if}</span>
+            <span class="selection-summary medium-only">{cells}{#if sum !== null}{" · Σ "}{sum}{/if}</span>
             <span class="selection-summary narrow-only">{sum !== null ? `Σ ${sum}` : cells}</span>
           {/if}
           {#if fileEncoding}
@@ -1258,6 +1279,13 @@
     user-select: none;
   }
 
+  .empty-rows p {
+    margin: 0 0 var(--space-3);
+  }
+
+  .empty-rows button {
+    pointer-events: auto;
+  }
 
   .centered {
     display: flex;

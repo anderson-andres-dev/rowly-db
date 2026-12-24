@@ -14,6 +14,10 @@ export interface Strip {
   from?: { x: number; y: number };
   // A donde se va: es de las que dejan de verse.
   to?: { x: number; y: number };
+  // Cuanto espera antes de moverse.
+  delay?: number;
+  // Se atenua en el camino: deja leer a las que se cruzan con ella.
+  dim?: boolean;
   // Pasa por encima de las demas.
   lifted?: boolean;
   // El hueco que se abre para una columna nueva.
@@ -27,8 +31,8 @@ const TRAVEL = "cubic-bezier(0.5, 0, 0.2, 1)";
 
 const shift = ({ x, y }: { x: number; y: number }) => `translate(${x}px, ${y}px)`;
 
-export const travel = (element: HTMLElement, x: number, y = 0): Animation =>
-  element.animate([{ transform: shift({ x, y }) }, { transform: "none" }], { duration: TRAVEL_MS, easing: TRAVEL, fill: "backwards" });
+export const travel = (element: HTMLElement, x: number, y = 0, delay = 0): Animation =>
+  element.animate([{ transform: shift({ x, y }) }, { transform: "none" }], { duration: TRAVEL_MS, delay, easing: TRAVEL, fill: "backwards" });
 
 function build({ tables, top, left, width, height, lifted, fresh }: Strip): HTMLElement {
   const element = document.createElement("div");
@@ -41,10 +45,11 @@ function build({ tables, top, left, width, height, lifted, fresh }: Strip): HTML
   return element;
 }
 
-function move(element: HTMLElement, { from, to }: Strip): Animation | null {
+function move(element: HTMLElement, { from, to, delay, dim }: Strip): Animation | null {
   if (to) return element.animate([{ transform: "none", opacity: 1 }, { transform: shift(to), opacity: 0 }], { duration: TRAVEL_MS, easing: TRAVEL, fill: "forwards" });
   if (!from) return element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: APPEAR_MS, delay: TRAVEL_MS * 0.6, easing: "ease-out", fill: "backwards" });
-  return from.x || from.y ? travel(element, from.x, from.y) : null;
+  if (dim) element.animate([{ opacity: 1 }, { opacity: 0.3, offset: 0.25 }, { opacity: 0.3, offset: 0.7 }, { opacity: 1 }], { duration: TRAVEL_MS, delay });
+  return from.x || from.y ? travel(element, from.x, from.y, delay) : null;
 }
 
 // Sin movimiento no hay nada que montar: la copia taparia la grilla para nada.

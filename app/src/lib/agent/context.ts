@@ -83,7 +83,8 @@ function surfaceOf(workspace: AgentWorkspace, id: string) {
 function rowsOf(workspace: AgentWorkspace, tab: QueryConsole) {
   const { data } = workspace;
   if (!data || !hasOwnGrid(tab)) return {};
-  const { steps, at, mark, proposal, decided } = data.of(tab.id);
+  const { steps, at, mark, proposal, decided, saved } = data.of(tab.id);
+  data.seen(tab.id);
   const selected = data.selectedRows(tab.id).length;
   const pending = data.pending(tab.id);
   return {
@@ -91,7 +92,7 @@ function rowsOf(workspace: AgentWorkspace, tab: QueryConsole) {
     ...(mark ? { markedRows: { label: mark.label, matches: mark.total } } : {}),
     ...(selected > 0 ? { selectedRows: selected } : {}),
     ...(pending > 0 ? { unappliedChanges: { rows: pending, by: !proposal ? "the user" : data.shared(tab.id) ? "you and the user, who edited your draft" : "you" } } : {}),
-    ...(decided ? { yourLastDraft: decided } : {}),
+    ...(decided ? { yourLastDraft: saved ? { status: decided, rowsSaved: saved.rows, ...(saved.retouched > 0 ? { changedByUser: saved.retouched } : {}) } : decided } : {}),
   };
 }
 

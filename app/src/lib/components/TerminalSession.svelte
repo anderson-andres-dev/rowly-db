@@ -247,6 +247,8 @@
     if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection.ontyping?.());
     opened.onData((data) => {
       lastInput = Date.now();
+      // Ni el foco ni el raton escriben: lo demas ya es texto del usuario.
+      if (!placing && !/^\x1b\[(?:[IO]$|[<M])/.test(data)) reference = 0;
       // Ctrl+Z suspenderia el CLI sin un shell que lo reanude: se quedaria muerto.
       if (task.kind === "agent" && data === "\x1a") return;
       void writeTerminal(id, data).catch(() => {});
@@ -278,7 +280,23 @@
   export function focus() { if (visible) term?.focus(); }
 
   // Como si se pegara: un dialogo del CLI no lo toma por una respuesta.
-  export function insert(text: string) { term?.paste(text); }
+  export function insert(text: string) {
+    reference = 0;
+    term?.paste(text);
+  }
+
+  // La pieza o el dato señalado: reemplaza al anterior si desde entonces no se
+  // escribio nada; vacio, solo lo borra.
+  let reference = 0;
+  let placing = false;
+  export function refer(text: string) {
+    if (!term || !info) return;
+    placing = true;
+    if (reference > 0) term.input("\x7f".repeat(reference), false);
+    if (text) term.paste(text);
+    placing = false;
+    reference = [...text].length;
+  }
 
   // Varias sesiones pueden verse a la vez; solo una recibe el teclado.
   $effect(() => {

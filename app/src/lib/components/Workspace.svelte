@@ -536,7 +536,8 @@
       await tableBodies[key]?.reveal(range);
     },
     leave: async (key, change) => void (await paneOf(key)?.leave(change)),
-    enter: (key, change) => paneOf(key)?.enter(change),
+    enter: async (key, change) => void (await paneOf(key)?.enter(change)),
+    showColumn: (key, column) => tableBodies[key]?.showColumn(column),
     play: (key, played) => void tableBodies[key]?.play(played),
   });
   const liveTabs = liveData.tabs;
@@ -637,6 +638,15 @@
 
   // Señalar una pieza o pedir otra explicacion: queda escrito en la terminal
   // del agente, para que el usuario siga la frase. false sin agente.
+  // Lo señalado en un reporte. Vacio, retira lo que se habia escrito, sin
+  // mover el foco.
+  function referForAgent(text: string) {
+    if (terminalView?.insertForAgent(text, true) && text) {
+      openTerminal();
+      terminalView.focus();
+    }
+  }
+
   function insertForAgent(text: string): boolean {
     if (!terminalView?.insertForAgent(text)) return false;
     openTerminal();
@@ -857,7 +867,12 @@
     proposed: (key) => liveData.proposed(key) !== null,
     applied: (key, affected) => {
       const { row, col } = lastEdited(key);
-      savedAt = { key, row, col };
+      // Lo que propuso el agente se decide desde la terminal: el teclado vuelve
+      // alli, no a una celda donde lo que se escriba seria otro cambio.
+      const back = terminalActive && liveData.proposed(key) !== null;
+      savedAt = back ? null : { key, row, col };
+      if (back) void tick().then(() => terminalView?.focus());
+      if (editStateFor($resultEdits, key).edits.inserted.length > 0) insertedIn = key;
       liveData.applied(key, affected);
     },
     failed: (key, error) => liveData.failed(key, error.message),
@@ -869,7 +884,7 @@
     },
     showCell: (key, row, col) => void paneOf(key)?.goToCell(row, col),
     notifyError,
-    reload: (key) => reloadResult(key).then(tick).then(focusSaved),
+    reload: (key) => reloadResult(key).then(tick).then(() => showInserted(key)).then(focusSaved),
   });
 
   // El panel que tiene la grilla de esa pestaña: el de su tabla, o el del
@@ -878,6 +893,28 @@
     if (tableBodies[key]) return tableBodies[key];
     const group = resultLayout && leaves(resultLayout.tree).find((id) => resultLayout.selected[id] === key || (resultLayout.selected[id] === OUTPUT_TAB && resultConsole?.id === key));
     return group ? resultGroups[group] : resultPane;
+  }
+
+  // Una fila recien guardada queda al final de la tabla, quiza en otra pagina:
+  // sin ir a ella pareceria perdida. Con un orden, un filtro o pasos no se sabe
+  // donde queda.
+  let insertedIn: string | null = null;
+  async function showInserted(key: string) {
+    if (insertedIn !== key) return;
+    insertedIn = null;
+    const table = consoles.find((item) => item.id === key)?.table;
+    const shown = () => executionForConsole($queryConsoles, key);
+    const { result, resultSql } = shown();
+    if (!table || result?.type !== "resultSet" || !result.truncated || resultSql?.trim().replace(/;$/, "") !== tableSql({ ...table, where: "" }, quoteIdentifier)) return;
+    if (await controlGrid(key, "last_page")) return;
+    await tick();
+    const last = shown().result;
+    if (last?.type !== "resultSet" || last.rows.length === 0) return;
+    const row = last.rows.length - 1;
+    if (savedAt?.key === key) savedAt = { ...savedAt, row };
+    const pane = paneOf(key);
+    await pane?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: 0 });
+    void pane?.play({ cells: [], inserted: [row], deleted: [] });
   }
 
   // Guardar recarga la grilla, y la celda enfocada deja de existir: el foco
@@ -897,6 +934,12 @@
     void paneOf(key)?.goToCell(Math.min(row, result.rows.length - 1), col);
   }
   const preview = resultChanges.preview;
+  // Quien propuso lo que se revisa. Al guardar deja de haber propuesta, pero el
+  // dialogo que se esta cerrando sigue diciendo lo mismo.
+  let reviewed = $state.raw<ReturnType<typeof proposedBy>>(null);
+  $effect.pre(() => {
+    if ($preview && !$preview.dismiss && !$applyingChanges) reviewed = $preview.restore ? null : proposedBy($preview.consoleId);
+  });
   const applyingChanges = resultChanges.applying;
   const applyError = resultChanges.error;
   const restorable = resultChanges.restorable;
@@ -1692,7 +1735,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} oninsert={insertForAgent} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
             {/key}
           {/if}
         {:else if item && hasOwnGrid(item)}
@@ -1767,6 +1810,8 @@
               onencodingchange={null}
               tableView
               reading={(live?.reading ?? null) !== null}
+              loading={live?.loading ?? false}
+              onprevious={live && live.at > 0 ? { label: live.steps[live.at - 1].label, run: () => void goToStep(item.id, live.at - 1) } : null}
               markedRows={live?.mark?.rows ?? null}
               freshColumns={live?.change?.columns ?? null}
               compare={!!live?.proposal}
@@ -2091,20 +2136,22 @@
 
 {#if $preview}
   {@const current = $preview}
+  {@const proposal = reviewed}
   <ChangesPreview
     statements={current.statements}
     changes={current.changes}
     labels={current.labels}
     restore={current.restore}
     table={current.target.table}
-    applying={$applyingChanges}
+    applying={$applyingChanges || current.dismiss === true}
     error={$applyError}
     dismiss={current.dismiss}
     production={$isProduction}
-    proposal={current.restore ? null : proposedBy(current.consoleId)}
+    {proposal}
     onapply={() => void submitChanges(current.consoleId, true)}
     onclose={() => {
       resultChanges.closePreview();
+      if (proposal && terminalActive) return void tick().then(() => terminalView?.focus());
       if (!savedAt) savedAt = { key: current.consoleId, ...lastEdited(current.consoleId) };
       void tick().then(focusSaved);
     }}

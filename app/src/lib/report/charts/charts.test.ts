@@ -13,7 +13,7 @@ import { apart, dots, heatScale, scaleCap } from "./cartesian";
 import { buildChart, drawChart, onLegend } from "./render";
 import { contrast, inkOn } from "./base";
 import { SAMPLES, sampleNode } from "./samples";
-import { capSeries, tableOf } from "./shape";
+import { axisOf, capSeries, tableOf, tinted, tonesOf } from "./shape";
 import type { ChartInput } from "./view";
 
 const input = (node: ChartNode, data: Dataset): ChartInput => ({
@@ -151,7 +151,7 @@ describe("dibujo", () => {
       if ("note" in drawn) continue;
       expect(drawn.svg).not.toContain("<script");
       expect(drawn.svg).not.toContain("NaN");
-      expect(chartHeight(kind, data, node)).toBeLessThanOrEqual(960);
+      expect(chartHeight(kind, data, node)).toBeLessThanOrEqual(1200);
       describeChart(node, data, "x", "es");
     }
   });
@@ -318,6 +318,53 @@ describe("grupos y escalas", () => {
         expect(contrast(fill, inkOn(view, fill)), `${scheme} ${value}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe("rotulos y carriles", () => {
+  it("un mes con una aclaracion sigue siendo un mes, y la aclaracion va al tooltip", () => {
+    const axis = axisOf(["2026-11", "2026-12 (al 24)"], "es");
+    expect(axis.labels.map((label) => label.toLowerCase())).toEqual(["nov", "dic*"]);
+    expect(axis.long[1]).toBe("Diciembre 2026 (al 24)");
+    // No es un valor que un parametro de mes acepte.
+    expect(axis.months).toEqual(["2026-11", null]);
+    expect(axisOf(["2026-11", "Total"], "es").labels).toEqual(["2026-11", "Total"]);
+  });
+
+  it("con un solo valor por fila, las series comparten carril", () => {
+    const stacks = (rows: string[][]) => {
+      const node: ChartNode = { id: "c", type: "chart", label: "C", kind: "horizontalBar", dataset: "d", fields: { category: "plan" }, columns: ["Pagado", "Pendiente"] };
+      const built = buildChart({ ...input(node, { columns: ["plan", "Pagado", "Pendiente"], rows, truncated: false, total: null }), width: 640, height: 300 }) as { option: { series: { stack?: string }[] } };
+      return built.option.series.map((item) => item.stack);
+    };
+    expect(stacks([["Pyme", "80", "0"], ["Hogar", "0", "70"]])).toEqual(["row", "row"]);
+    expect(stacks([["Pyme", "80", "5"], ["Hogar", "0", "70"]])).toEqual([undefined, undefined]);
+  });
+});
+
+describe("un nombre, un color", () => {
+  const of = (kind: ChartKind, columns: string[], rows: string[][], extra: Partial<ChartNode>) =>
+    input({ id: "c", type: "chart", label: "C", kind, dataset: "d", ...extra }, { columns, rows, truncated: false, total: null });
+  const months = of("stackedBars", ["mes", "Pagado", "Pendiente"], [["2026-01", "9", "2"]], { fields: { x: "mes" }, columns: ["Pagado", "Pendiente"] });
+  const plans = of("donut", ["plan", "n"], [["Hogar", "9"], ["Pyme", "4"]], { fields: { category: "plan", value: "n" } });
+  // Los mismos planes, con el orden de tamaño cambiado.
+  const again = of("donut", ["plan", "n"], [["Hogar", "1"], ["Pyme", "4"]], { fields: { category: "plan", value: "n" } });
+  const alone = of("bar", ["mes", "Pendiente"], [["2026-01", "2"]], { fields: { x: "mes", value: "Pendiente" } });
+
+  it("se conserva aunque cambie de puesto o de grafico", () => {
+    const tones = tonesOf([months, plans, again, alone]);
+    const { colors } = months;
+    expect(tinted(months, tones).slice(0, 2)).toEqual([colors[0], colors[1]]);
+    expect(tinted(plans, tones).slice(0, 2)).toEqual([colors[2], colors[3]]);
+    expect(tinted(again, tones).slice(0, 2)).toEqual([colors[3], colors[2]]);
+    for (const chart of [months, plans, again]) expect(new Set(tinted(chart, tones)).size).toBe(colors.length);
+  });
+
+  it("un ranking pide 30 y dibuja 30; con mas de 40 dice cuantos hay", () => {
+    const top = (count: number) => buildChart({ ...of("horizontalBar", ["cliente", "total"], Array.from({ length: count }, (_, i) => [`c${i}`, String(count - i)]), { fields: { category: "cliente", value: "total" } }), width: 640, height: 600 }) as unknown as { shown?: number[]; option: { yAxis: { data: string[] } } };
+    expect(top(30).option.yAxis.data).toHaveLength(30);
+    expect(top(30).shown).toBeUndefined();
+    expect(top(60).shown).toEqual([40, 60]);
   });
 });
 

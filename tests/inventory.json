@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 187,
-    "tests": 1914,
+    "files": 189,
+    "tests": 1919,
     "ignored": 40,
     "byDecision": {
-      "keep": 187,
+      "keep": 189,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 179,
+      "pr": 181,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2132,6 +2132,27 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/report/labels.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/labels.ts",
+      "property": "La variacion de una cifra se dice en porcentaje o en puntos, y nunca como 0 % si cambio",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "i18n",
+        "labels"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/report/layout.test.ts",
       "domain": "desktop",
       "owner": "app/src/lib/report/layout.ts",
@@ -2373,6 +2394,26 @@
         "vitest"
       ],
       "durationMs": 12
+    },
+    {
+      "path": "app/src/lib/results/gridNavigation.dom.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/gridNavigation.ts",
+      "property": "Tras Escape, Tab y Shift+Tab salen de la grilla al control vecino",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "gridNavigation"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/results/gridNavigation.test.ts",

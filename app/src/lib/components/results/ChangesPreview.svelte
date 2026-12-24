@@ -125,6 +125,23 @@
       cells: values.filter((item) => item.value.kind === "text").map((item) => ({ column: item.column, was: null, now: shownValue(item.value) })),
     })),
   ]);
+  // El mismo cambio en muchas filas se lee una vez; cuales son, al abrirlo. Lo
+  // que se borra se nombra siempre, fila por fila.
+  const MIN_ALIKE = 4;
+  type Entry = { row: (typeof listed)[number]; index: number };
+  const entries = $derived.by(() => {
+    const groups = new Map<string, Entry[]>();
+    listed.forEach((row, index) => {
+      const same = row.tone === "update" ? JSON.stringify([row.cells.map(({ column, now }) => [column, now]), labels.authors?.[index] ?? null]) : `${index}`;
+      groups.set(same, [...(groups.get(same) ?? []), { row, index }]);
+    });
+    return [...groups.values()].flatMap((rows): { alike: Entry[] | null; row: Entry["row"]; index: number }[] =>
+      rows.length < MIN_ALIKE ? rows.map((entry) => ({ ...entry, alike: null })) : [{ ...rows[0], alike: rows }],
+    );
+  });
+  // Lo que habia, solo si era lo mismo en todas.
+  const wasInAll = (rows: Entry[], at: number) => (rows.every(({ row }) => row.cells[at]?.was === rows[0].row.cells[at]?.was) ? (rows[0].row.cells[at]?.was ?? null) : null);
+
   // Lo que se guarde ya no tendra «Deshacer».
   const irreversible = $derived(!restore && inverseOf(changes) === null);
   const author = (index: number) => {
@@ -225,21 +242,45 @@
   <!-- Una fila por linea: el numero en su propia columna (no seleccionable)
        y el codigo resaltado al lado. -->
   <ul class="listed" tabindex="-1">
-    {#each listed.slice(0, MAX_LISTED) as row, index (index)}
-      <li class={row.tone} class:failed={failedRow === index}>
+    {#each entries.slice(0, MAX_LISTED) as { row, index, alike } (index)}
+      {@const failed = alike ? alike.some((entry) => entry.index === failedRow) : failedRow === index}
+      <li class={row.tone} class:failed>
         {#if author(index)}<span class="author">{author(index)}</span>{/if}
-        {#if row.name}<span class="row-name">{#if row.tone === "delete"}<del>{row.name}</del>{:else}{row.name}{/if}</span>{/if}
-        {#each row.cells as cell (cell.column)}
+        {#if alike}
+          <span class="row-name">{$t("results.stats.rowsOther", { count: $numberFormat.format(alike.length) })}</span>
+        {:else if row.name}
+          <span class="row-name">{#if row.tone === "delete"}<del>{row.name}</del>{:else}{row.name}{/if}</span>
+        {/if}
+        {#each row.cells as cell, at (cell.column)}
+          {@const was = alike ? wasInAll(alike, at) : cell.was}
           <span class="cell">
             <span class="column">{cell.column}</span>
-            {#if cell.was !== null}<del>{cell.was}</del>{/if}
+            {#if was !== null}<del>{was}</del>{/if}
             <ins>{cell.now}</ins>
           </span>
         {/each}
+        {#if alike}
+          <details class="alike" open={failed}>
+            <summary>{$t("results.changes.which")}</summary>
+            <ul>
+              {#each alike.slice(0, MAX_LISTED) as { row: one, index: at } (at)}
+                <li class:failed={failedRow === at}>
+                  {one.name}
+                  {#each one.cells as cell, position (cell.column)}
+                    {#if cell.was !== null && wasInAll(alike, position) === null}<del>{cell.was}</del>{/if}
+                  {/each}
+                </li>
+              {/each}
+              {#if alike.length > MAX_LISTED}
+                <li class="more">{$t("results.moreRows", { count: $numberFormat.format(alike.length - MAX_LISTED) })}</li>
+              {/if}
+            </ul>
+          </details>
+        {/if}
       </li>
     {/each}
-    {#if listed.length > MAX_LISTED}
-      <li class="more">{$t("results.moreRows", { count: $numberFormat.format(listed.length - MAX_LISTED) })}</li>
+    {#if entries.length > MAX_LISTED}
+      <li class="more">{$t("results.moreRows", { count: $numberFormat.format(entries.length - MAX_LISTED) })}</li>
     {/if}
   </ul>
   <button type="button" class="review-more" aria-expanded={sqlShown} onclick={() => (sqlOpen = !sqlOpen)}>
@@ -338,6 +379,31 @@
   .listed .failed {
     padding-left: var(--space-2);
     border-left: 2px solid var(--delete-red);
+  }
+
+  .alike {
+    flex-basis: 100%;
+    color: var(--text-secondary);
+  }
+
+  .alike summary {
+    width: fit-content;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .alike summary:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .alike ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-1) 0 0;
+    padding: 0 0 0 var(--space-4);
+    list-style: none;
+    overflow-wrap: anywhere;
   }
 
   .listed .delete .row-name {

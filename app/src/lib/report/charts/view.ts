@@ -10,6 +10,8 @@ export interface ChartInput {
   palette: ShellPalette;
   // chartPalettes del tema.
   colors: string[];
+  // Que color lleva cada nombre en el reporte (tonesOf).
+  tones?: Map<string, number>;
   font: string;
   locale: string;
   t: Translate;

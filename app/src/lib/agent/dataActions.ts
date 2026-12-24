@@ -47,7 +47,15 @@ export function dataActions(workspace: AgentWorkspace) {
       // Falta otra parte del mismo pedido: el usuario decide una sola vez.
       if (more) return { status: "drafted", ...drafted, hint: "Send the next part now. The last one, without more, waits for the user." };
       const decision = await live().decision(tabId, since, signal);
-      if (decision.status === "applied") return { status: "applied", rowsSaved: decision.rows };
+      if (decision.status === "applied") {
+        return {
+          status: "applied",
+          rowsSaved: decision.rows,
+          ...(decision.retouched > 0
+            ? { changedByUser: decision.retouched, hint: `In ${decision.retouched} of them the user saved something other than what you proposed: say so, and do not claim every row has your value.` }
+            : {}),
+        };
+      }
       if (decision.status === "failed") {
         return { status: "rejected_by_database", error: decision.error, hint: "Nothing was written and the draft stays in the grid. The user did not discard it. Explain the reason in plain words and offer a way out." };
       }

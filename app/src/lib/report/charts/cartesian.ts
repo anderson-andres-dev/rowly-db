@@ -1,5 +1,6 @@
 // Los que viven sobre dos ejes: tiempo, comparacion y ranking.
 import { alpha, amount, axisName, base, categoryAxis, colorOf, compact, cut, gap, gray, grid, inkOn, label, legend, mix, number, percent, ramp, signed, timeLabel, tip, tooltip, truncate, valueAxis, wrapped } from "./base";
+import { MAX_BARS } from "./catalog";
 import { cutTable, niceStep, partList, quantile, records, roleName, tableOf, type Series, type Table } from "./shape";
 import type { Builder, ChartView } from "./view";
 
@@ -252,11 +253,16 @@ const ranked = (view: ChartView, names: string[], extra: Record<string, unknown>
 
 const hidden = { type: "value", show: false };
 
+// Las que se piden se dibujan; con mas, las mayores, y se dice cuantas hay.
 export const horizontalBar: Builder = (view) => {
-  const table = tableOf(view, { by: "category", limit: 16 });
+  const table = tableOf(view, { by: "category", limit: MAX_BARS, drop: true });
   if (blank(table)) return { note: "empty" };
   const single = table.series.length === 1;
+  // Si cada fila tiene valor en una sola serie, comparten carril: con uno por
+  // serie, la barra saldria corrida respecto a su nombre.
+  const shared = !single && table.keys.every((_, at) => table.series.filter((item) => item.values[at]).length <= 1);
   return {
+    ...cutTable(table),
     option: {
       ...base(view),
       grid: grid({ top: single ? 4 : 32, right: single ? 56 : 12 }),
@@ -268,12 +274,13 @@ export const horizontalBar: Builder = (view) => {
         id: `s${index}`,
         name: item.name,
         type: "bar",
-        barMaxWidth: single ? 14 : 8,
+        barMaxWidth: single || shared ? 14 : 10,
         barGap: "25%",
+        ...(shared ? { stack: "row" } : {}),
         itemStyle: { color: colorOf(view, index, item.rest) },
         data: item.values.map((value, at) => ({
           value,
-          itemStyle: { borderRadius: rounded(value, true), ...(single && table.keys[at] === view.t("report.others") ? { color: gray(view) } : {}) },
+          itemStyle: { borderRadius: rounded(value, true) },
           label: single ? label(view, { position: (value ?? 0) < 0 ? "left" : "right", formatter: () => number(view, value) }) : { show: false },
         })),
       })),
@@ -429,7 +436,7 @@ export const combo: Builder = (view) => {
       yAxis: valueAxis(view),
       series: [
         { name: bars.name, type: "bar", barMaxWidth: 28, itemStyle: { color: view.colors[0] }, data: bars.values.map((value, at) => ({ value: placed(table, at, value), itemStyle: { borderRadius: rounded(value, false), opacity: marked === -1 || at === marked ? 1 : 0.45 } })) },
-        { name: against2.name, type: "line", clip: false, symbol: "circle", symbolSize: 8, lineStyle: { width: 2, color: view.colors[2] }, itemStyle: { color: view.colors[2], borderColor: view.palette.surfaceContent, borderWidth: 2 }, data: against2.values.map((value, at) => (isolated(against2.values, at) ? { value: placed(table, at, value), symbolSize: 8 } : placed(table, at, value))) },
+        { name: against2.name, type: "line", clip: false, symbol: "circle", symbolSize: 8, lineStyle: { width: 2, color: view.colors[1] }, itemStyle: { color: view.colors[1], borderColor: view.palette.surfaceContent, borderWidth: 2 }, data: against2.values.map((value, at) => (isolated(against2.values, at) ? { value: placed(table, at, value), symbolSize: 8 } : placed(table, at, value))) },
       ],
     },
   };

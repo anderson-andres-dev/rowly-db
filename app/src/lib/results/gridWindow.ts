@@ -114,3 +114,12 @@ export function groupWindow(options: {
     kept: range(left - keep, left + width + keep),
   };
 }
+
+// El ancho con que nace una columna: el de su encabezado o su contenido, con
+// tope para que un texto largo no se lleve la vista. Ensanchar no lo tiene, ni
+// una columna sola (un EXPLAIN), que no le quita sitio a nadie.
+export const MAX_INITIAL_COLUMN_WIDTH = 280;
+
+export function initialColumnWidth(header: number, body: number, min: number, alone = false): number {
+  return Math.min(Math.max(header, body, min), alone ? Infinity : MAX_INITIAL_COLUMN_WIDTH);
+}

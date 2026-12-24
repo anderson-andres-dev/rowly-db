@@ -83,6 +83,58 @@ export function withColumnFilter(filters: ColumnFilters, column: number, exclude
   return next;
 }
 
+// Los desmarcados que dejan solo `kept`. Se conserva lo ya desmarcado que no
+// esta en la lista (un valor de otra pagina).
+export function excludedExcept(
+  values: readonly ValueCount[],
+  excluded: ReadonlySet<string>,
+  kept: readonly ValueCount[],
+): Set<string> {
+  const next = new Set([...excluded, ...values.map((item) => item.key)]);
+  for (const item of kept) next.delete(item.key);
+  return next;
+}
+
+// Que dice la casilla de arriba. Sin buscar, si estan todos marcados. Al
+// buscar, si lo encontrado es lo unico marcado.
+export function headState(
+  values: readonly ValueCount[],
+  excluded: ReadonlySet<string>,
+  found: readonly ValueCount[],
+  searching: boolean,
+): "true" | "false" | "mixed" {
+  const checked = found.filter((item) => !excluded.has(item.key)).length;
+  if (checked === 0) return "false";
+  if (checked < found.length) return "mixed";
+  const total = searching ? values.filter((item) => !excluded.has(item.key)).length : checked;
+  return total === checked ? "true" : "mixed";
+}
+
+// Lo que queda desmarcado al pulsarla. Al buscar deja solo lo encontrado y, si
+// ya era asi, vuelve a mostrar todo: nunca quita lo que se acaba de buscar.
+export function toggleHead(
+  values: readonly ValueCount[],
+  excluded: ReadonlySet<string>,
+  found: readonly ValueCount[],
+  searching: boolean,
+): Set<string> {
+  const done = headState(values, excluded, found, searching) === "true";
+  if (searching) return done ? new Set() : excludedExcept(values, excluded, found);
+  return done ? new Set([...excluded, ...values.map((item) => item.key)]) : new Set();
+}
+
+// Enter en el buscador: solo lo encontrado, o de eso lo que se dejo marcado a
+// mano (`picked`).
+export function confirmSearch(
+  values: readonly ValueCount[],
+  excluded: ReadonlySet<string>,
+  found: readonly ValueCount[],
+  picked: boolean,
+): Set<string> {
+  const chosen = picked ? found.filter((item) => !excluded.has(item.key)) : [];
+  return excludedExcept(values, excluded, chosen.length > 0 ? chosen : found);
+}
+
 // Un filtro como lo pide el backend: la columna por su nombre (y su tipo,
 // que decide como se compara) y sus valores desmarcados, null el NULL.
 export interface ColumnFilterRequest {

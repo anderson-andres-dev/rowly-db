@@ -1,7 +1,7 @@
 // Lo comun a todos: texto, rejilla, ejes, tooltip, leyenda y color. Los
 // rotulos vienen de la base: en el tooltip van escapados y en el SVG, como
 // texto.
-import { formatNumber, withUnit } from "../labels";
+import { exactNumber, formatNumber, labelUnit, valueUnit } from "../labels";
 import type { ChartView } from "./view";
 
 export const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -9,7 +9,13 @@ export const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${
 export const truncate = (text: string, max = 22) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 export const number = (view: ChartView, value: number | null) => (value === null || !Number.isFinite(value) ? "–" : formatNumber(value, view.locale));
-export const amount = (view: ChartView, value: number | null) => withUnit(number(view, value), value === null ? undefined : view.node.unit);
+// En el tooltip, exacto y con su unidad.
+export function amount(view: ChartView, value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "–";
+  const { unit } = view.node;
+  const text = valueUnit(exactNumber(value, view.locale), unit);
+  return labelUnit("", unit) === "" ? text : `${text} ${unit}`;
+}
 export const signed = (view: ChartView, value: number) => `${value > 0 ? "+" : ""}${number(view, value)}`;
 
 export const compact = (view: ChartView) => {

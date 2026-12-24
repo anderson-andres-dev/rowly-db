@@ -104,6 +104,8 @@ export interface Surface extends Content {
   selected: string | null;
   // Las que el agente acaba de cambiar.
   touched: string[];
+  // La primera de ellas que no existia: alli se lleva la vista.
+  added: string | null;
   // Recien creada: entra animada una vez.
   fresh: boolean;
   past: Seen[];
@@ -175,6 +177,25 @@ export function monthParameter(definition: SurfaceDefinition): MonthParameter | 
   return definition.kind === "report" ? definition.parameters.find((item): item is MonthParameter => item.type === "month") : undefined;
 }
 
+// Las variaciones se ven salvo que el reporte ofrezca comparar y este apagado.
+export const comparing = ({ definition, compare }: Pick<Surface, "definition" | "compare">): boolean => definition.kind === "report" && (definition.compare === undefined || compare);
+
+// La conclusion recien escrita queda atada a los valores con que se escribio.
+export function signed(definition: SurfaceDefinition, values: Values, at: number): SurfaceDefinition {
+  if (definition.kind !== "report" || !definition.finding || definition.written) return definition;
+  return { ...definition, written: { at: new Date(at).toISOString(), values } };
+}
+
+// La conclusion, si habla de lo que se ve; `since`, si los datos se leyeron
+// otro dia y pueden haber cambiado.
+export function findingOf({ definition, values, at }: Pick<Surface, "definition" | "values" | "at">): { text: string; since: Date | null } | null {
+  if (definition.kind !== "report" || !definition.finding || !definition.written) return null;
+  const { written, finding } = definition;
+  if (definition.parameters.some((item) => (written.values[item.id] ?? null) !== (values[item.id] ?? null))) return null;
+  const since = new Date(written.at);
+  return { text: finding, since: at !== null && new Date(at).toDateString() !== since.toDateString() ? since : null };
+}
+
 function initialValues(definition: SurfaceDefinition): Values {
   return definition.kind === "report" ? Object.fromEntries(definition.parameters.map((item) => [item.id, item.value ?? null])) : {};
 }
@@ -197,7 +218,7 @@ export function bindings(definition: ReportDefinition, sql: string, values: Valu
 function comparedDatasets(definition: ReportDefinition, compare: boolean, lexical: SqlLexical): string[] {
   const month = monthParameter(definition);
   if (!month) return [];
-  const wanted = definition.nodes.flatMap((node) => (node.type === "metric" || (compare && node.type === "barList") ? datasetsOf(node) : []));
+  const wanted = definition.nodes.flatMap((node) => (node.type === "metric" || node.type === "figures" || (compare && node.type === "barList") ? datasetsOf(node) : []));
   return [...new Set(wanted)].filter((id) => usedNames(definition.datasets.find((item) => item.id === id)!.sql, lexical).has(`${month.id}_from`));
 }
 
@@ -450,8 +471,12 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       stored?: Omit<Stored, "definition" | "sources"> & OnDisk;
     } = {},
   ): Promise<Surface> {
-    const id = tabs.open(definition);
     const { stored } = options;
+    if (!stored && definition.kind === "report") {
+      const { written: _written, ...own } = definition;
+      definition = signed(own, initialValues(own), now());
+    }
+    const id = tabs.open(definition);
     const target = {
       definition,
       values: stored?.values ?? initialValues(definition),
@@ -462,7 +487,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     const saved = stored ? { id: stored.id, version: stored.version, profile: stored.profile, key: contentKey(target) } : null;
     const busy = { what: "create" as const, drawing: false, nodes: [], values: target.values, compare: target.compare };
     const surface: Surface = {
-      ...target, id, data: {}, previous: {}, source: null, revision: 1, busy, pending: null, notice: null, at: null, selected: null, touched: [], fresh: true,
+      ...target, id, data: {}, previous: {}, source: null, revision: 1, busy, pending: null, notice: null, at: null, selected: null, touched: [], added: null, fresh: true,
       past: [], future: [], full: null, saved,
     };
     store.update((all) => ({ ...all, [id]: surface }));
@@ -513,6 +538,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       if (parameter && old && JSON.stringify(parameter) === JSON.stringify(old)) known[name] = surface.values[name];
     }
     const values = { ...known, ...patched.values };
+    patched.definition = signed(patched.definition, values, now());
     const compare = patched.compare ?? (monthParameter(patched.definition) ? surface.compare : false);
     const sources = options.sources?.(patched.definition, surface) ?? surface.sources;
     const touched = [...new Set([...patched.touched, ...affected({ ...surface, definition: patched.definition }, values, compare)])];
@@ -527,9 +553,11 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     try {
       const content = await started;
       if (!find(id)) throw new Interrupted("closed");
-      apply(id, content, { revision: surface.revision + 1, touched, pending: null });
+      const before = new Set(surface.definition.nodes.map((node) => node.id));
+      const added = patched.touched.find((node) => !before.has(node)) ?? null;
+      apply(id, content, { revision: surface.revision + 1, touched, added, pending: null });
       tabs.rename(id, content.definition.title);
-      glows.set(id, setTimeout(() => change(id, { touched: [] }), TOUCH_MS));
+      glows.set(id, setTimeout(() => change(id, { touched: [], added: null }), TOUCH_MS));
       return find(id)!;
     } catch (error) {
       const reason = error instanceof Interrupted ? error.reason : null;

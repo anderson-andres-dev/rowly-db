@@ -33,6 +33,9 @@ const series = (answers: string, needs: ChartRole[], extra: Partial<ChartSpec> &
   ...extra,
 });
 
+// Las barras que caben en un ranking, desplazandose.
+export const MAX_BARS = 40;
+
 export const CATALOG: Record<ChartKind, ChartSpec> = {
   line: series("How does a value move over time?", ["x", "value"], { avoid: "unordered categories" }),
   stepLine: series("When did a value that holds until it changes (price, stock, status) jump?", ["x", "value"], { avoid: "continuous measures", width: "twoThirds" }),
@@ -40,7 +43,7 @@ export const CATALOG: Record<ChartKind, ChartSpec> = {
   stackedArea: series("How do the parts of a total change over time?", ["x", "value"], { avoid: "negative values, or comparing single parts" }),
   stream: series("Which themes rise and fade over time?", ["x", "value"], { avoid: "reading exact values", columns: { min: 2, max: 8 }, height: 300 }),
   bar: series("How much in each period or ordered group?", ["x", "value"], { avoid: "long names (horizontalBar)", limit: `${SERIES}; last 48 bars`, width: "twoThirds" }),
-  horizontalBar: { answers: "Which are the biggest? A ranking with long names.", needs: ["category", "value"], takes: ["series"], columns: { min: 1, max: 8 }, limit: `top 15, the rest Others; ${SERIES}`, avoid: "time on the categories", width: "half", height: 240 },
+  horizontalBar: { answers: "Which are the biggest? A ranking with long names.", needs: ["category", "value"], takes: ["series"], columns: { min: 1, max: 8 }, limit: `the ${MAX_BARS} largest; ${SERIES}`, avoid: "time on the categories", width: "half", height: 240 },
   groupedBar: series("How do a few series compare side by side in each group?", ["x", "value"], { avoid: "more than 4 series or 12 groups", columns: { min: 2, max: 8 }, width: "twoThirds" }),
   stackedBars: series("Total per group and what makes it up.", ["x", "value"], { avoid: "negative values", columns: { min: 2, max: 8 }, width: "twoThirds" }),
   percentBars: series("How does the mix (share of 100%) change between groups?", ["x", "value"], { avoid: "when totals matter", columns: { min: 2, max: 8 }, width: "twoThirds" }),
@@ -90,7 +93,7 @@ const distinct = (data: Dataset, name: string | undefined) => {
 };
 
 // Pocas alturas (240, 300, 360...): las piezas de una fila quedan parejas.
-const fit = (rows: number, row: number, base: number) => Math.min(900, 240 + Math.max(0, Math.ceil((base + rows * row - 240) / 60)) * 60);
+const fit = (rows: number, row: number, base: number, most = 900) => Math.min(most, 240 + Math.max(0, Math.ceil((base + rows * row - 240) / 60)) * 60);
 
 // Los que listan una fila por elemento crecen con ellas; el resto, su alto.
 export function chartHeight(kind: ChartKind, data: Dataset, node: Pick<ChartNode, "fields" | "columns">): number {
@@ -99,7 +102,7 @@ export function chartHeight(kind: ChartKind, data: Dataset, node: Pick<ChartNode
   switch (kind) {
     case "horizontalBar": {
       const bars = Math.max(1, node.columns?.length ?? distinct(data, fields.series));
-      return fit(Math.min(rows, 16), bars > 1 ? 14 + Math.min(bars, 6) * 8 : 28, 56);
+      return fit(Math.min(rows, MAX_BARS), bars > 1 ? 14 + Math.min(bars, 6) * 10 : 28, 56, 1200);
     }
     case "lollipop":
     case "divergingBar":

@@ -297,7 +297,8 @@ You get columns, types and counts, never rows.",
                     "label": { "type": "string", "maxLength": 40, "description": "What this step adds, in two or three words of the user's language: customers, with invoices, this month." },
                     "tabId": text("The data or table tab to continue, if not the one in sight"),
                     "newTab": { "type": "boolean", "description": "Only when the user wants it apart, or for an unrelated subject" },
-                    "after": { "type": "integer", "minimum": 0, "description": "The step to continue from, if not the one in sight. Later ones are dropped." }
+                    "after": { "type": "integer", "minimum": 0, "description": "The step to continue from, if not the one in sight. Later ones are dropped: if replacedSteps comes back, say which in a few words." },
+                    "focus": text("The column they filtered, sorted or asked about, brought into sight")
                 }),
                 &["sql", "label"],
             )
@@ -436,7 +437,11 @@ d >= :month_from AND d < :month_to). Each dataset returns what its chart needs, 
 order, with column aliases a person can read; one grouped dataset can feed several pieces. Filter what \
 the title promises. Fields by type: metric (dataset, value), figures (items), chart (kind, dataset, \
 fields or columns), barList (a ranking) and stackedBar (parts in one line; dataset, category, value), \
-lineChart (dataset, x, value; a click on it can change the month).",
+lineChart (dataset, x, value; a click on it can change the month). With a month parameter every figure \
+already shows its change against the month before: do not add pieces for it. A click on a category applies \
+the choice parameter that offers it, so give one for what people will want to filter. notes always say \
+what is counted and what is missing or partial. If the user asked for a judgement, read the few totals you \
+need and give finding.",
         schema: || {
             object(
                 json!({ "definition": report_schema("report") }),
@@ -450,7 +455,8 @@ lineChart (dataset, x, value; a click on it can change the month).",
     Tool {
         name: "create_explanation",
         description: "Draws an explanation in a Rowly DB tab instead of telling it in text: ideaSteps for \
-the idea in pictures, querySteps for what each part of a query does. For a query, give both and the \
+the idea in pictures (for how tables relate, each caption says how many: one customer, several contracts; \
+numbers only when it is a sequence), querySteps for what each part of a query does. For a query, give both and the \
 tabId of its console. To explain it again, update the same surface.",
         schema: || {
             object(
@@ -479,7 +485,8 @@ explanation. Read it before update_report.",
     Tool {
         name: "update_report",
         description: "Changes an open report or explanation in its tab, keeping the rest. All the operations \
-apply or none. With another revision it returns a conflict: read it again. The user can undo it.",
+apply or none. With another revision it returns a conflict: read it again. The user can undo it. Changing a dataset \
+removes the finding: write it again with setText. Describe only what showing says is on screen.",
         schema: || {
             object(
                 json!({

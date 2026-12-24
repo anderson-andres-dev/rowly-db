@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { get } from "svelte/store";
 import { mysql } from "$lib/engines/mysql";
-import type { ResultEditInfo } from "$lib/results/resultEditing";
+import { setCellValue, type ResultEditInfo } from "$lib/results/resultEditing";
 import { executionForConsole, finishQueryExecution, openSurfaceConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
-import { clearResultPendingEdits, commitResultEdits, editStateFor, resetResultEdits, resultEdits, setResultEditInfo, undoResultEdit } from "$lib/stores/resultEdits";
+import { clearResultPendingEdits, commitResultEdits, editStateFor, redoResultEdit, resetResultEdits, resultEdits, setResultEditInfo, undoResultEdit } from "$lib/stores/resultEdits";
 import type { ExecuteQueryResponse, QueryExecutionResult, QueryRow } from "$lib/types";
 import { MAX_PROPOSED, createLiveData, type LiveData, type LivePort, type Rows } from "./liveData";
 
@@ -56,6 +56,7 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
     reveal: async (_key, range) => void revealed.push(range),
     leave: async (_key, change) => void seen.push({ leave: change }),
     enter: (_key, change) => void seen.push({ enter: change }),
+    showColumn: () => {},
     play: (_key, played) => void seen.push({ play: played }),
   };
   const data = createLiveData(port);
@@ -83,6 +84,8 @@ describe("pasos de una pestaña de datos", () => {
     expect(labels(tabId)).toEqual(["usuarios", "con facturas", "este mes"]);
     await data.goTo(tabId, 1);
     expect([data.of(tabId).at, labels(tabId).length]).toEqual([1, 3]);
+    // El agente no sabe que el usuario volvio: se le dice antes de cambiar nada.
+    await expect(show("SELECT * FROM usuarios JOIN f WHERE anio", "este año", tabId)).rejects.toMatchObject({ code: "grid_moved", details: { step: "con facturas" } });
     await show("SELECT * FROM usuarios JOIN f WHERE anio", "este año", tabId);
     expect(labels(tabId)).toEqual(["usuarios", "con facturas", "este año"]);
     await show("SELECT * FROM usuarios WHERE id = 1", "Ana", tabId, 0);
@@ -121,7 +124,7 @@ describe("pasos de una pestaña de datos", () => {
     expect(seen[1].enter).toEqual({ addedColumns: [2], addedRows: [], changedCells: [], removedColumns: [1], removedRows: [0], rowFrom: [1, 2], colFrom: [0, 2, -1], renamedColumns: [], partial: false });
     expect(data.of(tabId).change).toMatchObject({ names: ["facturas"], rows: [3, 2] });
     await data.goTo(tabId, 0);
-    expect(data.of(tabId).change).toMatchObject({ names: ["nombre"], rows: [2, 3] });
+    expect(data.of(tabId).change).toMatchObject({ names: [], rows: [2, 3] });
   });
 
   it("no pisa cambios sin aplicar ni acepta columnas repetidas", async () => {
@@ -241,12 +244,37 @@ describe("cambios propuestos", () => {
     // La recarga de despues vuelve a la fila que se guardo.
     data.resultReady(tabId);
     expect(revealed.at(-1)).toMatchObject({ minRow: 1, maxRow: 1 });
-    expect([await saved, data.of(tabId).decided]).toEqual([{ status: "applied", rows: 1 }, "applied"]);
+    expect([await saved, data.of(tabId).decided]).toEqual([{ status: "applied", rows: 1, retouched: 0 }, "applied"]);
 
     await propose();
     const dropped = data.decision(tabId, performance.now(), signal);
     undoResultEdit(tabId);
     expect([await dropped, data.of(tabId).decided]).toEqual([{ status: "discarded" }, "discarded"]);
+  });
+
+  it("rehacer un borrador deshecho sigue siendo del agente, y se revisa igual", async () => {
+    const { data, show, signal, pending } = setup();
+    const { tabId } = await show("SELECT * FROM usuarios", "usuarios");
+    await data.propose(tabId, "claude", { where: "edad > 30", set: [{ column: "nombre", value: "X" }] }, signal);
+    undoResultEdit(tabId);
+    expect(data.proposed(tabId)).toBe(null);
+    redoResultEdit(tabId);
+    expect([data.proposed(tabId), data.shared(tabId), data.of(tabId).decided]).toEqual(["claude", false, null]);
+    // Y con un cambio del usuario encima, tambien al ir y volver.
+    commitResultEdits(tabId, setCellValue(pending(tabId), ROWS, 1, 1, { kind: "text", value: "Y" }), null);
+    undoResultEdit(tabId);
+    expect(data.shared(tabId)).toBe(false);
+    redoResultEdit(tabId);
+    expect(data.shared(tabId)).toBe(true);
+    // Ir y volver mientras el agente espera no cuenta como un descarte.
+    const waiting = data.decision(tabId, performance.now(), signal);
+    undoResultEdit(tabId);
+    undoResultEdit(tabId);
+    redoResultEdit(tabId);
+    redoResultEdit(tabId);
+    data.applied(tabId, 2);
+    expect(await waiting).toEqual({ status: "applied", rows: 2, retouched: 1 });
+    expect(data.of(tabId).saved).toEqual({ rows: 2, retouched: 1 });
   });
 
   it("no deja a medias lo que no se puede ver entero", async () => {

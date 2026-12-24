@@ -135,6 +135,12 @@ export interface ReportDefinition {
   schemaVersion: typeof SCHEMA_VERSION;
   kind: "report";
   title: string;
+  // La respuesta en una frase y lo que hay que saber para no leerla mal.
+  finding?: string;
+  notes?: string;
+  // Cuando y con que valores se escribio la conclusion (surfaces.ts): con otros
+  // no se muestra.
+  written?: { at: string; values: Record<string, ParameterValue> };
   empty?: string;
   compare?: boolean;
   parameters: Parameter[];

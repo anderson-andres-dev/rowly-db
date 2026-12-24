@@ -1,10 +1,10 @@
 <script lang="ts">
   import { locale, t } from "$lib/i18n";
   import { measure, type Dataset } from "$lib/report/data";
-  import type { FiguresNode, MetricNode } from "$lib/report/schema";
-  import { formatNumber, variation, variationText, withUnit } from "$lib/report/labels";
+  import type { FiguresNode, Measure, MetricNode } from "$lib/report/schema";
+  import { formatNumber, labelUnit, valueUnit, variation } from "$lib/report/labels";
 
-  // La cifra protagonista, con su variacion, o las cifras menores.
+  // La cifra protagonista o las menores, cada una con su variacion.
   let { node, data, previous, label, rowsLabel, month }: {
     node: MetricNode | FiguresNode;
     data: Record<string, Dataset>;
@@ -16,28 +16,34 @@
     month: string | null;
   } = $props();
 
-  const show = (value: number | null) => (value === null ? "–" : formatNumber(value, $locale));
-  const value = $derived(node.type === "metric" ? measure(data[node.dataset], node) : null);
-  const change = $derived.by(() => {
-    if (node.type !== "metric" || !month || !previous[node.dataset] || previous[node.dataset].truncated || data[node.dataset].truncated) return null;
-    return variation(value, measure(previous[node.dataset], node));
-  });
+  const show = (item: Measure) => {
+    const value = measure(data[item.dataset], item);
+    return value === null ? "–" : valueUnit(formatNumber(value, $locale), item.unit);
+  };
+  function changeOf(item: Measure) {
+    const [now, before] = [data[item.dataset], previous[item.dataset]];
+    if (!month || !before || before.truncated || now.truncated) return null;
+    return variation(measure(now, item), measure(before, item), item.unit, month, $t, $locale);
+  }
+  const change = $derived(node.type === "metric" ? changeOf(node) : null);
 </script>
 
 {#if node.type === "metric"}
   <span class="report-label">{label}</span>
-  <b class="hero">{show(value)}</b>
+  <b class="hero">{show(node)}</b>
   {#if change !== null}
-    <span class="delta" class:down={change < 0}>
-      {variationText(change, month!, $t, $locale)}
+    <span class="delta" class:down={change.tone === "down"} class:same={change.tone === "same"}>
+      {change.text}
     </span>
   {/if}
 {:else}
-  <div class="figures">
+  <div class="figures" style:--columns={Math.min(4, node.items.length)}>
     {#each node.items as item, index (index)}
+      {@const moved = changeOf(item)}
       <div>
-        <small>{withUnit(rowsLabel(item.label, item.dataset), item.unit)}</small>
-        <b>{show(measure(data[item.dataset], item))}</b>
+        <small>{labelUnit(rowsLabel(item.label, item.dataset), item.unit)}</small>
+        <b>{show(item)}</b>
+        {#if moved !== null}<small>{moved.text}</small>{/if}
       </div>
     {/each}
   </div>
@@ -65,15 +71,22 @@
     font-weight: 600;
   }
 
+  .delta.same {
+    background: none;
+    padding-inline: 0;
+    color: var(--text-secondary);
+  }
+
   .delta.down {
     background: color-mix(in srgb, var(--danger) 14%, transparent);
     color: var(--danger);
   }
 
   .figures {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4) 40px;
+    display: grid;
+    /* Las filas comparten columnas: las cifras quedan una bajo otra. */
+    grid-template-columns: repeat(var(--columns), minmax(max-content, 160px));
+    gap: var(--space-6) 40px;
   }
 
   .figures b {
@@ -84,7 +97,14 @@
     line-height: 1.2;
   }
 
+  @container (max-width: 760px) {
+    .figures {
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    }
+  }
+
   small {
+    display: block;
     color: var(--text-secondary);
     font-size: 0.75rem;
   }

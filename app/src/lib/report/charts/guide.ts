@@ -172,7 +172,9 @@ export const DOMAINS: Domain[] = [
 ];
 
 const RULES = [
-  "4 to 7 pieces, one protagonist of width full; metric and figures first.",
+  "4 to 7 pieces. figures first, 4 at most and no repeats; then the chart that answers the question, width full; then what explains it. Never the same data twice.",
+  "Titles name the measure exactly: an average per contract is not a minimum of readings. Set unit whenever it is known: %, GB, a currency.",
+  "An incomplete period keeps its month and says so in brackets, 2026-12 (al 24), and in notes. Leave it out of averages and changes. Ordered groups (age, priority, size) keep their own order in SQL.",
   "Never repeat a kind without a reason; mix families: time, comparison, composition, relation, distribution.",
   "The form comes from the question and the shape of the data, not from fashion. Use only kinds the data really supports.",
   "donut never with more than 6 parts or to compare similar values: use horizontalBar.",

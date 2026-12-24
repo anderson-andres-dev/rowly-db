@@ -5,6 +5,18 @@
     "required": ["title", "datasets", "nodes"],
     "properties": {
       "title": { "type": "string", "maxLength": 60, "description": "Two or three words, in the user's language." },
+      "finding": { "type": "string", "maxLength": 220, "description": "The answer, in one plain sentence with its figure, shown under the title. Only what you have read in the data: omit it if you have not. Rowly DB hides it when the user looks at another month or filter." },
+      "notes": { "type": "string", "maxLength": 280, "description": "What the reader must know so as not to misread it: what is counted or left out, incomplete periods, merged or missing values. Shown small under the title and exported." },
+      "written": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "values"],
+        "properties": {
+          "at": { "type": "string", "maxLength": 40 },
+          "values": { "type": "object", "additionalProperties": { "type": ["string", "null"], "maxLength": 200 } }
+        },
+        "description": "When and for which values the finding was written. Rowly DB fills it in: omit it."
+      },
       "empty": { "type": "string", "maxLength": 60, "description": "Shown when a period has no data, e.g. \"No payments\"." },
       "compare": { "type": "boolean", "description": "Include it to offer the switch that marks the previous month on bar lists. true turns it on. Needs a month parameter." },
       "parameters": { "type": "array", "maxItems": 3, "items": { "$ref": "parameter" } },
@@ -133,8 +145,10 @@
     "additionalProperties": false,
     "required": ["op"],
     "properties": {
-      "op": { "enum": ["setTitle", "setCompare", "setParameters", "putNode", "removeNode", "putDataset", "removeDataset", "putParameter", "removeParameter"] },
+      "op": { "enum": ["setTitle", "setText", "setCompare", "setParameters", "putNode", "removeNode", "putDataset", "removeDataset", "putParameter", "removeParameter"] },
       "title": { "type": "string", "maxLength": 60, "description": "setTitle" },
+      "finding": { "type": "string", "maxLength": 220, "description": "setText: as in create_report; empty removes it." },
+      "notes": { "type": "string", "maxLength": 280, "description": "setText: as in create_report; empty removes them." },
       "compare": { "type": "boolean", "description": "setCompare" },
       "values": { "type": "object", "description": "setParameters: parameter id to value; null means all.", "additionalProperties": { "type": ["string", "null"], "maxLength": 200 } },
       "id": { "type": "string", "maxLength": 30, "description": "remove*: what to remove." },

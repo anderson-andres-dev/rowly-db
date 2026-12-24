@@ -3,8 +3,12 @@ import {
   NULL_KEY,
   canFilterOnServer,
   columnValueCounts,
+  confirmSearch,
+  excludedExcept,
   filterRequests,
+  headState,
   rowsHiddenByFilters,
+  toggleHead,
   valueKey,
   withColumnFilter,
 } from "./columnFilters";
@@ -118,5 +122,41 @@ describe("filtrar en la base", () => {
       [7, new Set(["x"])],
     ]);
     expect(filterRequests(columns, filters)).toEqual([{ name: "Estado", dataType: "VARCHAR", excluded: ["baja", null] }]);
+  });
+});
+
+describe("buscar en el embudo", () => {
+  const VALUES = columnValueCounts([["Loor Ana"], ["Loor Luis"], ["Vera"], [null]], 0, new Map());
+  const found = VALUES.filter((item) => item.value?.includes("Loor"));
+  const none = new Set<string>();
+  const kept = (excluded: ReadonlySet<string>) => VALUES.filter((item) => !excluded.has(item.key)).map((item) => item.value);
+
+  it("Enter deja solo lo encontrado, aunque hubiera otro filtro", () => {
+    expect(kept(confirmSearch(VALUES, none, found, false))).toEqual(["Loor Ana", "Loor Luis"]);
+    expect(kept(confirmSearch(VALUES, new Set(["Loor Ana", "Loor Luis"]), found, false))).toEqual(["Loor Ana", "Loor Luis"]);
+  });
+
+  it("Enter respeta lo que se desmarco a mano en esa busqueda", () => {
+    expect(kept(confirmSearch(VALUES, new Set(["Loor Ana"]), found, true))).toEqual(["Loor Luis"]);
+  });
+
+  it("la casilla de arriba deja solo lo encontrado y otra vez muestra todo", () => {
+    expect(headState(VALUES, none, found, true)).toBe("mixed");
+    const only = toggleHead(VALUES, none, found, true);
+    expect(kept(only)).toEqual(["Loor Ana", "Loor Luis"]);
+    expect(headState(VALUES, only, found, true)).toBe("true");
+    expect(toggleHead(VALUES, only, found, true).size).toBe(0);
+  });
+
+  it("sin buscar marca o desmarca todo", () => {
+    expect(headState(VALUES, none, VALUES, false)).toBe("true");
+    const all = toggleHead(VALUES, none, VALUES, false);
+    expect(kept(all)).toEqual([]);
+    expect(headState(VALUES, all, VALUES, false)).toBe("false");
+    expect(toggleHead(VALUES, new Set(["Vera"]), VALUES, false).size).toBe(0);
+  });
+
+  it("conserva lo desmarcado que no esta en la lista", () => {
+    expect(excludedExcept(VALUES, new Set(["Zambrano"]), found).has("Zambrano")).toBe(true);
   });
 });

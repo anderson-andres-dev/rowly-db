@@ -136,6 +136,8 @@ export function createResultChanges(
 ): ResultChangesController {
   const preview = writable<ChangesPreview | null>(null);
   const applying = writable(false);
+  // Guardado, y su recarga aun no llega.
+  const saving = new Set<string>();
   const error = writable<ChangeError | null>(null);
   const discardPrompt = writable<DiscardPrompt | null>(null);
   // Lo contrario de lo ultimo guardado en cada pestaña. No sobrevive a la app.
@@ -252,7 +254,7 @@ export function createResultChanges(
     // Cambiar de pagina, re-ejecutar o cerrar con cambios sin aplicar pide
     // confirmacion: los cambios son sobre las filas visibles y se perderian.
     confirmDiscard(keys) {
-      const list = (Array.isArray(keys) ? keys : [keys]).filter((key) => count(key) > 0);
+      const list = (Array.isArray(keys) ? keys : [keys]).filter((key) => count(key) > 0 && !saving.has(key));
       if (list.length === 0) return Promise.resolve(true);
       return new Promise((resolve) => {
         discardPrompt.set({
@@ -278,7 +280,7 @@ export function createResultChanges(
       const consoleId = consoleOfKey(key);
       const asked = get(preview);
       const current = asked?.restore && asked.consoleId === key ? asked : currentChanges(key);
-      if (!current || get(applying)) return;
+      if (!current || get(applying) || saving.has(key)) return;
       applying.set(true);
       // El error anterior sigue a la vista mientras se reintenta: si vuelve a
       // fallar, la vista previa lo "golpea" en vez de borrarlo y redibujarlo.
@@ -308,10 +310,17 @@ export function createResultChanges(
         const restore = inverse ? () => void openRestore(key) : null;
         view.saved?.(affected, restore, asked?.restore === true);
         const { info } = editState(key);
-        clearResultPendingEdits(key);
+        // Lo guardado sigue a la vista hasta que llega de la base: sin esto
+        // reapareceria un instante el valor de antes.
+        const kept = editState(key).edits;
+        saving.add(key);
         // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
         preview.update((value) => (value ? { ...value, dismiss: true } : value));
-        void Promise.resolve(view.reload(key)).then(() => {
+        const reloaded = Promise.resolve(view.reload(key)).finally(() => {
+          saving.delete(key);
+          if (editState(key).edits === kept) clearResultPendingEdits(key);
+        });
+        void reloaded.then(() => {
           const result = shownResult(key);
           if (!info || result?.type !== "resultSet") return;
           const gone = rowsGone(current.changes.updates, info, result.rows);

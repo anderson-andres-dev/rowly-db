@@ -11,6 +11,7 @@
     label,
     shortcut = "",
     disabled = false,
+    disabledReason = null,
     tone = "default",
     badge = 0,
     size,
@@ -25,6 +26,9 @@
     label: string;
     shortcut?: string;
     disabled?: boolean;
+    // Por que esta deshabilitado, si se sabe: el tooltip lo dice en vez de la
+    // etiqueta.
+    disabledReason?: string | null;
     // "submit": el verde de "aplicar" cuando esta habilitado.
     // "active": algo encendido (p. ej. un filtro aplicado), en acento.
     // "danger": algo que fallo (p. ej. un filtro invalido), en rojo.
@@ -36,6 +40,8 @@
     size?: number;
     onclick: () => void;
   } = $props();
+
+  const reason = $derived(disabled ? disabledReason : null);
 </script>
 
 <button
@@ -45,8 +51,9 @@
   class:active={tone === "active"}
   class:danger={tone === "danger"}
   aria-label={label}
+  {...reason ? { "aria-description": reason } : {}}
   {disabled}
-  use:tooltip={{ label, shortcut }}
+  use:tooltip={reason ? { label: reason } : { label, shortcut }}
   use:settleTransitions
   {onclick}
 >
@@ -117,13 +124,14 @@
   .badge {
     position: absolute;
     /* Anclada a la esquina superior derecha del ICONO (16px centrado en
-       el boton de 28px => 6px de margen), no a la del boton. */
+       el boton de 28px => 6px de margen), no a la del boton. Fija por su
+       izquierda: con mas cifras crece hacia afuera y no tapa el icono. */
     top: 6px;
-    right: 6px;
+    left: 16px;
     min-width: 13px;
     height: 13px;
     box-sizing: border-box;
-    padding: 0 3px;
+    padding: 0 2px;
     border-radius: 999px;
     background: var(--accent);
     box-shadow: 0 0 0 1.5px var(--surface);
@@ -133,14 +141,14 @@
     font-variant-numeric: tabular-nums;
     line-height: 13px;
     text-align: center;
-    transform: translate(55%, -45%);
+    transform: translateY(-45%);
     pointer-events: none;
     animation: badge-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
   }
 
   @keyframes badge-in {
     from {
-      transform: translate(55%, -45%) scale(0.4);
+      transform: translateY(-45%) scale(0.4);
       opacity: 0;
     }
   }

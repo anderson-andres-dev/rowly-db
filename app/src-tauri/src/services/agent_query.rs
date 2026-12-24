@@ -80,6 +80,9 @@ pub(crate) struct ShowData {
     /// El paso del que parte; sin el, el que se ve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     after: Option<u32>,
+    /// La columna de la que se habla, para que quede a la vista.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    focus: Option<String>,
 }
 
 /// La conexion de la ventana al empezar: si cambia, nada de lo pedido sigue
@@ -287,7 +290,7 @@ async fn show(
     let shown = if failed {
         Value::Null
     } else {
-        let mut args = json!({ "sql": sql, "label": args.label, "tabId": args.tab_id, "newTab": args.new_tab, "after": args.after });
+        let mut args = json!({ "sql": sql, "label": args.label, "tabId": args.tab_id, "newTab": args.new_tab, "after": args.after, "focus": args.focus });
         args["response"] = json!(response);
         run.ask("show_data", args, SHOW_TIMEOUT).await?
     };

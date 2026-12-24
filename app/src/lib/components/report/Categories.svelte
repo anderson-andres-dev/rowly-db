@@ -1,47 +1,69 @@
 <script lang="ts">
   import { locale, t } from "$lib/i18n";
-  import { partsOf, ranking, TOP, type Dataset } from "$lib/report/data";
+  import { partsOf, ranking, topOf, type Dataset } from "$lib/report/data";
   import type { CategoryNode } from "$lib/report/schema";
   import { tooltip } from "$lib/tooltip";
-  import { formatNumber } from "$lib/report/labels";
+  import { formatNumber, valueUnit } from "$lib/report/labels";
 
   // Un ranking con barras, o las partes de un total con su leyenda.
-  let { node, data, label, previous, before }: {
+  let { node, data, label, previous, before, ondatum, chosen = null, hint = null }: {
     label: string;
     node: CategoryNode;
     data: Dataset;
     // El mes anterior, solo si se compara.
     previous: Dataset | null;
     before: string | null;
+    // Se toco una fila por su nombre.
+    ondatum: (name: string) => void;
+    // La fila elegida: las demas se atenuan.
+    chosen?: string | null;
+    // Que hace tocar una fila, si se puede.
+    hint?: ((name: string) => string) | null;
   } = $props();
+
+  const pick = (event: MouseEvent, item: { name: string | null }) => {
+    if (!item.name?.trim() || window.getSelection()?.toString()) return;
+    event.stopPropagation();
+    ondatum(item.name);
+  };
 
   let expanded = $state(false);
 
   const { all, old, share } = $derived(ranking(data, previous, node));
-  const rows = $derived(expanded ? all : all.slice(0, TOP));
+  const rows = $derived(expanded ? all : topOf(all));
+  const shown = $derived(all.map(({ value }) => value));
   const parts = $derived(partsOf(data, node));
   const name = (item: { name: string | null }) => item.name?.trim() || $t("report.noName");
+  // Con la elegida fuera de la lista no se atenua nada.
+  const present = $derived(chosen !== null && all.some((item) => item.name === chosen));
+  const dimmed = (item: { name: string | null }) => present && item.name !== chosen;
 </script>
 
-<span class="report-label">{label}</span>
+<span class="report-label">
+  {label}
+  {#if old}<span class="before"><i></i>{before}</span>{/if}
+</span>
+<!-- Tocar una fila elige su dato. Con el teclado, en la cabecera. -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 {#if node.type === "barList"}
   <div class="rank">
     {#each rows as item, index (index)}
-      <div class="row">
-        <span class="name" use:tooltip={{ label: name(item), focus: false }}>{name(item)}</span>
-        <em>{formatNumber(item.value, $locale)}</em>
+      <div class="row" class:pickable={!!item.name?.trim()} class:dimmed={dimmed(item)} onclick={(event) => pick(event, item)}>
+        <span class="name" use:tooltip={{ label: item.name?.trim() && hint ? hint(item.name) : name(item), focus: false }}>{name(item)}</span>
+        <em>{valueUnit(formatNumber(item.value, $locale, shown), node.unit)}</em>
         <div
           class="track"
-          use:tooltip={old ? { label: `${before}: ${formatNumber(old.get(item.name) ?? 0, $locale)}`, focus: false } : null}
+          use:tooltip={old ? { label: `${before}: ${formatNumber(old.get(item.name) ?? 0, $locale, shown)}`, focus: false } : null}
         >
           <i style:--share={share(item.value).toFixed(3)}></i>
           {#if (old?.get(item.name) ?? 0) > 0}<u style:--before={share(old!.get(item.name)!).toFixed(3)}></u>{/if}
         </div>
       </div>
     {/each}
-    {#if all.length > TOP}
+    {#if topOf(all).length < all.length}
       <button type="button" class="more" aria-expanded={expanded} onclick={(event) => { event.stopPropagation(); expanded = !expanded; }}>
-        {expanded ? $t("report.less") : $t("report.more", { count: formatNumber(all.length - TOP, $locale) })}
+        {expanded ? $t("report.less") : $t("report.more", { count: formatNumber(all.length - topOf(all).length, $locale) })}
       </button>
     {/if}
   </div>
@@ -53,10 +75,10 @@
   </div>
   <div class="legend">
     {#each parts as item, index (index)}
-      <div>
+      <div class:pickable={!item.rest && !!item.name?.trim()} class:dimmed={dimmed(item)} onclick={(event) => pick(event, item)}>
         <i style:opacity={item.opacity}></i>
         <span class="name">{item.rest ? $t("report.others") : name(item)}</span>
-        <em>{formatNumber(item.value, $locale)}</em>
+        <em>{valueUnit(formatNumber(item.value, $locale, shown), node.unit)}</em>
       </div>
     {/each}
   </div>
@@ -68,6 +90,39 @@
     display: grid;
     gap: var(--space-2);
     font-size: 0.8125rem;
+  }
+
+  /* La marca del mes anterior, para saber que es la raya de cada barra. */
+  .before {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: var(--space-3);
+  }
+
+  .before i {
+    width: 2px;
+    height: 10px;
+    background: var(--text-primary);
+  }
+
+  .pickable {
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .row,
+  .legend > div {
+    transition: opacity var(--duration-fast);
+  }
+
+  .dimmed:not(:hover) {
+    opacity: 0.45;
+  }
+
+  .pickable:hover .name {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .row {

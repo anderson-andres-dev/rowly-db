@@ -5,6 +5,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   es: {
     "steps": "Pasos",
+    "moreSteps": "Más pasos",
     "newColumn": "Columna nueva",
     "newColumns": "{count} columnas",
     "rowsChange": "de {before} a {after} filas",
@@ -28,6 +29,7 @@ export default defineMessages({
   },
   en: {
     "steps": "Steps",
+    "moreSteps": "More steps",
     "newColumn": "New column",
     "newColumns": "{count} columns",
     "rowsChange": "{before} to {after} rows",
@@ -51,6 +53,7 @@ export default defineMessages({
   },
   "pt-BR": {
     "steps": "Etapas",
+    "moreSteps": "Mais passos",
     "newColumn": "Coluna nova",
     "newColumns": "{count} colunas",
     "rowsChange": "de {before} para {after} linhas",
@@ -74,6 +77,7 @@ export default defineMessages({
   },
   fr: {
     "steps": "Étapes",
+    "moreSteps": "Plus d’étapes",
     "newColumn": "Nouvelle colonne",
     "newColumns": "{count} colonnes",
     "rowsChange": "de {before} à {after} lignes",
@@ -97,6 +101,7 @@ export default defineMessages({
   },
   de: {
     "steps": "Schritte",
+    "moreSteps": "Weitere Schritte",
     "newColumn": "Neue Spalte",
     "newColumns": "{count} Spalten",
     "rowsChange": "von {before} auf {after} Zeilen",

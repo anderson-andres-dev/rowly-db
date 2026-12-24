@@ -9,14 +9,15 @@ import { chartPalettes, palettes, type EditorPalette, type ShellPalette } from "
 // Se importa solo al exportar: ECharts sigue fuera del arranque.
 import { drawChart } from "./charts/render";
 import { chartHeight, defaultWidth } from "./charts/catalog";
+import { reportTones } from "./tones";
 import { describeChart } from "./charts/describe";
-import { measure, partsOf, points, ranking, TOP } from "./data";
+import { measure, partsOf, points, ranking, topOf } from "./data";
 import { DRAWING_COLORS, drawingMarkup } from "./drawing";
 import { layout } from "./layout";
-import { formatNumber, rowsLabel, variation, variationText, withUnit } from "./labels";
+import { formatNumber, labelUnit, rowsLabel, valueUnit, variation } from "./labels";
 import { monthName, shiftMonth } from "./periods";
 import type { CategoryNode, ChartNode, FiguresNode, IdeaIcon, LineChartNode, MetricNode, SurfaceNode } from "./schema";
-import { isEmpty, isSaved, monthParameter, previousOf, type Surface } from "./surfaces";
+import { comparing, findingOf, isEmpty, isSaved, monthParameter, previousOf, type Surface } from "./surfaces";
 
 export interface ExportContext {
   locale: string;
@@ -70,19 +71,25 @@ function metric(node: MetricNode, surface: Surface, { t, locale }: ExportContext
   const [data, previous] = [surface.data[node.dataset], surface.previous[node.dataset]];
   const value = measure(data, node);
   const month = monthParameter(surface.definition);
-  const change = month && previous && !data.truncated && !previous.truncated ? variation(value, measure(previous, node)) : null;
+  const change = month && comparing(surface) && previous && !data.truncated && !previous.truncated ? variation(value, measure(previous, node), node.unit, surface.values[month.id]!, t, locale) : null;
   return (
-    label(withUnit(rowsLabel(node.label, data, t, locale), node.unit)) +
-    `<p class="hero">${value === null ? "–" : escapeHtml(formatNumber(value, locale))}</p>` +
-    (change === null ? "" : `<p class="delta${change < 0 ? " down" : ""}">${escapeHtml(variationText(change, surface.values[month!.id]!, t, locale))}</p>`)
+    label(labelUnit(rowsLabel(node.label, data, t, locale), node.unit)) +
+    `<p class="hero">${value === null ? "–" : escapeHtml(valueUnit(formatNumber(value, locale), node.unit))}</p>` +
+    (change === null ? "" : `<p class="delta${change.tone === "up" ? "" : ` ${change.tone}`}">${escapeHtml(change.text)}</p>`)
   );
 }
 
 function figures(node: FiguresNode, surface: Surface, { t, locale }: ExportContext): string {
   const items = node.items.map((item) => {
     const value = measure(surface.data[item.dataset], item);
-    const name = withUnit(rowsLabel(item.label, surface.data[item.dataset], t, locale), item.unit);
-    return `<div><dt>${escapeHtml(name)}</dt><dd>${value === null ? "–" : escapeHtml(formatNumber(value, locale))}</dd></div>`;
+    const name = labelUnit(rowsLabel(item.label, surface.data[item.dataset], t, locale), item.unit);
+    const [data, previous] = [surface.data[item.dataset], surface.previous[item.dataset]];
+    const month = monthParameter(surface.definition);
+    const change = month && comparing(surface) && previous && !data.truncated && !previous.truncated ? variation(value, measure(previous, item), item.unit, surface.values[month.id]!, t, locale) : null;
+    return (
+      `<div><dt>${escapeHtml(name)}</dt><dd>${value === null ? "–" : escapeHtml(valueUnit(formatNumber(value, locale), item.unit))}</dd>` +
+      `${change === null ? "" : `<dd class="change">${escapeHtml(change.text)}</dd>`}</div>`
+    );
   });
   return `<dl class="figures">${items.join("")}</dl>`;
 }
@@ -92,17 +99,19 @@ function rank(node: CategoryNode, surface: Surface, { t, locale }: ExportContext
   const { all, old, share } = ranking(surface.data[node.dataset], previousOf(surface, node.dataset), node);
   const month = monthParameter(surface.definition);
   const before = month && surface.values[month.id] ? monthName(shiftMonth(surface.values[month.id]!, -1), locale, "short") : "";
+  const shown = all.map(({ value }) => value);
   const row = (item: (typeof all)[number]) => {
     const last = old?.get(item.name) ?? 0;
     return (
       `<li><span>${escapeHtml(item.name?.trim() || t("report.noName"))}</span>` +
-      `<b>${old ? `<small>${escapeHtml(`${before} ${formatNumber(last, locale)}`)}</small> ` : ""}${escapeHtml(formatNumber(item.value, locale))}</b>` +
+      `<b>${old ? `<small>${escapeHtml(`${before} ${formatNumber(last, locale, shown)}`)}</small> ` : ""}${escapeHtml(formatNumber(item.value, locale, shown))}</b>` +
       `<i><u ${width(share(item.value))}></u>${last > 0 ? `<s style="left:${(share(last) * 100).toFixed(1)}%"></s>` : ""}</i></li>`
     );
   };
-  const rest = all.slice(TOP);
+  const top = topOf(all);
+  const rest = all.slice(top.length);
   return (
-    `<ol class="rank">${all.slice(0, TOP).map(row).join("")}</ol>` +
+    `<ol class="rank">${top.map(row).join("")}</ol>` +
     (rest.length === 0
       ? ""
       : `<details><summary>${escapeHtml(t("report.more", { count: formatNumber(rest.length, locale) }))}</summary><ol class="rank">${rest.map(row).join("")}</ol></details>`)
@@ -149,6 +158,7 @@ function chartPiece(node: ChartNode, surface: Surface, { locale, t }: ExportCont
       data,
       palette: { ...PAPER.shell, surfaceContent: "#ffffff" },
       colors: chartPalettes.rowly.light!,
+      tones: reportTones(surface, t, locale),
       font: FONT,
       locale,
       t,
@@ -194,7 +204,7 @@ function piece(node: SurfaceNode, surface: Surface, context: ExportContext, span
     case "stackedBar":
     case "lineChart":
       return (
-        label(withUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit)) +
+        label(labelUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit)) +
         (node.type === "chart"
           ? chartPiece(node, surface, context, span)
           : node.type === "lineChart"
@@ -242,9 +252,12 @@ const STYLE = `
 .hero{font-size:44px;font-weight:600;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
 .delta{color:${shell.success};font-size:12px;font-weight:600}
 .delta.down{color:${shell.danger}}
+.delta.same{color:inherit}
 .figures{display:flex;flex-wrap:wrap;gap:16px 40px}
 .figures dt{color:${shell.textSecondary};font-size:12px}
+.finding{margin-top:12px!important;color:${shell.textPrimary}!important;font-size:16px!important;font-weight:500;line-height:1.5}
 .figures dd{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.figures .change{color:${shell.textSecondary};font-size:12px;font-weight:400}
 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0 ${GUTTER}px}
 .rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;margin-bottom:10px;break-inside:avoid}
 .rank span,.legend span{overflow-wrap:anywhere}
@@ -286,6 +299,10 @@ export function reportPage(surface: Surface, context: ExportContext): Page {
     // La misma reticula que en pantalla.
     body += `<div class="grid">${layout(definition.nodes).map(({ node, span }) => section(node!, span)).join("")}</div>`;
   }
+  const finding = isEmpty(surface) ? null : findingOf(surface);
+  const since = finding?.since ? `${t("report.since", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(finding.since) })} ` : "";
+  const notes = definition.kind === "report" && definition.notes ? `<p>${escapeHtml(definition.notes)}</p>` : "";
+  const said = (finding ? `<p class="finding">${escapeHtml(since + finding.text)}</p>` : "") + notes;
   // Fuera de la app el año no se sobreentiende.
   const chosen = (definition.kind === "report" ? definition.parameters : []).flatMap((item) => {
     const value = surface.values[item.id];
@@ -297,7 +314,7 @@ export function reportPage(surface: Surface, context: ExportContext): Page {
     title: definition.title,
     style: STYLE,
     body:
-      `<div class="page"><header><h1>${escapeHtml(definition.title)}</h1>${chosen.length > 0 ? `<p>${escapeHtml(chosen.join(", "))}</p>` : ""}</header>` +
+      `<div class="page"><header><h1>${escapeHtml(definition.title)}</h1>${chosen.length > 0 ? `<p>${escapeHtml(chosen.join(", "))}</p>` : ""}${said}</header>` +
       `<main>${body}</main><footer>${escapeHtml(facts.join(", "))}</footer></div>`,
   };
 }

@@ -5,8 +5,10 @@ import type { AgentWorkspace } from "$lib/agent/actions";
 import { AgentActionError } from "$lib/agent/bridge";
 import { chartGuide } from "$lib/report/charts/guide";
 import { DRAWING_GUIDE } from "$lib/report/drawing";
-import type { SurfaceDefinition } from "$lib/report/schema";
-import { Interrupted, ReadFailed, isEmpty, type Surface } from "$lib/report/surfaces";
+import { MAX_BARS } from "$lib/report/charts/catalog";
+import { column } from "$lib/report/data";
+import type { ReportDefinition, SurfaceDefinition } from "$lib/report/schema";
+import { Interrupted, ReadFailed, findingOf, isEmpty, type Surface } from "$lib/report/surfaces";
 import { Invalid, readDefinition } from "$lib/report/validate";
 import { isSqlConsole } from "$lib/stores/queryConsoles";
 
@@ -34,6 +36,18 @@ async function translated<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+// Lo que tienen elegido los filtros. Un valor que salio de la base no se
+// cuenta: es dato, y nadie dio permiso para enviarlo.
+function visibleValues(definition: ReportDefinition, values: Surface["values"]) {
+  return Object.fromEntries(
+    definition.parameters.map((item) => {
+      const value = values[item.id] ?? null;
+      const known = item.type === "month" || !item.optionsFrom || value === null || value === item.value;
+      return [item.id, known ? value : "(chosen by the user)"];
+    }),
+  );
+}
+
 // Que se leyo, sin una sola fila.
 function summary(surface: Surface) {
   const datasets = Object.entries(surface.data).map(([id, data]) => ({
@@ -41,9 +55,21 @@ function summary(surface: Surface) {
     rows: data.rows.length,
     ...(data.truncated ? { truncated: true, totalRows: data.total, hint: "Only the first rows are drawn. Aggregate in SQL." } : {}),
   }));
+  const { definition } = surface;
+  const cut = definition.nodes.flatMap((node) => {
+    if (node.type !== "chart" || !node.fields?.category || !surface.data[node.dataset]) return [];
+    const limit = node.kind === "donut" || node.kind === "rose" ? 6 : node.kind === "horizontalBar" ? MAX_BARS : Infinity;
+    const at = column(surface.data[node.dataset], node.fields.category);
+    const of = new Set(surface.data[node.dataset].rows.map((row) => row[at])).size;
+    return of > limit ? [{ node: node.id, of, drawn: limit === 6 ? "the 5 largest, the rest as Others" : `the ${limit} largest` }] : [];
+  });
+  const text = definition.kind === "report" ? { finding: findingOf(surface) ? "shown" : "none" } : {};
   return {
     surfaceId: surface.id,
     revision: surface.revision,
+    ...(definition.kind === "report" && definition.parameters.length > 0 ? { showing: visibleValues(definition, surface.values) } : {}),
+    ...text,
+    ...(cut.length > 0 ? { cut, cutHint: "Not everything is drawn: tell the user, or choose another chart." } : {}),
     ...(datasets.length > 0 ? { datasets } : {}),
     ...(isEmpty(surface) ? { empty: true, hint: "No data for these values: the user sees an empty state." } : {}),
   };
@@ -121,18 +147,7 @@ export function surfaceActions(workspace: AgentWorkspace) {
       }),
     get_report({ surfaceId }: { surfaceId: string }) {
       const { definition, revision, values, compare, selected } = surface(surfaceId);
-      // Un valor que salio de la base no se cuenta: es dato, y nadie dio
-      // permiso para enviarlo.
-      const visible =
-        definition.kind === "report"
-          ? Object.fromEntries(
-              definition.parameters.map((item) => {
-                const value = values[item.id] ?? null;
-                const known = item.type === "month" || !item.optionsFrom || value === null || value === item.value;
-                return [item.id, known ? value : "(chosen by the user)"];
-              }),
-            )
-          : undefined;
+      const visible = definition.kind === "report" ? visibleValues(definition, values) : undefined;
       return { surfaceId, revision, definition, ...(visible ? { values: visible, compare } : {}), selectedNode: selected };
     },
     begin_update({ surfaceId, baseRevision, nodes = [] }: { surfaceId: string; baseRevision: number; nodes?: string[] }) {

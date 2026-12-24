@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { Dataset } from "./data";
 import { reportContent, rowsOf } from "./fixtures";
-import { Interrupted, PENDING_MS, ReadFailed, createSurfaces, isEmpty, type BoundValue, type DatasetFailure } from "./surfaces";
+import { Interrupted, PENDING_MS, ReadFailed, createSurfaces, findingOf, isEmpty, type BoundValue, type DatasetFailure } from "./surfaces";
 import { readDefinition } from "./validate";
 
 const clients = (total: string) => rowsOf(["name", "total"], ["Ana", total], ["Luz", "5"]);
@@ -64,6 +64,59 @@ describe("crear", () => {
     surfaces.forget("s1");
     expect(surfaces.find("s1")).toBeUndefined();
     expect(tabs.open).toHaveBeenCalledOnce();
+  });
+});
+
+describe("la conclusion", () => {
+  const concluded = (surfaces: ReturnType<typeof setup>["surfaces"]) => surfaces.create(readDefinition("report", { ...reportContent(), finding: "Ana paga casi todo." }, STANDARD_LEXICAL));
+
+  it("solo se ve con los valores con que se escribio", async () => {
+    const { surfaces, now } = setup();
+    await concluded(surfaces);
+    expect(findingOf(now())).toEqual({ text: "Ana paga casi todo.", since: null });
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    expect(findingOf(now())).toBeNull();
+    await surfaces.setValues("s1", { values: { month: "2026-01" } });
+    expect(findingOf(now())?.text).toBe("Ana paga casi todo.");
+  });
+
+  it("leida otro dia, dice de cuando es", async () => {
+    const { surfaces, now } = setup();
+    await concluded(surfaces);
+    expect(findingOf({ ...now(), at: 1000 + 3 * 86_400_000 })?.since?.getTime()).toBe(1000);
+  });
+
+  it("si cambian los datos se va, y puede reescribirse", async () => {
+    const { surfaces, now } = setup();
+    await concluded(surfaces);
+    const dataset = { id: "months", sql: "SELECT month, total FROM monthly WHERE total > 0" };
+    await surfaces.update("s1", [{ op: "putDataset", dataset }]);
+    expect(now().definition).not.toHaveProperty("finding");
+    await surfaces.update("s1", [{ op: "setText", finding: "Enero cierra en 100.", notes: "Sin anuladas." }]);
+    expect(findingOf(now())?.text).toBe("Enero cierra en 100.");
+    // Un cambio que no toca los datos la conserva.
+    await surfaces.update("s1", [{ op: "setTitle", title: "Caja" }]);
+    expect(findingOf(now())?.text).toBe("Enero cierra en 100.");
+  });
+
+  it("repetida con otro filtro, sigue hablando del que tenia", async () => {
+    const { surfaces, now } = setup();
+    await concluded(surfaces);
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    await surfaces.update("s1", [{ op: "putDataset", dataset: { id: "extra", sql: "SELECT month, total FROM monthly" } }, { op: "setText", finding: "Ana paga casi todo." }]).catch(() => {});
+    expect(findingOf(now())).toBeNull();
+    await surfaces.setValues("s1", { values: { month: "2026-01" } });
+    expect(findingOf(now())?.text).toBe("Ana paga casi todo.");
+  });
+
+  it("dice que pieza es nueva, para llevar alli la vista", async () => {
+    const { surfaces, now } = setup();
+    await concluded(surfaces);
+    await surfaces.update("s1", [
+      { op: "putNode", node: { id: "rank", type: "barList", label: "Deudores", dataset: "clients", category: "name", value: "total" } },
+      { op: "putNode", node: { id: "extra", type: "figures", label: "Cifras", items: [{ label: "Meses", dataset: "months", aggregate: "count" }] } },
+    ]);
+    expect(now().added).toBe("extra");
   });
 });
 

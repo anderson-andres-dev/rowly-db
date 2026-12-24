@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, ChevronUp, CodeXml, X } from "@lucide/svelte";
+  import { ChevronDown, ChevronRight, ChevronUp, CodeXml, Ellipsis, X } from "@lucide/svelte";
+  import { tick } from "svelte";
+  import { slide } from "svelte/transition";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
   import { AGENT_NAMES } from "$lib/agent/bridge";
   import type { LiveTab } from "$lib/data/liveData";
   import { numberFormat, t } from "$lib/i18n";
@@ -36,6 +39,36 @@
   // La fila resaltada en la que se va, dentro de las que estan a la vista.
   let position = $state(0);
 
+  // Si no caben, quedan el origen, el paso en el que se esta y los de al lado;
+  // el resto, en un menu: la barra mide siempre lo mismo.
+  let tight = $state(false);
+  let trailWidth = $state(0);
+  $effect(() => {
+    void [live.steps, live.at, live.reading, trailWidth, pending, live.change, live.mark];
+    tight = false;
+    void tick().then(() => {
+      if (steps && steps.scrollWidth > steps.clientWidth + 1) tight = true;
+    });
+  });
+  const NEAR = 2;
+  const reading = $derived(live.reading !== null);
+  const all = $derived((reading ? live.steps.slice(0, live.at + 1) : live.steps).map((step, index) => ({ ...step, index })));
+  const folded = $derived.by(() => {
+    if (!tight) return [];
+    const middle = all.slice(1).filter(({ index }) => Math.abs(index - live.at) > NEAR - (reading ? 1 : 0) || (index < live.at - 1 && all.length > 5));
+    // Un «…» en lugar de un solo paso no ahorra nada.
+    return middle.length > 1 ? middle : [];
+  });
+  const shownSteps = $derived(all.filter((step) => !folded.includes(step)));
+  // Los plegados pueden quedar a los dos lados: cada lado, su boton.
+  const gapAt = (index: number) => folded.some((step) => step.index === index - 1);
+  let menu = $state<{ x: number; y: number; steps: { label: string; index: number }[] } | null>(null);
+  function openFolded(event: MouseEvent, before: number) {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { x: box.left, y: box.bottom + 4, steps: folded.filter(({ index }) => (before === Infinity ? index > live.at : index < before && (before <= live.at || index > live.at))) };
+  }
+  const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 160;
+
   const marked = $derived(live.mark ? [...live.mark.rows].sort((a, b) => a - b) : []);
   const proposal = $derived(pending > 0 ? live.proposal : null);
   // Que cambio con este paso, en palabras.
@@ -67,12 +100,28 @@
   }
 </script>
 
+{#snippet gap(before: number)}
+  <li>
+    <ChevronRight size={12} aria-hidden="true" />
+    <button type="button" class="icon" aria-haspopup="menu" aria-label={$t("data.moreSteps")} use:tooltip={$t("data.moreSteps")} disabled={busy} onclick={(event) => openFolded(event, before)}>
+      <Ellipsis size={14} aria-hidden="true" />
+    </button>
+  </li>
+{/snippet}
+
+{#if menu}
+  {@const { x, y, steps: hidden } = menu}
+  <ContextMenu {x} {y} items={hidden.map(({ label, index }) => ({ label, action: () => onstep(index) }))} onclose={() => (menu = null)} />
+{/if}
+
 {#if visible}
-  <div class="trail">
+  <div class="trail" bind:clientWidth={trailWidth} transition:slide={{ duration: motion }}>
     {#if live.steps.length > 0 || live.reading !== null}
       <nav class="steps" aria-label={$t("data.steps")}>
         <ol bind:this={steps}>
-          {#each live.reading === null ? live.steps : live.steps.slice(0, live.at + 1) as step, index (index)}
+          {#each shownSteps as step (step.index)}
+            {@const index = step.index}
+            {#if gapAt(index)}{@render gap(index)}{/if}
             <li class:later={index > live.at}>
               {#if index > 0}<ChevronRight size={12} aria-hidden="true" />{/if}
               <button
@@ -86,6 +135,7 @@
           {:else}
             {#if base}<li><span class="step">{base}</span></li>{/if}
           {/each}
+          {#if folded.at(-1)?.index === all.length - 1 && all.length > 0}{@render gap(Infinity)}{/if}
           <!-- El paso que viene, ya en su sitio: al llegar las filas nada salta. -->
           {#if live.reading}
             <li class="reading"><ChevronRight size={12} aria-hidden="true" /><span class="step">{live.reading}</span></li>
@@ -138,11 +188,11 @@
   .trail {
     display: flex;
     flex: none;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1) var(--space-5);
-    min-height: 2.25rem;
-    padding: var(--space-1) var(--space-3);
+    gap: var(--space-5);
+    height: 2.75rem;
+    box-sizing: border-box;
+    padding: 0 var(--space-3);
     background: var(--surface-content);
     color: var(--text-secondary);
     font-size: 0.8125rem;
@@ -232,7 +282,12 @@
     cursor: pointer;
   }
 
+  /* Lo primero que cede si no cabe todo: ya se vio ocurrir. */
   .change {
+    overflow: hidden;
+    min-width: 0;
+    flex: 0 1000 auto;
+    text-overflow: ellipsis;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
@@ -261,11 +316,16 @@
   }
 
   .proposal {
+    flex: none;
+    max-width: 70%;
     gap: var(--space-2);
     margin-left: auto;
   }
 
   .proposal > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     margin-right: var(--space-1);
     color: var(--text-primary);
   }

@@ -23,6 +23,7 @@ import { executionForConsole, hasOwnGrid, queryConsoles, turnIntoData } from "$l
 import { clearResultPendingEdits, commitResultEdits, editStateFor, resultEdits } from "$lib/stores/resultEdits";
 import type { ExecuteQueryResponse, QueryColumn, QueryExecutionResult, QueryRow } from "$lib/types";
 import type { ExecutionFlow } from "$lib/workspace/executionSession";
+import { motionOf, outOfOrder } from "./motion";
 import { transition, type Page, type Transition } from "./transition";
 import { identity, keysWhere, locate, matchingSql, storedValue } from "./liveSql";
 
@@ -52,12 +53,18 @@ export interface LiveTab {
   change: { columns: ReadonlySet<number>; names: string[]; rows: [number, number] | null } | null;
   // Que decidio el usuario sobre el ultimo borrador del agente.
   decided: "applied" | "discarded" | "failed" | null;
+  // Lo que se guardo de el, y cuantas filas habia cambiado el usuario.
+  saved: { rows: number; retouched: number } | null;
   // Lo que el agente esta consultando para esta grilla, con su nombre.
   reading: string | null;
+  // Ya llego y lo reemplaza casi todo, o cambia las filas: se anuncia con el
+  // cargador aunque la consulta fuera inmediata.
+  loading: boolean;
 }
 
 // `open`: el usuario volvio a escribirle al agente, o no contesto a tiempo.
-export type Decision = { status: "applied"; rows: number } | { status: "failed"; error: string } | { status: "discarded" | "open" };
+// `retouched`: filas que el usuario cambio por su cuenta antes de guardar.
+export type Decision = { status: "applied"; rows: number; retouched: number } | { status: "failed"; error: string } | { status: "discarded" | "open" };
 
 export interface EditRequest {
   where?: string;
@@ -96,22 +103,28 @@ export interface LivePort {
   selectedRows(key: string): number[];
   reveal(key: string, range: RowRange): Promise<void>;
   leave(key: string, change: Transition): Promise<void>;
-  enter(key: string, change: Transition): void;
+  // Termina cuando todo esta en su sitio.
+  enter(key: string, change: Transition): Promise<void> | void;
   play(key: string, played: Played): void;
+  showColumn(key: string, column: number): void;
 }
 
-const EMPTY: LiveTab = { steps: [], at: 0, mark: null, proposal: null, change: null, decided: null, reading: null };
+const EMPTY: LiveTab = { steps: [], at: 0, mark: null, proposal: null, change: null, decided: null, saved: null, reading: null, loading: false };
 const MAX_STEPS = 20;
 // La pagina mas grande que muestra una grilla.
 const MAX_MARKED = 10_000;
 export const MAX_PROPOSED = 500;
 const EDIT_INFO_WAIT_MS = 3000;
-// Quien lo pidio mira la terminal: menos que esto y la grilla cambiaria sin que
-// se note que fue a buscar datos.
-const READING_MIN_MS = 450;
+// Quien lo pidio mira la terminal: menos que esto y las filas cambiarian sin
+// que se note que fue a buscar datos.
+const LOADING_MIN_MS = 350;
+// Las filas que caben en una pantalla, para saber que se va a mover.
+const SCREEN_ROWS = 30;
 // Menos que lo que espera Rust (agent_tools.rs, DECISION_TIMEOUT).
 const DECISION_WAIT_MS = 720_000;
 const MAX_NEW_ROWS = 50;
+// Lo que se espera a que el usuario rehaga un borrador que deshizo.
+const REDO_WAIT_MS = 4000;
 
 const failed = (result: Rows | DatasetFailure): result is DatasetFailure => "agent" in result;
 const flat = (sql: string) => sql.replace(/\s+/g, " ").trim();
@@ -133,20 +146,29 @@ export function createLiveData(port: LivePort) {
   const drafts = new Map<string, PendingEdits>();
   // Lo que puso el agente en cada borrador, para poder quitar solo eso.
   const authored = new Map<string, PendingEdits>();
+  // Cada estado del borrador con lo que era del agente: deshacer y rehacer
+  // vuelven a uno de ellos, y sigue siendo suyo.
+  const known = new WeakMap<PendingEdits, { agent: AgentKind; authored: PendingEdits | undefined; whole: boolean }>();
+  // Las pestañas donde el usuario fue a otro paso sin que el agente lo sepa, y
+  // las que cerro.
+  const moved = new Set<string>();
+  const closedByUser = new Set<string>();
+  // Volver a un paso no agrega nada: sus columnas no son nuevas.
+  const revisiting = new Set<string>();
+  // La columna de la que trata el paso que esta llegando.
+  const focusing = new Map<string, string>();
   // Lo que habia en la grilla antes del resultado que esta llegando.
   const before = new Map<string, Page>();
-  // Desde cuando se ve que esta consultando, por pestaña.
-  const readingSince = new Map<string, number>();
-  // La primera fila de lo recien aplicado: la recarga vuelve a ella. Infinity:
-  // una fila nueva, que queda al final.
-  const saved = new Map<string, number>();
+  // Se aplico una fila nueva: la recarga va a ella, al final.
+  const saved = new Set<string>();
   // Quien espera a que el usuario decida, por pestaña.
   const waiting = new Map<string, Set<(decision: Decision) => void>>();
   let typedAt = -1;
   function settle(key: string, decision: Decision) {
     for (const resolve of waiting.get(key) ?? []) resolve(decision);
     waiting.delete(key);
-    if (decision.status !== "open") patch(key, { decided: decision.status });
+    if (decision.status === "open") return;
+    patch(key, { decided: decision.status, saved: decision.status === "applied" ? { rows: decision.rows, retouched: decision.retouched } : null });
   }
 
   function page(key: string): Page | null {
@@ -173,30 +195,55 @@ export function createLiveData(port: LivePort) {
     // Ordenar o filtrar a mano se ve igual, sin pasos que contar.
     if (!get(tabs)[key]) return change ? port.enter(key, change) : undefined;
     if (!old || !now || !change) return patch(key, { change: null });
+    const added = revisiting.has(key) ? [] : change.addedColumns;
     patch(key, {
       change: {
-        columns: new Set(change.addedColumns),
-        names: change.addedColumns.map((index) => now.columns[index].name),
+        columns: new Set(added),
+        names: added.map((index) => now.columns[index].name),
         // Con mas filas que las cargadas, contarlas diria otra cosa.
         rows: old.truncated || now.truncated || old.rows.length === now.rows.length ? null : [old.rows.length, now.rows.length],
       },
     });
-    port.enter(key, change);
+    // Si cambiaron las columnas, la vista ya va a ellas.
+    const asked = change.addedColumns.length > 0 || outOfOrder(change.colFrom).size > 0 ? undefined : focusing.get(key);
+    void Promise.resolve(port.enter(key, change)).then(() => {
+      const column = asked === undefined || page(key) !== now ? -1 : now.columns.findIndex(({ name }) => name.toLowerCase() === asked.toLowerCase());
+      if (column >= 0) port.showColumn(key, column);
+    });
   }
 
   function doneReading(key: string) {
-    if (readingSince.delete(key)) patch(key, { reading: null });
+    const { reading, loading } = live(key);
+    if (reading !== null || loading) patch(key, { reading: null, loading: false });
   }
 
   const untouched = (key: string) => live(key).proposal !== null && drafts.get(key) === edits(key).edits;
+
+  function remember(key: string, agent: AgentKind) {
+    known.set(edits(key).edits, { agent, authored: authored.get(key), whole: untouched(key) });
+  }
 
   const stops = [
     // Aplicado, descartado o deshecho por el usuario: ya no hay propuesta.
     resultEdits.subscribe((state) => {
       for (const [key, tab] of Object.entries(get(tabs))) {
-        if (!tab.proposal || pendingCount(editStateFor(state, key).edits) > 0) continue;
+        const now = editStateFor(state, key).edits;
+        if (pendingCount(now) > 0) {
+          const was = known.get(now);
+          if (was) {
+            if (was.authored) authored.set(key, was.authored);
+            if (was.whole) drafts.set(key, now);
+            if (!tab.proposal) patch(key, { proposal: was.agent, decided: null });
+          } else if (tab.proposal) remember(key, tab.proposal);
+          continue;
+        }
+        if (!tab.proposal) continue;
         patch(key, { proposal: null });
-        if (tab.decided !== "applied") settle(key, { status: "discarded" });
+        if (tab.decided === "applied") continue;
+        // Deshecho, todavia se puede rehacer: no es un descarte hasta que pasa
+        // un momento.
+        if (editStateFor(state, key).undone.length === 0) settle(key, { status: "discarded" });
+        else setTimeout(() => pending(key) === 0 && live(key).decided === null && settle(key, { status: "discarded" }), REDO_WAIT_MS);
       }
     }),
     queryConsoles.subscribe(({ consoles }) => {
@@ -207,8 +254,9 @@ export function createLiveData(port: LivePort) {
         marking.get(key)?.abort();
         drafts.delete(key);
         before.delete(key);
-        readingSince.delete(key);
         saved.delete(key);
+        moved.delete(key);
+        closedByUser.add(key);
         settle(key, { status: "discarded" });
       }
       tabs.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => open.has(key))));
@@ -217,6 +265,9 @@ export function createLiveData(port: LivePort) {
 
   function gridTab(id: string) {
     const tab = get(queryConsoles).consoles.find((item) => item.id === id);
+    if (!tab && closedByUser.has(id)) {
+      throw new AgentActionError("closed_by_user", "The user closed that tab, and its steps are gone. Do not rebuild it: ask whether they still want it.");
+    }
     if (!tab) throw new AgentActionError("not_found", "No tab with that id is open. Read the context again.", true);
     if (!hasOwnGrid(tab)) {
       throw new AgentActionError("not_a_grid", "That tab is not a data or table tab. Show the rows with show_data first.", true);
@@ -372,7 +423,7 @@ export function createLiveData(port: LivePort) {
     // Un paso mas. Lo leyo Rust: si fallo no se llega aqui y la grilla sigue
     // como estaba.
     async show(
-      request: { sql: string; label: string; tabId: string | null; newTab: boolean; after: number | null; response: ExecuteQueryResponse },
+      request: { sql: string; label: string; tabId: string | null; newTab: boolean; after: number | null; focus?: string | null; response: ExecuteQueryResponse },
       agent: AgentKind,
     ) {
       const { sql, response } = request;
@@ -393,12 +444,20 @@ export function createLiveData(port: LivePort) {
       const label = request.label.trim() || sql.slice(0, 40);
       let id = request.newTab ? null : (request.tabId ?? port.activeTab());
       let steps: DataStep[] = [];
+      let dropped: string[] = [];
       if (id !== null) {
         const tab = gridTab(id);
         assertNothingPending(id);
         if (execution(id).isExecuting) throw new AgentActionError("not_ready", "That grid is loading. Try again.", true);
         const current = live(id);
+        // Lo que escribio parte de otras filas: que lo sepa antes de cambiarlas.
+        if (moved.delete(id) && request.after === null) {
+          const { label: name, sql: from } = current.steps[current.at];
+          throw new AgentActionError("grid_moved", "Nothing changed. The user went back to another step: start from the rows and columns they see now, and send it again.", true, { step: name, sql: from });
+        }
         // La tabla abierta es el primer paso de su propia pestaña.
+        const from = tab.table ? 0 : (request.after ?? current.at);
+        dropped = current.steps.slice(from + 1).map(({ label: name }) => name);
         steps = tab.table ? [{ label: tab.table.name, sql: port.tableSql(id) }] : current.steps.slice(0, (request.after ?? current.at) + 1);
       }
       if (steps.length > 0 && flat(steps.at(-1)!.sql) === flat(sql)) steps = steps.slice(0, -1);
@@ -407,8 +466,15 @@ export function createLiveData(port: LivePort) {
       if (id === null) id = port.openTab(steps[0].label);
       else port.focusTab(id);
       const key = id;
-      const since = readingSince.get(key);
-      if (since !== undefined) await new Promise((resolve) => setTimeout(resolve, since + READING_MIN_MS - Date.now()));
+      const old = page(key);
+      const next = old && transition(old, response.result);
+      const motion = next ? motionOf(next, SCREEN_ROWS) : "none";
+      // Mover columnas se entiende solo; si cambian las filas, se dice que fue
+      // a buscarlas.
+      if (live(key).reading !== null && motion !== "columns" && motion !== "none") {
+        patch(key, { loading: true });
+        await new Promise((resolve) => setTimeout(resolve, LOADING_MIN_MS));
+      }
       await leaving(key, response.result);
       // Mientras salia lo anterior, el usuario pudo editarlo o cerrarlo.
       gridTab(key);
@@ -416,9 +482,11 @@ export function createLiveData(port: LivePort) {
       turnIntoData(key);
       patch(key, { steps, at: steps.length - 1 });
       doneReading(key);
+      if (request.focus) focusing.set(key, request.focus);
       await port.flow().external(key, { source: AGENT_NAMES[agent], sql, result: response.result, page: response.page ?? null, tab: () => key });
+      focusing.delete(key);
       const change = live(key).change;
-      return { tabId: key, step: steps.length - 1, ...(change && change.names.length > 0 ? { newColumns: change.names } : {}) };
+      return { tabId: key, step: steps.length - 1, ...(dropped.length > 0 ? { replacedSteps: dropped } : {}), ...(change && change.names.length > 0 ? { newColumns: change.names } : {}) };
     },
 
     // El agente salio a consultar para esa grilla (sin id, la que se ve). Lo
@@ -427,7 +495,6 @@ export function createLiveData(port: LivePort) {
       const key = tabId ?? port.activeTab();
       const tab = get(queryConsoles).consoles.find((item) => item.id === key);
       if (!key || !tab || !hasOwnGrid(tab) || !page(key)) return () => {};
-      readingSince.set(key, Date.now());
       patch(key, { reading: label.trim() });
       return () => doneReading(key);
     },
@@ -437,9 +504,17 @@ export function createLiveData(port: LivePort) {
     async goTo(key: string, index: number) {
       const step = live(key).steps[index];
       if (!step) return;
-      const error = await port.flow().table(key, step.sql, true);
-      if (error === null) patch(key, { at: index });
-      return error;
+      revisiting.add(key);
+      try {
+        const error = await port.flow().table(key, step.sql, true);
+        if (error === null) {
+          patch(key, { at: index });
+          moved.add(key);
+        }
+        return error;
+      } finally {
+        revisiting.delete(key);
+      }
     },
 
     // Otras filas en la grilla (un paso, otra pagina, una recarga): lo
@@ -447,11 +522,9 @@ export function createLiveData(port: LivePort) {
     leaving,
     resultReady(key: string) {
       if (get(tabs)[key] || before.has(key)) arrived(key);
-      const back = saved.get(key);
-      saved.delete(key);
-      const now = back === undefined ? null : execution(key).result;
-      if (back !== undefined && now?.type === "resultSet" && now.rows.length > 0 && !(back === Infinity && now.truncated)) {
-        const row = Math.min(back, now.rows.length - 1);
+      const now = saved.delete(key) ? execution(key).result : null;
+      if (now?.type === "resultSet" && now.rows.length > 0 && !now.truncated) {
+        const row = now.rows.length - 1;
         void port.reveal(key, { minRow: row, maxRow: row, minCol: 0, maxCol: now.columns.length - 1 });
       }
       const previous = live(key).mark;
@@ -511,15 +584,18 @@ export function createLiveData(port: LivePort) {
       }
       const range = { ...wholeRows(key, touched) };
       port.focusTab(key);
-      // Primero se llega a la fila; asi el cambio se ve ocurrir.
+      // Primero se llega a la celda; asi el cambio se ve ocurrir.
       const first = Math.min(...touched);
-      if (first < rows.length) await port.reveal(key, { ...range, minRow: first, maxRow: first });
+      const cols = [...(next.updates.get(first)?.keys() ?? [])];
+      const [minCol, maxCol] = cols.length > 0 ? [Math.min(...cols), Math.min(...cols)] : [range.minCol, range.maxCol];
+      if (first < rows.length) await port.reveal(key, { minRow: first, maxRow: first, minCol, maxCol });
       if (edits(key).edits !== base) throw new AgentActionError("conflict", "The user edited the grid meanwhile. Try again.", true);
       commitResultEdits(key, next, range);
       authored.set(key, addedBy(base, next, live(key).proposal ? authored.get(key) : undefined));
       if (mine) drafts.set(key, next);
       else drafts.delete(key);
       patch(key, { proposal: agent, decided: null });
+      remember(key, agent);
       port.play(key, played(base, next, rows.length));
       return { changed: touched.length, unchanged, pending: pendingCount(next), missing: [...new Set(missingIn(next, info, rows.length).map(({ name }) => name))] };
     },
@@ -549,10 +625,10 @@ export function createLiveData(port: LivePort) {
 
     applied(key: string, rows: number) {
       if (!live(key).proposal) return;
-      const { updates, inserted } = edits(key).edits;
-      if (inserted.length > 0) saved.set(key, Infinity);
-      else if (updates.size > 0) saved.set(key, Math.min(...updates.keys()));
-      settle(key, { status: "applied", rows });
+      const now = edits(key).edits;
+      if (now.inserted.length > 0) saved.add(key);
+      const retouched = untouched(key) ? 0 : pendingCount(without(now, authored.get(key)));
+      settle(key, { status: "applied", rows, retouched });
     },
 
     // La base rechazo el borrador, que sigue en la grilla.
@@ -568,9 +644,12 @@ export function createLiveData(port: LivePort) {
       if (untouched(key) || pendingCount(theirs) === 0) return clearResultPendingEdits(key);
       // Lo que el usuario puso o corrigio se queda, y ya es solo suyo.
       commitResultEdits(key, theirs, null);
+      known.delete(theirs);
       patch(key, { proposal: null, decided: "discarded" });
     },
 
+    // El agente leyo en que paso esta: ya no hace falta avisarle.
+    seen: (key: string) => void moved.delete(key),
     proposed: (key: string) => live(key).proposal,
     // El borrador del agente, retocado por el usuario.
     shared: (key: string) => live(key).proposal !== null && !untouched(key),

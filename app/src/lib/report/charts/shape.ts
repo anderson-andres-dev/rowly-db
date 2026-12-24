@@ -68,11 +68,23 @@ export function records({ data, node, t }: Pick<ChartView, "data" | "node" | "t"
   });
 }
 
+// Un mes con una aclaracion detras: "2026-12 (al 24)". El rotulo corto es el
+// mes con un asterisco; la aclaracion se lee en el tooltip.
+const notedMonth = (key: string) => {
+  const [, month, note] = /^(\d{4}-\d{2})(?:\s+(\(.+\)))?$/.exec(key.trim()) ?? [];
+  return month && monthOf(month) ? { month, note } : null;
+};
+
 export function axisOf(keys: string[], locale: string): Axis {
-  const months = keys.map(monthOf);
+  const months = keys.map((key) => monthOf(key) ?? notedMonth(key)?.month ?? null);
   if (keys.length > 0 && months.every((month) => month !== null)) {
     const years = new Set(months.map((month) => month!.slice(0, 4))).size > 1;
-    return { keys, months, labels: months.map((month) => monthName(month!, locale, "short", years)), long: months.map((month) => monthName(month!, locale, "long", true)) };
+    const long = months.map((month, index) => {
+      const note = notedMonth(keys[index])?.note;
+      return `${monthName(month!, locale, "long", true)}${note ? ` ${note}` : ""}`;
+    });
+    // Solo un mes sin aclaracion es el valor de un parametro.
+    return { keys, months: keys.map(monthOf), labels: months.map((month, index) => `${monthName(month!, locale, "short", years)}${notedMonth(keys[index])?.note ? "*" : ""}`), long };
   }
   const days = keys.map((key) => (isDay(key) ? dateOf(key) : null));
   const none = keys.map(() => null);
@@ -120,11 +132,13 @@ export interface TableOptions {
   limit: number;
   // Las categorias en el orden de las filas (ejes de un radar, horas).
   keep?: boolean;
+  // En category: lo que no cabe se deja fuera y se dice, en vez de juntarlo.
+  drop?: boolean;
   // Si el dibujo admite un eje proporcional al tiempo.
   proportional?: boolean;
 }
 
-export function tableOf(view: Pick<ChartView, "data" | "node" | "t" | "locale">, { by, limit, keep = false, proportional = false }: TableOptions): Table {
+export function tableOf(view: Pick<ChartView, "data" | "node" | "t" | "locale">, { by, limit, keep = false, drop = false, proportional = false }: TableOptions): Table {
   const { data, node, t, locale } = view;
   const rows = records(view).filter((record) => record.text(by) !== null);
   let keys = [...new Set(rows.map((record) => record.name(by)))];
@@ -176,8 +190,9 @@ export function tableOf(view: Pick<ChartView, "data" | "node" | "t" | "locale">,
   if (!keep) {
     const weight = keys.map((_, index) => magnitude(series.map((item) => item.values[index])));
     const order = keys.map((_, index) => index).sort((a, b) => weight[b] - weight[a]);
-    const top = order.length > limit ? order.slice(0, limit - 1) : order;
-    const rest = order.slice(top.length);
+    const top = order.length > limit ? order.slice(0, drop ? limit : limit - 1) : order;
+    const rest = drop ? [] : order.slice(top.length);
+    if (top.length + rest.length < keys.length) of = { of: keys.length };
     series = series.map((item) => ({
       ...item,
       values: [...top.map((index) => item.values[index]), ...(rest.length ? [sum(rest.map((index) => item.values[index]))] : [])],
@@ -197,6 +212,49 @@ export interface Part {
   rest: boolean;
 }
 
+// Los nombres que un grafico pinta cada uno de un color.
+const BY_SERIES = new Set(["bar", "area", "line", "stepLine", "stackedArea", "stream", "groupedBar", "stackedBars", "percentBars", "horizontalBar", "radar"]);
+export function colored({ node, data, t, locale }: Pick<ChartView, "data" | "node" | "t" | "locale">): string[] {
+  if (node.kind === "donut" || node.kind === "rose") return partList({ node, data, t }, 6).filter((part) => !part.rest).map((part) => part.name);
+  if (node.kind === "combo") return [roleName(node, "value"), roleName(node, "value2")];
+  if (!BY_SERIES.has(node.kind)) return [];
+  if (node.columns) return node.columns;
+  if (!node.fields?.series) return node.fields?.value ? [node.fields.value] : [];
+  return tableOf({ node, data, t, locale }, { by: node.fields.x ? "x" : "category", limit: 1000 }).series.filter((item) => !item.rest).map((item) => item.name);
+}
+
+// Que color lleva cada nombre en todo el reporte: el mismo en cada grafico
+// donde salga. Un nombre solo no reserva: usa el suyo si otro grafico lo tiene.
+export function tonesOf(charts: Pick<ChartView, "data" | "node" | "t" | "locale">[]): Map<string, number> {
+  const tones = new Map<string, number>();
+  for (const chart of charts) {
+    const names = colored(chart);
+    if (names.length < 2) continue;
+    for (const name of names) if (!tones.has(name)) tones.set(name, tones.size);
+  }
+  return tones;
+}
+
+// Los colores del tema en el orden de las series de este grafico. Dos nombres
+// del mismo grafico nunca comparten color.
+export function tinted(view: Pick<ChartView, "data" | "node" | "t" | "locale" | "colors">, tones: Map<string, number> | undefined): string[] {
+  if (!tones?.size) return view.colors;
+  const names = colored(view);
+  const free = new Set(view.colors.keys());
+  const picked = names.slice(0, view.colors.length).map((name) => {
+    const tone = tones.get(name);
+    const at = tone === undefined ? -1 : tone % view.colors.length;
+    return free.delete(at) ? at : null;
+  });
+  const order = picked.map((at) => {
+    if (at !== null) return at;
+    const [next] = free;
+    free.delete(next);
+    return next;
+  });
+  return [...order, ...free].map((at) => view.colors[at]);
+}
+
 // Las partes positivas de un total, de mayor a menor, y el resto junto.
 export function partList(view: Pick<ChartView, "data" | "node" | "t">, limit: number): Part[] {
   const sums = new Map<string, number>();
@@ -207,7 +265,7 @@ export function partList(view: Pick<ChartView, "data" | "node" | "t">, limit: nu
   const all = [...sums].map(([name, value]) => ({ name, value, rest: false })).filter((part) => part.value > 0).sort((a, b) => b.value - a.value);
   if (all.length <= limit) return all;
   const kept = all.slice(0, limit - 1);
-  return [...kept, { name: view.t("report.others"), value: all.slice(limit - 1).reduce((total, part) => total + part.value, 0), rest: true }];
+  return [...kept, { name: view.t("report.othersOf", { count: all.length - kept.length }), value: all.slice(limit - 1).reduce((total, part) => total + part.value, 0), rest: true }];
 }
 
 // Como se llama un papel para quien lee: el alias de su columna.

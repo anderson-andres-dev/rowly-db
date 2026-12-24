@@ -29,7 +29,7 @@ describe("filas de una grilla para el agente", () => {
     const context = workspaceContext({
       explorer: () => null, profile: () => null, tabs: () => [tab], activeTab: () => "d1", title: () => "Usuarios", sql: () => "",
       surfaces: { find: () => null },
-      data: { of: () => ({ steps, at: 1, mark: { label: "de Quito", total: 4 }, proposal: "claude" }), selectedRows: () => [0, 2], pending: () => 3, shared: () => false },
+      data: { of: () => ({ steps, at: 1, mark: { label: "de Quito", total: 4 }, proposal: "claude" }), selectedRows: () => [0, 2], pending: () => 3, shared: () => false, seen: () => {} },
     } as unknown as AgentWorkspace);
     expect(context.tabs[0]).toMatchObject({
       type: "data",

@@ -10,13 +10,17 @@
   import { chartPalette, shellPalette } from "$lib/theming/theme";
 
   // Una pieza `chart`: monta el dibujo, lo actualiza y lo suelta.
-  let { node, data, label, month, onmonth }: {
+  let { node, data, label, month, tones, onmonth, ondatum }: {
     node: ChartNode;
     data: Dataset;
     label: string;
     // El mes elegido, si el grafico lo marca.
     month: string | null;
+    // El color de cada nombre en todo el reporte.
+    tones: Map<string, number>;
     onmonth: (month: string) => void;
+    // Se toco un dato por su nombre.
+    ondatum: (name: string) => void;
   } = $props();
 
   let host = $state<HTMLElement>();
@@ -34,6 +38,7 @@
     data,
     palette: $shellPalette,
     colors: $chartPalette,
+    tones,
     font: getComputedStyle(document.documentElement).getPropertyValue("--font-family"),
     locale: $locale,
     t: $t,
@@ -66,8 +71,8 @@
 </script>
 
 <span class="report-label">{label}</span>
-<!-- El clic en un mes lo elige; en el resto, señala la pieza. Con el teclado,
-     el mes se elige en la cabecera. -->
+<!-- El clic en un mes o en un dato lo elige; en el resto, señala la pieza. Con
+     el teclado, los dos se eligen en la cabecera. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -76,7 +81,10 @@
   role="img"
   aria-label={spoken}
   onclick={(event) => {
-    if (chart?.pick(event)) event.stopPropagation();
+    const picked = chart?.pick(event);
+    if (!picked?.taken && !picked?.name) return;
+    event.stopPropagation();
+    if (picked.name) ondatum(picked.name);
   }}
 >
   <div class="canvas" class:hidden={note !== null} bind:this={host}></div>

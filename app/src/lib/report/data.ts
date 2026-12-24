@@ -167,7 +167,9 @@ export function isBlank(data: Dataset): boolean {
 }
 
 // Lo que se ve de un ranking antes de «+N mas».
-export const TOP = 5;
+const TOP = 5;
+// Esconder una o dos filas ocupa lo mismo que mostrarlas.
+export const topOf = <T>(all: T[]): T[] => (all.length <= TOP + 2 ? all : all.slice(0, TOP));
 const PARTS = 6;
 
 // Un ranking y, si se compara, lo del mes anterior a la misma escala.

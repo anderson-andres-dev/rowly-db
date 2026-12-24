@@ -58,10 +58,18 @@ it("dice lo mismo que la pantalla: valores, periodo y lo que falta", async () =>
   const whole = text(reportPage(await surfaceOf("report", reportContent()), context).body);
   expect(whole).toContain("1.969");
   expect(whole).toContain("Enero 2026");
-  expect(whole).toContain("+1 más");
+  // Seis filas caben: esconder una ocupa lo mismo.
+  expect(whole).not.toContain("más");
   expect(whole).not.toContain("filas");
   const cut = text(reportPage(await surfaceOf("report", reportContent(), true), context).body);
   expect(cut.match(/6 de 1\.240 filas/g)).toHaveLength(2);
+});
+
+it("lleva la conclusion y las advertencias", async () => {
+  const surface = await surfaceOf("report", { ...reportContent(), finding: "Ana paga casi todo.", notes: "Sin anuladas." });
+  const text = read(reportPage(surface, context).body).page.querySelector("header")!.textContent!;
+  expect(text).toContain("Ana paga casi todo.");
+  expect(text).toContain("Sin anuladas.");
 });
 
 it("un dibujo va como imagen, quieto y con los colores claros", async () => {

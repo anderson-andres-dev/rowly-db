@@ -4,24 +4,30 @@ import type { Transition } from "./transition";
 
 //   rows:    las filas que siguen viajan a su sitio (filtrar, ordenar)
 //   columns: las columnas viajan (mover, agregar, quitar)
+//   both:    primero las filas y despues las columnas
 //   reload:  casi todo es otro; moverlo no diria nada
 //   none:    todo sigue donde estaba
-export type Motion = "rows" | "columns" | "reload" | "none";
+export type Motion = "rows" | "columns" | "both" | "reload" | "none";
 
 // Menos continuidad que esta entre lo que se ve, y seguir filas con la vista
 // ya no explica nada.
 const CONTINUITY = 0.5;
 
 const still = (from: readonly number[]) => from.every((was, index) => was === index);
+// Lo que ya estaba no se movio, aunque se agregara algo al final.
+const inPlace = (from: readonly number[]) => from.every((was, index) => was < 0 || was === index);
 
-export function motionOf(change: Transition, visibleRows: number): Motion {
+export function motionOf(change: Transition, visibleRows: number, firstRow = 0): Motion {
   const columns = change.removedColumns.length > 0 || !still(change.colFrom);
-  if (change.removedRows.length === 0 && still(change.rowFrom)) return columns ? "columns" : "none";
+  if (change.removedRows.length === 0 && inPlace(change.rowFrom)) return columns ? "columns" : "none";
   const shown = change.rowFrom.slice(0, visibleRows);
   if (shown.length === 0) return "rows";
   if (shown.filter((was) => was >= 0).length < shown.length * CONTINUITY) return "reload";
-  // Filas y columnas cambiando de orden a la vez no se siguen.
-  return outOfOrder(change.colFrom).size > 0 ? "reload" : "rows";
+  // Reordenadas, y casi ninguna se veia: vendrian todas de fuera a la vez y la
+  // grilla quedaria vacia mientras tanto.
+  const seen = shown.filter((was) => was >= firstRow && was < firstRow + visibleRows).length;
+  if (outOfOrder(shown).size > 0 && seen < shown.length * CONTINUITY) return "reload";
+  return outOfOrder(change.colFrom).size > 0 ? "both" : "rows";
 }
 
 // Lo que de verdad cambio de lugar: el resto solo se corrio para hacer sitio.
