@@ -102,7 +102,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="tile-picker ui-menu" bind:this={root} onkeydown={onKeydown} onfocusout={onFocusOut}>
-  <label class="ui-field compact">
+  <label class="ui-menu-head">
     <Search size={13} aria-hidden="true" />
     <input
       type="search"
@@ -174,8 +174,7 @@
     width: min(420px, calc(100% - 2 * var(--space-4)));
     max-height: calc(100% - 2 * var(--space-3));
     margin: 0 auto;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    --menu-padding: var(--space-2);
   }
 
   .entries {
@@ -218,6 +217,7 @@
 
   .hints {
     display: flex;
+    margin-top: var(--space-2);
     flex-direction: column;
     gap: var(--space-1);
     padding: 0 var(--space-1);

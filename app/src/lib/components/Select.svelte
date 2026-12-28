@@ -175,7 +175,7 @@
   {#if open}
     <div class="ui-menu menu" class:up class:align-right={alignRight}>
       {#if searchable}
-        <label class="search">
+        <label class="ui-menu-head">
           <Search size={13} aria-hidden="true" />
           <input
             bind:this={searchInput}
@@ -203,8 +203,8 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => choose(option)}
         >
+          <span class="ui-menu-label">{option.label}</span>
           <span class="ui-menu-check">{#if option.value === value}<Check size={13} aria-hidden="true" />{/if}</span>
-          {option.label}
         </button>
       {/each}
       </div>
@@ -246,7 +246,7 @@
   .select:not(.wide) .trigger.quiet {
     min-width: 0;
     max-width: 14rem;
-    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+    background: var(--control-track);
   }
 
   .trigger.quiet:not(:focus-visible) {
@@ -308,28 +308,5 @@
     max-height: 16rem;
     flex-direction: column;
     overflow-y: auto;
-  }
-
-  .search {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-1);
-    padding: 0 var(--space-2);
-    height: 1.875rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--text-secondary);
-  }
-
-  .search input {
-    min-width: 0;
-    flex: 1;
-    padding: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.8125rem;
   }
 </style>

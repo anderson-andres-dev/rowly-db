@@ -40,7 +40,7 @@ La tabla ocupa todo el ancho. La cabecera va sobre un tono propio, con un icono 
 
 ### Menú de columna y tooltips
 
-El menú de columna tiene cabecera con nombre y tipo, dos botones de orden con rótulos según el tipo y, hasta ocho valores distintos, la lista de filtro con el número de filas de cada uno y una barra proporcional. Los tooltips de la cuadrícula muestran el tipo de la columna, la condición del filtro o el valor anterior, el nuevo y el autor de un cambio pendiente. El menú de celda encabeza con la columna y el valor.
+El menú de columna tiene cabecera con nombre y tipo, dos filas de orden con rótulos según el tipo y, hasta ocho valores distintos, la lista de filtro con el número de filas de cada uno y una barra proporcional. Los tooltips de la cuadrícula muestran el tipo de la columna, la condición del filtro o el valor anterior, el nuevo y el autor de un cambio pendiente. El menú de celda encabeza con la columna y el valor.
 
 Los conteos corresponden a las filas cargadas en la página.
 
@@ -114,7 +114,9 @@ No se añaden textos que expliquen lo evidente; la interfaz comunica con estados
 
 ## Superficies flotantes
 
-En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un control apagado, el motivo. Los menús son de una línea por opción. Flechas, `Inicio`, `Fin` y `Esc` operan los menús. Animación de 150 ms, nula con movimiento reducido.
+En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un control apagado, el motivo. Los menús son de una línea por opción. Todos comparten una base (`.ui-menu` en `styles/controls.css`): icono a la izquierda, nombre, dato o atajo a la derecha y marca de la opción elegida al final; cabecera y separadores ocupan todo el ancho. Un valor propio se escribe en la última fila y se aplica con `Enter`. En el menú de filas por página, la chincheta fija el tamaño predeterminado. Flechas, `Inicio`, `Fin` y `Esc` operan los menús. Animación de 150 ms, nula con movimiento reducido.
+
+En Ajustes, una elección entre pocas opciones usa el control segmentado, y el formato del editor se muestra con una vista previa que aplica el formateador real y marca el ancho de línea.
 
 ## Funciones nuevas
 

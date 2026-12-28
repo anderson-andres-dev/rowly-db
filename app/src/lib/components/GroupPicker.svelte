@@ -2,7 +2,7 @@
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
-  import { Check, ChevronDown, FolderMinus, Plus } from "@lucide/svelte";
+  import { Check, ChevronDown, FolderMinus, Plus, Search } from "@lucide/svelte";
   import { t } from "$lib/i18n";
 
   // Pastilla para elegir el grupo de una conexion: sin grupo muestra
@@ -116,10 +116,11 @@
 
   {#if open}
     <div class="ui-menu menu">
+      <div class="ui-menu-head">
+      <Search size={13} aria-hidden="true" />
       <input
         bind:this={input}
         bind:value={query}
-        class="filter"
         placeholder={$t("connections.group.search")}
         aria-label={$t("connections.group.search")}
         aria-autocomplete="list"
@@ -129,6 +130,7 @@
         aria-expanded="true"
         onkeydown={handleKeydown}
       />
+      </div>
 
       {#if options.length > 0}
         <div id="group-picker-list" class="options" use:scrollFade role="listbox" aria-label={$t("connections.group.list")}>
@@ -140,23 +142,22 @@
               class="ui-menu-item"
               aria-selected={index === active}
               class:active={index === active}
-              class:remove={option.kind === "remove"}
               tabindex="-1"
               onmousedown={(event) => event.preventDefault()}
               onmouseenter={() => (active = index)}
               onclick={() => choose(option)}
             >
               {#if option.kind === "create"}
-                <span class="ui-menu-check"><Plus size={13} aria-hidden="true" /></span>
-                <span>{$t("connections.group.create", { name: option.group })}</span>
+                <Plus size={14} aria-hidden="true" />
+                <span class="ui-menu-label">{$t("connections.group.create", { name: option.group })}</span>
               {:else if option.kind === "remove"}
-                <span class="ui-menu-check remove-icon"><FolderMinus size={13} aria-hidden="true" /></span>
-                <span>{$t("connections.group.remove")}</span>
+                <FolderMinus size={14} aria-hidden="true" />
+                <span class="ui-menu-label">{$t("connections.group.remove")}</span>
               {:else}
+                <span class="ui-menu-label">{option.group}</span>
                 <span class="ui-menu-check">
                   {#if option.group === value}<Check size={13} aria-hidden="true" />{/if}
                 </span>
-                <span>{option.group}</span>
               {/if}
             </button>
           {/each}
@@ -250,34 +251,10 @@
     width: 13rem;
   }
 
-  .filter {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 6px var(--space-2);
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    outline: none;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.8125rem;
-  }
-
-  .filter::placeholder {
-    color: var(--text-secondary);
-  }
-
   .options {
+    display: flex;
+    flex-direction: column;
     max-height: 12rem;
     overflow-y: auto;
-    padding-top: 4px;
   }
-
-
-
-  .ui-menu-item.remove,
-  .remove-icon {
-    color: var(--text-secondary);
-  }
-
 </style>

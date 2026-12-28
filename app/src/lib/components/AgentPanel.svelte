@@ -273,8 +273,8 @@
         {@const state = states[agent]}
         <button type="button" role="menuitemradio" aria-checked={agent === chosen} class="ui-menu-item" disabled={!state && agent !== chosen} onclick={() => pick(agent, state ?? "ready")}>
           <AgentLogo {agent} size={16} />
-          <span>{AGENT_NAMES[agent]}</span>
-          {#if sessions.find((session) => session.agent === agent)?.usage?.model}<span class="model">{sessions.find((session) => session.agent === agent)?.usage?.model}</span>{/if}
+          <span class="ui-menu-label">{AGENT_NAMES[agent]}</span>
+          {#if sessions.find((session) => session.agent === agent)?.usage?.model}<span class="ui-menu-hint">{sessions.find((session) => session.agent === agent)?.usage?.model}</span>{/if}
           <span class="end">
             {#if agent !== chosen && sessions.some((session) => session.agent === agent && isWorking(session))}<span class="dot" aria-label={$t("agent.working", { agent: AGENT_NAMES[agent] })}></span>{/if}
             {#if agent === chosen}<Check size={13} aria-hidden="true" />
@@ -282,7 +282,8 @@
           </span>
         </button>
       {/each}
-      <h3>{$t("agent.state.soon")}</h3>
+      <div class="ui-menu-separator" role="separator"></div>
+      <div class="ui-menu-caption" role="presentation">{$t("agent.state.soon")}</div>
       <div class="soon">
         {#each SOON_AGENTS as item (item.id)}
           <span role="img" aria-label={item.name} use:tooltip={{ label: item.name, note: $t("agent.state.soon") }}><AgentLogo agent={item.id} size={16} /></span>
@@ -415,25 +416,11 @@
     min-width: 13rem;
   }
 
-  .model {
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
   .dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--accent);
-  }
-
-  h3 {
-    margin: var(--space-1) 0 0;
-    padding: var(--space-2) var(--space-2) var(--space-1);
-    border-top: 1px solid var(--grid-line);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-    font-weight: 400;
   }
 
   /* Todavia no se pueden elegir. */
@@ -485,7 +472,7 @@
   .sides button:hover,
   .sides button:focus-visible {
     outline: none;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
     color: var(--text-primary);
   }
 

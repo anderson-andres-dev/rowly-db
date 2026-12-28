@@ -660,10 +660,10 @@
           disabled={refreshing}
           onclick={() => chooseDatabase(database)}
         >
+          <span class="ui-menu-label">{database}</span>
           <span class="ui-menu-check">
             {#if database === explorer.database}<Check size={13} aria-hidden="true" />{/if}
           </span>
-          <span class="label">{database}</span>
         </button>
       {/each}
     {:else}
@@ -683,9 +683,9 @@
               <Check size={10} strokeWidth={3} aria-hidden="true" />
             {/if}
           </span>
-          <span class="label">{schema}</span>
+          <span class="ui-menu-label">{schema}</span>
           {#if isDefault}
-            <span class="detail">{$t("explorer.schemas.default")}</span>
+            <span class="ui-menu-hint">{$t("explorer.schemas.default")}</span>
           {/if}
         </button>
       {/each}
@@ -1114,16 +1114,10 @@
 
 
 
+  /* El predeterminado siempre esta a la vista: es un dato, no una accion apagada. */
   .schema-option:disabled {
-    cursor: default;
+    color: var(--text-secondary);
   }
-
-  .schema-option:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-
-
 
   .schema-option:disabled .ui-checkbox-box {
     opacity: 0.6;

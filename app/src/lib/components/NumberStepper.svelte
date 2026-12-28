@@ -88,14 +88,13 @@
     height: 2rem;
     padding: 0 2px;
     box-sizing: border-box;
-    border: 1px solid var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
-    transition: border-color var(--duration-fast);
+    background: var(--control-track);
   }
 
   .stepper:focus-within {
-    border-color: var(--focus-ring);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   button {

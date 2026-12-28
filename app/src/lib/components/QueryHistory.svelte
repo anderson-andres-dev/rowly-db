@@ -108,7 +108,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="query-history ui-menu" bind:this={root} onkeydown={onKeydown} onfocusout={onFocusOut}>
-  <label class="ui-field compact">
+  <label class="ui-menu-head">
     <Search size={13} aria-hidden="true" />
     <input
       type="search"
@@ -130,7 +130,7 @@
       <p class="empty">{$t("history.noResults", { query: query.trim() })}</p>
     {/if}
     {#each groups as group (group.day)}
-      <div class="day" role="presentation">{dayLabel(group.day)}</div>
+      <div class="ui-menu-caption" role="presentation">{dayLabel(group.day)}</div>
       {#each group.entries as entry (entry.id)}
         <!-- El foco se queda en el filtro (las teclas van ahi): un clic
              elige, doble clic inserta. -->
@@ -186,8 +186,7 @@
     width: min(680px, calc(100% - 2 * var(--space-4)));
     max-height: calc(100% - 2 * var(--space-3));
     margin: 0 auto;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    --menu-padding: var(--space-2);
   }
 
   .entries {
@@ -196,16 +195,6 @@
     flex: 1;
     flex-direction: column;
     overflow-y: auto;
-  }
-
-  .day {
-    padding: var(--space-2) var(--space-2) var(--space-1);
-    color: var(--text-secondary);
-    font-size: 0.6875rem;
-  }
-
-  .day:first-child {
-    padding-top: 0;
   }
 
   .entry {
@@ -264,6 +253,7 @@
 
   .hints {
     display: flex;
+    margin-top: var(--space-2);
     justify-content: flex-end;
     gap: var(--space-4);
     padding: 0 var(--space-1);

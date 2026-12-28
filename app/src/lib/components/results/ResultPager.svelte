@@ -2,7 +2,7 @@
   import { settleTransitions } from "$lib/settleTransitions";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
-  import { Check, ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, LoaderCircle } from "@lucide/svelte";
+  import { Check, ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, LoaderCircle, Pin } from "@lucide/svelte";
   import type { ResultPage } from "$lib/types";
   import { numberFormat, t } from "$lib/i18n";
   import { MAX_PAGE_SIZE, PAGE_SIZE_OPTIONS, clampPageSize, defaultPageSize } from "$lib/stores/resultPaging";
@@ -41,7 +41,6 @@
   const end = $derived(page.offset + rowCount);
   const canGoBack = $derived(page.pageable && page.offset > 0 && !busy);
   const canGoForward = $derived(page.pageable && hasMore && !busy);
-  const isAll = $derived(page.pageSize >= MAX_PAGE_SIZE);
 
   function lastOffsetFor(total: number): number {
     return total <= 0 ? 0 : Math.floor((total - 1) / page.pageSize) * page.pageSize;
@@ -74,9 +73,13 @@
     onnavigate(Math.floor(page.offset / next) * next, next);
   }
 
+  // Los de siempre, el actual y el predeterminado si son otros, y todas.
+  const sizes = $derived(
+    [...new Set<number>([...PAGE_SIZE_OPTIONS, page.pageSize, $defaultPageSize, MAX_PAGE_SIZE])].sort((a, b) => a - b),
+  );
+
   // --- Selector de tamaño de pagina ----------------------------------
   let menuOpen = $state(false);
-  let customOpen = $state(false);
   let customValue = $state("");
   let customInput = $state<HTMLInputElement>();
   let sizeButton = $state<HTMLButtonElement>();
@@ -88,7 +91,7 @@
       menuOpen = false;
       return;
     }
-    customOpen = false;
+    customValue = "";
     const rect = sizeButton?.getBoundingClientRect();
     if (rect) menuPosition = { left: rect.left, top: rect.bottom + 4 };
     menuOpen = true;
@@ -97,25 +100,12 @@
     const { offsetHeight, offsetWidth } = menuEl!;
     if (rect && menuPosition.top + offsetHeight > window.innerHeight - 8) menuPosition.top = Math.max(8, rect.top - 4 - offsetHeight);
     menuPosition.left = Math.max(8, Math.min(menuPosition.left, window.innerWidth - offsetWidth - 8));
-    menuEl?.querySelector<HTMLElement>(".menu-item.selected, .menu-item")?.focus();
-  }
-
-  async function openCustom() {
-    customOpen = true;
-    customValue = String(page.pageSize);
-    await tick();
-    customInput?.focus();
-    customInput?.select();
+    menuEl?.querySelector<HTMLElement>('.size[aria-checked="true"]')?.focus();
   }
 
   function applyCustom() {
     const value = Number(customValue);
     if (Number.isFinite(value) && value > 0) changePageSize(value);
-  }
-
-  function setAsDefault() {
-    defaultPageSize.set(page.pageSize);
-    menuOpen = false;
   }
 
   function onWindowPointerDown(event: PointerEvent) {
@@ -132,12 +122,21 @@
       sizeButton?.focus();
       return;
     }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const items = [...(menuEl?.querySelectorAll<HTMLElement>(".menu-item") ?? [])];
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    const next = event.key === "ArrowDown" ? index + 1 : index - 1;
-    items[(next + items.length) % items.length]?.focus();
+    // Un numero va directo al campo.
+    if (/^\d$/.test(event.key) && event.target !== customInput) return void customInput?.focus();
+    const item = event.target as HTMLElement;
+    const pin = item.classList.contains("ui-menu-pin");
+    let next: HTMLElement | null | undefined;
+    if (event.key === "ArrowRight" && !pin) next = item.parentElement?.querySelector<HTMLElement>(".ui-menu-pin");
+    else if (event.key === "ArrowLeft" && pin) next = item.parentElement?.querySelector<HTMLElement>(".size");
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const items = [...(menuEl?.querySelectorAll<HTMLElement>(pin ? ".ui-menu-pin" : ".size, .ui-menu-input") ?? [])];
+      const at = items.indexOf(item) + (event.key === "ArrowDown" ? 1 : -1);
+      next = items[(at + items.length) % items.length];
+    }
+    if (!next) return;
     event.preventDefault();
+    next.focus();
   }
 </script>
 
@@ -212,73 +211,56 @@
     style={`left:${menuPosition.left}px; top:${menuPosition.top}px;`}
     onkeydown={onMenuKeydown}
   >
-    <div class="menu-heading">{$t("results.pager.pageSize")}</div>
-    {#each PAGE_SIZE_OPTIONS as size (size)}
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={page.pageSize === size}
-        class="ui-menu-item menu-item"
-        class:selected={page.pageSize === size}
-        onclick={() => changePageSize(size)}
-      >
-        <span class="ui-menu-check">{#if page.pageSize === size}<Check size={13} aria-hidden="true" />{/if}</span>
-        <span>{format(size)}</span>
-        {#if size === $defaultPageSize}<span class="hint">{$t("results.pager.default")}</span>{/if}
-      </button>
+    <div class="ui-menu-head"><strong>{$t("results.pager.pageSize")}</strong></div>
+    {#each sizes as size (size)}
+      {@const all = size === MAX_PAGE_SIZE}
+      {@const isDefault = size === $defaultPageSize}
+      <div class="ui-menu-row" role="none">
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={page.pageSize === size}
+          class="ui-menu-item size"
+          onclick={() => changePageSize(size)}
+        >
+          <span class="ui-menu-label">{all ? $t("results.pager.all") : format(size)}</span>
+          {#if all}<span class="ui-menu-hint">{$t("results.pager.upTo", { count: format(size) })}</span>{/if}
+          <span class="ui-menu-check">{#if page.pageSize === size}<Check size={13} aria-hidden="true" />{/if}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitemradio"
+          class="ui-menu-pin"
+          aria-checked={isDefault}
+          aria-label={`${format(size)}: ${$t(isDefault ? "results.pager.default" : "results.pager.setDefault")}`}
+          use:tooltip={$t(isDefault ? "results.pager.default" : "results.pager.setDefault")}
+          onclick={() => defaultPageSize.set(size)}
+        >
+          <Pin size={13} aria-hidden="true" />
+        </button>
+      </div>
     {/each}
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={isAll}
-      class="ui-menu-item menu-item"
-      class:selected={isAll}
-      onclick={() => changePageSize(MAX_PAGE_SIZE)}
+    <div class="ui-menu-separator" role="separator"></div>
+    <form
+      class="ui-menu-item custom"
+      onsubmit={(event) => {
+        event.preventDefault();
+        applyCustom();
+      }}
     >
-      <span class="ui-menu-check">{#if isAll}<Check size={13} aria-hidden="true" />{/if}</span>
-      <span>{$t("results.pager.all")}</span>
-      <span class="hint">{$t("results.pager.upTo", { count: format(MAX_PAGE_SIZE) })}</span>
-    </button>
-    {#if customOpen}
-      <form
-        class="custom-row"
-        onsubmit={(event) => {
-          event.preventDefault();
-          applyCustom();
-        }}
-      >
-        <input
-          type="number"
-          min="1"
-          max={MAX_PAGE_SIZE}
-          aria-label={$t("results.pager.customSize")}
-          bind:this={customInput}
-          bind:value={customValue}
-          onkeydown={(event) => event.stopPropagation()}
-        />
-        <button type="submit" class="apply">{$t("common.apply")}</button>
-      </form>
-    {:else}
-      <button type="button" role="menuitem" class="ui-menu-item menu-item" onclick={() => void openCustom()}>
-        <span class="ui-menu-check">
-          {#if !isAll && !PAGE_SIZE_OPTIONS.includes(page.pageSize as (typeof PAGE_SIZE_OPTIONS)[number])}
-            <Check size={13} aria-hidden="true" />
-          {/if}
-        </span>
-        <span>{$t("results.pager.custom")}</span>
-      </button>
-    {/if}
-    <div class="menu-separator" role="separator"></div>
-    <button
-      type="button"
-      role="menuitem"
-      class="ui-menu-item menu-item"
-      disabled={page.pageSize === $defaultPageSize}
-      onclick={setAsDefault}
-    >
-      <span class="ui-menu-check"></span>
-      <span>{$t("results.pager.setDefault")}</span>
-    </button>
+      <input
+        class="ui-menu-input"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder={$t("results.pager.custom")}
+        aria-label={$t("results.pager.customSize")}
+        bind:this={customInput}
+        bind:value={customValue}
+        oninput={() => (customValue = customValue.replace(/\D/g, ""))}
+      />
+      {#if customValue}<kbd class="ui-menu-hint">Enter</kbd>{/if}
+    </form>
   </div>
 {/if}
 
@@ -397,60 +379,9 @@
     outline: none;
   }
 
-  .menu-heading {
-    padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) * 2 + 1rem);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
+  /* Escribir no resalta la fila: ya esta el cursor. */
+  .custom:hover {
+    background: transparent;
+    cursor: text;
   }
-
-
-
-
-
-  .hint {
-    margin-left: auto;
-    padding-left: var(--space-3);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-  .menu-separator {
-    height: 1px;
-    margin: var(--space-1) var(--space-2);
-    background: var(--border);
-  }
-
-  .custom-row {
-    display: flex;
-    gap: var(--space-1);
-    padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) * 2 + 1rem);
-  }
-
-  .custom-row input {
-    width: 0;
-    min-width: 0;
-    flex: 1;
-    height: 1.75rem;
-    padding: 0 var(--space-2);
-    box-sizing: border-box;
-    border: 1px solid var(--focus-ring);
-    border-radius: var(--radius-sm);
-    outline: none;
-    background: var(--surface);
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.8125rem;
-  }
-
-  .apply {
-    padding: 2px var(--space-2);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: var(--accent);
-    color: var(--text-on-accent);
-    font: inherit;
-    cursor: pointer;
-  }
-
-
 </style>

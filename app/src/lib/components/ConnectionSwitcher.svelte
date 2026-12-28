@@ -173,7 +173,7 @@
     <div class="ui-menu switcher-menu" role="listbox" aria-label={$t("connections.switcher.saved")}>
       {#each sections as section (section.title ?? "")}
         {#if section.title}
-          <div class="section-title" role="presentation">{section.title}</div>
+          <div class="ui-menu-caption" role="presentation">{section.title}</div>
         {/if}
         {#each section.profiles as profile (profile.id)}
           {@const index = ordered.indexOf(profile)}
@@ -286,7 +286,7 @@
   .switcher-menu {
     position: absolute;
     z-index: 20;
-    top: calc(100% + 6px);
+    top: calc(100% + 4px);
     left: 0;
     width: 20rem;
     max-height: min(26rem, 70vh);
@@ -305,15 +305,6 @@
   :global(:root[data-scheme="light"]) .switcher-trigger.tinted:hover:not(:disabled),
   :global(:root[data-scheme="light"]) .switcher-trigger.tinted[aria-expanded="true"] {
     background: color-mix(in srgb, var(--identity) 7%, transparent);
-  }
-
-  .section-title {
-    padding: var(--space-3) var(--space-2) var(--space-1);
-    color: var(--text-secondary);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
 
   .option {

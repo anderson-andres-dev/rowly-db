@@ -155,7 +155,7 @@
   >
     {#each actions as action (action.id)}
       {@const Icon = action.icon}
-      <div class="row" role="none">
+      <div class="ui-menu-row" role="none">
         <button
           type="button"
           role="menuitem"
@@ -167,13 +167,13 @@
           }}
         >
           <Icon size={14} aria-hidden="true" />
-          <span class="name">{action.label}</span>
-          {#if action.shortcut}<kbd>{action.shortcut}</kbd>{/if}
+          <span class="ui-menu-label">{action.label}</span>
+          {#if action.shortcut}<kbd class="ui-menu-hint">{action.shortcut}</kbd>{/if}
         </button>
         <button
           type="button"
           role="menuitemcheckbox"
-          class="keep"
+          class="ui-menu-pin keep"
           aria-checked={pinned.has(action.id)}
           aria-label={$t("results.actions.pin", { action: action.label })}
           onclick={() => toggleToolbarAction(action.id)}
@@ -305,54 +305,16 @@
     overflow-y: auto;
   }
 
-  .row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-
-  .row .run {
-    min-width: 0;
-    flex: 1;
-  }
-
-  .name {
+  .search .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  kbd {
+  .search kbd {
     margin-left: auto;
     color: var(--text-secondary);
     font: inherit;
     font-size: 0.7rem;
-  }
-
-  .keep {
-    display: inline-flex;
-    width: 1.75rem;
-    height: 1.75rem;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    opacity: 0.35;
-  }
-
-  .keep:hover,
-  .keep:focus-visible {
-    background: var(--surface-hover);
-    opacity: 1;
-  }
-
-  .keep[aria-checked="true"] {
-    color: var(--accent);
-    opacity: 1;
   }
 </style>

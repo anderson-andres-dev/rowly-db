@@ -6,6 +6,8 @@
   import UpdatesSection from "$lib/components/UpdatesSection.svelte";
   import Select from "$lib/components/Select.svelte";
   import NumberStepper from "$lib/components/NumberStepper.svelte";
+  import Segmented from "$lib/components/Segmented.svelte";
+  import FormatPreview from "$lib/components/FormatPreview.svelte";
   import { newerRelease } from "$lib/stores/updates";
   import { LOCALE_NAMES, LOCALES, localePreference, t, type LocalePreference, type MessageKey } from "$lib/i18n";
   import { THEME_FAMILIES, palettes, themeVariant, type ThemeFamily } from "$lib/theming/palettes";
@@ -25,9 +27,8 @@
     setIndentStyle,
     setTabNavigatesCompletion,
     setTableAliases,
-    type TableAliasMode,
   } from "$lib/stores/editorSettings";
-  import type { IndentSize, IndentStyle } from "$lib/sqlIndentationConfig";
+  import type { IndentStyle } from "$lib/sqlIndentationConfig";
   import { GRID_ROW_STYLES, gridSettings, setGridRowStyle } from "$lib/stores/gridSettings";
   import { closeSettings, settingsPanel, showSettingsSection, type SettingsSection } from "$lib/stores/settingsPanel";
 
@@ -75,7 +76,6 @@
   $effect(() => {
     const target = $settingsPanel.target;
     if (!target) return;
-    themeQuery = "";
     let row: HTMLElement | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stale = false;
@@ -141,11 +141,6 @@
     themeChoice.update((choice) => ({ ...choice, family }));
   }
 
-  let themeQuery = $state("");
-  const visibleThemes = $derived(
-    THEME_FAMILIES.filter((family) => family.label.toLowerCase().includes(themeQuery.trim().toLowerCase())),
-  );
-
   const languageOptions = LOCALES.map((option) => ({ value: option, label: LOCALE_NAMES[option], lang: option }));
   const tableAliasOptions = $derived(
     (["always", "multiple", "never"] as const).map((mode) => ({
@@ -153,11 +148,11 @@
       label: $t(`settings.editor.tableAliases.${mode}`),
     })),
   );
-  const indentStyleOptions = $derived([
+  const indentStyleOptions = $derived<{ value: IndentStyle; label: string }[]>([
     { value: "spaces", label: $t("settings.editor.indent.spaces") },
     { value: "tabs", label: $t("settings.editor.indent.tabs") },
   ]);
-  const indentSizeOptions = [2, 4, 8].map((size) => ({ value: String(size), label: String(size) }));
+  const indentSizeOptions = ([2, 4, 8] as const).map((size) => ({ value: size, label: String(size) }));
 
   // --- Atajos -------------------------------------------------------------
   // Agrupados como en el registro de comandos (lib/workspace/commands.ts). Dos
@@ -230,6 +225,12 @@
   </span>
 {/snippet}
 
+{#snippet toggle(label: string, checked: boolean, onchange: (value: boolean) => void)}
+  <button class="ui-switch" type="button" role="switch" aria-checked={checked} aria-label={label} onclick={() => onchange(!checked)}>
+    <span></span>
+  </button>
+{/snippet}
+
 <dialog
   bind:this={dialogEl}
   tabindex="-1"
@@ -281,6 +282,7 @@
               <div class="set-row" data-setting="language">
                 <span class="set-label">{$t("settings.appearance.language")}</span>
                 <Select
+                  quiet
                   value={$localePreference}
                   options={languageOptions}
                   label={$t("settings.appearance.language")}
@@ -289,38 +291,24 @@
               </div>
               <div class="set-row" data-setting="grid-rows">
                 <span class="set-label">{$t("settings.appearance.rows")}</span>
-                <div class="ui-segmented" role="radiogroup" aria-label={$t("settings.appearance.rows")}>
-                  {#each GRID_ROW_STYLES as style (style)}
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={$gridSettings.rowStyle === style}
-                      onclick={() => setGridRowStyle(style)}
-                    >
-                      {$t(`settings.appearance.rows.${style}`)}
-                    </button>
-                  {/each}
-                </div>
+                <Segmented
+                  value={$gridSettings.rowStyle}
+                  options={GRID_ROW_STYLES.map((style) => ({ value: style, label: $t(`settings.appearance.rows.${style}`) }))}
+                  label={$t("settings.appearance.rows")}
+                  onchange={setGridRowStyle}
+                />
               </div>
             </div>
           {:else if activeSection === "appearance"}
             <div class="set-group">
               <div class="set-row" data-setting="color-scheme">
                 <span class="set-label">{$t("settings.appearance.scheme")}</span>
-                <div class="ui-segmented" role="radiogroup" aria-label={$t("settings.appearance.scheme")}>
-                  {#each schemeOptions as option (option.value)}
-                    {@const Icon = option.icon}
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={$themeChoice.scheme === option.value}
-                      onclick={() => setScheme(option.value)}
-                    >
-                      <Icon size={14} aria-hidden="true" />
-                      {$t(`settings.scheme.${option.value}`)}
-                    </button>
-                  {/each}
-                </div>
+                <Segmented
+                  value={$themeChoice.scheme}
+                  options={schemeOptions.map((option) => ({ ...option, label: $t(`settings.scheme.${option.value}`) }))}
+                  label={$t("settings.appearance.scheme")}
+                  onchange={setScheme}
+                />
               </div>
             </div>
             {#if darkOnlyNotice}
@@ -330,20 +318,11 @@
               </p>
             {/if}
 
-            <div class="block-head">
-              <h3 class="set-caption">{$t("settings.appearance.palette")}</h3>
-              <label class="ui-field theme-search">
-                <Search size={13} aria-hidden="true" />
-                <input type="search" bind:value={themeQuery} placeholder={$t("settings.appearance.themeSearch")} />
-              </label>
-            </div>
-            {#if visibleThemes.length === 0}
-              <p class="empty">{$t("settings.appearance.noThemes", { query: themeQuery.trim() })}</p>
-            {:else}
+            <h3 class="set-caption">{$t("settings.appearance.palette")}</h3>
               <!-- Una fila por tema, con una muestra de sus colores en el modo que
                    se pide: el elegido ya se ve aplicado en toda la app. -->
               <div class="set-group theme-list" role="radiogroup" aria-label={$t("settings.appearance.palette")}>
-                {#each visibleThemes as family (family.id)}
+                {#each THEME_FAMILIES as family (family.id)}
                   {@const preview = themeVariant(family.id, $requestedScheme)}
                   {@const editor = preview.editor}
                   {@const selected = $themeChoice.family === family.id}
@@ -373,33 +352,33 @@
                   </button>
                 {/each}
               </div>
-            {/if}
           {:else if activeSection === "editor"}
             <h3 class="set-caption">{$t("settings.editor.format")}</h3>
+            <FormatPreview />
             <div class="set-group">
-              <div class="set-row" data-setting="indent-style">
-                <div class="set-text"><span class="set-label">{$t("settings.editor.indent.type")}</span></div>
-                <Select
-                  value={$editorSettings.indentStyle}
-                  options={indentStyleOptions}
-                  label={$t("settings.editor.indent.type")}
-                  onchange={(value) => setIndentStyle(value as IndentStyle)}
-                />
-              </div>
-              <div class="set-row" data-setting="indent-size">
-                <div class="set-text"><span class="set-label">{$t("settings.editor.indent.size")}</span></div>
-                <Select
-                  value={String($editorSettings.indentSize)}
-                  options={indentSizeOptions}
-                  label={$t("settings.editor.indent.size")}
-                  onchange={(value) => setIndentSize(Number(value) as IndentSize)}
-                />
+              <div class="set-row">
+                <span class="set-label">{$t("settings.editor.indent")}</span>
+                <div class="row-control">
+                  <div data-setting="indent-style">
+                    <Segmented
+                      value={$editorSettings.indentStyle}
+                      options={indentStyleOptions}
+                      label={$t("settings.editor.indent.type")}
+                      onchange={setIndentStyle}
+                    />
+                  </div>
+                  <div data-setting="indent-size">
+                    <Segmented
+                      value={$editorSettings.indentSize}
+                      options={indentSizeOptions}
+                      label={$t("settings.editor.indent.size")}
+                      onchange={setIndentSize}
+                    />
+                  </div>
+                </div>
               </div>
               <div class="set-row" data-setting="format-line-width">
-                <div class="set-text">
-                  <span class="set-label">{$t("settings.editor.lineWidth")}</span>
-                  <span class="set-desc">{$t("settings.editor.lineWidth.description")}</span>
-                </div>
+                <span class="set-label">{$t("settings.editor.lineWidth")}</span>
                 <div class="row-control">
                   {#if $editorSettings.formatterLineWidth !== DEFAULT_FORMATTER_LINE_WIDTH}
                     <button
@@ -423,73 +402,48 @@
                 </div>
               </div>
               <div class="set-row" data-setting="uppercase-keywords">
-                <div class="set-text">
-                  <span class="set-label" id="uppercase-label">{$t("settings.editor.uppercase")}</span>
-                </div>
-                <button
-                  class="ui-switch"
-                  type="button"
-                  role="switch"
-                  aria-checked={$editorSettings.autoUppercaseKeywords}
-                  aria-labelledby="uppercase-label"
-                  onclick={() => setAutoUppercaseKeywords(!$editorSettings.autoUppercaseKeywords)}
-                >
-                  <span></span>
-                </button>
+                <span class="set-label">{$t("settings.editor.uppercase")}</span>
+                {@render toggle($t("settings.editor.uppercase"), $editorSettings.autoUppercaseKeywords, setAutoUppercaseKeywords)}
               </div>
               <div class="set-row" data-setting="align-columns">
-                <div class="set-text">
-                  <span class="set-label" id="align-columns-label">{$t("settings.editor.alignColumns")}</span>
-                  <span class="set-desc">{$t("settings.editor.alignColumns.description")}</span>
-                </div>
-                <button
-                  class="ui-switch"
-                  type="button"
-                  role="switch"
-                  aria-checked={$editorSettings.formatterAlignColumns}
-                  aria-labelledby="align-columns-label"
-                  onclick={() => setFormatterAlignColumns(!$editorSettings.formatterAlignColumns)}
-                >
-                  <span></span>
-                </button>
+                <span class="set-label">{$t("settings.editor.alignColumns")}</span>
+                {@render toggle($t("settings.editor.alignColumns"), $editorSettings.formatterAlignColumns, setFormatterAlignColumns)}
               </div>
             </div>
 
             <h3 class="set-caption">{$t("settings.editor.completion")}</h3>
             <div class="set-group">
               <div class="set-row" data-setting="tab-completion">
-                <div class="set-text">
-                  <span class="set-label" id="tab-navigation-label">{$t("settings.editor.tabNavigation")}</span>
-                </div>
-                <button
-                  class="ui-switch"
-                  type="button"
-                  role="switch"
-                  aria-checked={$editorSettings.tabNavigatesCompletion}
-                  aria-labelledby="tab-navigation-label"
-                  onclick={() => setTabNavigatesCompletion(!$editorSettings.tabNavigatesCompletion)}
-                >
-                  <span></span>
-                </button>
+                <span class="set-label">{$t("settings.editor.tabNavigation")}</span>
+                {@render toggle($t("settings.editor.tabNavigation"), $editorSettings.tabNavigatesCompletion, setTabNavigatesCompletion)}
               </div>
               <div class="set-row" data-setting="table-aliases">
-                <div class="set-text">
-                  <span class="set-label">{$t("settings.editor.tableAliases")}</span>
-                  <span class="set-desc">{$t("settings.editor.tableAliases.description")}</span>
-                </div>
-                <Select
+                <span class="set-label">{$t("settings.editor.tableAliases")}</span>
+                <Segmented
                   value={$editorSettings.tableAliases}
                   options={tableAliasOptions}
                   label={$t("settings.editor.tableAliases")}
-                  onchange={(value) => setTableAliases(value as TableAliasMode)}
+                  onchange={setTableAliases}
                 />
               </div>
             </div>
           {:else if activeSection === "shortcuts"}
-            <label class="ui-field shortcut-search">
+            <div class="shortcut-search">
+              <label class="ui-field quiet">
               <Search size={13} aria-hidden="true" />
               <input type="search" bind:value={shortcutQuery} placeholder={$t("settings.shortcuts.search")} />
-            </label>
+              </label>
+              <button
+                class="ui-icon-button"
+                type="button"
+                aria-label={$t("settings.shortcuts.resetAll")}
+                use:tooltip={$t("settings.shortcuts.resetAll")}
+                disabled={!anyCustomShortcut}
+                onclick={() => (confirmingReset = true)}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+              </button>
+            </div>
 
             {#if shortcutGroups.length === 0}
               <p class="empty">{$t("settings.shortcuts.noResults", { query: shortcutQuery.trim() })}</p>
@@ -548,22 +502,6 @@
                 {/each}
               </div>
             {/each}
-            {#if shortcutQuery.trim() === ""}
-              <div class="set-group reset-all">
-                <div class="set-row">
-                  <span class="set-label">{$t("settings.shortcuts.resetAll")}</span>
-                  <button
-                    class="action-button secondary small"
-                    type="button"
-                    disabled={!anyCustomShortcut}
-                    onclick={() => (confirmingReset = true)}
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                    {$t("settings.shortcuts.resetAllAction")}
-                  </button>
-                </div>
-              </div>
-            {/if}
           {:else}
             <UpdatesSection />
           {/if}
@@ -594,7 +532,8 @@
     transition: background-color var(--duration-fast) ease-out;
   }
 
-  :global(.settings .set-row.targeted) {
+  :global(.settings .targeted) {
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--accent) 16%, var(--set-row-background, var(--surface-elevated)));
   }
 
@@ -768,10 +707,8 @@
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
-
-
 
   .notice,
   .empty {
@@ -783,34 +720,25 @@
     font-size: 0.75rem;
   }
 
-  /* "Tema" y su buscador juntos a la izquierda: a la derecha quedarian
-     apilados bajo el selector de idioma, dos cajas iguales una sobre otra. */
-  .block-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    margin: var(--space-6) 0 var(--space-3);
-  }
-
-  .block-head .set-caption {
-    margin: 0 0 0 var(--space-1);
-  }
-
-  .theme-search {
-    width: 15rem;
-  }
-
-  .reset-all {
-    margin-top: var(--space-6);
-  }
-
   /* El buscador queda a la vista al bajar por la lista. */
   .shortcut-search {
     position: sticky;
     top: 0;
     z-index: 1;
-    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-bottom: var(--space-1);
     background: var(--surface);
+  }
+
+  .shortcut-search .ui-field {
+    flex: 1;
+  }
+
+  .shortcut-search .ui-icon-button:disabled {
+    cursor: default;
+    opacity: 0.35;
   }
 
   /* --- Atajos -------------------------------------------------------------- */
@@ -858,6 +786,12 @@
   .key-button:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
+  }
+
+  /* Una lista para recorrer, no opciones: filas mas juntas. */
+  .shortcut-row {
+    min-height: 2.25rem;
+    padding-block: var(--space-1);
   }
 
   /* --- Temas --------------------------------------------------------------- */

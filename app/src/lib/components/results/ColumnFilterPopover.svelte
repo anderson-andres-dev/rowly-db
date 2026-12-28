@@ -59,6 +59,9 @@
   const FEW_VALUES = 8;
 
   let query = $state("");
+  // Con menos, la lista de valores no llega a mostrarse.
+  const MIN_HEIGHT = 340;
+
   let popover = $state<HTMLDivElement>();
   let searchInput = $state<HTMLInputElement>();
 
@@ -167,8 +170,8 @@
   const style = $derived.by(() => {
     const width = many ? 320 : 256;
     const left = Math.max(8, Math.min(position.left, window.innerWidth - width - 8));
-    const top = Math.min(position.top, window.innerHeight - 200);
-    return `left:${left}px; top:${top}px; width:${width}px; max-height:${Math.max(200, window.innerHeight - top - 12)}px;`;
+    const top = Math.max(8, Math.min(position.top, window.innerHeight - MIN_HEIGHT));
+    return `left:${left}px; top:${top}px; width:${width}px; max-height:${Math.max(MIN_HEIGHT, window.innerHeight - top) - 12}px;`;
   });
 </script>
 
@@ -184,7 +187,7 @@
   {style}
   onkeydown={onKeydown}
 >
-  <div class="heading">
+  <div class="ui-menu-head">
     <Icon size={13} aria-hidden="true" />
     <strong>{column}</strong>
     <span>{type}</span>
@@ -192,17 +195,20 @@
   {#if onsort}
     <div class="sorting" role="group" aria-label={$t("grid.sort.by", { column })}>
       {#each directions as { direction, label } (direction)}
-        <button type="button" aria-pressed={sorted === direction} onclick={() => onsort(direction)}>
-          {#if direction === "ascending"}<ArrowUp size={13} aria-hidden="true" />{:else}<ArrowDown size={13} aria-hidden="true" />{/if}
-          {label}
+        <button type="button" class="ui-menu-item" aria-pressed={sorted === direction} onclick={() => onsort(direction)}>
+          {#if direction === "ascending"}<ArrowUp size={14} aria-hidden="true" />{:else}<ArrowDown size={14} aria-hidden="true" />{/if}
+          <span class="ui-menu-label">{label}</span>
+          <span class="ui-menu-check">{#if sorted === direction}<Check size={13} aria-hidden="true" />{/if}</span>
         </button>
       {/each}
     </div>
+    <div class="ui-menu-separator" role="separator"></div>
   {/if}
   {#if many}
   <label class="search">
-    <Search size={13} aria-hidden="true" />
+    <Search size={14} aria-hidden="true" />
     <input
+      class="ui-menu-input"
       bind:this={searchInput}
       bind:value={query}
       spellcheck="false"
@@ -260,36 +266,14 @@
   .column-filter {
     position: fixed;
     z-index: 30;
-    gap: var(--space-2);
-    padding: var(--space-2);
     outline: none;
   }
 
-  .heading {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0 calc(var(--space-2) * -1);
-    padding: 0 var(--space-3) var(--space-2);
-    border-bottom: 1px solid var(--border);
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-
-  .heading > :global(svg) {
-    flex-shrink: 0;
-  }
-
-  .heading strong {
+  .ui-menu-head strong {
     min-width: 3rem;
-    flex-shrink: 1;
-    overflow: hidden;
-    color: var(--text-primary);
-    font-weight: 600;
-    text-overflow: ellipsis;
   }
 
-  .heading span {
+  .ui-menu-head span {
     min-width: 0;
     margin-left: auto;
     overflow: hidden;
@@ -299,70 +283,20 @@
   }
 
   .sorting {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-1);
-  }
-
-  .sorting button {
     display: flex;
-    min-height: 1.875rem;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-    color: var(--text-primary);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .sorting button:hover {
-    background: color-mix(in srgb, var(--text-primary) 11%, transparent);
-  }
-
-  .sorting button[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
-  }
-
-  .sorting button[aria-pressed="true"] :global(svg) {
-    color: var(--accent);
-  }
-
-  .sorting button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+    flex-shrink: 0;
+    flex-direction: column;
   }
 
   .search {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
-    flex-shrink: 0;
     height: 1.875rem;
     padding: 0 var(--space-2);
-    border: 1px solid var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
     color: var(--text-secondary);
-  }
-
-  .search:focus-within {
-    border-color: var(--focus-ring);
-  }
-
-  .search input {
-    min-width: 0;
-    flex: 1;
-    border: 0;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    outline: none;
-    -webkit-user-select: text;
-    user-select: text;
+    cursor: text;
   }
 
   /* El valor ocupa todo lo que queda y se corta recien junto al conteo. */
@@ -372,10 +306,12 @@
     grid-template-columns: minmax(0, 1fr) max-content;
     align-items: center;
     column-gap: var(--space-3);
-    padding: 0 var(--space-2) 0 var(--space-1);
+    padding: 0 var(--space-2);
   }
 
   .list-head {
+    min-height: 1.75rem;
+    flex-shrink: 0;
     color: var(--text-secondary);
     font-size: 0.75rem;
   }
@@ -479,7 +415,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--space-1) var(--space-1) 0;
+    margin: var(--space-1) calc(var(--menu-padding) * -1) 0;
+    padding: var(--space-2) var(--space-3) var(--space-1);
     border-top: 1px solid var(--border);
     color: var(--text-secondary);
     font-size: 0.75rem;

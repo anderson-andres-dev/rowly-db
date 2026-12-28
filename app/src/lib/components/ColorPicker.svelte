@@ -60,11 +60,11 @@
   {#if open}
     <div class="ui-menu menu" role="menu" aria-label={$t("connections.color.menu")}>
       <button type="button" class="ui-menu-item" role="menuitemradio" aria-checked={!value} onclick={() => choose(undefined)}>
+        <Ban size={14} aria-hidden="true" />
+        <span class="ui-menu-label">{$t("connections.color.none")}</span>
         <span class="ui-menu-check">{#if !value}<Check size={13} aria-hidden="true" />{/if}</span>
-        <Ban size={13} class="none-icon" aria-hidden="true" />
-        <span>{$t("connections.color.none")}</span>
       </button>
-      <div class="separator" role="separator"></div>
+      <div class="ui-menu-separator" role="separator"></div>
       {#each CONNECTION_COLORS as option (option.value)}
         <button
           type="button"
@@ -73,12 +73,12 @@
           aria-checked={value === option.value}
           onclick={() => choose(option.value)}
         >
-          <span class="ui-menu-check">{#if value === option.value}<Check size={13} aria-hidden="true" />{/if}</span>
           <span class="dot" style:--dot={option.value}></span>
-          <span>{$t(option.labelKey)}</span>
+          <span class="ui-menu-label">{$t(option.labelKey)}</span>
+          <span class="ui-menu-check">{#if value === option.value}<Check size={13} aria-hidden="true" />{/if}</span>
         </button>
       {/each}
-      <div class="separator" role="separator"></div>
+      <div class="ui-menu-separator" role="separator"></div>
       <button
         type="button"
         class="ui-menu-item"
@@ -86,13 +86,13 @@
         aria-checked={custom}
         onclick={() => customInput?.click()}
       >
-        <span class="ui-menu-check">{#if custom}<Check size={13} aria-hidden="true" />{/if}</span>
         {#if custom}
           <span class="dot" style:--dot={value}></span>
         {:else}
-          <Pipette size={13} class="none-icon" aria-hidden="true" />
+          <Pipette size={14} aria-hidden="true" />
         {/if}
-        <span>{$t("connections.color.customOption")}</span>
+        <span class="ui-menu-label">{$t("connections.color.customOption")}</span>
+        <span class="ui-menu-check">{#if custom}<Check size={13} aria-hidden="true" />{/if}</span>
       </button>
     </div>
   {/if}
@@ -161,22 +161,17 @@
   .menu {
     position: absolute;
     z-index: 30;
-    top: calc(100% + 6px);
+    top: calc(100% + 4px);
     right: 0;
     min-width: 11rem;
   }
 
 
 
-  .menu :global(.none-icon) {
-    color: var(--text-secondary);
-  }
 
-
-  .separator {
-    height: 1px;
-    margin: 4px 2px;
-    background: var(--border);
+  /* Ocupa lo que un icono: los nombres quedan en la misma columna. */
+  .menu .dot {
+    margin: 0 1px;
   }
 
   .native-color {

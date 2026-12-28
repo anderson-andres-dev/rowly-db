@@ -179,19 +179,20 @@
               class="ui-menu-item"
               onclick={() => choose(choice)}
             >
+              <span class="ui-menu-label">{choice === "all" ? $t("results.output.allLines") : $t("results.output.lines", { count: choice })}</span>
               <span class="ui-menu-check">{#if amount === choice}<Check size={13} aria-hidden="true" />{/if}</span>
-              <span>{choice === "all" ? $t("results.output.allLines") : $t("results.output.lines", { count: choice })}</span>
             </button>
           {/each}
+          <div class="ui-menu-separator" role="separator"></div>
           <form
-            class="custom"
+            class="ui-menu-item custom"
             onsubmit={(event) => {
               event.preventDefault();
               applyCustom();
             }}
           >
-            <span class="ui-menu-check">{#if typeof amount === "number" && !COPY_CHOICES.includes(amount)}<Check size={13} aria-hidden="true" />{/if}</span>
             <input
+              class="ui-menu-input"
               type="text"
               inputmode="numeric"
               autocomplete="off"
@@ -199,7 +200,8 @@
               aria-label={$t("results.output.customAria")}
               bind:value={custom}
             />
-            <button type="submit" class="apply" disabled={parseCustomAmount(custom) === null}>{$t("common.apply")}</button>
+            {#if parseCustomAmount(custom) !== null}<kbd class="ui-menu-hint">Enter</kbd>{/if}
+            <span class="ui-menu-check">{#if typeof amount === "number" && !COPY_CHOICES.includes(amount)}<Check size={13} aria-hidden="true" />{/if}</span>
           </form>
         </div>
       {/if}
@@ -325,38 +327,10 @@
     min-width: 14rem;
   }
 
-  .custom {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .custom input {
-    width: 0;
-    min-width: 0;
-    flex: 1;
-    padding: 2px var(--space-2);
-    border: 1px solid var(--control-border, var(--border));
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: var(--surface);
-    color: var(--text-primary);
-    font: inherit;
-  }
-
-  .custom .apply {
-    padding: 2px var(--space-2);
-    border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: var(--accent);
-    color: var(--text-on-accent, #fff);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .custom .apply:disabled {
-    opacity: 0.45;
-    cursor: default;
+  /* Escribir no resalta la fila: ya esta el cursor. */
+  .custom:hover {
+    background: transparent;
+    cursor: text;
   }
 
   .text {

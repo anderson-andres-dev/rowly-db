@@ -89,7 +89,7 @@
 </script>
 
 <div
-  class="context-menu"
+  class="ui-menu context-menu"
   role="menu"
   tabindex="-1"
   aria-label={$t("shell.contextMenu")}
@@ -102,7 +102,7 @@
 >
   {#if head}
     {@const Icon = head.icon}
-    <div class="head">
+    <div class="ui-menu-head">
       {#if Icon}<Icon size={13} aria-hidden="true" />{/if}
       <strong>{head.title}</strong>
       {#if head.detail}<span class:code={head.code}>{head.detail}</span>{/if}
@@ -110,18 +110,19 @@
   {/if}
   {#each items as item}
     {@const Icon = item.icon}
-    {#if item.separatorBefore}<div class="separator" role="separator"></div>{/if}
+    {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
     <button
       type="button"
+      class="ui-menu-item"
       role={item.checked === undefined ? "menuitem" : "menuitemradio"}
       aria-checked={item.checked}
       disabled={item.disabled}
       onclick={() => run(item)}
     >
-      {#if Icon}<Icon size={14} class="item-icon" aria-hidden="true" />{/if}
-      <span class="label">{item.label}</span>
-      {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
-      {#if marks}<span class="mark">{#if item.checked}<Check size={13} aria-hidden="true" />{/if}</span>{/if}
+      {#if Icon}<Icon size={14} aria-hidden="true" />{/if}
+      <span class="ui-menu-label">{item.label}</span>
+      {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
+      {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={13} aria-hidden="true" />{/if}</span>{/if}
     </button>
   {/each}
 </div>
@@ -131,94 +132,13 @@
     position: fixed;
     z-index: 1000;
     min-width: 12rem;
-    padding: var(--space-1);
-    box-sizing: border-box;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface-elevated);
-    box-shadow: var(--shadow-elevated);
-    color: var(--text-primary);
-    font-family: var(--font-family);
-    font-size: 0.8125rem;
   }
 
-  button {
-    display: flex;
-    width: 100%;
-    min-height: 1.875rem;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  button:hover,
-  button:focus-visible {
-    outline: none;
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface-elevated));
-  }
-
-  button:disabled {
-    color: var(--control-disabled);
-    cursor: default;
-  }
-
-  button:disabled:hover {
-    background: transparent;
-  }
-
-  button :global(.item-icon) {
-    flex-shrink: 0;
-    color: var(--text-secondary);
-  }
-
-  button:disabled :global(.item-icon) {
-    color: inherit;
-  }
-
-  .label {
-    flex: 1;
-    white-space: nowrap;
-  }
-
-  .mark {
-    display: inline-flex;
-    width: 1rem;
-    flex-shrink: 0;
-    justify-content: flex-end;
-    color: var(--accent);
-  }
-
-  .head {
-    display: flex;
+  .ui-menu-head {
     max-width: 20rem;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-1);
-    padding: var(--space-1) var(--space-2) var(--space-2);
-    border-bottom: 1px solid var(--border);
-    color: var(--text-secondary);
   }
 
-  .head > :global(svg) {
-    flex-shrink: 0;
-  }
-
-  .head strong {
-    overflow: hidden;
-    color: var(--text-primary);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .head span {
+  .ui-menu-head span {
     min-width: 3rem;
     margin-left: auto;
     overflow: hidden;
@@ -229,20 +149,7 @@
     white-space: nowrap;
   }
 
-  .head .code {
+  .ui-menu-head .code {
     font-family: var(--font-mono);
-  }
-
-  kbd {
-    padding-left: var(--space-4);
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-  }
-
-  .separator {
-    height: 1px;
-    margin: var(--space-1) calc(var(--space-1) * -1);
-    background: var(--border);
   }
 </style>
