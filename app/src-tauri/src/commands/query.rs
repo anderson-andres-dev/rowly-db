@@ -4,7 +4,7 @@
 use crate::services::query_execution::{
     self, AGENT_LIMITS, ExecuteQueryResponse, Origin, PageRequest,
 };
-use crate::state::{AppState, with_active_connection};
+use crate::state::{AppState, Wanted, with_connection};
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult,
 };
@@ -19,6 +19,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 #[tauri::command]
 pub async fn execute_query(
+    connection: Option<u64>,
     sql: String,
     confirmed_statement: Option<DestructiveStatement>,
     page: Option<PageRequest>,
@@ -28,12 +29,13 @@ pub async fn execute_query(
 ) -> Result<ExecuteQueryResponse, Message> {
     let origin = if page.as_ref().is_some_and(|page| page.isolated) {
         Origin::Read {
-            generation: None,
+            wanted: Wanted::Connection(connection),
             limits: AGENT_LIMITS,
             execution_id,
         }
     } else {
         Origin::Manual {
+            connection,
             confirmed: confirmed_statement,
             execution_id,
         }
@@ -97,20 +99,15 @@ pub(crate) struct StatementCheck {
 
 #[tauri::command]
 pub fn classify_statements(
+    connection: Option<u64>,
     statements: Vec<String>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<StatementCheck>, Message> {
-    let (dialect, production, options) = {
-        let guard = state
-            .connections
-            .lock()
-            .expect("connections mutex poisoned");
-        let active = guard
-            .get(window.label())
-            .ok_or_else(|| Message::key("noActiveConnection"))?;
-        (active.dialect, active.production, active.guard_options())
-    };
+    let (dialect, production, options) =
+        with_connection(&window, &state, Wanted::Connection(connection), |active| {
+            Ok((active.dialect, active.production, active.guard_options()))
+        })?;
     Ok(statements
         .iter()
         .map(|statement| check_statement(statement, dialect, production, options))
@@ -159,7 +156,7 @@ pub fn analyze_sql(
     // Solo lo necesario bajo el candado (el catalogo es compartido: no se
     // copia); el analisis corre despues, sin bloquear execute_query.
     let (catalog, dialect, no_backslash_escapes, line, default_schema, loaded_schemas) =
-        with_active_connection(&window, &state, |active| {
+        with_connection(&window, &state, Wanted::Generation(generation), |active| {
             if !active.context.is_current(generation, schema_epoch) {
                 return Err(Message::key("analysisOutdated"));
             }
@@ -205,27 +202,12 @@ pub async fn cancel_query(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Message> {
-    let Some(cancel) = state
-        .running
-        .lock()
-        .expect("running queries mutex poisoned")
-        .get(&execution_id)
-        .cloned()
-    else {
+    let Some(running) = state.running_in(window.label(), &execution_id) else {
         return Ok(());
     };
-    let connector = {
-        let guard = state
-            .connections
-            .lock()
-            .expect("connections mutex poisoned");
-        match guard.get(window.label()) {
-            Some(active) => Arc::clone(&active.connector),
-            None => return Ok(()),
-        }
-    };
-    connector
-        .cancel_query(&cancel)
+    running
+        .connector
+        .cancel_query(&running.cancel)
         .await
         .map_err(|e| Message::from(e.to_string()))
 }
@@ -235,6 +217,7 @@ pub async fn cancel_query(
 /// that pass them (the same rewrite `execute_query` pages).
 #[tauri::command]
 pub async fn count_query_rows(
+    connection: Option<u64>,
     sql: String,
     filters: Option<Vec<ColumnFilter>>,
     isolated: Option<bool>,
@@ -242,39 +225,40 @@ pub async fn count_query_rows(
     state: tauri::State<'_, AppState>,
 ) -> Result<u64, Message> {
     let sql = sql.trim();
-    let (connector, count_sql) = with_active_connection(&window, &state, |active| {
-        // El texto llega de la UI: el guard decide aqui, no la ejecucion
-        // anterior que la UI recuerda.
-        read_only(
-            sql,
-            active.dialect,
-            active.production,
-            active.guard_options(),
-        )?
-        .then_some(())
-        .ok_or_else(|| Message::key("count.unsupported"))?;
-        let filters = filters.as_deref().unwrap_or_default();
-        let filtered = if filters.iter().any(ColumnFilter::is_active) {
-            Some(
-                khipu_engine::pagination::filter_sql(
-                    sql,
-                    active.dialect,
-                    active.guard_options(),
-                    filters,
+    let (connector, count_sql) =
+        with_connection(&window, &state, Wanted::Connection(connection), |active| {
+            // El texto llega de la UI: el guard decide aqui, no la ejecucion
+            // anterior que la UI recuerda.
+            read_only(
+                sql,
+                active.dialect,
+                active.production,
+                active.guard_options(),
+            )?
+            .then_some(())
+            .ok_or_else(|| Message::key("count.unsupported"))?;
+            let filters = filters.as_deref().unwrap_or_default();
+            let filtered = if filters.iter().any(ColumnFilter::is_active) {
+                Some(
+                    khipu_engine::pagination::filter_sql(
+                        sql,
+                        active.dialect,
+                        active.guard_options(),
+                        filters,
+                    )
+                    .ok_or_else(|| Message::key("count.unsupported"))?,
                 )
-                .ok_or_else(|| Message::key("count.unsupported"))?,
+            } else {
+                None
+            };
+            let count_sql = khipu_engine::pagination::count_sql(
+                filtered.as_deref().unwrap_or(sql),
+                active.dialect,
+                active.guard_options(),
             )
-        } else {
-            None
-        };
-        let count_sql = khipu_engine::pagination::count_sql(
-            filtered.as_deref().unwrap_or(sql),
-            active.dialect,
-            active.guard_options(),
-        )
-        .ok_or_else(|| Message::key("count.unsupported"))?;
-        Ok((Arc::clone(&active.connector), count_sql))
-    })?;
+            .ok_or_else(|| Message::key("count.unsupported"))?;
+            Ok((Arc::clone(&active.connector), count_sql))
+        })?;
     match read_again(
         &*connector,
         &count_sql,
@@ -319,6 +303,7 @@ pub(crate) struct ColumnValues {
 /// solo en la pagina cargada (`pagination::column_values_sql`).
 #[tauri::command]
 pub async fn column_values(
+    connection: Option<u64>,
     sql: String,
     filters: Vec<ColumnFilter>,
     column: ColumnFilter,
@@ -327,26 +312,27 @@ pub async fn column_values(
     state: tauri::State<'_, AppState>,
 ) -> Result<ColumnValues, Message> {
     let sql = sql.trim();
-    let (connector, values_sql) = with_active_connection(&window, &state, |active| {
-        read_only(
-            sql,
-            active.dialect,
-            active.production,
-            active.guard_options(),
-        )?
-        .then_some(())
-        .ok_or_else(|| Message::key("filter.unsupported"))?;
-        let values_sql = khipu_engine::pagination::column_values_sql(
-            sql,
-            active.dialect,
-            active.guard_options(),
-            &filters,
-            &column,
-            MAX_COLUMN_VALUES as u64 + 1,
-        )
-        .ok_or_else(|| Message::key("filter.unsupported"))?;
-        Ok((Arc::clone(&active.connector), values_sql))
-    })?;
+    let (connector, values_sql) =
+        with_connection(&window, &state, Wanted::Connection(connection), |active| {
+            read_only(
+                sql,
+                active.dialect,
+                active.production,
+                active.guard_options(),
+            )?
+            .then_some(())
+            .ok_or_else(|| Message::key("filter.unsupported"))?;
+            let values_sql = khipu_engine::pagination::column_values_sql(
+                sql,
+                active.dialect,
+                active.guard_options(),
+                &filters,
+                &column,
+                MAX_COLUMN_VALUES as u64 + 1,
+            )
+            .ok_or_else(|| Message::key("filter.unsupported"))?;
+            Ok((Arc::clone(&active.connector), values_sql))
+        })?;
     let count = |value: Option<&Option<String>>| {
         value
             .and_then(|value| value.as_deref())
@@ -383,6 +369,7 @@ pub async fn column_values(
 /// (`rewrite::rewrite_select`). Solo arma texto: no ejecuta nada.
 #[tauri::command]
 pub fn rewrite_select(
+    connection: Option<u64>,
     sql: String,
     filters: Vec<ColumnFilter>,
     sort: Vec<SortKey>,
@@ -390,7 +377,7 @@ pub fn rewrite_select(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, Message> {
-    with_active_connection(&window, &state, |active| {
+    with_connection(&window, &state, Wanted::Connection(connection), |active| {
         Ok(khipu_engine::rewrite::rewrite_select(
             &sql,
             active.dialect,

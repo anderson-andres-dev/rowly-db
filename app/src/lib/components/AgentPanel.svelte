@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { connectionId } from "$lib/stores/connection";
   import { onDestroy, onMount, tick } from "svelte";
   import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, ShieldOff, X } from "@lucide/svelte";
   import AgentChooser from "$lib/components/AgentChooser.svelte";
@@ -152,7 +153,7 @@
     const box = menuTrigger.getBoundingClientRect();
     menu = { kind, left: box.left, top: box.bottom + 4 };
     if (kind === "agents") agentStatus().then((list) => list.forEach((item) => (states[item.agent] = item.state)), (error) => onerror(backendText(error)));
-    else agentRowAccess().then((agents) => (receiving = agents), (error) => onerror(backendText(error)));
+    else agentRowAccess($connectionId).then((agents) => (receiving = agents), (error) => onerror(backendText(error)));
     await tick();
     if (!menuEl || !menu) return;
     const size = menuEl.getBoundingClientRect();
@@ -197,7 +198,7 @@
   async function revoke() {
     closeMenu(true);
     try {
-      await revokeAgentRows();
+      await revokeAgentRows($connectionId);
     } catch (error) {
       onerror(backendText(error));
     }

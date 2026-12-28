@@ -4,7 +4,7 @@
 
 use crate::services::agent_bridge::{self, AgentEvent, Host, Outcome};
 use crate::services::agent_launch::{Agent, AgentState, state as cli_state};
-use crate::state::{AppState, with_active_connection};
+use crate::state::{AppState, Wanted, with_connection};
 use crate::terminal::{self, TerminalInfo};
 use khipu_driver_core::Message;
 use serde::{Deserialize, Serialize};
@@ -146,26 +146,30 @@ pub fn complete_agent_request(
         .complete(window.label(), session, request, generation, outcome)
 }
 
-/// Los agentes que reciben filas de la conexion de esta ventana.
+/// Los agentes que reciben filas de `connection`.
 #[tauri::command]
 pub fn agent_row_access(
+    connection: Option<u64>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<Agent>, Message> {
-    let destination =
-        with_active_connection(&window, &state, |active| Ok(active.destination.clone()))?;
+    let destination = with_connection(&window, &state, Wanted::Connection(connection), |active| {
+        Ok(active.destination.clone())
+    })?;
     let dir = data_dir(window.app_handle());
     Ok(state.agents.receiving(dir.as_deref(), &destination))
 }
 
-/// Ningun agente recibe mas filas de la conexion de esta ventana.
+/// Ningun agente recibe mas filas de `connection`.
 #[tauri::command]
 pub fn revoke_agent_rows(
+    connection: Option<u64>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Message> {
-    let destination =
-        with_active_connection(&window, &state, |active| Ok(active.destination.clone()))?;
+    let destination = with_connection(&window, &state, Wanted::Connection(connection), |active| {
+        Ok(active.destination.clone())
+    })?;
     let dir = data_dir(window.app_handle());
     state
         .agents

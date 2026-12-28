@@ -63,6 +63,9 @@ export const catalogTables = writable<CatalogTable[]>([]);
 // Todo lo que muestra el arbol del sidebar (SchemaTree.svelte): schemas
 // visibles con sus tablas, vistas, rutinas, etc. null = sin conexion.
 export const databaseExplorer = writable<DatabaseExplorer | null>(null);
+// La conexion de esta ventana: con ella se pide todo lo nuevo. Lo que ya tiene
+// un resultado lleva la que lo dio (QueryExecutionState.connection).
+export const connectionId = derived(databaseExplorer, ($explorer) => $explorer?.context.connection ?? null);
 // El perfil del motor de la conexion activa, con su modo de sesion
 // (lib/engines, engineForContext): lo que dice el backend al conectar. null
 // sin conexion.
@@ -155,7 +158,9 @@ function withTranslatedWarnings(explorer: DatabaseExplorer): DatabaseExplorer {
 // reconecto, el de la conexion nueva es mas reciente y se queda.
 export function applySessionContext(context: ConnectionEngineContext): void {
   databaseExplorer.update((explorer) =>
-    explorer && explorer.context.generation < context.generation ? { ...explorer, context } : explorer,
+    explorer && explorer.context.connection === context.connection && explorer.context.generation < context.generation
+      ? { ...explorer, context }
+      : explorer,
   );
 }
 
@@ -164,10 +169,14 @@ export function applySessionContext(context: ConnectionEngineContext): void {
 export async function setVisibleSchemas(schemas: string[]): Promise<void> {
   const profileId = get(connection).profileId;
   const generation = connectionGeneration;
+  const connectionOf = get(connectionId);
   explorerLoading.set(true);
   try {
-    const explorer = withTranslatedWarnings(await invoke<DatabaseExplorer>("set_visible_schemas", { names: schemas, refresh: false }));
-    const tables = await invoke<CatalogTable[]>("list_tables");
+    const explorer = withTranslatedWarnings(
+      await invoke<DatabaseExplorer>("set_visible_schemas", { connection: connectionOf, names: schemas, refresh: false }),
+    );
+    if (generation !== connectionGeneration) return;
+    const tables = await invoke<CatalogTable[]>("list_tables", { connection: connectionOf });
     if (generation !== connectionGeneration || profileId !== get(connection).profileId) return;
     databaseExplorer.set(explorer);
     catalogTables.set(tables);
@@ -192,8 +201,12 @@ export async function refreshCatalog(): Promise<void> {
   const names = current.schemas.map((objects) => objects.schema);
   explorerLoading.set(true);
   try {
-    const explorer = withTranslatedWarnings(await invoke<DatabaseExplorer>("set_visible_schemas", { names, refresh: true }));
-    const tables = await invoke<CatalogTable[]>("list_tables");
+    const { connection: connectionOf } = current.context;
+    const explorer = withTranslatedWarnings(
+      await invoke<DatabaseExplorer>("set_visible_schemas", { connection: connectionOf, names, refresh: true }),
+    );
+    if (generation !== connectionGeneration) return;
+    const tables = await invoke<CatalogTable[]>("list_tables", { connection: connectionOf });
     if (generation !== connectionGeneration || profileId !== get(connection).profileId) return;
     databaseExplorer.set(explorer);
     catalogTables.set(tables);
@@ -225,8 +238,8 @@ export async function connect(
 
   try {
     const tableCount = await invoke<number>("connect", { kind, config, production, profileId });
-    catalogTables.set(await invoke<CatalogTable[]>("list_tables"));
     const explorer = await invoke<DatabaseExplorer | null>("database_explorer");
+    catalogTables.set(await invoke<CatalogTable[]>("list_tables", { connection: explorer?.context.connection ?? null }));
     databaseExplorer.set(explorer && withTranslatedWarnings(explorer));
     return tableCount;
   } catch (e) {
@@ -342,7 +355,7 @@ export async function testConnection(
 // hasta cerrar la ventana. Una consulta que todavia corre conserva su
 // conector y termina igual. Reconectar es volver a llamar a connect().
 export function reset(): void {
-  void releaseBackendConnection();
+  void releaseBackendConnection(get(connectionId));
   connectionGeneration += 1;
   explorerLoading.set(false);
   connection.set(initialState);
@@ -356,9 +369,9 @@ export function reset(): void {
 // .sql de la carpeta vinculada no se tocan, solo se olvida el vinculo.
 // Si no habia conexion, disconnect no hace nada; si falla, no hay nada que
 // mostrar: la ventana ya no la usa.
-async function releaseBackendConnection(): Promise<void> {
+async function releaseBackendConnection(released: number | null): Promise<void> {
   try {
-    await invoke("disconnect");
+    await invoke("disconnect", { connection: released });
   } catch {
     // Nada que hacer.
   }
@@ -377,6 +390,7 @@ export async function databaseClientTarget(profileId: string): Promise<ClientTar
     password = null;
   }
   return {
+    connection: get(connectionId),
     host: profile.host,
     port: profile.port,
     username: profile.username,

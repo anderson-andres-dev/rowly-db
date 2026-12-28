@@ -22,6 +22,7 @@ function schema(name: string, overrides: Partial<SchemaObjects> = {}): SchemaObj
 }
 
 const CONTEXT: ConnectionEngineContext = {
+  connection: 1,
   generation: 1,
   engineId: "mysql",
   server: { engine: "mysql", version: [8, 4, 0], label: "MySQL 8.4.0" },

@@ -1,6 +1,6 @@
 # Espacios de trabajo
 
-**Estado:** aprobado el 2026-12-28. Implementado el menú de la aplicación; pendientes las fases 1 a 4. **Fecha:** 2026-12-28.
+**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y la fase 1; pendientes las fases 2 a 4. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/espacio-de-trabajo/index.html), con datos de ejemplo.
 
@@ -123,22 +123,11 @@ Compartir un espacio dentro de su carpeta queda fuera de esta propuesta: exigir�
 
 ## Backend
 
-`AppState` asocia hoy cada etiqueta de ventana con una conexión. Pasa a asociar la ventana con sus conexiones abiertas, cada una con su conector, catálogo y generación. Todo comando que toca una base recibe el destino explícito, y el backend comprueba que pertenece a la ventana que lo invoca y que la generación sigue vigente.
+`AppState` asocia hoy cada etiqueta de ventana con una conexión. Pasa a asociar la ventana con sus conexiones abiertas, cada una con su conector, catálogo y generación. Desde la fase 1, todo comando que toca una base recibe la conexión explícita y el backend la rechaza si la ventana está en otra.
 
-Los siguientes puntos resuelven hoy el destino por ventana. Convertir solo una parte dirigiría operaciones a otra base:
+La conexión tiene un identificador propio, distinto de la generación: se conserva al recargar la misma base y cambia al ir a otra. Los resultados, las confirmaciones pendientes y las vistas previas guardan el suyo. El análisis, los reportes y el agente exigen además la misma generación. Una consulta en curso guarda su conector, con el que se cancela.
 
-| Lugar | Riesgo |
-|---|---|
-| `app/src/lib/workspace/executionSession.ts:112` | Conoce la consola y no transmite su identidad. |
-| `services/query_execution.rs:245` | La ejecución manual no exige una generación. |
-| `commands/query.rs:222` | Cancela en la conexión vigente, no en la que ejecuta. |
-| `commands/query.rs:240` | Cuenta filas en la conexión activa. |
-| `commands/results.rs:67` | Puede aplicar cambios de la cuadrícula en otra base. |
-| `commands/results.rs:141` | Exportar vuelve a ejecutar en la conexión activa. |
-| `services/report_query.rs:65` | El reporte consulta la conexión de la ventana. |
-| `services/agent_query.rs:109` | El agente toma la conexión de la ventana. |
-
-Las rutas sin prefijo parten de `app/src-tauri/src/`. El destino se define como un tipo obligatorio, de modo que una llamada sin él no compile.
+En `app/src-tauri/src/state.rs`, `Wanted` es un parámetro obligatorio de `connection_of`, de modo que una llamada sin destino no compila.
 
 ## Migración
 

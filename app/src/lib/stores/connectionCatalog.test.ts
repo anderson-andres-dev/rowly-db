@@ -18,6 +18,7 @@ import {
 } from "./connection";
 
 const CONTEXT: ConnectionEngineContext = {
+  connection: 1,
   generation: 1,
   engineId: "mysql",
   server: { engine: "mysql", version: [8, 4, 0], label: "MySQL 8.4.0" },
@@ -85,8 +86,20 @@ it("going back to the connection list releases the backend's connection", async 
   invoke.mockReset();
   reset();
   await Promise.resolve();
-  expect(invoke).toHaveBeenCalledWith("disconnect");
+  expect(invoke).toHaveBeenCalledWith("disconnect", { connection: 1 });
   expect(get(connection).connected).toBe(false);
+});
+
+it("lo que se pide lleva la conexion de la que salio, y soltar solo suelta esa", async () => {
+  invoke.mockReset();
+  invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
+  await refreshCatalog();
+  expect(invoke.mock.calls.map(([command, args]) => [command, args.connection])).toEqual([
+    ["set_visible_schemas", 1],
+    ["list_tables", 1],
+  ]);
+  reset();
+  expect(invoke).toHaveBeenLastCalledWith("disconnect", { connection: 1 });
 });
 
 it("the active engine is the one the backend reports, with its session mode", () => {
@@ -107,6 +120,9 @@ it("a SET sql_mode in the console moves the editor to the new session mode, neve
   expect(get(activeEngine)?.lexical.backslashEscapes).toBe(false);
   // Una respuesta atrasada (de antes de reconectar) no pisa la mas nueva.
   applySessionContext({ ...CONTEXT, generation: 1 });
+  expect(get(databaseExplorer)?.context).toBe(changed);
+  // El de otra conexion, aunque sea mas nuevo, tampoco.
+  applySessionContext({ ...changed, connection: 2, generation: 9 });
   expect(get(databaseExplorer)?.context).toBe(changed);
   reset();
   applySessionContext(changed);

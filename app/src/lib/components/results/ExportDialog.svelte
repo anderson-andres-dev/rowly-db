@@ -24,6 +24,7 @@
   }
 
   let {
+    connection,
     source,
     sql,
     sort = [],
@@ -37,6 +38,8 @@
     oncopied,
     onclose,
   }: {
+    // La que dio el resultado.
+    connection: number | null;
     source: string;
     sql: string;
     // Orden de los encabezados: el archivo sale en el mismo orden que el grid.
@@ -127,7 +130,7 @@
     error = null;
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
-        request: { sql, sort, isolated, format, headers, tableName, path },
+        request: { connection, sql, sort, isolated, format, headers, tableName, path },
       });
       onexported(summary);
       dialog?.close();

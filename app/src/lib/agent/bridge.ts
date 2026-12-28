@@ -157,14 +157,14 @@ export async function startAgentSession(
   return info;
 }
 
-// Los agentes que pueden recibir filas de la conexion de esta ventana.
-export function agentRowAccess(): Promise<AgentKind[]> {
-  return invoke<AgentKind[]>("agent_row_access");
+// Los agentes que pueden recibir filas de esa conexion.
+export function agentRowAccess(connection: number | null): Promise<AgentKind[]> {
+  return invoke<AgentKind[]>("agent_row_access", { connection });
 }
 
 // Ninguno las recibe mas: ni las sesiones abiertas ni lo recordado.
-export function revokeAgentRows(): Promise<void> {
-  return invoke("revoke_agent_rows");
+export function revokeAgentRows(connection: number | null): Promise<void> {
+  return invoke("revoke_agent_rows", { connection });
 }
 
 export function agentStatus(): Promise<AgentStatus[]> {

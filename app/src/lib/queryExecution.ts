@@ -21,9 +21,14 @@ export interface PageRequest {
 // lo normaliza a un resultado de tipo "error" para que el llamador no tenga
 // que distinguir dos formas distintas de fallo.
 //
+// `connection`, aqui y en lo demas: la conexion para la que se pide
+// (ConnectionEngineContext.connection). Si la ventana ya esta en otra, el
+// backend no ejecuta nada.
+//
 // Con `executionId`, la consulta se puede interrumpir con cancelQuery()
 // mientras corre.
 export async function executeQuery(
+  connection: number | null,
   sql: string,
   confirmedStatement: DestructiveStatement | null,
   page: PageRequest | null = null,
@@ -31,6 +36,7 @@ export async function executeQuery(
 ): Promise<ExecuteQueryResponse> {
   try {
     const response = await invoke<ExecuteQueryResponse>("execute_query", {
+      connection,
       sql,
       confirmedStatement,
       page,
@@ -73,9 +79,9 @@ export interface StatementCheck {
   error?: string;
 }
 
-export async function classifyStatements(statements: string[]): Promise<StatementCheck[]> {
+export async function classifyStatements(connection: number | null, statements: string[]): Promise<StatementCheck[]> {
   try {
-    return await invoke<StatementCheck[]>("classify_statements", { statements });
+    return await invoke<StatementCheck[]>("classify_statements", { connection, statements });
   } catch (e) {
     return statements.map(() => ({ error: String(e) }));
   }
@@ -84,32 +90,35 @@ export async function classifyStatements(statements: string[]): Promise<Statemen
 // Total de filas de la consulta (SELECT COUNT(*) FROM (...)), con los
 // filtros si los hay. Lanza un Error con el mensaje del servidor si falla.
 export async function countQueryRows(
+  connection: number | null,
   sql: string,
   filters: ColumnFilterRequest[] = [],
   isolated = false,
 ): Promise<number> {
-  return await invoke<number>("count_query_rows", { sql, filters, isolated });
+  return await invoke<number>("count_query_rows", { connection, sql, filters, isolated });
 }
 
 // Los valores distintos de una columna en todo el resultado, con cuantas
 // filas dejan los filtros de las otras (el embudo). Lanza un Error si falla.
 export async function columnValues(
+  connection: number | null,
   sql: string,
   filters: ColumnFilterRequest[],
   column: ColumnFilterRequest,
   isolated = false,
 ): Promise<ServerColumnValues> {
-  return await invoke<ServerColumnValues>("column_values", { sql, filters, column, isolated });
+  return await invoke<ServerColumnValues>("column_values", { connection, sql, filters, column, isolated });
 }
 
 // La sentencia con el filtro y el orden de la cuadricula escritos en ella;
 // null si no se puede decir lo mismo (JOIN, LIMIT, agregados). `written`: el
 // nombre de la columna como lo escribe el motor.
 export async function rewriteSelect(
+  connection: number | null,
   sql: string,
   filters: ColumnFilterRequest[],
   sort: SortKey[],
   columns: { name: string; written: string }[],
 ): Promise<string | null> {
-  return await invoke<string | null>("rewrite_select", { sql, filters, sort, columns });
+  return await invoke<string | null>("rewrite_select", { connection, sql, filters, sort, columns });
 }

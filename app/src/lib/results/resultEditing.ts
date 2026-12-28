@@ -287,19 +287,24 @@ export interface ChangeError {
   code: string | null;
 }
 
-export async function fetchEditInfo(sql: string, columnNames: string[]): Promise<ResultEditInfo> {
-  return await invoke<ResultEditInfo>("result_edit_info", { sql, columnNames });
+export async function fetchEditInfo(connection: number | null, sql: string, columnNames: string[]): Promise<ResultEditInfo> {
+  return await invoke<ResultEditInfo>("result_edit_info", { connection, sql, columnNames });
 }
 
-export async function previewChanges(target: EditTarget, changes: ResultChanges): Promise<string[]> {
-  return await invoke<string[]>("preview_result_changes", { target, changes });
+export async function previewChanges(connection: number | null, target: EditTarget, changes: ResultChanges): Promise<string[]> {
+  return await invoke<string[]>("preview_result_changes", { connection, target, changes });
 }
 
 // Resuelve con las filas afectadas; rechaza con un ChangeError (todo se
 // revirtio: nada quedo aplicado). En produccion el backend exige
 // `confirmed`: que el usuario confirmo estos cambios en la vista previa.
-export async function applyChanges(target: EditTarget, changes: ResultChanges, confirmed: boolean): Promise<number> {
-  return await invoke<number>("apply_result_changes", { target, changes, confirmed });
+export async function applyChanges(
+  connection: number | null,
+  target: EditTarget,
+  changes: ResultChanges,
+  confirmed: boolean,
+): Promise<number> {
+  return await invoke<number>("apply_result_changes", { connection, target, changes, confirmed });
 }
 
 // --- Pegar --------------------------------------------------------------

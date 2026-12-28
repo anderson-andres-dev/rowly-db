@@ -5,7 +5,10 @@
 //! lo que no sea una lectura necesita una aprobacion de ese texto exacto.
 
 use crate::engine_context::ConnectionEngineContext;
-use crate::state::{AppState, ConsoleChange, RunningQuery, follow_console};
+use crate::state::{
+    AppState, ConsoleChange, Running, RunningQuery, Unavailable, Wanted, connection_of,
+    follow_console,
+};
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryExecutionOptions,
     QueryExecutionResult,
@@ -198,14 +201,17 @@ impl Approval {
 pub(crate) enum Origin<'a> {
     /// El usuario, desde la app.
     Manual {
+        /// La conexion de la consola o la que dio el resultado: con otra no
+        /// corre.
+        connection: Option<u64>,
         confirmed: Option<DestructiveStatement>,
         execution_id: Option<String>,
     },
     /// Una lectura fuera de la consola: otra pagina u orden de un resultado
     /// del agente, o un reporte. Lo que modifica se ejecuta desde una consola.
     Read {
-        /// La conexion para la que se pidio, si solo vale con esa.
-        generation: Option<u64>,
+        /// La conexion para la que se pidio: con otra no corre.
+        wanted: Wanted,
         limits: Limits,
         execution_id: Option<String>,
     },
@@ -247,23 +253,18 @@ pub(crate) async fn execute(
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        let Some(active) = guard.get(window) else {
-            return ExecuteQueryResponse::completed(failure(
-                Message::key("noActiveConnection"),
-                None,
-            ));
+        let wanted = match origin {
+            Origin::Manual { connection, .. } => Wanted::Connection(connection),
+            Origin::Read { wanted, .. } => wanted,
+            Origin::Agent { generation, .. } => Wanted::Generation(generation),
         };
-        let expected = match origin {
-            Origin::Manual { .. } => None,
-            Origin::Read { generation, .. } => generation,
-            Origin::Agent { generation, .. } => Some(generation),
+        let active = match connection_of(&guard, window, wanted) {
+            Ok(active) => active,
+            Err(reason) => {
+                let code = (reason == Unavailable::Changed).then_some(CONNECTION_CHANGED);
+                return ExecuteQueryResponse::completed(failure(reason, code));
+            }
         };
-        if expected.is_some_and(|expected| expected != active.context.generation) {
-            return ExecuteQueryResponse::completed(failure(
-                Message::key("query.connectionChanged"),
-                Some(CONNECTION_CHANGED),
-            ));
-        }
         (
             Arc::clone(&active.connector),
             active.dialect,
@@ -279,6 +280,7 @@ pub(crate) async fn execute(
 
     let run = match origin {
         Origin::Manual {
+            connection: _,
             confirmed,
             execution_id,
         } => {
@@ -305,7 +307,7 @@ pub(crate) async fn execute(
             Run::Console { execution_id }
         }
         Origin::Read {
-            generation: _,
+            wanted: _,
             limits,
             execution_id,
         } => match access(sql, dialect, guard_options) {
@@ -414,9 +416,16 @@ pub(crate) async fn execute(
     // Con id, `cancel_query` la encuentra mientras corre.
     let query = Arc::new(QueryCancel::default());
     let _running = match &run {
-        Run::Console { execution_id } | Run::Isolated { execution_id, .. } => execution_id
-            .as_ref()
-            .map(|id| RunningQuery::start(state, id, &query)),
+        Run::Console { execution_id } | Run::Isolated { execution_id, .. } => {
+            execution_id.as_ref().map(|id| {
+                let running = Running {
+                    window: window.into(),
+                    connector: Arc::clone(&connector),
+                    cancel: Arc::clone(&query),
+                };
+                RunningQuery::start(state, id, running)
+            })
+        }
     };
     let result = match &run {
         Run::Console { execution_id } => {
@@ -570,6 +579,7 @@ pub(crate) async fn isolated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::agent_query::tests::connect;
 
     /// La forma que lee el frontend (queryExecution.ts): no cambia al mover
     /// los comandos de sitio.
@@ -674,5 +684,104 @@ mod tests {
         assert!(!approval(60).redeem(SQL, WRITE, "main", 8, AGENT_LIMITS));
         assert!(!approval(60).redeem(SQL, WRITE, "main", 7, other));
         assert!(!approval(0).redeem(SQL, WRITE, "main", 7, AGENT_LIMITS));
+    }
+
+    fn manual(connection: Option<u64>, confirmed: Option<DestructiveStatement>) -> Origin<'static> {
+        Origin::Manual {
+            connection,
+            confirmed,
+            execution_id: None,
+        }
+    }
+
+    fn refused(response: &ExecuteQueryResponse) -> Option<&str> {
+        match response {
+            ExecuteQueryResponse::Completed {
+                result:
+                    QueryExecutionResult::Error {
+                        message: Message::Key { key, .. },
+                        ..
+                    },
+                ..
+            } => Some(key),
+            _ => None,
+        }
+    }
+
+    /// La ventana paso a otra base entre que se pidio y se ejecuta: ni la
+    /// consola, ni una confirmacion tardia, ni otra pagina corren en la nueva.
+    #[tokio::test]
+    async fn nothing_runs_on_a_connection_it_was_not_asked_for() {
+        const DELETE: &str = "DELETE FROM customers";
+        const CONFIRMED: Option<DestructiveStatement> =
+            Some(DestructiveStatement::DeleteWithoutWhere);
+        let state = AppState::default();
+        connect(&state, 1);
+        let asks = execute(&state, "main", DELETE, None, manual(Some(1), None)).await;
+        assert!(matches!(
+            asks,
+            ExecuteQueryResponse::ConfirmationRequired { .. }
+        ));
+
+        let ran = connect(&state, 2);
+        for (sql, confirmed) in [("SELECT 1", None), (DELETE, None), (DELETE, CONFIRMED)] {
+            let response = execute(&state, "main", sql, None, manual(Some(1), confirmed)).await;
+            assert_eq!(refused(&response), Some("query.connectionChanged"), "{sql}");
+        }
+        let response = execute(&state, "main", "SELECT 1", None, manual(None, None)).await;
+        assert_eq!(refused(&response), Some("noActiveConnection"));
+
+        let read = |connection| Origin::Read {
+            wanted: Wanted::Connection(Some(connection)),
+            limits: AGENT_LIMITS,
+            execution_id: None,
+        };
+        let response = execute(&state, "main", "SELECT 1", None, read(1)).await;
+        assert_eq!(refused(&response), Some("query.connectionChanged"));
+        assert!(ran.lock().unwrap().is_empty());
+        let response = execute(&state, "main", "SELECT 1", None, read(2)).await;
+        assert_eq!(refused(&response), None);
+        assert_eq!(ran.lock().unwrap().len(), 1);
+    }
+
+    /// Cancelar llega al servidor donde corre, aunque la ventana ya este en
+    /// otro, y solo desde su ventana.
+    #[tokio::test]
+    async fn cancelling_reaches_the_server_that_is_running_the_query() {
+        let state = AppState::default();
+        connect(&state, 1);
+        let origin = Origin::Read {
+            wanted: Wanted::Connection(Some(1)),
+            limits: AGENT_LIMITS,
+            execution_id: Some("e1".into()),
+        };
+        let connector_now = || {
+            let connections = state.connections.lock().unwrap();
+            Arc::clone(&connections["main"].connector)
+        };
+        let started_on = connector_now();
+        let run = execute(&state, "main", "SELECT 'lenta'", None, origin);
+        let cancel = async {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            connect(&state, 2);
+            assert!(state.running_in("otra", "e1").is_none());
+            let running = state.running_in("main", "e1").unwrap();
+            assert!(Arc::ptr_eq(&running.connector, &started_on));
+            assert!(!Arc::ptr_eq(&running.connector, &connector_now()));
+            running
+                .connector
+                .cancel_query(&running.cancel)
+                .await
+                .unwrap();
+        };
+        let (response, ()) = tokio::join!(run, cancel);
+        assert!(matches!(
+            response,
+            ExecuteQueryResponse::Completed {
+                result: QueryExecutionResult::Error { .. },
+                ..
+            }
+        ));
+        assert!(state.running_in("main", "e1").is_none());
     }
 }

@@ -21,11 +21,13 @@
 
   let {
     dataSource,
+    connection,
     schema,
     table,
     onclose,
   }: {
     dataSource: string;
+    connection: number | null;
     schema: string;
     table: string;
     onclose: () => void;
@@ -110,7 +112,7 @@
 
   async function load() {
     status = "loading";
-    const result = await fetchTableDefinition(schema, table);
+    const result = await fetchTableDefinition(connection, schema, table);
     if (result.ok) {
       ddl = result.ddl;
       status = "ok";

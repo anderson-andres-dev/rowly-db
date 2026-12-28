@@ -8,7 +8,7 @@ use crate::services::query_execution::{
     AGENT_LIMITS, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT, ExecuteQueryResponse,
     MAX_QUERY_ROW_LIMIT, Origin, PageRequest, UNREADABLE, execute, isolated,
 };
-use crate::state::{AppState, RunningQuery};
+use crate::state::{AppState, Running, RunningQuery, Wanted};
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow,
@@ -113,7 +113,7 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
     };
     let execution_id = request.execution_id;
     let origin = Origin::Read {
-        generation: Some(request.generation),
+        wanted: Wanted::Generation(request.generation),
         limits,
         execution_id: Some(execution_id.clone()),
     };
@@ -131,7 +131,12 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             let total = if truncated {
                 // En la misma conexion: la ventana pudo cambiar de base.
                 let query = Arc::new(QueryCancel::default());
-                let _running = RunningQuery::start(state, &execution_id, &query);
+                let running = Running {
+                    window: window.into(),
+                    connector: Arc::clone(&connector),
+                    cancel: Arc::clone(&query),
+                };
+                let _running = RunningQuery::start(state, &execution_id, running);
                 count(&*connector, &sql, dialect, options, &query).await
             } else {
                 None
@@ -253,6 +258,17 @@ mod tests {
         assert_eq!(run["offline"], true);
         assert_eq!(run["agent"]["code"], "no_connection");
         assert_eq!(run["message"]["key"], "noActiveConnection");
+    }
+
+    #[tokio::test]
+    async fn a_report_does_not_read_from_another_connection() {
+        let state = AppState::default();
+        let ran = crate::services::agent_query::tests::connect(&state, 2);
+        let run = run(&state, "main", request("SELECT 1")).await;
+        let run = serde_json::to_value(run).unwrap();
+        assert_eq!(run["message"]["key"], "query.connectionChanged");
+        assert_eq!(run["offline"], true);
+        assert!(ran.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -79,6 +79,8 @@ function parseCondition(value: unknown): FilterCondition | null {
 }
 
 export interface PendingQueryConfirmation {
+  // La conexion para la que se pidio: confirmar tarde no la cambia.
+  connection: number | null;
   sql: string;
   statement: DestructiveStatement;
   // Un script: se confirma una sola vez antes de ejecutar nada. Cada
@@ -98,6 +100,9 @@ export interface QueryExecutionState {
   // vigente del editor, que puede haber cambiado desde entonces. Sirve para
   // rotular a que consulta pertenece el resultado (p.ej. de que tabla es).
   resultSql: string | null;
+  // La conexion que dio `result`: paginarlo, contarlo, exportarlo o editarlo
+  // va a ella o no va.
+  connection: number | null;
   // Momento (epoch ms) en que termino la ejecucion que produjo `result`:
   // el panel de resultados lo muestra como marca de tiempo del log.
   resultAt: number | null;
@@ -129,6 +134,7 @@ const EMPTY_EXECUTION_STATE: QueryExecutionState = {
   isExecuting: false,
   result: null,
   resultSql: null,
+  connection: null,
   resultAt: null,
   page: null,
   totalRows: null,
@@ -552,6 +558,7 @@ export function finishQueryExecution(
   result: QueryExecutionResult,
   page: ResultPage | null = null,
   paging = false,
+  connection: number | null = null,
 ): void {
   queryConsoles.update((state) => {
     const previous = executionForConsole(state, consoleId);
@@ -564,6 +571,7 @@ export function finishQueryExecution(
       isExecuting: false,
       result,
       resultSql: sql,
+      connection,
       resultAt: Date.now(),
       page: result.type === "resultSet" ? page : null,
       totalRows: result.type === "resultSet" ? totalRows : null,

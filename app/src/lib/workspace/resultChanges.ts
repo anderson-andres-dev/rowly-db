@@ -38,9 +38,9 @@ import type { QueryExecutionResult } from "$lib/types";
 import { formatMs } from "./executionSession";
 
 export interface ChangesBackend {
-  info(sql: string, columnNames: string[]): Promise<ResultEditInfo>;
-  preview(target: EditTarget, changes: ResultChanges): Promise<string[]>;
-  apply(target: EditTarget, changes: ResultChanges, confirmed: boolean): Promise<number>;
+  info(connection: number | null, sql: string, columnNames: string[]): Promise<ResultEditInfo>;
+  preview(connection: number | null, target: EditTarget, changes: ResultChanges): Promise<string[]>;
+  apply(connection: number | null, target: EditTarget, changes: ResultChanges, confirmed: boolean): Promise<number>;
 }
 
 // El de la app: los comandos de result_editing.
@@ -77,8 +77,12 @@ export interface ChangesView {
   reload(key: string): Promise<void> | void;
 }
 
+// Un cambio y la conexion del resultado sobre el que se hizo.
+type Draft = Pick<ChangesPreview, "connection" | "target" | "changes">;
+
 export interface ChangesPreview {
   consoleId: string;
+  connection: number | null;
   target: EditTarget;
   changes: ResultChanges;
   statements: string[];
@@ -139,16 +143,16 @@ export function createResultChanges(
   const error = writable<ChangeError | null>(null);
   const discardPrompt = writable<DiscardPrompt | null>(null);
   // Lo contrario de lo ultimo guardado en cada pestaña. No sobrevive a la app.
-  const inverses = new Map<string, Pick<ChangesPreview, "target" | "changes">>();
+  const inverses = new Map<string, Draft>();
   const restorable = writable<ReadonlySet<string>>(new Set());
-  function remember(key: string, inverse: Pick<ChangesPreview, "target" | "changes"> | null) {
+  function remember(key: string, inverse: Draft | null) {
     if (inverse) inverses.set(key, inverse);
     else inverses.delete(key);
     restorable.set(new Set(inverses.keys()));
   }
 
-  const readable = async ({ target, changes }: Pick<ChangesPreview, "target" | "changes">) =>
-    (await backend.preview(target, changes)).map((statement) => formatPreviewSql(statement, PREVIEW_LINE_WIDTH));
+  const readable = async ({ connection, target, changes }: Draft) =>
+    (await backend.preview(connection, target, changes)).map((statement) => formatPreviewSql(statement, PREVIEW_LINE_WIDTH));
 
   // Pasa por la misma confirmacion: devolver tambien es escribir.
   async function openRestore(key: string): Promise<boolean> {
@@ -190,11 +194,11 @@ export function createResultChanges(
     return true;
   }
 
-  function currentChanges(key: string): Pick<ChangesPreview, "target" | "changes"> | null {
+  function currentChanges(key: string): Draft | null {
     const state = editState(key);
     const result = shownResult(key);
     if (!state.info || result?.type !== "resultSet") return null;
-    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
+    return { connection: state.connection, target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
   }
 
   // El SQL se pide ANTES de abrir: el modal aparece ya completo, sin un
@@ -215,6 +219,7 @@ export function createResultChanges(
   function analyze(key: string, sql: string, result: Extract<QueryExecutionResult, { type: "resultSet" }>) {
     backend
       .info(
+        executionForConsole(get(queryConsoles), key).connection,
         sql,
         result.columns.map((column) => column.name),
       )
@@ -242,7 +247,7 @@ export function createResultChanges(
         forgetResultEdits(key);
         return;
       }
-      if (resetResultEdits(key, sql)) return;
+      if (resetResultEdits(key, sql, executionForConsole(get(queryConsoles), key).connection)) return;
       analyze(key, sql, result);
     },
 
@@ -288,7 +293,7 @@ export function createResultChanges(
       // El error anterior sigue a la vista mientras se reintenta: si vuelve a
       // fallar, la vista previa lo "golpea" en vez de borrarlo y redibujarlo.
       // Las mismas sentencias que muestra la vista previa, para la Salida.
-      const statements = await backend.preview(current.target, current.changes).catch(() => [] as string[]);
+      const statements = await backend.preview(current.connection, current.target, current.changes).catch(() => [] as string[]);
       const startedAt = Date.now();
       const started = performance.now();
       const logStatements = () => {
@@ -297,7 +302,7 @@ export function createResultChanges(
         }
       };
       try {
-        const affected = await backend.apply(current.target, current.changes, confirmed);
+        const affected = await backend.apply(current.connection, current.target, current.changes, confirmed);
         logStatements();
         appendLog(consoleId, {
           kind: "info",
@@ -309,7 +314,7 @@ export function createResultChanges(
         error.set(null);
         view.applied?.(key, affected);
         const inverse = inverseOf(current.changes);
-        remember(key, inverse && { target: current.target, changes: inverse });
+        remember(key, inverse && { connection: current.connection, target: current.target, changes: inverse });
         const restore = inverse ? () => void openRestore(key) : null;
         view.saved?.(affected, restore, asked?.restore === true);
         const { info } = editState(key);

@@ -31,6 +31,8 @@ import { identity, keysWhere, locate, matchingSql, storedValue } from "./liveSql
 export interface DataStep {
   label: string;
   sql: string;
+  // La conexion donde se leyo.
+  connection: number | null;
 }
 
 export interface RowMark {
@@ -94,6 +96,7 @@ export type Rows = { rows: QueryRow[]; truncated: boolean };
 export interface LivePort {
   flow(): Pick<ExecutionFlow, "external" | "table">;
   engine(): SqlProfile | null;
+  connection(): number | null;
   // Una lectura aislada (services/report_query.rs).
   read(sql: string, limit: number, signal: AbortSignal): Promise<Rows | DatasetFailure>;
   // La pestaña con grilla que el usuario tiene delante.
@@ -480,10 +483,10 @@ export function createLiveData(port: LivePort) {
         const first = tab.table !== null || current.steps.length === 0;
         const from = first ? 0 : (request.after ?? current.at);
         dropped = current.steps.slice(from + 1).map(({ label: name }) => name);
-        steps = first ? [{ label: tab.table?.name ?? port.nameOf(id), sql: port.tableSql(id) }] : current.steps.slice(0, from + 1);
+        steps = first ? [{ label: tab.table?.name ?? port.nameOf(id), sql: port.tableSql(id), connection: execution(id).connection }] : current.steps.slice(0, from + 1);
       }
       if (steps.length > 0 && flat(steps.at(-1)!.sql) === flat(sql)) steps = steps.slice(0, -1);
-      steps = [...steps, { label, sql }];
+      steps = [...steps, { label, sql, connection: port.connection() }];
       if (steps.length > MAX_STEPS) steps = [steps[0], ...steps.slice(1 - MAX_STEPS)];
       if (id === null) id = port.openTab(steps[0].label);
       else port.focusTab(id);
@@ -549,7 +552,7 @@ export function createLiveData(port: LivePort) {
       if (!own) sources.set(key, base(step.sql));
       revisiting.add(key);
       try {
-        const error = await port.flow().table(key, step.sql, true);
+        const error = await port.flow().table(key, step.sql, true, step.connection);
         if (error === null) {
           patch(key, { at: index });
           moved.add(key);

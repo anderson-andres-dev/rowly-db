@@ -2,7 +2,9 @@
 
 use crate::engine_context::ConnectionEngineContext;
 use crate::services::agent_privacy::Destination;
-use crate::state::{ActiveConnection, AppState, build_catalog, read_session_mode};
+use crate::state::{
+    ActiveConnection, AppState, Wanted, build_catalog, connection_of, read_session_mode,
+};
 use crate::{credentials, drivers};
 use khipu_driver_core::{ConnectionConfig, ConnectionErrorKind, DriverError, Message};
 use serde::Serialize;
@@ -64,40 +66,48 @@ pub async fn connect(
         ConnectionEngineContext::new(generation, kind.dialect(), connected.server, session_mode);
     drop(activation);
 
-    state
+    let mut connection = ActiveConnection {
+        connector: connected.connector,
+        dialect: kind.dialect(),
+        production: production.unwrap_or(false),
+        destination,
+        context,
+        pool_mode: session_mode,
+        console_epoch,
+        tls: connected.tls,
+        default_schema: connected.default_schema,
+        available_schemas: connected.available_schemas,
+        database: connected.database,
+        available_databases: connected.available_databases,
+        schemas,
+        catalog,
+    };
+    let mut connections = state
         .connections
         .lock()
-        .expect("connections mutex poisoned")
-        .insert(
-            window.label().to_string(),
-            ActiveConnection {
-                connector: connected.connector,
-                dialect: kind.dialect(),
-                production: production.unwrap_or(false),
-                destination,
-                context,
-                pool_mode: session_mode,
-                console_epoch,
-                tls: connected.tls,
-                default_schema: connected.default_schema,
-                available_schemas: connected.available_schemas,
-                database: connected.database,
-                available_databases: connected.available_databases,
-                schemas,
-                catalog,
-            },
-        );
+        .expect("connections mutex poisoned");
+    if let Some(previous) = connections.get(window.label()) {
+        connection.continue_from(previous);
+    }
+    connections.insert(window.label().to_string(), connection);
 
     Ok(table_count)
 }
 
+/// Suelta `connection`; si la ventana ya esta en otra, no la toca.
 #[tauri::command]
-pub fn disconnect(window: tauri::Window, state: tauri::State<'_, AppState>) {
-    state
+pub fn disconnect(
+    connection: Option<u64>,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) {
+    let mut connections = state
         .connections
         .lock()
-        .expect("connections mutex poisoned")
-        .remove(window.label());
+        .expect("connections mutex poisoned");
+    if connection_of(&connections, window.label(), Wanted::Connection(connection)).is_ok() {
+        connections.remove(window.label());
+    }
 }
 
 #[tauri::command]

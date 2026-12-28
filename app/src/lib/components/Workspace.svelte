@@ -21,7 +21,7 @@
   import TableDefinitionModal from "$lib/components/TableDefinitionModal.svelte";
   import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
   import type { ContextMenuItem } from "$lib/contextMenu";
-  import { activeEngine, catalogTables, connection, databaseExplorer, isProduction, refreshCatalog } from "$lib/stores/connection";
+  import { activeEngine, catalogTables, connection, connectionId, databaseExplorer, isProduction, refreshCatalog } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
   import { readsAny, writtenTables } from "$lib/workspace/staleResults";
@@ -357,7 +357,7 @@
     return map;
   }
 
-  let tableDefinitionRequest = $state<CatalogTableRef | null>(null);
+  let tableDefinitionRequest = $state<(CatalogTableRef & { connection: number | null }) | null>(null);
   // "schema@host", igual que labelForKey usa "database || name" como
   // nombre de schema (ver mas abajo) - la misma convencion para las dos
   // etiquetas de origen que puede ver el usuario.
@@ -687,6 +687,7 @@
   const liveData = createLiveData({
     flow: () => executions,
     engine: () => $activeEngine,
+    connection: () => $connectionId,
     read: (sql, limit, signal) => readFrom($databaseExplorer?.context.generation ?? null, limit)(sql, {}, signal),
     activeTab: gridInSight,
     openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
@@ -1170,12 +1171,12 @@
   // se puede decir ahi (un JOIN, un LIMIT), la sentencia queda como estaba.
   async function writeHeaders(key: string) {
     const engine = $activeEngine;
-    const { resultSql, result, sort, columnFilters, localFilters } = executionForConsole($queryConsoles, key);
+    const { connection: origin, resultSql, result, sort, columnFilters, localFilters } = executionForConsole($queryConsoles, key);
     const editor = editors[consoleOfKey(key)];
     if (!editor || !engine || !resultSql || result?.type !== "resultSet") return;
     const filters = localFilters ? [] : filterRequests(result.columns, columnFilters);
     const columns = result.columns.map(({ name }) => ({ name, written: engine.identifier(name) }));
-    const text = filters.length > 0 || sort.length > 0 ? await rewriteSelect(resultSql, filters, sort, columns).catch(() => null) : null;
+    const text = filters.length > 0 || sort.length > 0 ? await rewriteSelect(origin, resultSql, filters, sort, columns).catch(() => null) : null;
     // Entretanto llego otro resultado: lo escribe el.
     if (executionForConsole($queryConsoles, key).result !== result) return;
     editor.writeStatement({ base: resultSql, text: text ?? resultSql, executionTimeMs: result.executionTimeMs });
@@ -1209,6 +1210,7 @@
   // la interrumpa; termina como "cancelada", no como error.
   const executions = createExecutionFlow({
     profileId: () => profileId,
+    connection: () => $connectionId,
     schema: () => logSchema,
     lexical: () => $activeEngine?.lexical ?? STANDARD_LEXICAL,
     text: (key, params) => $t(key, params),
@@ -1243,7 +1245,7 @@
     const lexical = $activeEngine?.lexical ?? STANDARD_LEXICAL;
     const written = writtenTables(sql, $catalogTables.map((table) => table.name), lexical);
     if (written.size === 0) return;
-    stale = Object.entries($queryConsoles.executionByConsole).flatMap(([key, { resultSql }]) => (resultSql && readsAny(resultSql, written, lexical) ? [key] : []));
+    stale = Object.entries($queryConsoles.executionByConsole).flatMap(([key, { resultSql, connection: origin }]) => (resultSql && origin === $connectionId && readsAny(resultSql, written, lexical) ? [key] : []));
   }
   $effect(() => {
     const seen = [activeConsole?.id, viewKey].filter((key) => key !== undefined && stale.includes(key)) as string[];
@@ -1273,6 +1275,7 @@
     if (source.result?.type !== "resultSet" || !source.resultSql) return null;
     return {
       label: labelForKey(exportFor) ?? $t("workspace.result"),
+      connection: source.connection,
       sql: source.resultSql,
       sort: source.sort,
       isolated: source.isolated,
@@ -2085,7 +2088,7 @@
                 }}
                 executing={tileExecution.isExecuting}
                 result={tileExecution.result}
-                onopentabledefinition={(ref) => (tableDefinitionRequest = ref)}
+                onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: $connectionId })}
                 onreset={(base, original) => void resetStatement(editing.id, base, original)}
               />
             {/each}
@@ -2380,6 +2383,7 @@
 {#if tableDefinitionRequest}
   <TableDefinitionModal
     dataSource={dataSourceLabel}
+    connection={tableDefinitionRequest.connection}
     schema={tableDefinitionRequest.schema}
     table={tableDefinitionRequest.table}
     onclose={() => (tableDefinitionRequest = null)}
@@ -2419,6 +2423,7 @@
 {#if exportFor && exportSource}
   {@const consoleId = exportFor}
   <ExportDialog
+    connection={exportSource.connection}
     source={exportSource.label}
     sql={exportSource.sql}
     sort={exportSource.sort}

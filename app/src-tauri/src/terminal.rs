@@ -261,6 +261,8 @@ pub struct TerminalStart {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientTarget {
+    /// La conexion a la que se abre (`ConnectionEngineContext::connection`).
+    connection: Option<u64>,
     host: String,
     port: u16,
     username: String,
@@ -592,13 +594,10 @@ pub async fn create_terminal(
         },
         // El cliente es el del motor de la conexion de esta ventana.
         Some(target) => {
-            let dialect = state
-                .connections
-                .lock()
-                .expect("connections mutex poisoned")
-                .get(window.label())
-                .map(|active| active.dialect)
-                .ok_or_else(|| Message::key("terminal.noConnection"))?;
+            let wanted = crate::state::Wanted::Connection(target.connection);
+            let dialect =
+                crate::state::with_connection(&window, &state, wanted, |active| Ok(active.dialect))
+                    .map_err(|_| Message::key("terminal.noConnection"))?;
             let path = std::env::var_os("PATH");
             client_command(
                 dialect.definition().cli_client,
@@ -996,6 +995,7 @@ mod shell_tests {
 
     fn target(password: Option<&str>) -> ClientTarget {
         ClientTarget {
+            connection: Some(1),
             host: "db.local".into(),
             port: 5433,
             username: "ana".into(),

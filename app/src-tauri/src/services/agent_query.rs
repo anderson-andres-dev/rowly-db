@@ -12,7 +12,7 @@ use crate::services::query_execution::{
     AGENT_LIMITS, Approval, CANCELLED, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT,
     ExecuteQueryResponse, Origin, PageRequest, TIMED_OUT, TOO_LARGE, UNREADABLE, execute, isolated,
 };
-use crate::state::{ActiveConnection, AppState};
+use crate::state::{ActiveConnection, AppState, Wanted, connection_of};
 use khipu_driver_core::{
     IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow,
@@ -545,7 +545,8 @@ impl Run<'_> {
                 .connections
                 .lock()
                 .expect("connections mutex poisoned");
-            let active = connections.get(&self.target.window)?;
+            let wanted = Wanted::Generation(self.target.generation);
+            let active = connection_of(&connections, &self.target.window, wanted).ok()?;
             Arc::clone(&active.connector)
         };
         let result = isolated(
@@ -819,7 +820,7 @@ fn mentioned(message: &Message, sql: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::engine_context::{ConnectionEngineContext, SessionMode};
     use crate::services::agent_bridge::Outcome;
@@ -832,7 +833,7 @@ mod tests {
     use std::sync::Mutex;
     use tokio::sync::mpsc::UnboundedReceiver;
 
-    type Ran = Arc<Mutex<Vec<(String, IsolatedAccess)>>>;
+    pub(crate) type Ran = Arc<Mutex<Vec<(String, IsolatedAccess)>>>;
 
     /// Un servidor que apunta lo que corre: una tabla de tres clientes.
     struct Fake(Ran);
@@ -933,7 +934,8 @@ mod tests {
         }
     }
 
-    fn connect(state: &AppState, generation: u64) -> Ran {
+    /// La ventana "main" queda en una conexion nueva a `shop`.
+    pub(crate) fn connect(state: &AppState, generation: u64) -> Ran {
         let ran = Ran::default();
         let server = ServerIdentity {
             engine: "postgres",

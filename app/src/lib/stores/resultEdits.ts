@@ -17,6 +17,8 @@ const MAX_HISTORY = 200;
 export interface ResultEditState {
   // SQL al que corresponde `info` (es el mismo en todas sus paginas).
   sql: string | null;
+  // La conexion de ese resultado: con otra, la misma consulta es otra tabla.
+  connection: number | null;
   info: ResultEditInfo | null;
   // Por que no se puede editar (null mientras se analiza o si se puede).
   blockedReason: string | null;
@@ -26,7 +28,7 @@ export interface ResultEditState {
   undone: EditStep[];
 }
 
-const EMPTY_STATE: ResultEditState = { sql: null, info: null, blockedReason: null, edits: EMPTY_EDITS, history: [], undone: [] };
+const EMPTY_STATE: ResultEditState = { sql: null, connection: null, info: null, blockedReason: null, edits: EMPTY_EDITS, history: [], undone: [] };
 
 export const resultEdits = writable<Record<string, ResultEditState>>({});
 
@@ -41,11 +43,12 @@ function patch(consoleId: string, update: (current: ResultEditState) => ResultEd
 // Resultado nuevo (otra pagina o re-ejecucion): los cambios pendientes eran
 // sobre las filas anteriores y se descartan. El analisis de editabilidad se
 // conserva si es la misma consulta.
-export function resetResultEdits(consoleId: string, sql: string): boolean {
+export function resetResultEdits(consoleId: string, sql: string, connection: number | null = null): boolean {
   const current = editStateFor(get(resultEdits), consoleId);
-  const sameSql = current.sql === sql;
+  const sameSql = current.sql === sql && current.connection === connection;
   patch(consoleId, () => ({
     sql,
+    connection,
     info: sameSql ? current.info : null,
     blockedReason: sameSql ? current.blockedReason : null,
     edits: EMPTY_EDITS,

@@ -30,10 +30,12 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
   let editable: ResultEditInfo | null = INFO;
   let stepError: string | null = null;
   let active: string | null = null;
+  let base = 1;
+  const readAgain: [string, unknown][] = [];
   const seen: any[] = [];
   const written: string[][] = [];
   const land = (key: string, sql: string, result: QueryExecutionResult) => {
-    finishQueryExecution(key, sql, result);
+    finishQueryExecution(key, sql, result, null, false, base);
     resetResultEdits(key, sql);
     setResultEditInfo(key, sql, editable, editable ? null : "join");
     data.resultReady(key);
@@ -41,13 +43,15 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
   const port: LivePort = {
     flow: () => ({
       external: async (key, run) => land(key, run.sql, run.result),
-      table: async (key, sql) => {
+      table: async (key, sql, _isolated, connection) => {
+        readAgain.push([sql, connection]);
         if (stepError === null) await data.leaving(key, resultSet());
         if (stepError === null) land(key, sql, resultSet());
         return stepError;
       },
     }),
     engine: () => mysql,
+    connection: () => base,
     read: async (sql, limit) => (reads.push({ sql, limit }), answer(sql)),
     activeTab: () => active,
     openTab: (title) => openSurfaceConsole(profile, title, "data", true),
@@ -68,6 +72,7 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
   const show = (sql: string, label: string, tabId: string | null = null, after: number | null = null, result = response()) =>
     data.show({ sql, label, tabId, newTab: false, after, response: result }, "claude");
   return {
+    readAgain, moveTo: (connection: number) => (base = connection),
     data, seen, written, land, reads, revealed, activate: (id: string | null) => (active = id), selected, signal, show, profile,
     editable: (info: ResultEditInfo | null) => (editable = info),
     failStep: (error: string | null) => (stepError = error),
@@ -99,6 +104,15 @@ describe("el resultado de una consola", () => {
     await data.goTo(id, 0);
     expect(written).toEqual([[id, SQL, mayores], [id, mayores, SQL]]);
     expect(labels(id)).toHaveLength(2);
+  });
+
+  it("cada paso se vuelve a leer en la conexion donde se leyo", async () => {
+    const { data, id, show, moveTo, readAgain } = consoleWith();
+    await show(`${SQL} WHERE edad > 30`, "mayores", id);
+    moveTo(2);
+    await show(`${SQL} WHERE edad > 40`, "mas", id);
+    for (const step of [0, 1, 2]) await data.goTo(id, step);
+    expect(readAgain.map(([, connection]) => connection)).toEqual([1, 1, 2]);
   });
 
   it("propone sobre sus filas; otra consulta del usuario empieza de cero", async () => {

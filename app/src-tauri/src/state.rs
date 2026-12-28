@@ -209,6 +209,46 @@ mod tests {
         ));
     }
 
+    /// Recargar llega a la misma base y sus resultados siguen valiendo; otra
+    /// base del mismo servidor es otra conexion.
+    #[test]
+    fn reloading_keeps_the_connection_and_another_database_is_another() {
+        let state = AppState::default();
+        let reconnect = |generation, database: &str| {
+            crate::services::agent_query::tests::connect(&state, generation);
+            let mut connections = state.connections.lock().unwrap();
+            let mut next = connections.remove("main").unwrap();
+            next.database = Some(database.into());
+            if let Some(previous) = connections.get("previous") {
+                next.continue_from(previous);
+            }
+            let identity = (next.context.connection, next.context.generation);
+            connections.insert("previous".into(), next);
+            identity
+        };
+        assert_eq!(reconnect(1, "shop"), (1, 1));
+        assert_eq!(reconnect(2, "shop"), (1, 2));
+        assert_eq!(reconnect(3, "billing"), (3, 3));
+        assert_eq!(reconnect(4, "shop"), (4, 4));
+
+        let connections = state.connections.lock().unwrap();
+        let find = |wanted| connection_of(&connections, "previous", wanted).err();
+        assert_eq!(find(Wanted::Connection(Some(4))), None);
+        assert_eq!(
+            find(Wanted::Connection(Some(1))),
+            Some(Unavailable::Changed)
+        );
+        assert_eq!(
+            find(Wanted::Connection(None)),
+            Some(Unavailable::NotConnected)
+        );
+        assert_eq!(find(Wanted::Generation(3)), Some(Unavailable::Changed));
+        assert_eq!(
+            connection_of(&connections, "otra", Wanted::Connection(Some(4))).err(),
+            Some(Unavailable::NotConnected)
+        );
+    }
+
     #[test]
     fn a_new_mode_is_a_new_generation_and_a_new_connection_is_a_reset() {
         let generations = AtomicU64::new(1);
@@ -266,6 +306,9 @@ mod tests {
         assert!(change.reset);
         assert_eq!(change.context.map(|context| context.generation), Some(3));
 
+        // Es otra generacion de la misma conexion.
+        assert_eq!(context.connection, 1);
+
         // No se pudo leer el modo: se conserva el conocido.
         let change = record_console(&mut context, &mut known_epoch, 4, None, &generations);
         assert!(change.reset && change.context.is_none());
@@ -282,6 +325,17 @@ pub(crate) fn build_catalog(schemas: &BTreeMap<String, SchemaObjects>) -> Arc<Sc
 }
 
 impl ActiveConnection {
+    /// Recargar es volver a conectar: si se llego a la misma base, los
+    /// resultados y las consolas de `previous` siguen valiendo.
+    pub(crate) fn continue_from(&mut self, previous: &Self) {
+        if self.destination == previous.destination
+            && self.database == previous.database
+            && self.default_schema == previous.default_schema
+        {
+            self.context.connection = previous.context.connection;
+        }
+    }
+
     /// La regla de la barra invertida en los literales que genera el grid:
     /// la de las conexiones del pool, donde se aplican (`pool_mode`).
     pub(crate) fn grid_backslash_escapes(&self) -> bool {
@@ -363,12 +417,33 @@ pub(crate) struct AppState {
     pub(crate) generations: AtomicU64,
     /// Queries running now that `cancel_query` can interrupt, by the
     /// execution id the frontend gave them.
-    pub(crate) running: Mutex<HashMap<String, Arc<QueryCancel>>>,
+    pub(crate) running: Mutex<HashMap<String, Running>>,
     /// Las terminales integradas abiertas, cada una de su ventana
     /// (terminal.rs).
     pub(crate) terminals: crate::terminal::Registry,
     /// Las sesiones de agente abiertas (services/agent_bridge.rs).
     pub(crate) agents: crate::services::agent_bridge::AgentBroker,
+}
+
+impl AppState {
+    /// La consulta que `window` tiene en curso con ese id.
+    pub(crate) fn running_in(&self, window: &str, id: &str) -> Option<Running> {
+        self.running
+            .lock()
+            .expect("running queries mutex poisoned")
+            .get(id)
+            .filter(|running| running.window == window)
+            .cloned()
+    }
+}
+
+/// Una consulta en curso, con el conector donde corre: la ventana puede estar
+/// ya en otra base, y cancelar ahi mataria una sesion ajena.
+#[derive(Clone)]
+pub(crate) struct Running {
+    pub(crate) window: String,
+    pub(crate) connector: Arc<dyn DbConnector>,
+    pub(crate) cancel: Arc<QueryCancel>,
 }
 
 /// Removes a running query from `AppState::running` when it ends, however
@@ -379,12 +454,12 @@ pub(crate) struct RunningQuery<'a> {
 }
 
 impl<'a> RunningQuery<'a> {
-    pub(crate) fn start(state: &'a AppState, id: &str, query: &Arc<QueryCancel>) -> Self {
+    pub(crate) fn start(state: &'a AppState, id: &str, running: Running) -> Self {
         state
             .running
             .lock()
             .expect("running queries mutex poisoned")
-            .insert(id.into(), Arc::clone(query));
+            .insert(id.into(), running);
         Self {
             state,
             id: id.into(),
@@ -402,20 +477,61 @@ impl Drop for RunningQuery<'_> {
     }
 }
 
-/// Runs `f` against the active connection while holding the lock. Only
+/// La conexion para la que se pidio algo. La ventana sola no basta: entre que
+/// se pide y se hace, puede estar en otra base.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    /// `ConnectionEngineContext::connection`: lo que pide el usuario. `None`:
+    /// la ventana no tenia ninguna.
+    Connection(Option<u64>),
+    /// Mas estricto: tampoco vale si cambio el modo de la sesion o se recargo.
+    Generation(u64),
+}
+
+/// Por que no se puede usar la conexion pedida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unavailable {
+    NotConnected,
+    /// La ventana esta en otra.
+    Changed,
+}
+
+impl From<Unavailable> for Message {
+    fn from(reason: Unavailable) -> Self {
+        Message::key(match reason {
+            Unavailable::NotConnected => "noActiveConnection",
+            Unavailable::Changed => "query.connectionChanged",
+        })
+    }
+}
+
+/// El unico camino a la conexion de una ventana: la pedida, o ninguna.
+pub(crate) fn connection_of<'a>(
+    connections: &'a HashMap<String, ActiveConnection>,
+    window: &str,
+    wanted: Wanted,
+) -> Result<&'a ActiveConnection, Unavailable> {
+    let active = connections.get(window).ok_or(Unavailable::NotConnected)?;
+    let same = match wanted {
+        Wanted::Connection(None) => return Err(Unavailable::NotConnected),
+        Wanted::Connection(Some(connection)) => active.context.connection == connection,
+        Wanted::Generation(generation) => active.context.generation == generation,
+    };
+    same.then_some(active).ok_or(Unavailable::Changed)
+}
+
+/// Runs `f` against the wanted connection while holding the lock. Only
 /// for synchronous work (analysis, SQL generation): the catalog is read in
 /// place instead of cloned.
-pub(crate) fn with_active_connection<T>(
+pub(crate) fn with_connection<T>(
     window: &tauri::Window,
     state: &tauri::State<'_, AppState>,
+    wanted: Wanted,
     f: impl FnOnce(&ActiveConnection) -> Result<T, Message>,
 ) -> Result<T, Message> {
     let guard = state
         .connections
         .lock()
         .expect("connections mutex poisoned");
-    let active = guard
-        .get(window.label())
-        .ok_or_else(|| Message::key("noActiveConnection"))?;
-    f(active)
+    f(connection_of(&guard, window.label(), wanted)?)
 }

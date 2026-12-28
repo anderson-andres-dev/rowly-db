@@ -1,7 +1,9 @@
 //! El catalogo de la conexion: tablas para completar, el explorador, los
 //! schemas visibles y la definicion de una tabla.
 
-use crate::state::{ActiveConnection, AppState, DatabaseExplorer};
+use crate::state::{
+    ActiveConnection, AppState, DatabaseExplorer, Wanted, connection_of, with_connection,
+};
 use khipu_driver_core::{Message, SchemaObjects};
 use khipu_engine::catalog::CatalogTable;
 use std::collections::BTreeMap;
@@ -9,16 +11,18 @@ use std::sync::Arc;
 /// Tables and views of every loaded schema, for completion: adding a schema
 /// in the explorer also makes its tables completable.
 #[tauri::command]
-pub fn list_tables(window: tauri::Window, state: tauri::State<'_, AppState>) -> Vec<CatalogTable> {
-    state
-        .connections
-        .lock()
-        .expect("connections mutex poisoned")
-        .get(window.label())
-        .map(|active| active.catalog.tables.clone())
-        .unwrap_or_default()
+pub fn list_tables(
+    connection: Option<u64>,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<CatalogTable>, Message> {
+    with_connection(&window, &state, Wanted::Connection(connection), |active| {
+        Ok(active.catalog.tables.clone())
+    })
 }
 
+/// La conexion que tiene la ventana: de aqui sale la identidad que llevan los
+/// demas pedidos (`context.connection`).
 #[tauri::command]
 pub fn database_explorer(
     window: tauri::Window,
@@ -49,6 +53,7 @@ pub(crate) fn schemas_to_load(
 /// servidor no liste. Si un schema falla, conserva su aviso en `warnings`.
 #[tauri::command]
 pub async fn set_visible_schemas(
+    connection: Option<u64>,
     names: Vec<String>,
     refresh: Option<bool>,
     window: tauri::Window,
@@ -59,9 +64,7 @@ pub async fn set_visible_schemas(
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        let active = guard
-            .get(window.label())
-            .ok_or_else(|| Message::key("noActiveConnection"))?;
+        let active = connection_of(&guard, window.label(), Wanted::Connection(connection))?;
 
         let mut wanted: Vec<String> = names
             .into_iter()
@@ -132,21 +135,15 @@ pub async fn set_visible_schemas(
 
 #[tauri::command]
 pub async fn table_definition(
+    connection: Option<u64>,
     schema: String,
     table: String,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, Message> {
-    let connector = {
-        let guard = state
-            .connections
-            .lock()
-            .expect("connections mutex poisoned");
-        match guard.get(window.label()) {
-            Some(active) => Arc::clone(&active.connector),
-            None => return Err(Message::key("noActiveConnection")),
-        }
-    };
+    let connector = with_connection(&window, &state, Wanted::Connection(connection), |active| {
+        Ok(Arc::clone(&active.connector))
+    })?;
 
     connector
         .table_definition(&schema, &table)

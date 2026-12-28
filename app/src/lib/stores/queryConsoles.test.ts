@@ -60,11 +60,10 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
     const idA = mod.createQueryConsole("profile-a");
     const idB = mod.createQueryConsole("profile-a");
 
-    mod.requireQueryConfirmation(idA, { sql: "DELETE FROM users", statement: "deleteWithoutWhere" });
+    mod.requireQueryConfirmation(idA, { connection: 1, sql: "DELETE FROM users", statement: "deleteWithoutWhere" });
 
     const state = get(mod.queryConsoles);
-    expect(mod.executionForConsole(state, idA).pendingConfirmation).toEqual({
-      sql: "DELETE FROM users",
+    expect(mod.executionForConsole(state, idA).pendingConfirmation).toEqual({ connection: 1, sql: "DELETE FROM users",
       statement: "deleteWithoutWhere",
     });
     expect(mod.executionForConsole(state, idB).pendingConfirmation).toBeNull();
@@ -73,7 +72,7 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
   it("cancelQueryConfirmation elimina el pending sin crear un resultado de error", async () => {
     const mod = await freshQueryConsoles();
     const id = mod.createQueryConsole("profile-a");
-    mod.requireQueryConfirmation(id, { sql: "TRUNCATE users", statement: "truncate" });
+    mod.requireQueryConfirmation(id, { connection: 1, sql: "TRUNCATE users", statement: "truncate" });
 
     mod.cancelQueryConfirmation(id);
 
@@ -85,7 +84,7 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
   it("takeQueryConfirmation devuelve el pending una sola vez y despues null", async () => {
     const mod = await freshQueryConsoles();
     const id = mod.createQueryConsole("profile-a");
-    const pending = { sql: "DROP TABLE users", statement: "dropTable" as const };
+    const pending = { connection: 1, sql: "DROP TABLE users", statement: "dropTable" as const };
     mod.requireQueryConfirmation(id, pending);
 
     expect(mod.takeQueryConfirmation(id)).toEqual(pending);
@@ -97,7 +96,7 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
     const mod = await freshQueryConsoles();
     const id = mod.createQueryConsole("profile-a");
     mod.finishQueryExecution(id, "UPDATE users SET active = false", { type: "command", affectedRows: 1, executionTimeMs: 5 });
-    mod.requireQueryConfirmation(id, { sql: "UPDATE users SET active = false", statement: "updateWithoutWhere" });
+    mod.requireQueryConfirmation(id, { connection: 1, sql: "UPDATE users SET active = false", statement: "updateWithoutWhere" });
 
     mod.updateQueryConsoleSql(id, "UPDATE users SET active = false WHERE id = 1");
 
@@ -110,7 +109,7 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
     const mod = await freshQueryConsoles();
     const idA = mod.createQueryConsole("profile-a");
     mod.createQueryConsole("profile-a");
-    mod.requireQueryConfirmation(idA, { sql: "DELETE FROM users", statement: "deleteWithoutWhere" });
+    mod.requireQueryConfirmation(idA, { connection: 1, sql: "DELETE FROM users", statement: "deleteWithoutWhere" });
 
     mod.closeQueryConsole("profile-a", idA);
 
@@ -142,7 +141,7 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
   it("executionByConsole nunca se escribe en localStorage", async () => {
     const mod = await freshQueryConsoles();
     const id = mod.createQueryConsole("profile-a");
-    mod.requireQueryConfirmation(id, { sql: "DELETE FROM users", statement: "deleteWithoutWhere" });
+    mod.requireQueryConfirmation(id, { connection: 1, sql: "DELETE FROM users", statement: "deleteWithoutWhere" });
     mod.finishQueryExecution(id, "DELETE FROM users", { type: "error", message: "boom" });
 
     mod.flushConsolePersistence();
@@ -182,7 +181,7 @@ describe("queryConsoles: estado de ejecucion por consola", () => {
     mod.finishQueryExecution(id, "TRUNCATE users", { type: "command", affectedRows: 0, executionTimeMs: 1 });
     expect(mod.beginQueryExecution(id)).toBe(true);
 
-    mod.requireQueryConfirmation(id, { sql: "TRUNCATE users", statement: "truncate" });
+    mod.requireQueryConfirmation(id, { connection: 1, sql: "TRUNCATE users", statement: "truncate" });
     expect(mod.beginQueryExecution(id)).toBe(false);
   });
 
@@ -412,8 +411,8 @@ describe("queryConsoles: eliminar un perfil", () => {
     const mod = await freshQueryConsoles();
     const gone = mod.createQueryConsole("profile-a");
     const kept = mod.createQueryConsole("profile-b");
-    mod.requireQueryConfirmation(gone, { sql: "TRUNCATE users", statement: "truncate" });
-    mod.requireQueryConfirmation(kept, { sql: "TRUNCATE users", statement: "truncate" });
+    mod.requireQueryConfirmation(gone, { connection: 1, sql: "TRUNCATE users", statement: "truncate" });
+    mod.requireQueryConfirmation(kept, { connection: 1, sql: "TRUNCATE users", statement: "truncate" });
 
     mod.forgetProfileConsoles("profile-a");
 

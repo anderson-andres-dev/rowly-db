@@ -246,8 +246,8 @@ Each fact has one owner. Where a copy is unavoidable, a test keeps it equal.
 | :--- | :--- |
 | `lib.rs` | Builds the app and registers the commands. Nothing else. |
 | `drivers.rs` | The engine registry of the backend: profile → `Dialect` → driver. |
-| `state.rs` | `AppState`: one `ActiveConnection` per window, with its connector, its shared catalog (`Arc<SchemaCatalog>`, rebuilt only when the schemas change) and the queries that can be cancelled. |
-| `engine_context.rs` | Each connection's engine context, built once on connect: generation, engine, detected server, session mode, effective line and its revision, `schemaEpoch`, vendor support and verification. The frontend gets it read-only. |
+| `state.rs` | `AppState`: one `ActiveConnection` per window, with its connector, its shared catalog (`Arc<SchemaCatalog>`, rebuilt only when the schemas change) and the queries that can be cancelled, each with the connector running it. Every request names its connection (`Wanted`), and `connection_of` refuses it when the window is on another. |
+| `engine_context.rs` | Each connection's engine context, built once on connect: connection (kept when reloading the same database, new on any other), generation, engine, detected server, session mode, effective line and its revision, `schemaEpoch`, vendor support and verification. The frontend gets it read-only. |
 | `support.rs` | Version support packs (SQL_ENGINE §11): signed index and packs, atomic install, removing and disabling, and each engine's active lines. Network only when the user asks. |
 | `commands/` | One file per domain (`query`, `catalog`, `connection`, `files`, `results`). Each command adapts its arguments and calls what already exists; it never repeats the guard, the catalog or the pools. |
 | `services/` | What the commands do, without Tauri: the engine catalog, console texts, `.sql` files, exporting and editing results. |

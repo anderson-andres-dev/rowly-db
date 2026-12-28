@@ -31,6 +31,7 @@ export const TERMINAL_KEY = "terminal:";
 // (#107). La contraseña solo va al entorno de ese proceso; sin ella, el
 // cliente la pide.
 export interface ClientTarget {
+  connection: number | null;
   host: string;
   port: number;
   username: string;
