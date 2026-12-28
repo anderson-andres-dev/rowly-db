@@ -33,7 +33,7 @@ function showTip(anchor) {
   hideTip();
   const wait = Date.now() - lastTip < 500 ? 0 : 450;
   tipTimer = setTimeout(() => {
-    if (!anchor.isConnected || anchor.getAttribute("aria-expanded") === "true" || menu) return;
+    if (!anchor.isConnected || anchor.getAttribute("aria-expanded") === "true" || (menu && !menu.contains(anchor))) return;
     const d = anchor.dataset;
     tip = el(`<div class="tip" role="tooltip"><div><span>${d.tip}</span>${kbd(d.keys)}</div>${d.why ? `<p class="why-off">${d.why}</p>` : ""}</div>`);
     document.body.append(tip);
@@ -81,11 +81,12 @@ function openMenu(anchor, spec, align = "start", point) {
   menu.owner = anchor;
   if (spec.head) menu.append(el(`<header><strong>${spec.head}</strong><span>${spec.meta || ""}</span></header>`));
   for (const group of spec.groups) {
-    const box = el(`<div class="mgroup ${group.tiles ? "tiles" : ""}" role="group"></div>`);
+    const box = el(`<div class="mgroup ${group.tiles ? "tiles" : ""} ${group.cls || ""}" role="group"></div>`);
     if (group.title) box.append(el(`<h5>${group.title}</h5>`));
     for (const it of group.items) {
       const b = el(`<button role="${"current" in it ? "menuitemradio" : "menuitem"}" ${"current" in it ? `aria-checked="${!!it.current}"` : ""}>${it.icon ? `<i class="mi">${it.icon}</i>` : ""}<span class="mt"><span>${it.label}</span>${it.desc ? `<small>${it.desc}</small>` : ""}${it.preview ? `<code>${it.preview}</code>` : ""}</span>${it.action ? `<em>${it.action}</em>` : ""}${it.hint ? `<small class="hint">${it.hint}</small>` : ""}${kbd(it.keys)}${it.current && !group.tiles ? icon("check") : ""}</button>`);
-      b.onclick = (e) => { e.stopPropagation(); closeMenu(); it.run?.(); };
+      if (it.off) { b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-label", it.off); b.dataset.tip = it.off; }
+      b.onclick = (e) => { e.stopPropagation(); if (it.off) return; closeMenu(); it.run?.(); };
       if (!it.side) { box.append(b); continue; }
       const row = el('<div class="mrow"></div>');
       const side = el(`<button role="menuitemcheckbox" class="side" aria-checked="${it.side.on}" aria-label="${it.side.label}" data-tip="${it.side.label}">${it.side.icon}</button>`);

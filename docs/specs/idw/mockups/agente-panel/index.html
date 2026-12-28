@@ -413,12 +413,32 @@
   .soon .agent-tile strong { font-size:11.5px; font-weight:400; }
   .agent.bottom .choose .ready { grid-auto-rows:96px; } .agent.bottom .choose .soon { grid-auto-rows:68px; } .agent.bottom .choose h5 { margin:10px 2px 6px; }
   @media (prefers-reduced-motion:reduce) { .agent .agent-tile { transition:none; } }
+  /* El icono del agente es neutro, como el de ajustes: el fondo dice si esta abierto */
+  .agent-toggle[aria-pressed="true"] svg:not(.logo) { color:var(--text); }
+  /* Menu de agentes */
+  .menu:has(.agents) { width:256px; padding:6px; border-radius:12px; }
+  .menu .agents button { min-height:44px; gap:10px; padding:6px 8px; border-radius:8px; }
+  .menu .agents .mi { width:30px; height:30px; border-radius:8px; background:var(--strip); }
+  .menu .agents .mi .logo { width:18px; height:18px; }
+  .menu .agents button[aria-checked="true"] { background:var(--hover); }
+  .menu .agents .mt > span { font-weight:600; }
+  .menu .agents em { display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 9px; border:0; border-radius:11px; background:var(--strip); color:var(--muted); }
+  .menu .agents em svg { width:12px; height:12px; color:inherit; }
+  .menu .agents button:hover em, .menu .agents button:focus-visible em { color:var(--text); }
+  .menu .later { display:grid; grid-template-columns:repeat(6, 1fr); gap:2px; }
+  .menu .later h5 { grid-column:1 / -1; margin:2px 2px 4px; }
+  .menu .later button { justify-content:center; min-height:34px; padding:0; cursor:default; }
+  .menu .later button:hover { background:none; }
+  .menu .later .mt { display:none; }
+  .menu .later .mi, .menu .later button:hover .mi, .menu .later button:focus-visible .mi { width:18px; height:18px; color:var(--muted); }
+  .menu .later .mi svg.brand { width:17px; height:17px; fill:currentColor; stroke:none; }
 </style>
 
 <div class="demo">
   <div id="sizes"><span>Ventana</span></div>
   <div><button id="many">Muchas pestañas</button></div>
   <div id="asks"><span>Pídele al agente</span></div>
+  <div id="icons"><span>Icono IA</span></div>
   <div><button id="reset">Reiniciar</button></div>
 </div>
 <div id="app"></div>
@@ -530,10 +550,14 @@ function moveMenu(b, where) {
   })) }] }, "end");
 }
 function agentMenu(b) {
-  openMenu(b, { groups: [{ title: "Agente", items: [
-    { icon: LOGOS.claude, label: "Claude Code", current: S.name === "Claude Code", run: () => openAgent("Claude Code") },
-    { icon: LOGOS.codex, label: "Codex", current: S.name === "Codex", action: S.name === "Codex" ? "" : "Iniciar sesión", run: () => openAgent("Codex") },
-  ] }] });
+  const brand = (name) => BRANDS[name].replace("<svg ", '<svg class="brand" ');
+  openMenu(b, { groups: [
+    { cls: "agents", items: [
+      { icon: LOGOS.claude, label: "Claude Code", desc: "Sonnet 5.6", current: S.name === "Claude Code", run: () => openAgent("Claude Code") },
+      { icon: LOGOS.codex, label: "Codex", current: S.name === "Codex", action: S.name === "Codex" ? "" : `${icon("log-in")}Iniciar sesión`, run: () => openAgent("Codex") },
+    ] },
+    { cls: "later", title: "Próximamente", items: SOON.map((name) => ({ icon: brand(name), label: "", off: name })) },
+  ] });
 }
 function terminalMenu(b) {
   const shell = (name, extra = {}) => ({ icon: icon("terminal"), label: name, run: () => openShell(name), ...extra });
@@ -571,7 +595,7 @@ function topbar() {
   const before = (S.tree ? 238 : 0) + (S.agent && dock() === "left" ? S.width + 6 : 0);
   if (before) lead.style.width = before + "px";
   top.append(lead, tabs);
-  const toggle = ib(S.name ? logo(S.name) : icon("sparkles"), S.agent ? "Ocultar el agente" : "Mostrar el agente", () => set({ agent: !S.agent }), `aria-pressed="${S.agent}"`, "push agent-toggle", { keys: "Ctrl+Shift+A",  });
+  const toggle = ib(S.name ? logo(S.name) : icon(aiIcon), S.agent ? "Ocultar el agente" : "Mostrar el agente", () => set({ agent: !S.agent }), `aria-pressed="${S.agent}"`, "push agent-toggle", { keys: "Ctrl+Shift+A",  });
   if (S.busy || (!S.agent && count())) toggle.append(el(`<span class="dot ${S.busy ? "" : "warn"}"></span>`));
   top.append(toggle, ib(icon("settings"), "Ajustes"), ib(icon("minus"), "Minimizar"), ib(icon("square"), "Maximizar"), ib(icon("x"), "Cerrar"));
   return top;
@@ -727,6 +751,7 @@ function pane(height) {
   return p;
 }
 const SOON = ["OpenCode", "Gemini CLI", "DeepSeek", "Kimi", "Qwen Code", "Copilot CLI"];
+let aiIcon = "sparkle";
 function agent(where, size) {
   const a = el(`<aside class="agent ${where}" style="${where === "bottom" ? "height" : "width"}:${size}px" aria-label="Agente"></aside>`);
   const head = el('<div class="ahead" aria-live="polite"></div>');
@@ -790,6 +815,11 @@ for (const [id, text] of [["full", "Completa"], ["half", "Media pantalla"]]) {
   const b = el(`<button data-id="${id}">${text}</button>`);
   b.onclick = () => set({ size: id, dock: null, tree: id === "full" });
   $("#sizes").append(b);
+}
+for (const [id, text] of [["sparkle", "Destello"], ["sparkles", "Destellos"], ["bot-message-square", "Bot"], ["panel-right", "Panel"]]) {
+  const b = el(`<button data-icon="${id}" aria-pressed="${id === aiIcon}">${text}</button>`);
+  b.onclick = () => { aiIcon = id; document.querySelectorAll("#icons button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.icon === id)); set({ name: null }); };
+  $("#icons").append(b);
 }
 $("#many").onclick = () => {
   for (const n of ["pedidos", "productos"]) if (!S.open.includes(n)) S.open.push(n);
