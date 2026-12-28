@@ -44,7 +44,9 @@ El menú de columna tiene cabecera con nombre y tipo, dos botones de orden con r
 
 Los conteos corresponden a las filas cargadas en la página.
 
-El panel tiene dos filas: las pestañas y, debajo, las herramientas del resultado. En la segunda van las acciones fijadas a la izquierda y la paginación (primera, anterior, rango, filas por página, siguiente, última) a la derecha; al revisar cambios, el regreso y la elección entre filas y SQL. El pie es fijo y no tapa datos: a la izquierda la cantidad de filas y a la derecha la selección, los cambios pendientes con deshacer, rehacer y «Revisar», y la codificación.
+El panel tiene dos filas: las pestañas y, debajo, las herramientas del resultado. A la izquierda va lo que encuentra: el campo de búsqueda y los filtros. A la derecha van tres grupos: filas (agregar, eliminar), salida (copiar, con el formato vigente, y exportar) y recarga. El menú «···» lista todas las acciones y permite fijarlas; cada una se coloca en su grupo, en el orden en que se fijó. Si falta ancho, se ocultan primero los rótulos y después el campo se reduce a su icono. Al revisar cambios, la fila muestra el regreso y la elección entre filas y SQL.
+
+El pie es fijo y no tapa datos: a la izquierda la cantidad de filas, al centro la paginación (primera, anterior, rango, filas por página, siguiente, última) y a la derecha la selección, los cambios pendientes con deshacer, rehacer y «Revisar», y la codificación.
 
 La cabecera de columnas es una banda que ocupa todo el ancho. Donde queda contenido fuera de la vista, el borde se desvanece (`scrollFade.ts`): con una máscara en las listas y con velos cortos en la cuadrícula, el editor, la Salida y los reportes. La celda activa se detiene fuera del desvanecido al moverse con el teclado.
 

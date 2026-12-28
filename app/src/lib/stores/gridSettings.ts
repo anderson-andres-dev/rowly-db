@@ -7,11 +7,13 @@ const STORAGE_KEY = "khipu:grid-settings:v2";
 export type GridRowStyle = "plain" | "striped";
 export const GRID_ROW_STYLES: readonly GridRowStyle[] = ["plain", "striped"];
 
-// Acciones de la barra del resultado; las fijadas se ven sin abrir "···", en
-// el orden en que se fijaron.
+// Acciones de la barra del resultado; las fijadas se ven sin abrir "···",
+// cada una en su grupo y en el orden en que se fijaron.
 export const TOOLBAR_ACTIONS = ["reload", "add", "delete", "undo", "redo", "preview", "apply", "pin", "filter", "search", "copy", "export"] as const;
 export type ToolbarAction = (typeof TOOLBAR_ACTIONS)[number];
-const DEFAULT_TOOLBAR: ToolbarAction[] = ["search", "add", "delete", "reload", "copy"];
+const DEFAULT_TOOLBAR: ToolbarAction[] = ["search", "filter", "add", "delete", "copy", "export", "reload"];
+// La barra de fabrica anterior: quien no la cambio pasa a la nueva.
+const PREVIOUS_DEFAULT = "search,add,delete,reload,copy";
 
 export interface GridSettings {
   rowStyle: GridRowStyle;
@@ -23,7 +25,7 @@ function normalizeRowStyle(value: unknown): GridRowStyle {
 }
 
 function normalizeToolbar(value: unknown): ToolbarAction[] {
-  return Array.isArray(value) ? [...new Set(value)].filter((action): action is ToolbarAction => TOOLBAR_ACTIONS.includes(action)) : [...DEFAULT_TOOLBAR];
+  return Array.isArray(value) && value.join() !== PREVIOUS_DEFAULT ? [...new Set(value)].filter((action): action is ToolbarAction => TOOLBAR_ACTIONS.includes(action)) : [...DEFAULT_TOOLBAR];
 }
 
 function loadGridSettings(): GridSettings {

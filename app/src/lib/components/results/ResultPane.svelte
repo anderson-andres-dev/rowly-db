@@ -27,7 +27,7 @@
     Funnel,
     Trash2,
     ArrowLeft,
-    FileOutput,
+    Download,
     Pin,
     PinOff,
     Search,
@@ -897,7 +897,7 @@
     }
     if (tableView && filters) {
       list.push({
-        id: "filter", icon: Filter, label: $t("results.filters.toggle"), badge: filterCount,
+        id: "filter", icon: Filter, label: $t("results.filters.toggle"), text: $t("results.filters.toggle"), badge: filterCount,
         tone: filterError ? "danger" : filterCount > 0 || filtersOpen ? "active" : "default",
         forced: !!filterError || filterCount > 0 || filtersOpen,
         run: toggleFilters,
@@ -905,8 +905,8 @@
     }
     list.push(
       { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
-      { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), popup: true, run: (button) => void openCopyMenu(button) },
-      { id: "export", icon: FileOutput, label: $t("results.export.title"), disabled: isExecuting, run: () => onexport?.() },
+      { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), text: COPY_FORMATS.find((item) => item.id === $copySettings.format)?.label, popup: true, run: (button) => void openCopyMenu(button) },
+      { id: "export", icon: Download, label: $t("results.export.title"), disabled: isExecuting, run: () => onexport?.() },
     );
     return list;
   });
@@ -986,9 +986,8 @@
   {/if}
 {/snippet}
 
-<!-- Las herramientas del resultado: sus acciones y, al otro extremo, las
-     paginas; al revisar cambios, volver y como verlos. Una pestaña fijada es de
-     solo lectura: lo que edita queda deshabilitado. -->
+<!-- Las herramientas del resultado; al revisar cambios, volver y como verlos.
+     Una pestaña fijada es de solo lectura: lo que edita queda deshabilitado. -->
 {#snippet toolbar()}
   <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions onkeydown={leaveReview}>
     {#if reviewing}
@@ -1000,20 +999,6 @@
       </div>
     {:else}
       <div class="tools"><ResultActions {actions} /></div>
-      {#if page && result?.type === "resultSet"}
-        <ResultPager
-          {page}
-          rowCount={result.rows.length}
-          hasMore={result.truncated}
-          {totalRows}
-          {counting}
-          busy={isExecuting}
-          nextShortcut={nextPageShortcut}
-          previousShortcut={previousPageShortcut}
-          {onnavigate}
-          {oncount}
-        />
-      {/if}
     {/if}
   </div>
 {/snippet}
@@ -1245,9 +1230,10 @@
           </div>
         {/if}
       </div>
-      <!-- El pie: cuantas filas a la izquierda; a la derecha, lo seleccionado
-           y los cambios. -->
-      <div class="status-bar">
+      <!-- El pie: cuantas filas a la izquierda, las paginas al centro (grid de
+           tres columnas: no se corren con el texto de los costados) y a la
+           derecha lo seleccionado y los cambios. -->
+      <div class="status-bar" class:pending={pending > 0} class:reviewing>
         <!-- Segun el ancho de la barra (@container, abajo): las columnas y el
              tiempo se van cayendo; las filas quedan siempre. -->
         {#if !reviewing}
@@ -1281,6 +1267,20 @@
             >
           {/if}
         </span>
+        {/if}
+        {#if page && !reviewing}
+          <ResultPager
+            {page}
+            rowCount={result.rows.length}
+            hasMore={result.truncated}
+            {totalRows}
+            {counting}
+            busy={isExecuting}
+            nextShortcut={nextPageShortcut}
+            previousShortcut={previousPageShortcut}
+            {onnavigate}
+            {oncount}
+          />
         {/if}
         <!-- A la derecha: con mas de una celda, cuantas filas y celdas y, si
              hay numeros en columnas numericas, su suma exacta y su promedio,
@@ -1563,12 +1563,12 @@
   }
 
   .status-bar {
-    display: flex;
+    display: grid;
     flex-shrink: 0;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
-    min-height: 1.75rem;
+    min-height: 2.25rem;
     padding: 0 var(--space-3);
     box-sizing: border-box;
     background: var(--surface-content);
@@ -1576,20 +1576,22 @@
     font-size: 0.75rem;
   }
 
-  /* Lo que no cabe se recorta. */
+  /* Siempre en la tercera columna, aunque no haya paginas en el centro. Lo que
+     no cabe se recorta. */
   .status-right {
     display: flex;
+    grid-column: 3;
+    /* Lugar para el anillo de foco, que el recorte cortaria. */
+    margin: -4px;
+    padding: 4px;
     justify-content: flex-end;
-    margin-left: auto;
     align-items: center;
     gap: var(--space-3);
     min-width: 0;
     overflow: hidden;
   }
 
-  /* Con cambios el pie crece lo justo para sus botones. */
   .changes {
-    height: 2.25rem;
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -1672,6 +1674,36 @@
 
     .narrow-only {
       display: inline;
+    }
+  }
+
+  /* Con cambios por revisar, angosto: el conteo cede su lugar y despues
+     deshacer y rehacer, que siguen en "···" y en el teclado. */
+  @container (max-width: 38rem) {
+    .status-bar.pending {
+      grid-template-columns: 0 auto minmax(0, 1fr);
+      column-gap: 0;
+    }
+
+    .pending .stats,
+    .pending .count {
+      display: none;
+    }
+
+    .status-bar.pending :global(.pager) {
+      grid-column: 2;
+    }
+  }
+
+  /* Sin paginas que centrar, todo el ancho es de los cambios. */
+  .status-bar.reviewing {
+    grid-template-columns: 0 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  @container (max-width: 27rem) {
+    .pending .changes :global(.toolbar-button) {
+      display: none;
     }
   }
 

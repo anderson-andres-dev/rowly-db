@@ -3,7 +3,7 @@ import {
   ArrowUpFromLine,
   Copy,
   Eye,
-  FileOutput,
+  Download,
   Filter,
   Minus,
   Pin,
@@ -62,7 +62,7 @@ const OPTICAL_SIZES = new Map<Component<never>, number>([
   [RotateCw, 14.25],
   [Search, 14.25],
   [Copy, 14.25],
-  [FileOutput, 14],
+  [Download, 15],
   [PinOff, 13.75],
   [Filter, 13.75],
 ] as [Component<never>, number][]);

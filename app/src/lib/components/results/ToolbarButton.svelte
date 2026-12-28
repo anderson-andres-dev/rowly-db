@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Component } from "svelte";
+  import { ChevronDown } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
   import { opticalIconSize, TOOLBAR_ICON_STROKE } from "$lib/iconOptics";
@@ -17,6 +18,7 @@
     size,
     onclick,
     popup = false,
+    text = "",
   }: {
     icon: Component<{
       size?: number;
@@ -42,6 +44,8 @@
     // Recibe el boton: un menu se abre junto a el.
     onclick: (button: HTMLElement) => void;
     popup?: boolean;
+    // Junto al icono mientras la barra tiene ancho (--button-text).
+    text?: string;
   } = $props();
 
   const reason = $derived(disabled ? disabledReason : null);
@@ -50,6 +54,7 @@
 <button
   type="button"
   class="toolbar-button"
+  class:with-text={text !== ""}
   class:submit={tone === "submit"}
   class:active={tone === "active"}
   class:danger={tone === "danger"}
@@ -67,6 +72,10 @@
     absoluteStrokeWidth
     aria-hidden="true"
   />
+  {#if text}
+    <span class="text">{text}</span>
+    {#if popup}<ChevronDown size={12} class="chevron" aria-hidden="true" />{/if}
+  {/if}
   {#if badge > 0}
     <!-- {#key}: cada cambio del numero vuelve a montar la burbuja y repite
          su pequeño "pop", asi se nota que el contador cambio. -->
@@ -94,6 +103,30 @@
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease,
       opacity var(--duration-fast) ease;
+  }
+
+  .with-text {
+    width: auto;
+    min-width: 1.75rem;
+    gap: 6px;
+    padding: 0 6px;
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .text {
+    display: var(--button-text, inline);
+    color: var(--text-primary);
+  }
+
+  .with-text :global(.chevron) {
+    margin-left: -2px;
+  }
+
+  .toolbar-button.active .text,
+  .toolbar-button.danger .text {
+    color: inherit;
   }
 
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */

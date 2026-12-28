@@ -19,11 +19,11 @@ describe("estilo de las filas del resultado", () => {
 
 describe("acciones fijadas en la barra del resultado", () => {
   it("cada una queda detras de las que ya estaban, en el orden en que se fijan", () => {
-    expect(get(gridSettings).toolbar).toEqual(["search", "add", "delete", "reload", "copy"]);
+    expect(get(gridSettings).toolbar).toEqual(["search", "filter", "add", "delete", "copy", "export", "reload"]);
     toggleToolbarAction("search");
-    toggleToolbarAction("export");
-    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "reload", "copy", "export"]);
+    toggleToolbarAction("undo");
+    expect(get(gridSettings).toolbar).toEqual(["filter", "add", "delete", "copy", "export", "reload", "undo"]);
     toggleToolbarAction("search");
-    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "reload", "copy", "export", "search"]);
+    expect(get(gridSettings).toolbar).toEqual(["filter", "add", "delete", "copy", "export", "reload", "undo", "search"]);
   });
 });
