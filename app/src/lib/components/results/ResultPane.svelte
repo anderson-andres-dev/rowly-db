@@ -870,30 +870,30 @@
   // lectura: lo que edita queda deshabilitado.
   const actions = $derived.by((): ResultAction[] => {
     const list: ResultAction[] = [
-      { id: "reload", icon: RotateCw, label: $t("results.rerun"), disabled: isExecuting, run: onreload },
-      { id: "add", icon: Plus, label: $t("results.addRow"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
+      { id: "reload", icon: RotateCw, label: $t("results.rerun"), text: $t("results.rerun"), disabled: isExecuting, run: onreload },
+      { id: "add", icon: Plus, label: $t("results.addRow"), text: $t("results.short.add"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
       {
-        id: "delete", icon: Minus, label: $t("results.deleteRows"), shortcut: shortcutKeys("delete-result-rows"),
+        id: "delete", icon: Minus, label: $t("results.deleteRows"), text: $t("results.short.delete"), shortcut: shortcutKeys("delete-result-rows"),
         disabled: !editable || gridSelection === null,
         disabledReason: readOnlyReason ?? (gridSelection === null ? $t("results.actions.noRow") : null),
         run: fromToolbar(deleteSelectedRows),
       },
       {
-        id: "undo", icon: Undo2, label: $t(canRevert || !onrestore ? "results.undo" : "results.undoSaved"), shortcut: shortcutKeys("revert-result-changes"),
+        id: "undo", icon: Undo2, label: $t(canRevert || !onrestore ? "results.undo" : "results.undoSaved"), text: $t("results.short.undo"), shortcut: shortcutKeys("revert-result-changes"),
         disabled: (!canRevert && !(onrestore && pending === 0)) || isExecuting,
-        // Deshacer lo ya guardado no tiene lugar en el pie: se ve aca.
+        // Lo ya guardado solo se deshace desde aca: siempre a la vista.
         forced: !canRevert && pending === 0 && onrestore !== undefined,
         run: fromToolbar(undoOrRestore),
       },
-      { id: "redo", icon: Redo2, label: $t("shortcuts.redo-result-changes.label"), shortcut: shortcutKeys("redo-result-changes"), disabled: !canRedo || isExecuting, run: fromToolbar(() => void redoChanges()) },
-      { id: "preview", icon: Eye, label: pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending }), disabled: pending === 0 || isExecuting, run: () => void openReview() },
-      { id: "apply", icon: ArrowUpFromLine, label: $t("results.applyUnreviewed"), shortcut: shortcutKeys("submit-result-changes"), tone: "submit", disabled: pending === 0 || isExecuting, run: () => onsubmit?.() },
+      { id: "redo", icon: Redo2, label: $t("shortcuts.redo-result-changes.label"), text: $t("results.short.redo"), shortcut: shortcutKeys("redo-result-changes"), disabled: !canRedo || isExecuting, run: fromToolbar(() => void redoChanges()) },
+      { id: "preview", icon: Eye, label: pending === 0 ? $t("results.actions.review") : pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending }), text: $t("results.actions.review"), badge: pending, disabled: pending === 0 || isExecuting, run: () => void openReview() },
+      { id: "apply", icon: ArrowUpFromLine, label: $t("results.applyUnreviewed"), text: $t("results.short.apply"), shortcut: shortcutKeys("submit-result-changes"), tone: "submit", disabled: pending === 0 || isExecuting, run: () => onsubmit?.() },
     ];
     // Una tabla no se fija: se vuelve a abrir desde el explorador.
     if (!tableView) {
-      if (activeResultTab?.pinned) list.push({ id: "pin", icon: PinOff, label: $t("results.unpin"), run: () => onunpin?.() });
-      else if (activeResultTab && activeResultTab.key.includes("#pin")) list.push({ id: "pin", icon: Pin, label: $t("results.pin"), run: () => onrepin?.() });
-      else list.push({ id: "pin", icon: Pin, label: $t("results.pin"), disabled: isExecuting, run: () => onpin?.() });
+      if (activeResultTab?.pinned) list.push({ id: "pin", icon: PinOff, label: $t("results.unpin"), text: $t("results.short.unpin"), run: () => onunpin?.() });
+      else if (activeResultTab && activeResultTab.key.includes("#pin")) list.push({ id: "pin", icon: Pin, label: $t("results.pin"), text: $t("results.short.pin"), run: () => onrepin?.() });
+      else list.push({ id: "pin", icon: Pin, label: $t("results.pin"), text: $t("results.short.pin"), disabled: isExecuting, run: () => onpin?.() });
     }
     if (tableView && filters) {
       list.push({
@@ -904,9 +904,9 @@
       });
     }
     list.push(
-      { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
-      { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), text: COPY_FORMATS.find((item) => item.id === $copySettings.format)?.label, popup: true, run: (button) => void openCopyMenu(button) },
-      { id: "export", icon: Download, label: $t("results.export.title"), disabled: isExecuting, run: () => onexport?.() },
+      { id: "search", icon: Search, label: $t("results.find.label"), text: $t("results.short.search"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
+      { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), text: COPY_FORMATS.find((item) => item.id === $copySettings.format)?.label ?? "", popup: true, run: (button) => void openCopyMenu(button) },
+      { id: "export", icon: Download, label: $t("results.export.title"), text: $t("results.short.export"), disabled: isExecuting, run: () => onexport?.() },
     );
     return list;
   });
@@ -998,7 +998,7 @@
         {/each}
       </div>
     {:else}
-      <div class="tools"><ResultActions {actions} /></div>
+      <ResultActions {actions} />
     {/if}
   </div>
 {/snippet}
@@ -1458,14 +1458,6 @@
     box-sizing: border-box;
     background: var(--surface-content);
     color: var(--text-secondary);
-  }
-
-  .tools {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    align-items: center;
-    gap: 2px;
   }
 
   .result-toolbar .ui-segmented {

@@ -124,13 +124,12 @@
 </div>
 
 <style>
-  /* Ocupa el lugar de su boton en la barra. */
+  /* Crece hacia el espacio libre de la barra: los demas botones no se mueven. */
   .find {
     display: flex;
-    width: 25rem;
-    height: 1.75rem;
+     height: 1.75rem;
     min-width: 0;
-    flex: 0 1 auto;
+    flex: 0 1 25rem;
     align-items: center;
     gap: 1px;
     padding: 0 2px 0 var(--space-2);
@@ -145,7 +144,6 @@
 
   @keyframes find-in {
     from {
-      width: 10rem;
       opacity: 0;
     }
   }
@@ -246,10 +244,6 @@
 
   /* En un panel angosto queda lo esencial. */
   @container (max-width: 44rem) {
-    .find {
-      width: 15rem;
-    }
-
     .options {
       display: none;
     }

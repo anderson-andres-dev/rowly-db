@@ -386,6 +386,7 @@
 
 <dialog
   bind:this={dialogEl}
+  class="ui-frame"
   aria-labelledby="connection-dialog-title"
   onclose={onclose}
   oncancel={handleCancel}
@@ -781,11 +782,6 @@
     max-height: calc(100vh - 2rem);
     padding: 0;
     overflow: visible;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-elevated);
   }
 
   .dialog-header {
@@ -800,7 +796,7 @@
       color-mix(in srgb, var(--identity) 6%, transparent) 55%,
       transparent
     );
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border-radius: calc(var(--card-radius) + var(--frame-gap) - 1px) calc(var(--card-radius) + var(--frame-gap) - 1px) 0 0;
   }
 
   .dialog-title {
@@ -845,7 +841,7 @@
     place-items: center;
     border-radius: 50%;
     background: var(--surface-elevated);
-    box-shadow: 0 0 0 2px var(--surface);
+    box-shadow: 0 0 0 2px var(--frame);
   }
 
   .close {
@@ -891,17 +887,17 @@
   .form-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--frame-gap);
     overflow-y: auto;
-    padding: var(--space-3) var(--space-3);
+    padding: 0 var(--frame-gap);
   }
 
-  /* Que es, a donde va y con que se entra: un bloque cada uno, los mismos de
-     Ajustes. */
+  /* Que es, a donde va y con que se entra: un panel cada uno, como en Ajustes
+     y en el area de trabajo. */
   .section {
     padding: var(--space-4);
-    border-radius: var(--radius-md);
-    background: var(--set-row-background, var(--surface-elevated));
+    border-radius: var(--card-radius);
+    background: var(--surface-content);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -1220,9 +1216,6 @@
     justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
-    border-top: 1px solid var(--border);
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--surface-elevated);
   }
 
   .test-area {

@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 199,
-    "tests": 1968,
+    "files": 200,
+    "tests": 1970,
     "ignored": 42,
     "byDecision": {
-      "keep": 199,
+      "keep": 200,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 191,
+      "pr": 192,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2685,6 +2685,26 @@
         "vitest"
       ],
       "durationMs": 7
+    },
+    {
+      "path": "app/src/lib/results/toolbarFit.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/toolbarFit.ts",
+      "property": "Al faltar ancho, la barra del resultado pierde primero los nombres y despues pasa acciones al menu; lo encendido y el campo de buscar siguen a la vista",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "results/toolbarFit"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 2
     },
     {
       "path": "app/src/lib/scrollFade.dom.test.ts",

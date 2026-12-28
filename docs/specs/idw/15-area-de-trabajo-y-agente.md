@@ -30,9 +30,9 @@ La disposición se inspira en DataGrip 2026 (superficies separadas y árbol con 
 
 ### Acciones
 
-A la vista quedan agregar fila, eliminar fila, buscar y «Copiar como». El menú `···` contiene todas, incluidas recargar y exportar, cada una con una chincheta para mostrarla en la barra. La elección persiste entre sesiones.
+Todas las acciones están a la vista, en bloques sólidos separados como las tarjetas. A la izquierda va lo que cambia las filas: agregar y eliminar, deshacer y rehacer, revisar y aplicar. A la derecha, buscar y filtros, copiar (con el formato vigente) y exportar, fijar y volver a ejecutar. Cada botón lleva su nombre si hay ancho. Al faltar, se retiran primero los nombres y después las acciones menos usadas, que pasan al menú `···`; el menú solo existe en ese caso. El cálculo está en `results/toolbarFit.ts`.
 
-La búsqueda se abre dentro de la barra, sin mover los datos, y resalta las coincidencias.
+La búsqueda no ocupa sitio hasta usarla: se abre dentro de la barra, hacia el espacio libre, y resalta las coincidencias.
 
 ### Aspecto
 
@@ -44,7 +44,7 @@ El menú de columna reúne en la cabecera el nombre, el tipo y dos iconos de ord
 
 Los conteos corresponden a las filas cargadas en la página.
 
-El panel tiene dos filas: las pestañas y, debajo, las herramientas del resultado. A la izquierda va lo que encuentra: el campo de búsqueda y los filtros. A la derecha van tres grupos: filas (agregar, eliminar), salida (copiar, con el formato vigente, y exportar) y recarga. El menú «···» lista todas las acciones y permite fijarlas; cada una se coloca en su grupo, en el orden en que se fijó. Si falta ancho, se ocultan primero los rótulos y después el campo se reduce a su icono. Al revisar cambios, la fila muestra el regreso y la elección entre filas y SQL.
+El panel tiene dos filas: las pestañas y las acciones del resultado. Al revisar cambios, la segunda muestra el regreso y la elección entre filas y SQL.
 
 El pie es fijo y no tapa datos: a la izquierda la cantidad de filas, al centro la paginación (primera, anterior, rango, filas por página, siguiente, última) y a la derecha la selección, los cambios pendientes con deshacer, rehacer y «Revisar», y la codificación.
 
@@ -117,6 +117,8 @@ No se añaden textos que expliquen lo evidente; la interfaz comunica con estados
 En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un control apagado, el motivo. Los menús son de una línea por opción. Todos comparten una base (`.ui-menu` en `styles/controls.css`): icono a la izquierda, nombre, dato o atajo a la derecha y marca de la opción elegida al final; cabecera y separadores ocupan todo el ancho. Un valor propio se escribe en la última fila y se aplica con `Enter`. En el menú de filas por página, la chincheta fija el tamaño predeterminado. Flechas, `Inicio`, `Fin` y `Esc` operan los menús. Animación de 150 ms, nula con movimiento reducido.
 
 El formulario de conexión encabeza con las iniciales, el color, el motor, el entorno y la dirección, actualizados al editar. Los campos se agrupan en identidad, servidor y acceso.
+
+Ajustes y el formulario de conexión se construyen como el área de trabajo: un marco (`.ui-frame`) y paneles sólidos (`.ui-panel`, `.set-group`) con `--frame-gap` y `--card-radius`. En Ajustes, un panel de cada sección toma el alto restante: tabla de ejemplo en General, temas en miniatura en Apariencia, vista previa del formato en Editor SQL y versiones en Actualizaciones. Atajos muestra un grupo a la vez en dos columnas; la búsqueda abarca todos los grupos.
 
 En Ajustes, una elección entre pocas opciones usa el control segmentado, y el formato del editor se muestra con una vista previa que aplica el formateador real y marca el ancho de línea.
 

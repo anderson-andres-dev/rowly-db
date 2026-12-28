@@ -37,13 +37,11 @@
 </figure>
 
 <style>
-  /* Alto fijo: las filas de abajo no se mueven al probar un ajuste. */
+  /* El alto lo da el panel: probar un ajuste no mueve las filas. */
   .preview {
-    height: 12.5rem;
-    margin: 0 0 var(--space-3);
+    height: 100%;
+    margin: 0;
     overflow: auto;
-    border-radius: var(--radius-md);
-    background: var(--surface-content);
   }
 
   .sheet {

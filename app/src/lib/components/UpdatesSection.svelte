@@ -3,7 +3,7 @@
   import { tooltip } from "$lib/tooltip";
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { ArrowDownToLine, ChevronRight, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
+  import { ArrowDownToLine, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { locale, t, type MessageKey } from "$lib/i18n";
   import {
@@ -24,9 +24,6 @@
 
   let pendingRollback = $state<ReleaseInfo | null>(null);
   let openNotes = $state<string | null>(null);
-  // Las versiones anteriores a la instalada, plegadas: son las que casi
-  // nunca se buscan y alargaban la seccion sin fin.
-  let showOlder = $state(false);
 
   onMount(() => {
     void checkForUpdates({ automatic: true });
@@ -38,8 +35,6 @@
   // siendo la vieja, asi que la lista todavia la muestra como "nueva".
   // Mientras tanto no se ofrece instalar nada: primero reiniciar.
   const pendingRestart = $derived($installState.phase === "done" ? $installState : null);
-  const mainReleases = $derived($visibleReleases.filter((release) => release.relation !== "older"));
-  const olderReleases = $derived($visibleReleases.filter((release) => release.relation === "older"));
   const checkErrorText = $derived.by(() => {
     if (!$releasesError) return "";
     const message = $t(`updates.error.${$releasesError}` as MessageKey);
@@ -155,8 +150,7 @@
 {/snippet}
 
 <!-- Mismo lenguaje que el resto de Ajustes (styles/controls.css): la version
-     instalada arriba, las publicadas en una lista de filas y las
-     preferencias al final. -->
+     instalada arriba, las preferencias y las publicadas. -->
 <div class="updates">
   <!-- Arriba, lo justo: la version instalada, si hay otra y la accion que
        toca (reiniciar, actualizar o buscar). -->
@@ -182,11 +176,6 @@
         {/if}
       </div>
       <div class="summary-actions">
-        {#if $releasesError}
-          <span class="check-error" role="img" aria-label={checkErrorText} title={checkErrorText}>
-            <CircleAlert size={15} aria-hidden="true" />
-          </span>
-        {/if}
         {#if pendingRestart}
           <button class="action-button primary small" type="button" onclick={restartApp}>
             <RotateCcw size={13} aria-hidden="true" />
@@ -226,41 +215,7 @@
     </div>
   </div>
 
-  {#if $releases && $visibleReleases.length === 0 && !$releasesError}
-    <p class="notice">{$t("updates.empty")}</p>
-  {:else if $releases && $visibleReleases.length > 0}
-    <h3 class="set-caption">{$t("updates.table.version")}</h3>
-    <div class="set-group">
-      {#each mainReleases as release (release.tag)}
-        {@render releaseRow(release)}
-      {/each}
-    </div>
-    {#if olderReleases.length > 0}
-      <button
-        class="older-toggle"
-        type="button"
-        aria-expanded={showOlder}
-        aria-controls="older-releases"
-        onclick={() => (showOlder = !showOlder)}
-      >
-        <ChevronRight size={13} aria-hidden="true" class="chevron" />
-        {$t("updates.older", { count: olderReleases.length })}
-      </button>
-      {#if showOlder}
-        <div
-          id="older-releases"
-          class="set-group older-list"
-          use:scrollFade
-        >
-          {#each olderReleases as release (release.tag)}
-            {@render releaseRow(release)}
-          {/each}
-        </div>
-      {/if}
-    {/if}
-  {/if}
-
-  <div class="set-group prefs">
+  <div class="set-group">
     <div class="set-row" data-setting="check-updates-on-start">
       <span class="set-label" id="auto-check-label">{$t("updates.autoCheck")}</span>
       <button
@@ -288,6 +243,26 @@
       </button>
     </div>
   </div>
+
+  <!-- Las publicadas, en el panel que toma el alto que sobra. -->
+  <div class="set-group versions">
+    <h2 class="set-caption">{$t("updates.table.version")}</h2>
+    <div class="version-list" use:scrollFade>
+      {#if $releasesError}
+        <p class="note failed" role="alert">
+          <CircleAlert size={14} aria-hidden="true" />
+          {checkErrorText}
+        </p>
+      {:else if !$releases}
+        <p class="note">{$checking ? $t("updates.checking") : ""}</p>
+      {:else if $visibleReleases.length === 0}
+        <p class="note">{$t("updates.empty")}</p>
+      {/if}
+      {#each $visibleReleases as release (release.tag)}
+        {@render releaseRow(release)}
+      {/each}
+    </div>
+  </div>
 </div>
 
 {#if pendingRollback}
@@ -308,15 +283,21 @@
 <style>
   .updates {
     display: flex;
+    min-height: 0;
+    flex: 1 0 0;
     flex-direction: column;
+    gap: var(--frame-gap);
   }
 
-  .set-caption {
-    margin-top: var(--space-6);
+  .versions {
+    min-height: 9rem;
+    flex: 1 0 0;
   }
 
-  .prefs {
-    margin-top: var(--space-6);
+  .version-list {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
   }
 
   .summary-version {
@@ -360,35 +341,29 @@
     font-weight: 500;
   }
 
-  .notice {
-    margin: var(--space-3) 0 0 var(--space-1);
+  .note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
     color: var(--text-secondary);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
   }
 
-  .check-error {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--danger) 10%, transparent);
+  .note.failed {
     color: var(--danger);
-    cursor: help;
   }
 
   /* Una version por fila; lo que se despliega (notas, progreso, aviso)
      ocupa el ancho completo debajo. */
   .release {
     flex-wrap: wrap;
-    min-height: 2.75rem;
     row-gap: var(--space-2);
   }
 
   .release.current {
-    background: color-mix(in srgb, var(--set-row-background, var(--surface-elevated)) 92%, var(--accent));
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
 
   .release-main {
@@ -499,49 +474,6 @@
     height: 100%;
     background: var(--accent);
     transition: width var(--duration-fast);
-  }
-
-  /* Las versiones anteriores, plegadas bajo la lista. */
-  .older-toggle {
-    display: inline-flex;
-    align-self: flex-start;
-    align-items: center;
-    gap: var(--space-1);
-    margin-top: var(--space-3);
-    padding: 2px var(--space-1);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .older-toggle:hover {
-    color: var(--text-primary);
-  }
-
-  .older-toggle:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
-
-  .older-toggle :global(.chevron) {
-    transition: transform var(--duration-fast) ease;
-  }
-
-  .older-toggle[aria-expanded="true"] :global(.chevron) {
-    transform: rotate(90deg);
-  }
-
-  /* Con scroll propio y el borde que sigue desvanecido: se ve que hay mas
-     sin que la seccion entera se alargue. */
-  .older-list {
-    max-height: 16rem;
-    margin-top: var(--space-2);
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .row-error {

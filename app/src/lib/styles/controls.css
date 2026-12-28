@@ -14,45 +14,44 @@
  *   </div>
  */
 
+/* --- Paneles --------------------------------------------------------------- */
+
+/* Una ventana hecha como el area de trabajo: el marco, y sobre el los paneles
+   solidos con el mismo espacio y las mismas esquinas. */
+.ui-frame {
+  border: 1px solid var(--border);
+  border-radius: calc(var(--card-radius) + var(--frame-gap));
+  background: var(--frame);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-elevated);
+}
+
+.ui-panel {
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--card-radius);
+  background: var(--surface-content);
+}
+
 /* --- Grupo de filas ------------------------------------------------------ */
 
+/* Un grupo es un panel: sus filas no llevan fondo ni lineas. */
 .set-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-
-/* Las esquinas se redondean en las filas y no con overflow en el grupo: un
-   desplegable dentro de una fila tiene que poder salir del grupo. */
-.set-group > :first-child {
-  border-top-left-radius: var(--radius-md);
-  border-top-right-radius: var(--radius-md);
-}
-
-.set-group > :last-child {
-  border-bottom-left-radius: var(--radius-md);
-  border-bottom-right-radius: var(--radius-md);
+  padding: var(--space-1) 0;
+  border-radius: var(--card-radius);
+  background: var(--surface-content);
 }
 
 .set-row {
   display: flex;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-5);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-1) var(--space-4);
   box-sizing: border-box;
-  background: var(--set-row-background, var(--surface-elevated));
-}
-
-/* En oscuro, las cajas casi del color del panel: mas claras sacaban la
-   vista de lo oscuro. Las filas de un grupo se juntan sin separacion. */
-:root[data-scheme="dark"] {
-  --set-row-background: color-mix(in srgb, var(--text-primary) 3.5%, var(--surface));
-}
-
-:root[data-scheme="dark"] .set-group {
-  gap: 0;
 }
 
 .set-text {
@@ -74,11 +73,13 @@
   line-height: 1.4;
 }
 
+/* Titulo de un panel, como el del explorador. */
 .set-caption {
-  margin: 0 0 var(--space-2) var(--space-1);
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  font-weight: 500;
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 /* --- Superficie de los controles ------------------------------------------- */

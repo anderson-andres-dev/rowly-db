@@ -29,13 +29,13 @@
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div class="ui-segmented" role="radiogroup" aria-label={label} onkeydown={onKeydown}>
-  {#each options as option (option.value)}
+  {#each options as option, index (option.value)}
     {@const Icon = option.icon}
     <button
       type="button"
       role="radio"
       aria-checked={option.value === value}
-      tabindex={option.value === value ? 0 : -1}
+      tabindex={option.value === value || (index === 0 && !options.some((other) => other.value === value)) ? 0 : -1}
       onclick={() => onchange(option.value)}
     >
       {#if Icon}<Icon size={14} />{/if}
