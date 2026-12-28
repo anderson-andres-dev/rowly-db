@@ -36,8 +36,7 @@ export default defineMessages({
     "tls.unencrypted": "Sin cifrar",
     "tls.unknown": "TLS: desconocido",
     "unencrypted.label": "Conexión sin cifrar",
-    "unencrypted.fellBack":
-      "Conexión sin cifrar: el servidor ofrece TLS con un cifrado que Rowly DB no admite. Usa SSL «Requerido» en la conexión para que falle en vez de conectar así.",
+    "unencrypted.fellBack": "Sin cifrado. Cifrado TLS del servidor no compatible.",
     "unencrypted.noTls": "Conexión sin cifrar: el servidor no tiene TLS habilitado.",
     "databases.pick": "Cambiar de base de datos",
     "databases.menu": "Bases de datos",
@@ -82,8 +81,7 @@ export default defineMessages({
     "tls.unencrypted": "Unencrypted",
     "tls.unknown": "TLS: unknown",
     "unencrypted.label": "Unencrypted connection",
-    "unencrypted.fellBack":
-      "Unencrypted connection: the server offers TLS with a cipher Rowly DB doesn’t support. Set SSL to “Required” on the connection so it fails instead of connecting this way.",
+    "unencrypted.fellBack": "Not encrypted. Unsupported server TLS cipher.",
     "unencrypted.noTls": "Unencrypted connection: the server doesn’t have TLS enabled.",
     "databases.pick": "Switch database",
     "databases.menu": "Databases",
@@ -128,8 +126,7 @@ export default defineMessages({
     "tls.unencrypted": "Sem criptografia",
     "tls.unknown": "TLS: desconhecido",
     "unencrypted.label": "Conexão sem criptografia",
-    "unencrypted.fellBack":
-      "Conexão sem criptografia: o servidor oferece TLS com uma cifra que o Rowly DB não suporta. Use SSL “Obrigatório” na conexão para que ela falhe em vez de conectar assim.",
+    "unencrypted.fellBack": "Sem criptografia. Cifra TLS do servidor não suportada.",
     "unencrypted.noTls": "Conexão sem criptografia: o servidor não tem TLS habilitado.",
     "databases.pick": "Trocar de banco de dados",
     "databases.menu": "Bancos de dados",
@@ -174,8 +171,7 @@ export default defineMessages({
     "tls.unencrypted": "Non chiffrée",
     "tls.unknown": "TLS : inconnu",
     "unencrypted.label": "Connexion non chiffrée",
-    "unencrypted.fellBack":
-      "Connexion non chiffrée : le serveur propose TLS avec un chiffrement que Rowly DB ne prend pas en charge. Choisissez SSL « Requis » dans la connexion pour qu’elle échoue au lieu de se connecter ainsi.",
+    "unencrypted.fellBack": "Sans chiffrement. Chiffrement TLS du serveur non pris en charge.",
     "unencrypted.noTls": "Connexion non chiffrée : TLS n’est pas activé sur le serveur.",
     "databases.pick": "Changer de base de données",
     "databases.menu": "Bases de données",
@@ -220,8 +216,7 @@ export default defineMessages({
     "tls.unencrypted": "Unverschlüsselt",
     "tls.unknown": "TLS: unbekannt",
     "unencrypted.label": "Unverschlüsselte Verbindung",
-    "unencrypted.fellBack":
-      "Unverschlüsselte Verbindung: Der Server bietet TLS mit einer Verschlüsselung an, die Rowly DB nicht unterstützt. Stell SSL in der Verbindung auf „Erforderlich“, damit sie fehlschlägt, statt so zu verbinden.",
+    "unencrypted.fellBack": "Unverschlüsselt. TLS-Verschlüsselung des Servers nicht unterstützt.",
     "unencrypted.noTls": "Unverschlüsselte Verbindung: Auf dem Server ist TLS nicht aktiviert.",
     "databases.pick": "Datenbank wechseln",
     "databases.menu": "Datenbanken",

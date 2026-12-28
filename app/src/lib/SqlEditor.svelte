@@ -676,8 +676,10 @@
 {/if}
 
 <style>
+  /* Los paneles de CodeMirror (z-index 300) quedan bajo el historial y los menus. */
   .editor-frame {
     position: relative;
+    isolation: isolate;
     height: 100%;
   }
 

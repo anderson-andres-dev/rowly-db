@@ -5,7 +5,7 @@ import backend from "$lib/i18n/messages/backend";
 describe("backendText", () => {
   it("traduce los mensajes de la app y deja tal cual los de la base", () => {
     expect(backendText({ key: "edit.noPrimaryKey", params: { table: "pedidos" } })).toBe(
-      "La tabla pedidos no tiene clave primaria: no hay forma segura de identificar cada fila.",
+      "La tabla pedidos no tiene clave primaria.",
     );
     expect(backendText("Unknown column 'x' in 'field list'")).toBe("Unknown column 'x' in 'field list'");
     expect(backendText({ key: "algo.nuevo" })).toBe("algo.nuevo");

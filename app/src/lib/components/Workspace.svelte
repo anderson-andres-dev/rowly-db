@@ -698,7 +698,9 @@
       "new-query-console": whenIdle(() => {
         tabMenu = null;
         renamingId = null;
-        createQueryConsole(profileId);
+        const id = createQueryConsole(profileId);
+        // El cursor en la consola nueva, aunque el foco estuviera en la terminal.
+        void tick().then(() => focusTab(id));
       }),
       "rename-query-console": whenIdle(() => {
         const item = activeConsole;

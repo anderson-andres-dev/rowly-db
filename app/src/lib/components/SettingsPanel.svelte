@@ -804,8 +804,13 @@
     margin-top: var(--space-6);
   }
 
+  /* El buscador queda a la vista al bajar por la lista. */
   .shortcut-search {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     width: 100%;
+    background: var(--surface);
   }
 
   /* --- Atajos -------------------------------------------------------------- */
