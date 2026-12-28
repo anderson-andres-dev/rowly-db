@@ -433,30 +433,39 @@
     overflow: clip;
   }
 
+  /* Dividido, cada hoja es una tarjeta: la separa el marco, no una linea. */
+  .mosaic:has(.tile ~ .tile) .tile {
+    background: var(--surface);
+  }
+
+  .mosaic:has(.tile ~ .tile) .tile > :global(*) {
+    overflow: hidden;
+    border-radius: var(--card-radius);
+    background: var(--surface-content);
+  }
+
   .tile.edge-left {
-    border-left: 1px solid var(--border);
+    border-left: var(--frame-gap) solid var(--surface);
   }
 
   .tile.edge-top {
-    border-top: 1px solid var(--border);
+    border-top: var(--frame-gap) solid var(--surface);
   }
 
-  /* Divisor entre hojas: franja de 6px para agarrar, sin pintar (la linea
-     es el borde de la hoja). Al pasar el mouse o arrastrar, la linea se
-     marca en gris, no en acento; el acento de foco solo con el teclado. */
+  /* Divisor entre hojas: la franja del marco, para agarrar, sin pintar. Al
+     pasar el mouse o arrastrar, se marca en gris, no en acento; el acento de
+     foco solo con el teclado. */
   .tile-divider {
     position: absolute;
     z-index: 3;
-    height: 6px;
-    transform: translateY(-3px);
+    height: var(--frame-gap);
     cursor: row-resize;
     touch-action: none;
   }
 
   .tile-divider.vertical {
-    width: 6px;
+    width: var(--frame-gap);
     height: auto;
-    transform: translateX(-3px);
     cursor: col-resize;
   }
 

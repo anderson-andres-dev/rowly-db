@@ -1207,6 +1207,7 @@
           "app/src/lib/reorder.ts",
           "app/src/lib/dragGhost.ts",
           "app/src/lib/tabScroll.ts",
+          "app/src/lib/titleBar.ts",
           "app/src/lib/sessionMount.ts",
           "app/src/lib/settleTransitions.ts"
         ],

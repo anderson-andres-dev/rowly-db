@@ -1345,8 +1345,7 @@
     min-height: 2.5rem;
     padding: 0 var(--space-2);
     box-sizing: border-box;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--surface-content);
     /* Si aun compacta no cabe, se desplaza: nunca pierde botones. */
     overflow-x: auto;
     scrollbar-width: none;
@@ -1585,8 +1584,8 @@
     min-height: 2.5rem;
     padding: var(--space-1) var(--space-3);
     box-sizing: border-box;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
+    border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    background: var(--surface-content);
     color: var(--text-secondary);
     font-size: 0.75rem;
   }

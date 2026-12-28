@@ -80,6 +80,10 @@
   --scrollbar-thumb-hover: var(--palette-scrollbar-thumb-hover);
   --topbar-background: var(--palette-topbar-background);
 
+  /* Superficies del area de trabajo: tarjetas sobre el marco */
+  --frame-gap: 6px;
+  --card-radius: 10px;
+
   /* Espaciado — base 4px */
   --space-1: 4px;
   --space-2: 8px;

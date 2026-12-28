@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { titleBarSlot } from "$lib/titleBar";
   import { tooltip } from "$lib/tooltip";
   import { onMount, onDestroy, tick } from "svelte";
   import { onePerFrame } from "$lib/onePerFrame";
@@ -422,6 +423,8 @@
       </span>
     {/if}
     {#if $connection.connected}
+      <!-- Tan ancho como el explorador: las pestañas empiezan donde el editor. -->
+      <div class="topbar-lead" style:min-width={$sidebarCollapsed ? undefined : `calc(${liveSidebarWidth}px - var(--space-3))`}>
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
       {#if $sidebarCollapsed}
@@ -455,6 +458,8 @@
           disabled={$connection.connecting}
         />
       </div>
+      </div>
+      <div class="topbar-tabs" use:titleBarSlot></div>
     {/if}
     <div class="drag-region" data-tauri-drag-region></div>
     <button
@@ -651,7 +656,6 @@
     box-sizing: border-box;
     gap: var(--space-3);
     padding: var(--space-1) var(--space-3);
-    border-bottom: 1px solid var(--border);
     background: var(--topbar-background);
   }
 
@@ -664,6 +668,24 @@
        tres se nota donde termina el degradado. */
   /* Marca en el topbar de inicio: el pajaro y "Rowly" con peso, "DB" en
      tono secundario, mas chico y espaciado, como una etiqueta. */
+  .topbar-lead {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  /* Las pestañas de consola ocupan lo que necesitan; el resto de la barra
+     sigue arrastrando la ventana. */
+  .topbar-tabs {
+    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
+    align-self: flex-end;
+    margin-bottom: calc(-1 * var(--space-1));
+  }
+
   .topbar-brand {
     position: relative;
     display: inline-flex;
@@ -745,6 +767,7 @@
   }
 
   .drag-region {
+    min-width: 3rem;
     align-self: stretch;
     flex: 1;
   }
@@ -835,10 +858,7 @@
     overflow: hidden;
     min-width: 0;
     min-height: 0;
-    border-right: 1px solid transparent;
-    transition:
-      width var(--sidebar-duration) cubic-bezier(0.22, 1, 0.36, 1),
-      border-color var(--sidebar-duration) ease;
+    transition: width var(--sidebar-duration) cubic-bezier(0.22, 1, 0.36, 1);
     --sidebar-duration: calc(var(--duration-fast) * 1.6);
   }
 
@@ -848,18 +868,20 @@
 
   .shell.with-sidebar .sidebar {
     width: var(--sidebar-width);
-    border-right-color: var(--border);
   }
 
   .shell.with-sidebar .sidebar.collapsed {
     width: 0;
-    border-right-color: transparent;
   }
 
   .sidebar-content {
     display: flex;
-    height: 100%;
+    height: calc(100% - var(--frame-gap));
+    margin-left: var(--frame-gap);
+    overflow: hidden;
     flex-direction: column;
+    border-radius: var(--card-radius);
+    background: var(--surface-content);
   }
 
   .schema-pane {
@@ -981,6 +1003,7 @@
      sidebar un cuadro tarde al animar su ancho (el arbol tiene su propia
      capa por el scroll), lo que asoma queda debajo de la consola. */
   .main {
+    padding: 0 var(--frame-gap) var(--frame-gap);
     position: relative;
     grid-area: main;
     overflow: hidden;
