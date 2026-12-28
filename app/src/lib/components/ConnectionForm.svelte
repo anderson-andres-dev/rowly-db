@@ -392,7 +392,7 @@
       <h1 id="connection-dialog-title">
         {profile ? profile.name : $t("connections.newConnection")}
       </h1>
-      <p>{driverDefinition.name}{group ? ` · ${group}` : ""}</p>
+      <p>{driverDefinition.name}{group ? `, ${group}` : ""}</p>
     </div>
     <button class="close" type="button" aria-label={$t("common.close")} onclick={requestClose} disabled={busy}>
       <X size={16} aria-hidden="true" />

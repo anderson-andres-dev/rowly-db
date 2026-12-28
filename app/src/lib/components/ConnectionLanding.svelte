@@ -208,7 +208,7 @@
                         {/if}
                       </span>
                       <span class="meta">
-                        {driver.name}<span class="sep">·</span>{profile.database || $t("connections.form.databaseAll")}@{shortEndpoint(profile)}
+                        {driver.name}, {profile.database || $t("connections.form.databaseAll")}@{shortEndpoint(profile)}
                       </span>
                     </span>
                   </button>
@@ -601,11 +601,6 @@
     font-size: 0.8rem;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .sep {
-    margin: 0 5px;
-    opacity: 0.6;
   }
 
   /* Las acciones aparecen al pasar el mouse o al llegar a ellas con Tab,

@@ -216,8 +216,8 @@
 
   .hints {
     display: flex;
-    justify-content: flex-end;
-    gap: var(--space-4);
+    flex-direction: column;
+    gap: var(--space-1);
     padding: 0 var(--space-1);
     color: var(--text-secondary);
     font-size: 0.6875rem;

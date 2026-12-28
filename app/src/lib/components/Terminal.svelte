@@ -325,7 +325,7 @@
                     onblur={() => finishRename(true)} />
                 {:else}
                   <button type="button" role="tab" class="tab-select" aria-selected={session.key === layout.selected[group]}
-                    use:tooltip={session.info?.shell ? `${session.info.shell} · ${session.info.cwd}` : session.label}
+                    use:tooltip={session.info?.shell ? `${session.info.shell}\n${session.info.cwd}` : session.label}
                     onclick={() => select(session.key)} ondblclick={() => startRename(session)}
                     onkeydown={(event) => event.key === "F2" && startRename(session)}>
                     {#if "agent" in session.task}<Bot size={12} aria-hidden="true" />{:else}<span class="prompt" aria-hidden="true">&gt;_</span>{/if}<span>{session.label}</span>

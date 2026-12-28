@@ -2,7 +2,7 @@
   import { locale, t } from "$lib/i18n";
   import { measure, type Dataset } from "$lib/report/data";
   import type { FiguresNode, Measure, MetricNode } from "$lib/report/schema";
-  import { formatNumber, labelUnit, valueUnit, variation } from "$lib/report/labels";
+  import { exactNumber, formatNumber, labelUnit, valueUnit, variation } from "$lib/report/labels";
 
   // La cifra protagonista o las menores, cada una con su variacion.
   let { node, data, previous, label, rowsLabel, month }: {
@@ -18,7 +18,10 @@
 
   const show = (item: Measure) => {
     const value = measure(data[item.dataset], item);
-    return value === null ? "–" : valueUnit(formatNumber(value, $locale), item.unit);
+    if (value === null) return "–";
+    // Un importe con centavos no se redondea en la cifra protagonista.
+    const cents = node.type === "metric" && !Number.isInteger(value);
+    return valueUnit(cents ? exactNumber(value, $locale) : formatNumber(value, $locale), item.unit);
   };
   function changeOf(item: Measure) {
     const [now, before] = [data[item.dataset], previous[item.dataset]];

@@ -317,7 +317,7 @@
   {/if}
 
   <footer data-dialog-actions>
-    <button type="button" class="action-button secondary" bind:this={cancelButton} disabled={applying} onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button secondary" bind:this={cancelButton} disabled={applying} onclick={close}>{$t(proposal ? "agent.proposal.back" : "common.cancel")}</button>
     <button
       type="button"
       class="action-button {production || changes.deletes.length > 0 ? 'danger' : 'primary'}"

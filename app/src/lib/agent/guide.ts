@@ -21,6 +21,8 @@ export function appGuide() {
     shortcuts: "Settings, Shortcuts. open_settings opens it.",
     backup: "Rowly DB makes no backups. Before a large delete suggest exporting those rows.",
     numbersAndDates: "24,99 and 1.250,50 are understood, and 31/12/2026, «hoy» and «ahora». The day and month of 05/06/2026 are not told apart: write 2026-06-05.",
+    newConnection: `The agent cannot open the connection form. It is on the Connections screen: ${button(text("connections.newConnection"))}. The connection switcher only lists saved ones.`,
+    compare: "When comparing periods, name each period in the labels, including every row of figures.",
     whyNotEditable: "Rows can be edited when the query reads one table with its primary key. With a join, or without a key, open the table itself with open_table.",
   };
 }

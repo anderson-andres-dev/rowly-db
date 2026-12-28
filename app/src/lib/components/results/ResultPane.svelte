@@ -1069,7 +1069,7 @@
           >
             <span class="ui-menu-check">{#if $copySettings.headers}<Check size={13} aria-hidden="true" />{/if}</span>
             <span>{$t("results.includeHeaders")}</span>
-            <span class="hint">TSV · CSV</span>
+            <span class="hint">TSV, CSV</span>
           </button>
         </div>
       {/if}
@@ -1182,13 +1182,13 @@
               count: $numberFormat.format(result.rows.length),
             })}
           {/if}<span class="wide-only"
-            >{" · "}{$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
+            >{", "}{$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
               count: result.columns.length,
             })}</span
-          ><span class="not-narrow">{" · "}{result.executionTimeMs} ms</span>
+          ><span class="not-narrow">{", "}{result.executionTimeMs} ms</span>
           {#if result.truncated && !page?.pageable}
             <span class="truncated" use:tooltip={$t("results.stats.truncatedTitle")}
-              >{" · "}{$t("results.stats.truncated")}</span
+              >{", "}{$t("results.stats.truncated")}</span
             >
           {/if}
         </span>
@@ -1219,12 +1219,12 @@
             <span class="selection-summary wide-only">
               {$t(selectionSummary.rows === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
                 count: $numberFormat.format(selectionSummary.rows),
-              })} · {cells}{#if sum !== null}{" · "}{$t("results.selection.sum", { value: sum })}{/if}{#if average !== null}{" · "}{$t(
+              })}, {cells}{#if sum !== null}{", "}{$t("results.selection.sum", { value: sum })}{/if}{#if average !== null}{", "}{$t(
                   "results.selection.average",
                   { value: average },
                 )}{/if}
             </span>
-            <span class="selection-summary medium-only">{cells}{#if sum !== null}{" · Σ "}{sum}{/if}</span>
+            <span class="selection-summary medium-only">{cells}{#if sum !== null}{", Σ "}{sum}{/if}</span>
             <span class="selection-summary narrow-only">{sum !== null ? `Σ ${sum}` : cells}</span>
           {/if}
           {#if fileEncoding}

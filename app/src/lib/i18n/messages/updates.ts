@@ -4,7 +4,7 @@ import { defineMessages } from "../define";
 export default defineMessages({
   es: {
     "highlight.badge": "Novedad",
-    "highlight.version": "Versión {version} · tienes la {current}",
+    "highlight.version": "Versión {version}. Instalada: {current}",
     "highlight.updateTo": "Actualizar a {version}",
     "highlight.allNotes": "Ver todas las notas",
     check: "Buscar",
@@ -52,7 +52,7 @@ export default defineMessages({
   },
   en: {
     "highlight.badge": "New",
-    "highlight.version": "Version {version} · you have {current}",
+    "highlight.version": "Version {version}. Installed: {current}",
     "highlight.updateTo": "Update to {version}",
     "highlight.allNotes": "See full notes",
     check: "Check",
@@ -100,7 +100,7 @@ export default defineMessages({
   },
   "pt-BR": {
     "highlight.badge": "Novidade",
-    "highlight.version": "Versão {version} · você tem a {current}",
+    "highlight.version": "Versão {version}. Instalada: {current}",
     "highlight.updateTo": "Atualizar para {version}",
     "highlight.allNotes": "Ver todas as notas",
     check: "Procurar",
@@ -148,7 +148,7 @@ export default defineMessages({
   },
   fr: {
     "highlight.badge": "Nouveauté",
-    "highlight.version": "Version {version} · vous avez la {current}",
+    "highlight.version": "Version {version}. Installée : {current}",
     "highlight.updateTo": "Mettre à jour vers {version}",
     "highlight.allNotes": "Voir toutes les notes",
     check: "Rechercher",
@@ -196,7 +196,7 @@ export default defineMessages({
   },
   de: {
     "highlight.badge": "Neu",
-    "highlight.version": "Version {version} · installiert ist {current}",
+    "highlight.version": "Version {version}. Installiert: {current}",
     "highlight.updateTo": "Auf {version} aktualisieren",
     "highlight.allNotes": "Alle Hinweise anzeigen",
     check: "Suchen",
