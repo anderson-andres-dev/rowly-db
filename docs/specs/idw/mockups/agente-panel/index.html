@@ -387,7 +387,7 @@
   .data tr.ins td.mark { color:var(--accent); } .data tr.upd td.mark { color:var(--warn); } .data tr.del td.mark { color:#F28B82; }
   .reviewing .data td.mark { text-align:center; }
   .reviewing .data td.mark, .reviewing .data tr.del td.mark { text-decoration:none; }
-  .reviewing .data .end { width:30px; padding:0; border:0; background:none; text-decoration:none; }
+  .reviewing .data .end { width:30px; padding:0; border-right:0; background:none; text-decoration:none; }
   .reviewing .data td.end .ib { height:24px; min-width:24px; padding:0 5px; }
   .reviewing td s { color:var(--muted); margin-right:6px; }
   .reviewing .rsql { margin:0 8px; }
@@ -432,13 +432,36 @@
   .menu .later .mt { display:none; }
   .menu .later .mi, .menu .later button:hover .mi, .menu .later button:focus-visible .mi { width:18px; height:18px; color:var(--muted); }
   .menu .later .mi svg.brand { width:17px; height:17px; fill:currentColor; stroke:none; }
+  /* Barras de desplazamiento finas, con el color de la aplicacion */
+  * { scrollbar-width:thin; scrollbar-color:rgba(150,160,163,.35) transparent; }
+  /* Cuadricula: cabecera asentada, lineas tenues, llena el ancho */
+  table.data { width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
+  .data th, .data td { border-right:1px solid #23282a; border-bottom:1px solid #23282a; padding:0 12px; }
+  .data th { height:32px; padding:0; background:#1d2122; border-bottom-color:var(--border); }
+  .data th .col { height:32px; padding:0 6px 0 12px; color:var(--text); }
+  .data th .col svg { width:13px; height:13px; color:var(--muted); }
+  .data th.key .col > svg { color:var(--warn); }
+  .data th.r .col { flex-direction:row-reverse; justify-content:flex-start; padding:0 12px 0 6px; }
+  .data th.r > div { flex-direction:row-reverse; } .data td.r { text-align:right; }
+  .data th:first-child, .data td:first-child { width:38px; min-width:38px; padding:0; }
+  .data td:first-child { background:none; color:#6b7577; font-size:11.5px; }
+  .data th:first-child { background:#1d2122; }
+  .data .fill { width:100%; min-width:0; padding:0; border-right:0; }
+  .data tbody tr.cur td:not(.edit) { background-color:#1d2223; }
+  .data tbody tr.cur td:first-child { color:var(--accent); box-shadow:inset 2px 0 var(--accent); }
+  .data th.cur { box-shadow:inset 0 -2px #2a6f6a; }
+  .data tbody tr.sel td:not(.edit) { background:#173634; }
+  .data tbody tr.del td:not(:first-child) { background:#3A2425; }
+  .data tbody tr.ins td { background:#1F3329; }
+  .data td.at { background-color:#1f2e2e !important; }
+  .foot { border-top:1px solid #23282a; }
+  .reviewing .data th.end { background:#1d2122; border-bottom:1px solid var(--border); }
 </style>
 
 <div class="demo">
   <div id="sizes"><span>Ventana</span></div>
   <div><button id="many">Muchas pestañas</button></div>
   <div id="asks"><span>Pídele al agente</span></div>
-  <div id="icons"><span>Icono IA</span></div>
   <div><button id="reset">Reiniciar</button></div>
 </div>
 <div id="app"></div>
@@ -595,7 +618,7 @@ function topbar() {
   const before = (S.tree ? 238 : 0) + (S.agent && dock() === "left" ? S.width + 6 : 0);
   if (before) lead.style.width = before + "px";
   top.append(lead, tabs);
-  const toggle = ib(S.name ? logo(S.name) : icon(aiIcon), S.agent ? "Ocultar el agente" : "Mostrar el agente", () => set({ agent: !S.agent }), `aria-pressed="${S.agent}"`, "push agent-toggle", { keys: "Ctrl+Shift+A",  });
+  const toggle = ib(S.name ? logo(S.name) : icon("bot-message-square"), S.agent ? "Ocultar el agente" : "Mostrar el agente", () => set({ agent: !S.agent }), `aria-pressed="${S.agent}"`, "push agent-toggle", { keys: "Ctrl+Shift+A",  });
   if (S.busy || (!S.agent && count())) toggle.append(el(`<span class="dot ${S.busy ? "" : "warn"}"></span>`));
   top.append(toggle, ib(icon("settings"), "Ajustes"), ib(icon("minus"), "Minimizar"), ib(icon("square"), "Maximizar"), ib(icon("x"), "Cerrar"));
   return top;
@@ -751,7 +774,6 @@ function pane(height) {
   return p;
 }
 const SOON = ["OpenCode", "Gemini CLI", "DeepSeek", "Kimi", "Qwen Code", "Copilot CLI"];
-let aiIcon = "sparkle";
 function agent(where, size) {
   const a = el(`<aside class="agent ${where}" style="${where === "bottom" ? "height" : "width"}:${size}px" aria-label="Agente"></aside>`);
   const head = el('<div class="ahead" aria-live="polite"></div>');
@@ -815,11 +837,6 @@ for (const [id, text] of [["full", "Completa"], ["half", "Media pantalla"]]) {
   const b = el(`<button data-id="${id}">${text}</button>`);
   b.onclick = () => set({ size: id, dock: null, tree: id === "full" });
   $("#sizes").append(b);
-}
-for (const [id, text] of [["sparkle", "Destello"], ["sparkles", "Destellos"], ["bot-message-square", "Bot"], ["panel-right", "Panel"]]) {
-  const b = el(`<button data-icon="${id}" aria-pressed="${id === aiIcon}">${text}</button>`);
-  b.onclick = () => { aiIcon = id; document.querySelectorAll("#icons button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.icon === id)); set({ name: null }); };
-  $("#icons").append(b);
 }
 $("#many").onclick = () => {
   for (const n of ["pedidos", "productos"]) if (!S.open.includes(n)) S.open.push(n);

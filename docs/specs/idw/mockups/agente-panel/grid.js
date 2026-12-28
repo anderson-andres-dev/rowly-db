@@ -12,6 +12,11 @@ const dataRows = () => (S.tab === "clientes" ? S.rows : others[S.tab] || []);
 const current = (r, col) => (S.tab === "clientes" ? S.d.edits[`${r.id}|${col}`]?.v ?? r[col] : r[col]);
 const filtered = () => Object.keys(view().filters).length > 0 || !!view().search;
 
+// El icono de cada columna dice su tipo; los numeros se alinean a la derecha
+const typeOf = (col) => COLUMNS[S.tab]?.find((c) => c.startsWith(col + " "))?.split(" ")[1];
+const isNumber = (col) => ["int", "numeric"].includes(typeOf(col));
+const typeIcon = (col) => icon(col === "id" ? "key-round" : isNumber(col) ? "hash" : typeOf(col) === "datetime" ? "calendar" : "type");
+
 // Las filas que cumplen la vista, en su orden
 function visible() {
   const v = view(), needle = v.search.toLowerCase();
@@ -111,10 +116,13 @@ function step(dr, dc) {
 function paintCell(focus) {
   const table = document.querySelector(".data tbody");
   if (!table || !S.cell) return;
-  table.querySelector("td.at")?.classList.remove("at");
+  const box = table.closest("table");
+  box.querySelectorAll(".at, .cur").forEach((x) => x.classList.remove("at", "cur"));
   const td = table.rows[S.cell.r]?.cells[S.cell.c + 1];
   if (!td) return;
   td.classList.add("at");
+  td.parentElement.classList.add("cur");
+  box.tHead.rows[0].cells[S.cell.c + 1].classList.add("cur");
   if (focus) { td.focus({ preventScroll: true }); td.scrollIntoView({ block: "nearest", inline: "nearest" }); }
 }
 
@@ -141,13 +149,14 @@ function grid() {
   const g = el('<div class="grid" role="grid"><table class="data"><thead><tr><th></th></tr></thead><tbody></tbody></table></div>');
   for (const h of head) {
     const sorted = v.sort?.col === h, on = v.filters[h] !== undefined;
-    const th = el(`<th class="${on ? "filtered" : ""}" aria-sort="${sorted ? (v.sort.dir === 1 ? "ascending" : "descending") : "none"}"><div><button class="col">${icon(h === "id" ? "key-round" : "columns-3")}<span>${h}</span>${sorted ? `<b>${icon(v.sort.dir === 1 ? "arrow-up" : "arrow-down")}</b>` : ""}</button><button class="filter-btn" aria-label="Ordenar y filtrar ${h}" aria-haspopup="true">${icon(on ? "funnel" : "chevron-down")}</button></div></th>`);
+    const th = el(`<th class="${on ? "filtered" : ""} ${isNumber(h) ? "r" : ""} ${h === "id" ? "key" : ""}" aria-sort="${sorted ? (v.sort.dir === 1 ? "ascending" : "descending") : "none"}"><div><button class="col">${typeIcon(h)}<span>${h}</span>${sorted ? `<b>${icon(v.sort.dir === 1 ? "arrow-up" : "arrow-down")}</b>` : ""}</button><button class="filter-btn" aria-label="Ordenar y filtrar ${h}" aria-haspopup="true">${icon(on ? "funnel" : "chevron-down")}</button></div></th>`);
     th.querySelector(".col").onclick = () => sortBy(h, !sorted ? 1 : v.sort.dir === 1 ? -1 : 0);
     const more = th.querySelector(".filter-btn");
     more.onclick = (e) => { e.stopPropagation(); hideTip(); columnMenu(more, h); };
     more.dataset.tip = on ? `${h} = ${v.filters[h]}` : "Ordenar y filtrar";
     g.querySelector("thead tr").append(th);
   }
+  g.querySelector("thead tr").append(Object.assign(document.createElement("th"), { className: "fill" }));
   const body = g.querySelector("tbody");
   rows.forEach((r, i) => {
     const added = r.id === "nuevo", gone = mine && !added && S.d.deleted[r.id];
@@ -158,16 +167,18 @@ function grid() {
     tr.append(num);
     head.forEach((h, c) => {
       const edit = mine && !added && S.d.edits[`${r.id}|${h}`];
-      const td = el(`<table><tbody><tr><td tabindex="-1" class="${edit ? "edit" : ""}">${hit(show(edit ? edit.v : added && h === "id" ? null : r[h]))}</td></tr></tbody></table>`).querySelector("td");
+      const td = el(`<table><tbody><tr><td tabindex="-1" class="${edit ? "edit" : ""} ${isNumber(h) ? "r" : ""}">${hit(show(edit ? edit.v : added && h === "id" ? null : r[h]))}</td></tr></tbody></table>`).querySelector("td");
       if (edit) td.dataset.tip = `Antes: ${r[h] ?? "NULL"}`;
       td.onmousedown = () => { S.cell = { r: i, c }; S.cellFocus = true; paintCell(true); if (!S.picked) { S.picked = true; setTimeout(() => document.querySelector('.acts [data-tool="del"]')?.removeAttribute("aria-disabled")); } };
       td.ondblclick = () => editCell(td, r, h);
       td.oncontextmenu = (e) => { e.preventDefault(); S.cell = { r: i, c }; paintCell(); cellMenu(td, r, h, { x: e.clientX, y: e.clientY }); };
       tr.append(td);
     });
+    tr.append(document.createElement("td"));
+    tr.lastChild.className = "fill";
     body.append(tr);
   });
-  if (!rows.length) body.append(el(`<tr class="none"><td colspan="${head.length + 1}">Sin filas</td></tr>`));
+  if (!rows.length) body.append(el(`<tr class="none"><td colspan="${head.length + 2}">Sin filas</td></tr>`));
   g.onfocusin = () => { S.cellFocus = true; };
   g.onkeydown = (e) => {
     if (e.target.matches("input") || !S.cell) return;

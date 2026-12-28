@@ -34,6 +34,10 @@ A la vista quedan agregar fila, eliminar fila, buscar y «Copiar como». El men�
 
 La búsqueda se abre dentro de la barra, sin mover los datos, y resalta las coincidencias.
 
+### Aspecto
+
+La tabla ocupa todo el ancho. La cabecera va sobre un tono propio, con un icono según el tipo de columna (clave, número, texto o fecha) y los números alineados a la derecha. La celda activa marca también su fila y su columna. Las barras de desplazamiento son finas, con los tokens `--scrollbar-thumb`.
+
 ### Pie
 
 El pie es fijo y no tapa datos: a la izquierda la selección, al centro la paginación (primera, anterior, rango, filas por página, siguiente, última) y a la derecha los cambios pendientes con deshacer, rehacer y «Revisar».
@@ -72,7 +76,7 @@ Pendiente de decidir: en consultas con `JOIN` o subconsultas se propone filtrar 
 - El botón de la barra de título y `Ctrl+Shift+A` lo muestran u ocultan. Sin agente elegido muestra un icono genérico; después, el logo del elegido.
 - Sin agente elegido, el panel muestra los agentes disponibles como fichas con su logo y, bajo «Próximamente», los aún no integrados (OpenCode, Gemini CLI, DeepSeek, Kimi, Qwen Code y Copilot CLI) atenuados y deshabilitados. El contenido de cada ficha va centrado; «Iniciar sesión» es una etiqueta neutra. En la maqueta, los logos nuevos proceden de `@lobehub/icons-static-svg` (licencia MIT del paquete; las marcas requieren permiso de sus titulares).
 - El selector de la cabecera lista los agentes disponibles con su logo, el modelo o «Iniciar sesión» y la marca del actual; debajo, los logos de los próximos, deshabilitados.
-- El icono genérico es neutro, sin color de acento. Su forma está por elegir entre un destello, tres destellos, un bot y el panel lateral.
+- El icono genérico es un bot (`bot-message-square`), neutro, sin color de acento.
 - Posiciones: derecha, abajo o izquierda. Valor inicial: derecha desde 1100 px de ancho de ventana y abajo por debajo. La elección del usuario prevalece y persiste.
 - El ancho se ajusta arrastrando el borde (300 a 560 px en la maqueta), también persistente.
 - Ocultar el panel no detiene al agente. El botón marca con un punto fijo que está trabajando o que hay cambios por revisar.

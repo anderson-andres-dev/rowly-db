@@ -61,11 +61,11 @@ function review() {
   if (S.view === "sql") box.append(el(sqlBlock()));
   else {
     const head = HEADS.clientes, grid = el('<div class="grid"><table class="data"><thead><tr><th></th></tr></thead><tbody></tbody></table></div>');
-    for (const h of head) grid.querySelector("thead tr").append(el(`<table><thead><tr><th><div><span class="col">${icon(h === "id" ? "key-round" : "columns-3")}<span>${h}</span></span></div></th></tr></thead></table>`).querySelector("th"));
-    grid.querySelector("thead tr").append(el('<table><thead><tr><th class="end" aria-label="Quitar"></th></tr></thead></table>').querySelector("th"));
+    for (const h of head) grid.querySelector("thead tr").append(el(`<table><thead><tr><th class="${isNumber(h) ? "r" : ""} ${h === "id" ? "key" : ""}"><div><span class="col">${typeIcon(h)}<span>${h}</span></span></div></th></tr></thead></table>`).querySelector("th"));
+    grid.querySelector("thead tr").append(el('<table><thead><tr><th class="end" aria-label="Quitar"></th></tr></thead></table>').querySelector("th"), Object.assign(document.createElement("th"), { className: "fill" }));
     const line = (kind, ic, values, revert) => {
-      const tr = el(`<tr class="${kind}"><td class="mark">${icon(ic)}</td>${values.map((v) => `<td class="${v.edit ? "edit" : ""}" ${v.by ? `data-tip="${v.by === "Agente" ? S.name : "Tú"}"` : ""}>${v.html}</td>`).join("")}<td class="end"></td></tr>`);
-      tr.lastChild.append(ib(icon("undo-2"), "Quitar", () => { change(revert); if (!count()) set({ review: false }); }));
+      const tr = el(`<tr class="${kind}"><td class="mark">${icon(ic)}</td>${values.map((v, i) => `<td class="${v.edit ? "edit" : ""} ${isNumber(head[i]) ? "r" : ""}" ${v.by ? `data-tip="${v.by === "Agente" ? S.name : "Tú"}"` : ""}>${v.html}</td>`).join("")}<td class="end"></td><td class="fill"></td></tr>`);
+      tr.querySelector(".end").append(ib(icon("undo-2"), "Quitar", () => { change(revert); if (!count()) set({ review: false }); }));
       grid.querySelector("tbody").append(tr);
     };
     S.d.added.forEach((r, i) => line("ins", "plus", head.map((h) => ({ html: show(h === "id" ? null : r[h]) })), (d) => d.added.splice(i, 1)));
