@@ -230,7 +230,7 @@
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-elevated);
+    background: var(--surface-modal);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
     text-align: center;
@@ -485,7 +485,7 @@
   }
 
   .with-visual .close {
-    background: color-mix(in srgb, var(--surface-elevated) 80%, transparent);
+    background: color-mix(in srgb, var(--surface-modal) 80%, transparent);
   }
 
   @media (max-width: 40rem) {

@@ -37,6 +37,8 @@ const SHELL_PALETTE_CSS_VARS: Record<keyof ShellPalette, string> = {
 	textOnAccent: '--palette-text-on-accent',
 	accent: '--palette-accent',
 	accentHover: '--palette-accent-hover',
+	accentSolid: '--palette-accent-solid',
+	accentSolidHover: '--palette-accent-solid-hover',
 	danger: '--palette-danger',
 	dangerSolid: '--palette-danger-solid',
 	dangerSolidHover: '--palette-danger-solid-hover',

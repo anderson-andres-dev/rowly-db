@@ -186,7 +186,7 @@
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-elevated);
+    background: var(--surface-modal);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
   }

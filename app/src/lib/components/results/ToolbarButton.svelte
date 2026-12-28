@@ -170,7 +170,7 @@
     box-sizing: border-box;
     padding: 0 2px;
     border-radius: 999px;
-    background: var(--accent);
+    background: var(--accent-solid);
     box-shadow: 0 0 0 1.5px var(--surface);
     color: var(--text-on-accent);
     font-size: 8.5px;

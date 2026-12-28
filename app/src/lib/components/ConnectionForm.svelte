@@ -477,13 +477,8 @@
           </div>
           <GroupPicker bind:value={group} groups={existingGroups} disabled={busy} />
           </div>
-          {#if environment === "production"}
-            <p class="environment-hint">{$t("connections.environment.productionHint")}</p>
-          {/if}
         </div>
-      </section>
 
-      <section class="section">
         <div class="endpoint">
           <Field
             label={$t("connections.form.host")}
@@ -524,9 +519,7 @@
           orientation="horizontal"
           disabled={busy}
         />
-      </section>
 
-      <section class="section">
         <Field
           label={$t("connections.form.username")}
           icon={UserRound}
@@ -892,8 +885,6 @@
     padding: 0 var(--frame-gap);
   }
 
-  /* Que es, a donde va y con que se entra: un panel cada uno, como en Ajustes
-     y en el area de trabajo. */
   .section {
     padding: var(--space-4);
     border-radius: var(--card-radius);
@@ -967,13 +958,6 @@
 
   .environment-option:disabled {
     cursor: default;
-  }
-
-  .environment-hint {
-    grid-column: 2;
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.75rem;
   }
 
   .ssl-row {

@@ -650,7 +650,7 @@
     margin: 0;
     height: 100%;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--frame);
     color: var(--text-primary);
     font-family: var(--font-family);
     font-size: var(--font-size-base);
@@ -668,11 +668,10 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--frame);
   }
 
   .shell.with-sidebar {
-    background: var(--frame);
     grid-template-columns: auto minmax(0, 1fr);
   }
 
@@ -685,11 +684,7 @@
     box-sizing: border-box;
     gap: var(--space-3);
     padding: var(--space-1) var(--space-3);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .with-sidebar .topbar {
-    border-bottom-color: transparent;
+    border-bottom: 1px solid transparent;
   }
 
   /* Marca en el topbar de inicio: el pajaro y "Rowly" con peso, "DB" en
@@ -727,7 +722,15 @@
     content: "";
     position: absolute;
     inset: 0 0 auto;
-    height: 2.625rem;
+    height: 24rem;
+    mask-image: linear-gradient(
+      to bottom,
+      #000 2.625rem,
+      rgb(0 0 0 / 0.72) 5.5rem,
+      rgb(0 0 0 / 0.42) 10rem,
+      rgb(0 0 0 / 0.16) 16rem,
+      transparent
+    );
     background: linear-gradient(
       90deg,
       color-mix(in srgb, var(--identity, transparent) 22%, transparent) 0%,
@@ -746,18 +749,6 @@
 
   .shell.tinted::before {
     opacity: 1;
-  }
-
-  .shell.with-sidebar::before {
-    height: 24rem;
-    mask-image: linear-gradient(
-      to bottom,
-      #000 2.625rem,
-      rgb(0 0 0 / 0.72) 5.5rem,
-      rgb(0 0 0 / 0.42) 10rem,
-      rgb(0 0 0 / 0.16) 16rem,
-      transparent
-    );
   }
 
   /* Sobre la barra clara el mismo porcentaje de color satura mucho mas que
@@ -865,8 +856,8 @@
   }
 
   .window-controls .close-window:hover {
-    background: var(--danger);
-    color: var(--text-on-accent);
+    background: var(--danger-solid);
+    color: #fff;
   }
 
   .window-controls button:focus-visible {
@@ -997,8 +988,8 @@
     min-height: 0;
   }
 
-  /* Conectada, las tarjetas van sobre el marco (y su color): sin fondo. */
-  .with-sidebar .main {
+  /* Las tarjetas van sobre el marco (y su color): sin fondo. */
+  .main {
     padding: 0 var(--frame-gap) var(--frame-gap);
   }
 

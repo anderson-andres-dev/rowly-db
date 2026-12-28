@@ -27,32 +27,34 @@
   color-scheme: light dark;
 
   /* Paleta cruda (Rowly oscuro) — fuente real, ver comentario arriba */
-  --palette-surface: #1B1E1F;
-  --palette-surface-elevated: #272B2C;
-  --palette-surface-hover: #232829;
-  --palette-surface-content: #161819;
-  --palette-border: #313739;
-  --palette-grid-line: #2B3031;
-  --palette-control-border: #515A5D;
-  --palette-text-primary: #DDE3E4;
-  --palette-text-secondary: #98A2A5;
-  --palette-text-on-accent: #04191D;
+  --palette-surface: #192223;
+  --palette-surface-elevated: #232E2F;
+  --palette-surface-hover: #202A2B;
+  --palette-surface-content: #121819;
+  --palette-border: #2D393B;
+  --palette-grid-line: #263031;
+  --palette-control-border: #4D5B5D;
+  --palette-text-primary: #DFE6E7;
+  --palette-text-secondary: #98A6A8;
+  --palette-text-on-accent: #FFFFFF;
   --palette-accent: #2EB8AA;
   --palette-accent-hover: #49C5B6;
-  --palette-danger: #F28B82;
-  --palette-danger-solid: #D6454D;
-  --palette-danger-solid-hover: #E05A61;
-  --palette-success: #5CCB8A;
-  --palette-warning: #E9B45A;
-  --palette-key-primary: #E9B45A;
-  --palette-control-disabled: #3A4143;
+  --palette-accent-solid: #02786F;
+  --palette-accent-solid-hover: #0D8178;
+  --palette-danger: #F0928C;
+  --palette-danger-solid: #BF3E43;
+  --palette-danger-solid-hover: #C8464A;
+  --palette-success: #77CD97;
+  --palette-warning: #E6B96B;
+  --palette-key-primary: #E6B96B;
+  --palette-control-disabled: #394547;
   --palette-focus-ring: #49C5B6;
   --palette-shadow: 0 10px 32px rgba(0,0,0,0.5);
   --palette-scrim: rgba(0,0,0,0.55);
   --palette-scrollbar-thumb: rgba(150,160,163,0.35);
   --palette-scrollbar-thumb-hover: rgba(150,160,163,0.6);
-  --palette-topbar-background: rgba(27,30,31,0.78);
-  --palette-frame: #1E2122;
+  --palette-topbar-background: rgba(25,34,35,0.78);
+  --palette-frame: #192223;
 
   /* Color semántico — alias estable sobre --palette-* */
   --surface: var(--palette-surface);
@@ -67,6 +69,8 @@
   --text-on-accent: var(--palette-text-on-accent);
   --accent: var(--palette-accent);
   --accent-hover: var(--palette-accent-hover);
+  --accent-solid: var(--palette-accent-solid);
+  --accent-solid-hover: var(--palette-accent-solid-hover);
   --danger: var(--palette-danger);
   --danger-solid: var(--palette-danger-solid);
   --danger-solid-hover: var(--palette-danger-solid-hover);
@@ -87,9 +91,8 @@
   --card-radius: 10px;
   /* Cabecera de cada tarjeta: la misma en todas, para que se alineen. */
   --card-header: 2.5rem;
-  /* Aplicar cambios de datos: el acento oscurecido, con texto claro. */
-  --action-primary: color-mix(in srgb, var(--accent) 60%, #000);
-  --text-on-action: #f0fbf9;
+  /* Fondo de los modales: el del marco en oscuro, blanco en claro. */
+  --surface-modal: var(--frame);
 
   /* Espaciado — base 4px */
   --space-1: 4px;
@@ -132,33 +135,39 @@
  */
 @media (prefers-color-scheme: light) {
   :root {
-    --palette-surface: #EEF4F5;
+    --palette-surface: #ECF4F6;
     --palette-surface-elevated: #FFFFFF;
-    --palette-surface-hover: #E3EDEF;
+    --palette-surface-hover: #E3EEEF;
     --palette-surface-content: #FFFFFF;
-    --palette-border: #D9E5E7;
-    --palette-grid-line: #E7EFF0;
-    --palette-control-border: #B7C9CD;
-    --palette-text-primary: #0B2D33;
-    --palette-text-secondary: #56696F;
+    --palette-border: #D6E2E4;
+    --palette-grid-line: #E6EFF0;
+    --palette-control-border: #B3C7CA;
+    --palette-text-primary: #102D30;
+    --palette-text-secondary: #54696C;
     --palette-text-on-accent: #FFFFFF;
     --palette-accent: #0B8281;
     --palette-accent-hover: #0A7070;
-    --palette-danger: #C23B45;
-    --palette-danger-solid: #C23B45;
-    --palette-danger-solid-hover: #D0505A;
-    --palette-success: #1F8A5B;
-    --palette-warning: #A87310;
-    --palette-key-primary: #B07A12;
-    --palette-control-disabled: #B7C9CD;
+    --palette-accent-solid: #0B8281;
+    --palette-accent-solid-hover: #0A7070;
+    --palette-danger: #B8373E;
+    --palette-danger-solid: #B8373E;
+    --palette-danger-solid-hover: #C64449;
+    --palette-success: #2E8658;
+    --palette-warning: #A37324;
+    --palette-key-primary: #AE7B28;
+    --palette-control-disabled: #B3C7CA;
     --palette-focus-ring: #0E9594;
     --palette-shadow: 0 10px 30px rgba(11,45,51,0.10);
     --palette-scrim: rgba(8,33,38,0.28);
     --palette-scrollbar-thumb: #C9D8DB;
     --palette-scrollbar-thumb-hover: #A9BEC3;
-    --palette-topbar-background: rgba(238,244,245,0.82);
-    --palette-frame: #EEF4F5;
+    --palette-topbar-background: rgba(236,244,246,0.82);
+    --palette-frame: #ECF4F6;
   }
+}
+
+:root[data-scheme="light"] {
+  --surface-modal: var(--surface-elevated);
 }
 
 @media (prefers-reduced-motion: reduce) {

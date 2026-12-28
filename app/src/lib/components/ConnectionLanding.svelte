@@ -123,7 +123,7 @@
   </button>
 {/snippet}
 
-<section class="landing" aria-labelledby="connection-state-title">
+<section class="landing ui-panel" aria-labelledby="connection-state-title">
   {#if profiles.length === 0}
     <div class="empty">
       <span class="brand-mark"><RowlyMark /></span>
@@ -141,7 +141,7 @@
           </div>
         </div>
         <div class="toolbar">
-          <div class="view-toggle" role="group" aria-label={$t("connections.landing.view")}>
+          <div class="ui-segmented" role="group" aria-label={$t("connections.landing.view")}>
             <button
               type="button"
               aria-pressed={view === "cards"}
@@ -204,7 +204,7 @@
                       <span class="card-name">
                         <strong>{profile.name}</strong>
                         {#if profile.environment}
-                          <EnvironmentBadge environment={profile.environment} compact />
+                          <EnvironmentBadge environment={profile.environment} />
                         {/if}
                       </span>
                       <span class="meta">
@@ -284,7 +284,7 @@
 
   .empty {
     display: flex;
-    min-height: calc(100dvh - 2.625rem - (var(--space-6) * 2));
+    min-height: 100%;
     box-sizing: border-box;
     flex-direction: column;
     align-items: center;
@@ -350,57 +350,6 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-
-  .view-toggle {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
-  }
-
-  .view-toggle button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.875rem;
-    height: 1.75rem;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition:
-      color var(--duration-fast),
-      background-color var(--duration-fast);
-  }
-
-  .view-toggle button:hover {
-    color: var(--text-primary);
-  }
-
-  .view-toggle button[aria-pressed="true"] {
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  }
-
-  /* En claro elevated es blanco: el riel toma el hover y el segmento activo
-     va en blanco con una sombra suave, en vez de un riel blanco con un
-     segmento gris que se lee hundido. */
-  :global(:root[data-scheme="light"]) .view-toggle {
-    background: var(--surface-hover);
-  }
-
-  :global(:root[data-scheme="light"]) .view-toggle button[aria-pressed="true"] {
-    background: var(--surface-elevated);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  }
-
-  .view-toggle button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
   }
 
   .group + .group {

@@ -194,7 +194,7 @@
                 <span class="option-title">
                   <span class="option-name">{profile.name}</span>
                   {#if profile.environment}
-                    <EnvironmentBadge environment={profile.environment} compact />
+                    <EnvironmentBadge environment={profile.environment} />
                   {/if}
                 </span>
                 <span class="option-detail">{driver.name}, {profile.database || $t("connections.form.databaseAll")}@{profile.host}</span>

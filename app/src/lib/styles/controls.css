@@ -87,7 +87,8 @@
 /* Segmentado, lista, numero y buscador comparten fondo, alto y esquinas: se
    leen como el mismo control. */
 :root {
-  --control-track: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  /* Con algo del acento, para que los campos no se vean de un gris ajeno. */
+  --control-track: color-mix(in srgb, color-mix(in srgb, var(--accent) 35%, var(--text-primary)) 8%, transparent);
   --control-selected: color-mix(in srgb, var(--accent) 26%, transparent);
   --control-hover-border: color-mix(in srgb, var(--text-primary) 18%, transparent);
   --switch-off: color-mix(in srgb, var(--text-primary) 22%, transparent);
@@ -129,7 +130,7 @@
 }
 
 .ui-switch[aria-checked="true"] {
-  background: var(--accent);
+  background: var(--accent-solid);
 }
 
 .ui-switch[aria-checked="true"] > span {
@@ -176,12 +177,13 @@
     color var(--duration-fast);
 }
 
-.ui-segmented button:hover:not([aria-checked="true"]) {
+.ui-segmented button:hover:not([aria-checked="true"], [aria-pressed="true"]) {
   color: var(--text-primary);
 }
 
 /* La elegida lleva el acento, como un interruptor encendido. */
-.ui-segmented button[aria-checked="true"] {
+.ui-segmented button[aria-checked="true"],
+.ui-segmented button[aria-pressed="true"] {
   background: var(--control-selected);
   color: var(--text-primary);
 }
@@ -556,8 +558,8 @@
 
 [aria-checked="true"] > .ui-checkbox-box,
 [aria-checked="mixed"] > .ui-checkbox-box {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
 }
 
 .ui-checkbox:focus-visible {

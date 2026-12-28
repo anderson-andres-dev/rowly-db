@@ -1602,8 +1602,8 @@
     padding: 0 var(--space-3);
     border: 0;
     border-radius: var(--radius-sm);
-    background: var(--action-primary);
-    color: var(--text-on-action);
+    background: var(--accent-solid);
+    color: var(--text-on-accent);
     font: inherit;
     font-weight: 600;
     cursor: pointer;

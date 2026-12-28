@@ -62,7 +62,6 @@ export default defineMessages({
     "environment.local": "Local",
     "environment.development": "Desarrollo",
     "environment.production": "Producción",
-    "environment.productionHint": "Cada escritura pedirá confirmación.",
 
     "form.name": "Nombre",
     "form.host": "Host",
@@ -200,7 +199,6 @@ export default defineMessages({
     "environment.local": "Local",
     "environment.development": "Development",
     "environment.production": "Production",
-    "environment.productionHint": "Every write asks for confirmation.",
 
     "form.name": "Name",
     "form.host": "Host",
@@ -337,7 +335,6 @@ export default defineMessages({
     "environment.local": "Local",
     "environment.development": "Desenvolvimento",
     "environment.production": "Produção",
-    "environment.productionHint": "Cada escrita pedirá confirmação.",
 
     "form.name": "Nome",
     "form.host": "Host",
@@ -474,7 +471,6 @@ export default defineMessages({
     "environment.local": "Local",
     "environment.development": "Développement",
     "environment.production": "Production",
-    "environment.productionHint": "Chaque écriture demandera une confirmation.",
 
     "form.name": "Nom",
     "form.host": "Hôte",
@@ -612,7 +608,6 @@ export default defineMessages({
     "environment.local": "Lokal",
     "environment.development": "Entwicklung",
     "environment.production": "Produktion",
-    "environment.productionHint": "Jeder Schreibvorgang muss bestätigt werden.",
 
     "form.name": "Name",
     "form.host": "Host",

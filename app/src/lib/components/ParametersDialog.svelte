@@ -301,7 +301,7 @@
   }
 
   .null-chip.active {
-    background: var(--accent);
+    background: var(--accent-solid);
     color: var(--text-on-accent);
   }
 

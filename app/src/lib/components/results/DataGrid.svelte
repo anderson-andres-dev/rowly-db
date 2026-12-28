@@ -3611,7 +3611,7 @@
     left: -2px;
     padding: 2px var(--space-2);
     border-radius: var(--radius-sm);
-    background: var(--accent);
+    background: var(--accent-solid);
     color: var(--text-on-accent);
     font-size: 0.75rem;
     white-space: nowrap;
