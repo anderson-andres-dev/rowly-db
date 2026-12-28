@@ -415,7 +415,7 @@ Settings panel, themes, icons and motion.
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento
 - Terms (en): settings, preferences, theme, dark, light, palette, motion, animations
-- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/scrollbars.ts`, `app/src/lib/scrollFade.ts`, `app/src/lib/styles/`
+- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/components/FormatPreview.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/scrollbars.ts`, `app/src/lib/scrollFade.ts`, `app/src/lib/styles/`
 - Tests: `app/src/lib/motion.dom.test.ts`, `app/src/lib/onePerFrame.test.ts`, `app/src/lib/scrollFade.dom.test.ts`, `app/src/lib/scrollbars.dom.test.ts`, `app/src/lib/theming/codemirrorTheme.test.ts`, `app/src/lib/theming/palettes.test.ts`
 - Related: [`ui-components`](#ui-components), [`i18n`](#i18n)
 
@@ -485,8 +485,8 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Domain: `frontend`
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
-- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/contextMenu.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
-- Tests: `app/src/lib/dialogMotion.test.ts`
+- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/contextMenu.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
+- Tests: `app/src/lib/dialogMotion.test.ts`, `app/src/lib/tooltip.dom.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 
 ## updates

@@ -87,6 +87,7 @@
    leen como el mismo control. */
 :root {
   --control-track: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --control-hover-border: color-mix(in srgb, var(--text-primary) 18%, transparent);
   --switch-off: color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 
@@ -207,11 +208,15 @@
   height: 2rem;
   padding: 0 var(--space-3);
   box-sizing: border-box;
-  border: 1px solid var(--control-border);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--control-track);
   color: var(--text-secondary);
   transition: border-color var(--duration-fast);
+}
+
+.ui-field:hover {
+  border-color: var(--control-hover-border);
 }
 
 .ui-field:focus-within {
@@ -241,14 +246,6 @@
 .ui-field.compact {
   height: 1.75rem;
   padding: 0 var(--space-2);
-}
-
-.ui-field.quiet {
-  background: var(--control-track);
-}
-
-.ui-field.quiet:not(:focus-within) {
-  border-color: transparent;
 }
 
 .ui-field-suffix {
@@ -440,6 +437,13 @@
   box-sizing: border-box;
   border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
+}
+
+/* Sin nada debajo (buscar sin opciones aun) no separa nada. */
+.ui-menu-head:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .ui-menu-head > svg {

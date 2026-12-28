@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tooltip } from "$lib/tooltip";
-  import { Code, Globe, Laptop } from "@lucide/svelte";
+  import { ENVIRONMENT_ICONS } from "$lib/connections/environmentIcons";
   import { t } from "$lib/i18n";
   import type { ConnectionEnvironment } from "$lib/stores/connectionProfiles";
 
@@ -8,12 +8,10 @@
   // Produccion llama la atencion; el resto queda en un tono apagado para que
   // la marca de produccion siga significando algo.
   // compact: solo un icono (con el nombre en el tooltip) para espacios
-  // chicos como la tarjeta; sirve igual en cualquier idioma. Globo = un
-  // servidor en vivo (produccion); </> = desarrollo; portatil = local.
+  // chicos como la tarjeta; sirve igual en cualquier idioma.
   let { environment, compact = false }: { environment: ConnectionEnvironment; compact?: boolean } = $props();
 
-  const icons = { local: Laptop, development: Code, production: Globe };
-  const Icon = $derived(icons[environment]);
+  const Icon = $derived(ENVIRONMENT_ICONS[environment]);
 </script>
 
 {#if compact}

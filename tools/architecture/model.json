@@ -1503,6 +1503,7 @@
         },
         "entry": [
           "app/src/lib/components/SettingsPanel.svelte",
+          "app/src/lib/components/FormatPreview.svelte",
           "app/src/lib/stores/settingsPanel.ts",
           "app/src/lib/theming/",
           "app/src/lib/iconOptics.ts",
@@ -1640,6 +1641,7 @@
         },
         "entry": [
           "app/src/lib/components/AllTabsButton.svelte",
+          "app/src/lib/components/Segmented.svelte",
           "app/src/lib/components/icons/",
           "app/src/lib/components/Button.svelte",
           "app/src/lib/components/Checkbox.svelte",

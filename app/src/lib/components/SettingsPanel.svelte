@@ -429,7 +429,7 @@
             </div>
           {:else if activeSection === "shortcuts"}
             <div class="shortcut-search">
-              <label class="ui-field quiet">
+              <label class="ui-field">
               <Search size={13} aria-hidden="true" />
               <input type="search" bind:value={shortcutQuery} placeholder={$t("settings.shortcuts.search")} />
               </label>

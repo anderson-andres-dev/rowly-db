@@ -619,7 +619,7 @@
   // filas son las que pasan y sus valores vienen de todo el resultado; si
   // no, se ocultan de las cargadas. Se suma a "Filtrar filas", que es
   // siempre local.
-  let filterPopover = $state<{ column: number; position: { left: number; top: number } } | null>(null);
+  let filterPopover = $state<{ column: number; position: { left: number; top: number; above: number } } | null>(null);
   const columnSignature = $derived(result?.type === "resultSet" ? result.columns.map((column) => column.name).join("\u0000") : "");
   const filteredOnServer = $derived(page?.filtered === true);
 
@@ -730,7 +730,7 @@
     return serverValues.values.reduce((sum, item) => (passes(filter, item.key) ? sum + item.count : sum), 0);
   });
 
-  function openColumnFilter(column: number, position: { left: number; top: number }) {
+  function openColumnFilter(column: number, position: { left: number; top: number; above: number }) {
     filterPopover = filterPopover?.column === column ? null : { column, position };
   }
 

@@ -4,12 +4,16 @@
   import { engineFor } from "$lib/engines";
   import { tooltip } from "$lib/tooltip";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, TriangleAlert, X } from "@lucide/svelte";
+  import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Database, KeyRound, Layers, PlugZap, Server, ShieldCheck, Tag, TriangleAlert, UserRound, X } from "@lucide/svelte";
   import { slide } from "svelte/transition";
   import Field from "$lib/components/Field.svelte";
   import Button from "$lib/components/Button.svelte";
   import ColorPicker from "$lib/components/ColorPicker.svelte";
   import GroupPicker from "$lib/components/GroupPicker.svelte";
+  import ConnectionAvatar from "$lib/components/ConnectionAvatar.svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
+  import { NEUTRAL_IDENTITY_COLOR } from "$lib/connectionColors";
+  import { ENVIRONMENT_ICONS } from "$lib/connections/environmentIcons";
   import { getDriver, type ConnectionDriver } from "$lib/connections";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { summarizeError, summarizeReport, summaryText, type TestSummary } from "$lib/connections/connectionTest";
@@ -387,13 +391,37 @@
   oncancel={handleCancel}
   onclick={handleDialogClick}
 >
-  <header class="dialog-header">
-    <DriverLogo {driver} size={28} />
+  <header class="dialog-header" style:--identity={color ?? NEUTRAL_IDENTITY_COLOR}>
+    <!-- Como se vera la conexion en la app: cambia mientras se edita. -->
+    <span class="portrait">
+      {#if name.trim()}
+        <ConnectionAvatar {name} {color} size={40} />
+        <span class="portrait-driver"><DriverLogo {driver} size={14} /></span>
+      {:else}
+        <DriverLogo {driver} size={32} />
+      {/if}
+    </span>
     <div class="dialog-title">
       <h1 id="connection-dialog-title">
-        {profile ? profile.name : $t("connections.newConnection")}
+        <span>{name.trim() || $t("connections.newConnection")}</span>
+        {#if environment}<EnvironmentBadge {environment} />{/if}
       </h1>
-      <p>{driverDefinition.name}{group ? `, ${group}` : ""}</p>
+      <div class="address">
+        <code use:tooltip={{ label: connectionUrl, whenCut: true }}>{connectionUrl}</code>
+        <button
+          type="button"
+          class="icon-action"
+          aria-label={$t("connections.form.copyUrl")}
+          use:tooltip={copied === "url" ? $t("connections.form.urlCopied") : $t("connections.form.copyUrl")}
+          onclick={() => copy(connectionUrl, "url")}
+        >
+          {#if copied === "url"}
+            <Check size={13} aria-hidden="true" />
+          {:else}
+            <Copy size={13} aria-hidden="true" />
+          {/if}
+        </button>
+      </div>
     </div>
     <button class="close" type="button" aria-label={$t("common.close")} onclick={requestClose} disabled={busy}>
       <X size={16} aria-hidden="true" />
@@ -407,10 +435,10 @@
     }}
   >
     <div class="form-body" use:scrollFade>
-      <div class="identity">
-        <div class="name-row">
+      <section class="section">
           <Field
             label={$t("connections.form.name")}
+            icon={Tag}
             id="connection-name"
             name="connection-name"
             bind:value={name}
@@ -424,14 +452,14 @@
               <ColorPicker bind:value={color} disabled={busy} />
             {/snippet}
           </Field>
-          <GroupPicker bind:value={group} groups={existingGroups} disabled={busy} />
-        </div>
 
         <!-- Un clic elige el entorno; otro clic sobre el elegido lo quita. -->
         <div class="environment-row">
-          <span class="row-label" id="environment-label">{$t("connections.environment.label")}</span>
+          <span class="row-label" id="environment-label"><Layers size={14} aria-hidden="true" />{$t("connections.environment.label")}</span>
+          <div class="environment-controls">
           <div class="environment-options" role="radiogroup" aria-labelledby="environment-label">
             {#each CONNECTION_ENVIRONMENTS as option (option)}
+              {@const Icon = ENVIRONMENT_ICONS[option]}
               <button
                 class="environment-option {option}"
                 class:selected={environment === option}
@@ -441,20 +469,24 @@
                 disabled={busy}
                 onclick={() => (environment = environment === option ? undefined : option)}
               >
+                <Icon size={14} aria-hidden="true" />
                 {$t(`connections.environment.${option}`)}
               </button>
             {/each}
+          </div>
+          <GroupPicker bind:value={group} groups={existingGroups} disabled={busy} />
           </div>
           {#if environment === "production"}
             <p class="environment-hint">{$t("connections.environment.productionHint")}</p>
           {/if}
         </div>
-      </div>
+      </section>
 
       <section class="section">
         <div class="endpoint">
           <Field
             label={$t("connections.form.host")}
+            icon={Server}
             id="host"
             name="host"
             bind:value={host}
@@ -482,6 +514,7 @@
 
         <Field
           label={$t("connections.form.database")}
+          icon={Database}
           id="database"
           name="database"
           bind:value={database}
@@ -495,6 +528,7 @@
       <section class="section">
         <Field
           label={$t("connections.form.username")}
+          icon={UserRound}
           id="username"
           name="username"
           bind:value={username}
@@ -508,6 +542,7 @@
         <div class="password-row">
           <Field
             label={$t("connections.form.password")}
+            icon={KeyRound}
             id="password"
             name="password"
             type="password"
@@ -532,11 +567,9 @@
             disabled={busy}
           />
         </div>
-      </section>
 
-      <section class="section">
         <div class="ssl-row">
-          <span class="row-label" id="ssl-label">{$t("connections.form.ssl")}</span>
+          <span class="row-label" id="ssl-label"><ShieldCheck size={14} aria-hidden="true" />{$t("connections.form.ssl")}</span>
           <div class="ssl-controls">
             <button
               class="ui-switch"
@@ -560,9 +593,7 @@
                 disabled={busy}
                 onclick={() => (sslExpanded = !sslExpanded)}
               >
-                <!-- Automatico es lo normal y no hace falta decirlo: solo se
-                     nombra un modo mas estricto. -->
-                {#if tlsMode !== "auto"}{$t(`connections.form.tls.${tlsMode}`)}{/if}
+                {$t(`connections.form.tls.${tlsMode}`)}
                 <ChevronDown size={13} class="ssl-chevron" aria-hidden="true" />
               </button>
             {:else}
@@ -606,26 +637,6 @@
           />
         {/if}
       </section>
-
-      <div class="url-row">
-        <span class="row-label">{$t("connections.form.url")}</span>
-        <div class="url-box">
-          <code use:tooltip={connectionUrl}>{connectionUrl}</code>
-          <button
-            type="button"
-            class="icon-action"
-            aria-label={$t("connections.form.copyUrl")}
-            use:tooltip={copied === "url" ? $t("connections.form.urlCopied") : $t("connections.form.copyUrl")}
-            onclick={() => copy(connectionUrl, "url")}
-          >
-            {#if copied === "url"}
-              <Check size={14} aria-hidden="true" />
-            {:else}
-              <Copy size={14} aria-hidden="true" />
-            {/if}
-          </button>
-        </div>
-      </div>
 
       {#if credentialError}
         <div role="alert" class="feedback error"><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
@@ -675,6 +686,7 @@
     <footer>
       <div class="test-area" bind:this={testArea}>
         <button class="test-action" type="button" onclick={handleTest} disabled={busy}>
+          <PlugZap size={14} aria-hidden="true" />
           {testing ? $t("connections.form.testing") : $t("connections.form.test")}
         </button>
 
@@ -780,8 +792,14 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+    background: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--identity) 20%, transparent),
+      color-mix(in srgb, var(--identity) 6%, transparent) 55%,
+      transparent
+    );
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
 
@@ -790,6 +808,9 @@
   }
 
   h1 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     overflow: hidden;
     margin: 0 0 2px;
     font-size: 0.9375rem;
@@ -800,13 +821,31 @@
     white-space: nowrap;
   }
 
-  .dialog-title p {
-    margin: 0;
+  h1 > span:first-child {
     overflow: hidden;
-    color: var(--text-secondary);
-    font-size: 0.75rem;
     text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  .portrait {
+    position: relative;
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    place-items: center;
+  }
+
+  /* El motor, en la esquina de sus iniciales. */
+  .portrait-driver {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    width: 1.25rem;
+    height: 1.25rem;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--surface-elevated);
+    box-shadow: 0 0 0 2px var(--surface);
   }
 
   .close {
@@ -852,37 +891,29 @@
   .form-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--space-2);
     overflow-y: auto;
-    padding: var(--space-3) var(--space-5) var(--space-5);
+    padding: var(--space-3) var(--space-3);
   }
 
-  /* Bloques (servidor, autenticacion, seguridad) separados solo por aire,
-     sin lineas ni titulos: la jerarquia la da el espacio, como en los
-     dialogos de DataGrip. */
+  /* Que es, a donde va y con que se entra: un bloque cada uno, los mismos de
+     Ajustes. */
   .section {
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--set-row-background, var(--surface-elevated));
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
   }
 
-  .name-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: var(--space-3);
-  }
-
-  /* La pastilla (1.875rem) queda centrada respecto del input (2.125rem)
-     sin depender de align-items, que se correria si Nombre muestra error. */
-  .name-row :global(.group-picker) {
-    margin-top: 2px;
-  }
-
-  .identity {
+  .environment-controls {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
   }
 
   .environment-row {
@@ -895,14 +926,16 @@
 
   .environment-options {
     display: inline-flex;
-    justify-self: start;
     gap: 2px;
     padding: 2px;
     border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
+    background: var(--control-track);
   }
 
   .environment-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 1.75rem;
     padding: 0 var(--space-3);
     border: 0;
@@ -922,9 +955,9 @@
   }
 
   .environment-option.selected {
-    background: var(--surface);
+    background: color-mix(in srgb, var(--text-primary) 16%, var(--surface-elevated));
     color: var(--text-primary);
-    box-shadow: inset 0 0 0 1px var(--border);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
   }
 
   .environment-option.production.selected {
@@ -1014,9 +1047,6 @@
     grid-column: 2;
     flex-direction: column;
     gap: 2px;
-    padding: 4px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
   }
 
   .ssl-mode {
@@ -1035,11 +1065,11 @@
   }
 
   .ssl-mode:hover:not(:disabled, .selected) {
-    background: color-mix(in srgb, var(--surface) 50%, transparent);
+    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   }
 
   .ssl-mode.selected {
-    background: var(--surface);
+    background: var(--control-track);
   }
 
   .radio {
@@ -1078,8 +1108,16 @@
 
   /* Mismo tamaño que las etiquetas de Field: una sola columna de rotulos. */
   .row-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--text-primary);
     font-size: 0.8125rem;
+  }
+
+  .row-label :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
   }
 
   /* Campo principal a lo ancho y, a su derecha, uno corto (Puerto, Guardar)
@@ -1088,35 +1126,28 @@
   .password-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 12.5rem;
+    align-items: start;
     gap: var(--space-4);
   }
 
-  .url-row {
-    display: grid;
-    grid-template-columns: 7.5rem minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--space-4);
-  }
-
-  .url-box {
+  .address {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
-    min-height: 2.125rem;
-    box-sizing: border-box;
-    padding: 0 var(--space-1) 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
+    gap: var(--space-1);
+    height: 1.25rem;
   }
 
-  .url-box code {
-    flex: 1;
+  .address .icon-action {
+    padding: 4px;
+  }
+
+  .address code {
     min-width: 0;
     overflow: hidden;
     color: var(--text-secondary);
     font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1203,7 +1234,10 @@
   }
 
   .test-action {
+    display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-2) 0;
     border: 0;
     background: transparent;

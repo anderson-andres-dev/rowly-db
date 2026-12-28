@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Eye, EyeOff } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import type { Component, Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import { t } from "$lib/i18n";
   import Select from "$lib/components/Select.svelte";
@@ -12,6 +12,7 @@
 
   let {
     label,
+    icon: Icon,
     id,
     type = "text",
     value = $bindable(),
@@ -30,6 +31,8 @@
     trailing,
   }: {
     label: string;
+    // Encabeza el rotulo: la columna de la izquierda se reconoce de un vistazo.
+    icon?: Component<any>;
     id: string;
     type?: "text" | "password" | "number" | "select";
     value: string | number;
@@ -69,7 +72,7 @@
   class:compact={orientation === "compact"}
   class="field"
 >
-  <label for={id}>{label}</label>
+  <label for={id}>{#if Icon}<Icon size={14} aria-hidden="true" />{/if}{label}</label>
 
   {#if type === "select"}
     <!-- El mismo select de toda la app (Select.svelte). -->
@@ -157,6 +160,9 @@
   }
 
   label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--text-primary);
     font-size: 0.8125rem;
   }
@@ -168,8 +174,8 @@
     width: 100%;
     height: 2rem;
     color: var(--text-primary);
-    background: var(--surface);
-    border: 1px solid var(--control-border);
+    background: var(--control-track);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     padding: 0 var(--space-3);
     font: inherit;
@@ -178,6 +184,15 @@
     transition:
       border-color var(--duration-fast),
       background-color var(--duration-fast);
+  }
+
+  input:hover:not(:disabled, :focus-visible, [aria-invalid="true"]) {
+    border-color: var(--control-hover-border);
+  }
+
+  label :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
   }
 
   .control {
@@ -259,8 +274,6 @@
 
   input:disabled {
     color: var(--text-secondary);
-    background: color-mix(in srgb, var(--surface) 75%, var(--surface-elevated));
-    border-color: var(--border);
     cursor: not-allowed;
     opacity: 0.75;
   }

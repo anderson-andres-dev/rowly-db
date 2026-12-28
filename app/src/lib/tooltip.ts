@@ -14,7 +14,10 @@ import { shortcutKeyParts } from "$lib/stores/shortcuts";
 // texto (null / undefined / "") no hay tooltip. Sale abajo del elemento, o
 // arriba si abajo no entra (placement: "above" lo prefiere arriba). Un solo
 // elemento compartido; va en la capa superior (popover) para quedar encima
-// de los modales.
+// de los modales. Con un menu abierto, lo de afuera no muestra el suyo: lo
+// taparia. placement: "beside" sale al costado del menu, sin cubrir sus filas.
+
+type Placement = "below" | "above" | "beside";
 
 export type TooltipParams =
   | string
@@ -30,7 +33,7 @@ export type TooltipParams =
       detail?: string;
       was?: string;
       note?: string;
-      placement?: "below" | "above";
+      placement?: Placement;
       focus?: boolean;
       // Solo si el texto no entra: entero ya se lee en su lugar.
       whenCut?: boolean;
@@ -39,6 +42,7 @@ export type TooltipParams =
 const SHOW_DELAY_MS = 350;
 const GAP_PX = 6;
 const EDGE_PX = 8;
+const MENU = ".ui-menu:not([role=tooltip])";
 
 let element: HTMLDivElement | null = null;
 let wasSpan: HTMLElement;
@@ -50,6 +54,18 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let owner: HTMLElement | null = null;
 
 const supportsPopover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
+
+// Un solo escucha para toda la app, haya los tooltips que haya.
+let listening = false;
+function listen() {
+  if (listening) return;
+  listening = true;
+  // Al escribir estorba, aunque el puntero siga encima de su dueño; al
+  // desplazar o cambiar la ventana queda lejos de el.
+  window.addEventListener("keydown", () => hide(), true);
+  window.addEventListener("scroll", () => hide(), true);
+  window.addEventListener("resize", () => hide());
+}
 
 function ensureElement(): HTMLDivElement {
   if (element) return element;
@@ -69,8 +85,7 @@ function ensureElement(): HTMLDivElement {
   noteSpan = part("note");
   element.append(wasSpan, labelSpan, detailSpan, shortcutSpan, noteSpan);
   document.body.append(element);
-  // Al escribir estorba, aunque el puntero siga encima de su dueño.
-  window.addEventListener("keydown", () => hide(), true);
+
   return element;
 }
 
@@ -80,7 +95,7 @@ interface Resolved {
   detail: string;
   was: string;
   note: string;
-  placement: "below" | "above";
+  placement: Placement;
 }
 
 // Atajo al final del texto: "(Shift+Enter)", "(Alt+N)", "(Ctrl+Z)".
@@ -113,10 +128,21 @@ function prettyShortcut(keys: string): string {
     .join("+");
 }
 
-function place(anchor: HTMLElement, tip: HTMLDivElement, placement: "below" | "above") {
+function place(anchor: HTMLElement, tip: HTMLDivElement, placement: Placement) {
   const rect = anchor.getBoundingClientRect();
   const width = tip.offsetWidth;
   const height = tip.offsetHeight;
+  if (placement === "beside") {
+    const side = (anchor.closest(MENU) ?? anchor).getBoundingClientRect();
+    const right = side.right + GAP_PX;
+    const left = right + width <= window.innerWidth - EDGE_PX ? right : side.left - GAP_PX - width;
+    if (left >= EDGE_PX) {
+      const top = Math.min(Math.max(rect.top + rect.height / 2 - height / 2, EDGE_PX), window.innerHeight - EDGE_PX - height);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+      return;
+    }
+  }
   const fitsBelow = rect.bottom + GAP_PX + height <= window.innerHeight - EDGE_PX;
   const fitsAbove = rect.top - GAP_PX - height >= EDGE_PX;
   const above = placement === "above" ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
@@ -128,6 +154,8 @@ function place(anchor: HTMLElement, tip: HTMLDivElement, placement: "below" | "a
 }
 
 function show(anchor: HTMLElement, resolved: Resolved) {
+  const menu = [...document.querySelectorAll(MENU)].at(-1);
+  if (menu && !menu.contains(anchor)) return;
   const tip = ensureElement();
   owner = anchor;
   labelSpan.textContent = resolved.label;
@@ -167,6 +195,7 @@ function hide(anchor?: HTMLElement) {
 export function scheduleTooltipFor(anchor: HTMLElement, params: TooltipParams) {
   const resolved = resolve(params);
   if (!resolved) return;
+  listen();
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
@@ -225,7 +254,7 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
   node.addEventListener("blur", onLeave);
   node.addEventListener("pointerdown", onLeave);
   node.addEventListener("keydown", onLeave);
-  window.addEventListener("scroll", onLeave, true);
+  listen();
 
   return {
     update(next: TooltipParams) {
@@ -246,7 +275,6 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
       node.removeEventListener("blur", onLeave);
       node.removeEventListener("pointerdown", onLeave);
       node.removeEventListener("keydown", onLeave);
-      window.removeEventListener("scroll", onLeave, true);
     },
   };
 }

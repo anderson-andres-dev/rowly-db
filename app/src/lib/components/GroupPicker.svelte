@@ -178,12 +178,12 @@
     max-width: 14rem;
     align-items: center;
     gap: 5px;
-    min-height: 1.875rem;
+    height: 2rem;
     box-sizing: border-box;
     padding: 0 var(--space-3);
     border: 1px solid transparent;
-    border-radius: 999px;
-    background: var(--surface-elevated);
+    border-radius: var(--radius-sm);
+    background: var(--control-track);
     color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;
@@ -199,14 +199,9 @@
     color: var(--accent);
   }
 
-  .pill:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--surface-elevated) 80%, var(--text-primary));
-  }
-
-  /* En claro, mezclar 20% de texto (casi negro) sobre blanco da un gris
-     pesado: ahi el hover es el del tema. */
-  :global(:root[data-scheme="light"]) .pill:hover:not(:disabled) {
-    background: var(--surface-hover);
+  .pill:hover:not(:disabled),
+  .pill.open {
+    border-color: var(--control-hover-border);
   }
 
   .pill:focus-visible {
@@ -222,10 +217,6 @@
   .pill-label {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .pill.open {
-    background: color-mix(in srgb, var(--surface-elevated) 80%, var(--text-primary));
   }
 
   :global(:root[data-scheme="light"]) .pill.open {
@@ -248,7 +239,7 @@
     z-index: 30;
     top: calc(100% + 4px);
     right: 0;
-    width: 13rem;
+    width: 15rem;
   }
 
   .options {

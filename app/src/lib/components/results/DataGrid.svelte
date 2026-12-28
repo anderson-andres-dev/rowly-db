@@ -134,7 +134,7 @@
     // columnas con valores desmarcados y el clic en el embudo, con donde
     // abrir el filtro.
     filteredColumns?: ReadonlySet<number> | null;
-    onfilter?: (column: number, anchor: { left: number; top: number }) => void;
+    onfilter?: (column: number, anchor: { left: number; top: number; above: number }) => void;
     // La condicion que tiene puesta una columna, para su tooltip.
     filterText?: (column: number) => string | null;
     // Quien hizo el cambio pendiente de una celda.
@@ -1212,7 +1212,7 @@
     if (event.key === "ArrowDown" && event.altKey && !mod && !event.shiftKey) {
       event.preventDefault();
       const header = gridEl?.querySelectorAll<HTMLElement>(".filter-button")[col]?.getBoundingClientRect();
-      if (header) onfilter(col, { left: header.left, top: header.bottom + 4 });
+      if (header) onfilter(col, { left: header.left, top: header.bottom + 4, above: header.top - 4 });
       return;
     }
     // Enter o F2 entran a editar la celda (otro Enter sale, ver
@@ -2659,7 +2659,7 @@
                       onclick={(event) => {
                         event.stopPropagation();
                         const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-                        onfilter(columnIndex, { left: rect.left, top: rect.bottom + 4 });
+                        onfilter(columnIndex, { left: rect.left, top: rect.bottom + 4, above: rect.top - 4 });
                       }}
                     >
                       {#if filteredColumns?.has(columnIndex)}

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { scrollFade } from "$lib/scrollFade";
   import { onMount, tick, untrack } from "svelte";
-  import { ArrowDown, ArrowUp, Check, Minus, Search } from "@lucide/svelte";
+  import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownWideNarrow, ArrowDownZA, ArrowUpNarrowWide, Check, ClockArrowDown, ClockArrowUp, Minus, Search } from "@lucide/svelte";
+  import { tooltip } from "$lib/tooltip";
   import type { Component } from "svelte";
   import type { ColumnKind } from "$lib/results/columnKind";
   import type { SortDirection } from "$lib/results/gridSort";
@@ -48,7 +49,8 @@
     filter: ColumnFilter;
     // Filas que se ven con todos los filtros.
     matches: number;
-    position: { left: number; top: number };
+    // `top` bajo el encabezado y `above` encima, por si abajo no entra.
+    position: { left: number; top: number; above: number };
     onchange: (filter: ColumnFilter) => void;
     onclose: () => void;
   } = $props();
@@ -59,9 +61,6 @@
   const FEW_VALUES = 8;
 
   let query = $state("");
-  // Con menos, la lista de valores no llega a mostrarse.
-  const MIN_HEIGHT = 340;
-
   let popover = $state<HTMLDivElement>();
   let searchInput = $state<HTMLInputElement>();
 
@@ -72,18 +71,28 @@
   });
 
   onMount(() => {
-    void tick().then(() => (searchInput ?? popover?.querySelector<HTMLElement>('[aria-checked="true"], button'))?.focus());
+    void tick().then(() => (searchInput ?? popover?.querySelector<HTMLElement>(".row button") ?? popover)?.focus());
   });
 
+  // El orden se lee en el icono; el nombre va en su tooltip.
+  const SORT_ICONS = {
+    number: [ArrowDown01, ArrowDown10],
+    text: [ArrowDownAZ, ArrowDownZA],
+    date: [ClockArrowUp, ClockArrowDown],
+    other: [ArrowUpNarrowWide, ArrowDownWideNarrow],
+  } as const;
   const directions = $derived(
-    (["ascending", "descending"] as const).map((direction) => ({
+    (["ascending", "descending"] as const).map((direction, index) => ({
       direction,
+      icon: SORT_ICONS[kind][index],
       label: $t(`grid.sort.${kind === "other" ? "any" : kind}.${direction}`),
     })),
   );
   const most = $derived(values.reduce((max, item) => Math.max(max, item.count), 1));
   // Con todos iguales la barra no compara nada.
   const uneven = $derived(values.some((item) => item.count !== most));
+  // Una clave, un token: contar «1» en cada fila no dice nada.
+  const unique = $derived(many && most === 1);
 
   function label(value: string | null): string {
     return value === null ? "NULL" : value === "" ? $t("grid.filter.empty") : value;
@@ -96,6 +105,7 @@
     // Lo que las otras columnas ya dejaron sin filas, al final.
     return [...found.filter((item) => item.count > 0), ...found.filter((item) => item.count === 0)];
   });
+  const total = $derived($numberFormat.format(visible.length) + (complete ? "" : "+"));
   const shown = $derived(visible.slice(0, MAX_SHOWN));
   const allState = $derived(headState(values, filter, visible, searching));
 
@@ -125,6 +135,7 @@
   }
 
   function onSearchInput() {
+    locked ??= popover?.offsetHeight ?? null;
     picked = false;
     confirming = false;
   }
@@ -166,16 +177,37 @@
     stops[(at + (event.key === "ArrowDown" ? 1 : -1) + stops.length) % stops.length]?.focus();
   }
 
-  // Dentro de la ventana aunque la columna este cerca del borde.
+  // Compacto, y del lado del encabezado donde entra: sin taparlo ni salirse.
+  const EDGE = 8;
+  const TALL = 368;
+  const SHORT = 240;
+  let windowWidth = $state(window.innerWidth);
+  let windowHeight = $state(window.innerHeight);
+  // Al buscar la lista se acorta, pero el campo no se mueve.
+  let locked = $state<number | null>(null);
   const style = $derived.by(() => {
-    const width = many ? 320 : 256;
-    const left = Math.max(8, Math.min(position.left, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(position.top, window.innerHeight - MIN_HEIGHT));
-    return `left:${left}px; top:${top}px; width:${width}px; max-height:${Math.max(MIN_HEIGHT, window.innerHeight - top) - 12}px;`;
+    const width = many ? 288 : 248;
+    const left = Math.max(EDGE, Math.min(position.left, windowWidth - width - EDGE));
+    const below = windowHeight - position.top - EDGE;
+    const above = position.above - EDGE;
+    // Cabecera, pie y una fila por valor.
+    const wanted = many ? TALL : 88 + 26 * values.length;
+    const up = below < wanted && above > below;
+    const height = Math.min(wanted, Math.max(SHORT, up ? above : below));
+    const place = up
+      ? `bottom:${Math.min(windowHeight - position.above, windowHeight - height - EDGE)}px`
+      : `top:${Math.max(EDGE, Math.min(position.top, windowHeight - height - EDGE))}px`;
+    return `left:${left}px; ${place}; width:${width}px; max-height:${height}px; min-height:${Math.min(locked ?? 0, height)}px;`;
   });
+
+  // Lo que coincide con la busqueda, partido para resaltarlo.
+  function matchOf(text: string): [string, string, string] {
+    const at = searching ? text.toLowerCase().indexOf(needle) : -1;
+    return at < 0 ? [text, "", ""] : [text.slice(0, at), text.slice(at, at + needle.length), text.slice(at + needle.length)];
+  }
 </script>
 
-<svelte:window onpointerdown={onWindowPointerDown} />
+<svelte:window onpointerdown={onWindowPointerDown} bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -190,23 +222,35 @@
   <div class="ui-menu-head">
     <Icon size={13} aria-hidden="true" />
     <strong>{column}</strong>
-    <span>{type}</span>
+    <span class="type" use:tooltip={{ label: type, whenCut: true }}>{type}</span>
+    {#if onsort}
+      <div class="sorting" role="group" aria-label={$t("grid.sort.by", { column })}>
+        {#each directions as { direction, label, icon: SortIcon } (direction)}
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={sorted === direction}
+            use:tooltip={{ label, placement: "above" }}
+            onclick={() => onsort(direction)}
+          >
+            <SortIcon size={15} aria-hidden="true" />
+          </button>
+        {/each}
+      </div>
+    {/if}
   </div>
-  {#if onsort}
-    <div class="sorting" role="group" aria-label={$t("grid.sort.by", { column })}>
-      {#each directions as { direction, label } (direction)}
-        <button type="button" class="ui-menu-item" aria-pressed={sorted === direction} onclick={() => onsort(direction)}>
-          {#if direction === "ascending"}<ArrowUp size={14} aria-hidden="true" />{:else}<ArrowDown size={14} aria-hidden="true" />{/if}
-          <span class="ui-menu-label">{label}</span>
-          <span class="ui-menu-check">{#if sorted === direction}<Check size={13} aria-hidden="true" />{/if}</span>
-        </button>
-      {/each}
-    </div>
-    <div class="ui-menu-separator" role="separator"></div>
-  {/if}
   {#if many}
-  <label class="search">
-    <Search size={14} aria-hidden="true" />
+  <div class="find">
+    <button type="button" class="ui-checkbox" role="checkbox" aria-checked={allState} aria-label={$t(searching ? "grid.filter.selectFound" : "grid.selectAll")} use:tooltip={{ label: $t(searching ? "grid.filter.selectFound" : "grid.selectAll"), placement: "above" }} disabled={visible.length === 0} onclick={toggleAll}>
+      <span class="ui-checkbox-box" aria-hidden="true">
+        {#if allState === "true"}<Check size={10} strokeWidth={3} />{:else if allState === "mixed"}<Minus
+            size={10}
+            strokeWidth={3}
+          />{/if}
+      </span>
+    </button>
+    <label>
+    <Search size={13} aria-hidden="true" />
     <input
       class="ui-menu-input"
       bind:this={searchInput}
@@ -218,34 +262,25 @@
       oninput={onSearchInput}
       onkeydown={onSearchKeydown}
     />
-  </label>
-  <div class="list-head">
-    <button type="button" class="ui-checkbox" role="checkbox" aria-checked={allState} disabled={visible.length === 0} onclick={toggleAll}>
-      <span class="ui-checkbox-box" aria-hidden="true">
-        {#if allState === "true"}<Check size={10} strokeWidth={3} />{:else if allState === "mixed"}<Minus
-            size={10}
-            strokeWidth={3}
-          />{/if}
-      </span>
-      <span>{$t(searching ? "grid.filter.selectFound" : "grid.selectAll")}</span>
-    </button>
-    <span class="count">{$t("grid.filter.count")}</span>
+    </label>
+    <span class="count" use:tooltip={{ label: $t("grid.filter.values", { count: total }), placement: "above" }}>{total}</span>
   </div>
   {/if}
-  <div class="list" role="group" use:scrollFade>
+  <div class="list" class:unique role="group" use:scrollFade>
     {#each shown as item (item.key)}
       {@const checked = passes(filter, item.key)}
+      {@const [before, hit, after] = matchOf(label(item.value))}
       <div class="row" class:zero={item.count === 0} class:checked style={`--share:${uneven ? Math.round((item.count / most) * 100) : 0}%`}>
         <button type="button" class="ui-checkbox" role="checkbox" aria-checked={checked} onclick={() => toggle(item.key)}>
           <span class="ui-checkbox-box" aria-hidden="true">
             {#if checked}<Check size={10} strokeWidth={3} />{/if}
           </span>
-          <span class="value" class:special={item.value === null || item.value === ""} title={label(item.value)}
-            >{label(item.value)}</span
+          <span class="value" class:special={item.value === null || item.value === ""} use:tooltip={{ label: label(item.value), whenCut: true, placement: "beside" }}
+            >{before}{#if hit}<mark>{hit}</mark>{/if}{after}</span
           >
         </button>
         <button type="button" class="only" onclick={() => only(item)}>{$t("grid.filter.only")}</button>
-        <span class="count">{$numberFormat.format(item.count)}</span>
+        {#if !unique}<span class="count">{$numberFormat.format(item.count)}</span>{/if}
       </div>
     {:else}
       <p class="empty">{$t("grid.filter.noValues")}</p>
@@ -269,38 +304,81 @@
     outline: none;
   }
 
-  .ui-menu-head strong {
-    min-width: 3rem;
-  }
-
-  .ui-menu-head span {
+  /* El nombre manda: el tipo cede el lugar que haga falta. */
+  .type {
     min-width: 0;
-    margin-left: auto;
+    flex: 1 1 0;
     overflow: hidden;
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: 0.6875rem;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .sorting {
     display: flex;
     flex-shrink: 0;
-    flex-direction: column;
+    gap: 2px;
+    margin-right: calc(var(--space-1) * -1);
   }
 
-  .search {
+  .sorting button {
+    display: grid;
+    width: 1.625rem;
+    height: 1.625rem;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .sorting button:hover {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--text-primary);
+  }
+
+  .sorting button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
+  }
+
+  .sorting button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* Marcar todo, buscar y cuantos son: una sola fila, sobre la misma columna
+     de casillas. */
+  .find {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
     height: 1.875rem;
+    margin-bottom: 2px;
     padding: 0 var(--space-2);
+    border-radius: 4px;
+    background: var(--control-track);
+  }
+
+  .find label {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
     color: var(--text-secondary);
     cursor: text;
   }
 
+  .find .count {
+    min-width: 0;
+  }
+
   /* El valor ocupa todo lo que queda y se corta recien junto al conteo. */
-  .list-head,
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content;
@@ -309,11 +387,10 @@
     padding: 0 var(--space-2);
   }
 
-  .list-head {
-    min-height: 1.75rem;
-    flex-shrink: 0;
-    color: var(--text-secondary);
-    font-size: 0.75rem;
+  mark {
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
   }
 
   /* Barra propia con su carril: la nativa (flotante en WebKitGTK) tapaba
@@ -327,8 +404,8 @@
 
   .row {
     position: relative;
-    min-height: 1.75rem;
-    border-radius: var(--radius-sm);
+    min-height: 1.625rem;
+    border-radius: 4px;
     isolation: isolate;
   }
 
@@ -397,6 +474,10 @@
     font-size: 0.6875rem;
     cursor: pointer;
     opacity: 0;
+  }
+
+  .unique .only {
+    right: var(--space-2);
   }
 
   .row:hover .only,

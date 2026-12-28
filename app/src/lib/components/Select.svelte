@@ -246,11 +246,6 @@
   .select:not(.wide) .trigger.quiet {
     min-width: 0;
     max-width: 14rem;
-    background: var(--control-track);
-  }
-
-  .trigger.quiet:not(:focus-visible) {
-    border-color: transparent;
   }
 
   .trigger:focus-visible {

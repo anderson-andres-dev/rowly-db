@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 198,
-    "tests": 1966,
+    "files": 199,
+    "tests": 1968,
     "ignored": 42,
     "byDecision": {
-      "keep": 197,
+      "keep": 199,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 189,
+      "pr": 191,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -3237,6 +3237,26 @@
         "vitest"
       ],
       "durationMs": 27
+    },
+    {
+      "path": "app/src/lib/tooltip.dom.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/tooltip.ts",
+      "property": "El tooltip de una fila de menu sale al costado, dentro de la ventana, y con un menu abierto lo de afuera no muestra el suyo",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "tooltip"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/treeKeys.dom.test.ts",
