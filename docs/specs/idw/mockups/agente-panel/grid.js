@@ -72,7 +72,7 @@ function cellMenu(td, row, col, point) {
       { icon: icon("funnel"), label: "Filtrar por este valor", run: () => look((v) => { v.filters[col] = String(value); }) },
     ] },
     ...(mine && col !== "id" ? [{ items: [
-      { icon: icon("ellipsis"), label: "Poner NULL", keys: "Supr", run: () => setValue(row, col, null) },
+      { icon: icon("ellipsis"), label: "Dejar en NULL", keys: "Supr", run: () => setValue(row, col, null) },
       { icon: icon("trash"), label: "Eliminar fila", keys: "Ctrl+Supr", run: () => { if (!S.selected.size) S.selected = new Set([row.id]); deleteSelected(); } },
     ] }] : []),
     { items: [{ icon: icon("bot"), label: "Preguntar a la IA", run: () => { S.agent = true; S.log.push({ you: true, text: `Sobre ${col} = ${value ?? "NULL"}, ` }); render(); } }] },

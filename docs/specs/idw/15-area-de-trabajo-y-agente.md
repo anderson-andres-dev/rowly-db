@@ -56,7 +56,7 @@ El pie es fijo y no tapa datos: a la izquierda la selección, al centro la pagin
 | Ordenar | Clic en el nombre de la columna |
 | Filtrar | Flecha de la columna o clic derecho en la celda |
 | Seleccionar filas | Clic en el número, con `Shift` o `Ctrl` |
-| Anular o eliminar | `Supr` pone `NULL`; `Ctrl+Supr` elimina la fila |
+| Anular o eliminar | `Supr` («Dejar en NULL»); `Ctrl+Supr` elimina la fila |
 | Buscar y paginar | `Ctrl+F`, `Alt+←`, `Alt+→` |
 
 ### Revisión y aplicación
