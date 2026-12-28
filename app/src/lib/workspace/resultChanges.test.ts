@@ -39,7 +39,7 @@ const RESULT = {
 let counter = 0;
 
 // Una pestaña con el resultado de SQL, editable, y `cell` cambiada en la fila 0.
-function fixture(options: { production?: boolean; proposed?: boolean; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
+function fixture(options: { production?: boolean; proposed?: boolean; review?: () => boolean; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
   const key = `changes-${++counter}`;
   finishQueryExecution(key, SQL, RESULT);
   resetResultEdits(key, SQL);
@@ -59,6 +59,7 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     schema: () => "core",
     production: () => options.production ?? false,
     proposed: () => options.proposed ?? false,
+    review: options.review,
     notifyError: (error) => errors.push(error),
     reload: (reload) => {
       reloaded.push(reload);
@@ -117,6 +118,16 @@ describe("createResultChanges", () => {
     await changes.controller.submit(changes.key, true);
     expect(changes.applied).toEqual([true]);
     expect(get(changes.controller.preview)?.dismiss).toBe(true);
+  });
+
+  it("the shortcut first shows the rows; from there it asks", async () => {
+    let shown = false;
+    const changes = fixture({ production: true, review: () => !shown && (shown = true) });
+    await changes.controller.submit(changes.key);
+    expect([shown, get(changes.controller.preview)]).toEqual([true, null]);
+    await changes.controller.submit(changes.key);
+    expect(get(changes.controller.preview)).not.toBeNull();
+    expect(changes.applied).toEqual([]);
   });
 
   it("deleting rows always goes through the review, because it cannot be put back", async () => {

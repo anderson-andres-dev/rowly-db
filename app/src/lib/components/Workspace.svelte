@@ -401,6 +401,7 @@
     resultTabOrder = withoutKey(resultTabOrder, consoleId);
     tableFilterError = withoutKey(tableFilterError, consoleId);
     resultLayouts = withoutKey(resultLayouts, consoleId);
+    reviews = withoutKey(reviews, consoleId);
     if (lastSqlConsole === consoleId) lastSqlConsole = null;
     tableLoadAttempted.delete(consoleId);
   }
@@ -685,7 +686,7 @@
   }
   function proposedBy(key: string) {
     const agent = liveData.proposed(key);
-    return agent && { agent, profile: activeProfile ?? null, shared: liveData.shared(key) };
+    return agent && { agent, shared: liveData.shared(key) };
   }
   const agentConnection: AgentConnection = {
     ontyping: () => liveData.typing(),
@@ -970,7 +971,7 @@
       liveData.applied(key, affected);
     },
     failed: (key, error) => liveData.failed(key, error.message),
-    byAgent: (key) => liveData.byAgent(key),
+    review: (key) => paneOf(key)?.openReview() ?? false,
     saved: (affected, restore, restored, left) => {
       const done = restored ? $t("results.restored") : $t(affected === 1 ? "results.savedOne" : "results.savedOther", { count: $numberFormat.format(affected) });
       const gone = left && $t(`results.gone${left.paged ? "FromPage" : ""}${left.gone === 1 ? "One" : "Other"}`, { count: $numberFormat.format(left.gone) });
@@ -1043,6 +1044,16 @@
   const confirmDiscardPending = resultChanges.confirmDiscard;
   const openChangesPreview = resultChanges.openPreview;
   const submitChanges = resultChanges.submit;
+
+  // Que pestañas se estan revisando, y si por filas o en SQL.
+  let reviews = $state<Record<string, "rows" | "sql" | null>>({});
+
+  // Lo que propuso el agente se descarta con el; lo del usuario se puede
+  // deshacer.
+  function discardChanges(key: string) {
+    if (liveData.proposed(key)) clearResultPendingEdits(key);
+    else commitResultEdits(key, EMPTY_EDITS, null);
+  }
 
   // --- Ejecucion --------------------------------------------------------
   // Pedir, confirmar, ejecutar, paginar, ordenar, recargar y scripts, con su
@@ -1857,7 +1868,8 @@
                 onrow={(row) => void tableBodies[item.id]?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: Number.MAX_SAFE_INTEGER })}
                 onunmark={() => liveData.unmark(item.id)}
                 ondiscard={() => clearResultPendingEdits(item.id)}
-                onreview={() => void openChangesPreview(item.id)}
+                onreview={() => void paneOf(item.id)?.openReview()}
+                reviewing={!!reviews[item.id]}
                 oncomplete={() => {
                   const [first] = missingCells(item.id);
                   if (first) void tableBodies[item.id]?.goToCell(first.row, first.col);
@@ -1899,6 +1911,9 @@
               activeTab={item.id}
               onexport={() => (exportFor = item.id)}
               onpreview={() => void openChangesPreview(item.id)}
+              bind:review={() => reviews[item.id] ?? null, (view) => (reviews[item.id] = view)}
+              loadSql={() => resultChanges.statements(item.id)}
+              ondiscard={() => discardChanges(item.id)}
               onsubmit={() => void submitChanges(item.id)}
               onnotice={notifyError}
               fileEncoding={fileEncoding(item)}
@@ -2120,6 +2135,9 @@
               if (id !== null) setResultPinned(consoleId, id, true);
             }}
             onpreview={() => void openChangesPreview(key)}
+            bind:review={() => reviews[key] ?? null, (view) => (reviews[key] = view)}
+            loadSql={() => resultChanges.statements(key)}
+            ondiscard={() => discardChanges(key)}
             onsubmit={() => void submitChanges(key)}
             onnotice={notifyError}
             tabCommands={group === layout.focus}
@@ -2278,7 +2296,7 @@
   <ChangesPreview
     statements={current.statements}
     changes={current.changes}
-    labels={current.labels}
+    profile={activeProfile ?? null}
     restore={current.restore}
     table={current.target.table}
     applying={$applyingChanges || current.dismiss === true}

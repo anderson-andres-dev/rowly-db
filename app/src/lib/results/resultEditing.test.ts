@@ -12,7 +12,7 @@ import {
   pendingCount,
   resolveCell,
   revert,
-  rowAuthors,
+  withoutRow,
   rowsGone,
   setCellValue,
   typedCell,
@@ -62,15 +62,16 @@ describe("resultEditing", () => {
     });
   });
 
-  it("dice de quien es cada fila de un borrador compartido, en el orden de las sentencias", () => {
-    const text = (value: string) => ({ kind: "text", value }) as const;
-    const added = { updates: new Map([[0, new Map([[1, text("a")]])], [2, new Map([[1, text("c")]])]]), deleted: new Set([1]), inserted: [[text("8"), text("nueva"), text("x")]] };
-    const own = added.inserted[0];
-    // El usuario corrigio la fila 2 y agrego una suya; la del agente sigue.
-    const edits = { updates: new Map([[0, new Map([[1, text("a")]])], [2, new Map([[1, text("otra")]])]]), deleted: new Set([1]), inserted: [own, [text("9"), text("mia"), text("y")]] };
-    expect(rowAuthors(edits, added)).toEqual(["agent", "agent", "user", "agent", "user"]);
-    // Retocada por el usuario, es de los dos.
-    expect(rowAuthors({ ...edits, inserted: [[text("8"), text("corregida"), text("x")]] }, added).at(-1)).toBe("both");
+  it("quita los cambios de una fila y deja los demas", () => {
+    let edits = setCellValue(EMPTY_EDITS, rows, 0, 1, { kind: "text", value: "otra" });
+    edits = setCellValue(edits, rows, 2, 1, { kind: "text", value: "error" });
+    edits = deleteRows(edits, rows.length, { minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 });
+    edits = addRow(addRow(edits, info), info);
+    const kept = edits.inserted[1];
+    edits = [rows.length, 2, 1].reduce((current, row) => withoutRow(current, rows.length, row), edits);
+    expect([...edits.updates.keys()]).toEqual([0]);
+    expect(edits.deleted.size).toBe(0);
+    expect(edits.inserted).toEqual([kept]);
   });
 
   it("cuenta las filas guardadas que ya no estan, aunque cambiara su clave", () => {

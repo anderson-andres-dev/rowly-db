@@ -12,16 +12,12 @@ import {
   applyChanges,
   buildChanges,
   inverseOf,
-  rowAuthors,
-  rowLabels,
   rowsGone,
   fetchEditInfo,
   pendingCount,
   previewChanges,
-  type Author,
   type ChangeError,
   type EditTarget,
-  type PendingEdits,
   type ResultChanges,
   type ResultEditInfo,
 } from "$lib/results/resultEditing";
@@ -68,8 +64,9 @@ export interface ChangesView {
   showCell?(key: string, row: number, col: number): void;
   // La base lo rechazo: el borrador sigue.
   failed?(key: string, error: ChangeError): void;
-  // De ese borrador, lo que puso el agente. Solo si el usuario tambien lo toco.
-  byAgent?(key: string): PendingEdits | null;
+  // Muestra los cambios fila por fila; false si ya se estan viendo o no se
+  // puede: se sigue con el dialogo.
+  review?(key: string): boolean;
   // Quedo guardado; `restore` lo devuelve, si se puede. Se repite tras
   // recargar si `gone` filas guardadas ya no estan a la vista (`paged`: la
   // consulta tiene mas filas que las cargadas).
@@ -85,7 +82,6 @@ export interface ChangesPreview {
   target: EditTarget;
   changes: ResultChanges;
   statements: string[];
-  labels: { deletes: string[]; updates: string[]; authors?: Author[] };
   // Devuelve lo ultimo guardado, en vez de aplicar el borrador.
   restore: boolean;
   // Pide al modal que se cierre (animado); lo quita su onclose.
@@ -110,6 +106,8 @@ export interface ResultChangesController {
   recheck(): void;
   // Acepta varias claves y pregunta UNA vez por todas; false = no descartar.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
+  // El SQL de lo pendiente, para leerlo.
+  statements(key: string): Promise<string[]>;
   openPreview(key: string, error?: ChangeError | null): Promise<void>;
   submit(key: string, confirmed?: boolean): Promise<void>;
   closePreview(): void;
@@ -141,20 +139,23 @@ export function createResultChanges(
   const error = writable<ChangeError | null>(null);
   const discardPrompt = writable<DiscardPrompt | null>(null);
   // Lo contrario de lo ultimo guardado en cada pestaña. No sobrevive a la app.
-  const inverses = new Map<string, Pick<ChangesPreview, "target" | "changes" | "labels">>();
+  const inverses = new Map<string, Pick<ChangesPreview, "target" | "changes">>();
   const restorable = writable<ReadonlySet<string>>(new Set());
-  function remember(key: string, inverse: Pick<ChangesPreview, "target" | "changes" | "labels"> | null) {
+  function remember(key: string, inverse: Pick<ChangesPreview, "target" | "changes"> | null) {
     if (inverse) inverses.set(key, inverse);
     else inverses.delete(key);
     restorable.set(new Set(inverses.keys()));
   }
+
+  const readable = async ({ target, changes }: Pick<ChangesPreview, "target" | "changes">) =>
+    (await backend.preview(target, changes)).map((statement) => formatPreviewSql(statement, PREVIEW_LINE_WIDTH));
 
   // Pasa por la misma confirmacion: devolver tambien es escribir.
   async function openRestore(key: string): Promise<boolean> {
     const inverse = inverses.get(key);
     if (!inverse || count(key) > 0 || get(preview)) return false;
     try {
-      const statements = (await backend.preview(inverse.target, inverse.changes)).map((statement) => formatPreviewSql(statement, PREVIEW_LINE_WIDTH));
+      const statements = await readable(inverse);
       error.set(null);
       preview.set({ consoleId: key, ...inverse, statements, restore: true, dismiss: false });
       return true;
@@ -189,12 +190,11 @@ export function createResultChanges(
     return true;
   }
 
-  function currentChanges(key: string): Pick<ChangesPreview, "target" | "changes" | "labels"> | null {
+  function currentChanges(key: string): Pick<ChangesPreview, "target" | "changes"> | null {
     const state = editState(key);
     const result = shownResult(key);
     if (!state.info || result?.type !== "resultSet") return null;
-    const added = view.byAgent?.(key);
-    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows), labels: { ...rowLabels(state.edits, state.info, result.rows), ...(added ? { authors: rowAuthors(state.edits, added) } : {}) } };
+    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
   }
 
   // El SQL se pide ANTES de abrir: el modal aparece ya completo, sin un
@@ -204,9 +204,7 @@ export function createResultChanges(
     const current = currentChanges(key);
     if (!current) return;
     try {
-      const statements = (await backend.preview(current.target, current.changes)).map((statement) =>
-        formatPreviewSql(statement, PREVIEW_LINE_WIDTH),
-      );
+      const statements = await readable(current);
       error.set(failure);
       preview.set({ consoleId: key, ...current, statements, restore: false, dismiss: false });
     } catch (cause) {
@@ -231,6 +229,10 @@ export function createResultChanges(
     discardPrompt: { subscribe: discardPrompt.subscribe },
     pendingCount: count,
     openPreview,
+    async statements(key) {
+      const current = currentChanges(key);
+      return current ? readable(current) : [];
+    },
     restorable: { subscribe: restorable.subscribe },
     openRestore,
 
@@ -269,12 +271,13 @@ export function createResultChanges(
 
     // Aplica todo en una transaccion. Si falla no queda nada aplicado: los
     // cambios siguen pendientes y el error se muestra en la vista previa. En
-    // produccion, o si borra (no se puede devolver), el atajo o el boton del grid abren la vista previa, y
-    // aplicar desde ella confirma.
+    // produccion, si borra (no se puede devolver) o si lo propuso el agente, el
+    // atajo o el boton del grid llevan a revisar las filas, y de ahi al dialogo:
+    // aplicar desde el confirma.
     async submit(key, confirmed = false) {
       if (blockedByInvalidValues(consoleOfKey(key))) return;
       if ((view.production() || view.proposed?.(key) || editState(key).edits.deleted.size > 0) && !confirmed) {
-        void openPreview(key);
+        if (!view.review?.(key)) await openPreview(key);
         return;
       }
       const consoleId = consoleOfKey(key);
@@ -306,7 +309,7 @@ export function createResultChanges(
         error.set(null);
         view.applied?.(key, affected);
         const inverse = inverseOf(current.changes);
-        remember(key, inverse && { target: current.target, changes: inverse, labels: current.labels });
+        remember(key, inverse && { target: current.target, changes: inverse });
         const restore = inverse ? () => void openRestore(key) : null;
         view.saved?.(affected, restore, asked?.restore === true);
         const { info } = editState(key);

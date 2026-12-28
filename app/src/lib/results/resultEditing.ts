@@ -43,6 +43,16 @@ export interface PendingEdits {
 
 export const EMPTY_EDITS: PendingEdits = { updates: new Map(), deleted: new Set(), inserted: [] };
 
+// El borrador sin lo que cambia esa fila; una nueva desaparece.
+export function withoutRow(edits: PendingEdits, rowCount: number, row: number): PendingEdits {
+  if (row >= rowCount) return { ...edits, inserted: edits.inserted.filter((_, index) => index !== row - rowCount) };
+  const updates = new Map(edits.updates);
+  const deleted = new Set(edits.deleted);
+  updates.delete(row);
+  deleted.delete(row);
+  return { ...edits, updates, deleted };
+}
+
 export function pendingCount(edits: PendingEdits): number {
   let count = edits.deleted.size + edits.inserted.length;
   for (const [row] of edits.updates) if (!edits.deleted.has(row)) count++;
@@ -246,52 +256,6 @@ export function buildChanges(edits: PendingEdits, info: ResultEditInfo, rows: re
     }),
   );
   return { deletes, updates, inserts };
-}
-
-// Como llamar a una fila: lo que la nombra (un nombre, un titulo) o, si no
-// hay, el primer texto corto; y siempre su clave.
-export function rowLabels(edits: PendingEdits, info: ResultEditInfo, rows: readonly QueryRow[]): { deletes: string[]; updates: string[] } {
-  const texts = info.columns.flatMap((column, col) => (column && /char|text/i.test(column.dataType) && !info.keyColumns.includes(column.name) ? [col] : []));
-  const naming = texts.find((col) => /nom|name|titul|title|descri|asunto|subject/i.test(info.columns[col]!.name)) ?? texts[0];
-  const keys = info.keyColumns.map((key) => info.columns.findIndex((column) => column?.name.toLowerCase() === key.toLowerCase()));
-  const label = (row: number) => {
-    const key = keys.map((col, index) => `${info.keyColumns[index]} ${rows[row][col] ?? ""}`).join(", ");
-    const name = naming === undefined ? null : rows[row][naming]?.trim();
-    return name && name.length <= 60 ? `${name} (${key})` : key;
-  };
-  return {
-    deletes: [...edits.deleted].sort((a, b) => a - b).map(label),
-    updates: [...edits.updates.keys()].filter((row) => !edits.deleted.has(row)).sort((a, b) => a - b).map(label),
-  };
-}
-
-export type Author = "agent" | "user" | "both";
-
-// De quien es cada fila del borrador, en el orden de buildChanges. `added` es
-// lo que puso el agente.
-export function rowAuthors(edits: PendingEdits, added: PendingEdits): Author[] {
-  const inserted = (values: readonly CellValue[]): Author => {
-    if (added.inserted.includes(values)) return "agent";
-    // Una fila suya que el usuario retoco conserva algo de lo que puso.
-    const kept = added.inserted.some((own) => !edits.inserted.includes(own) && own.some((value, col) => value.kind === "text" && sameValue(value, values[col])));
-    return kept ? "both" : "user";
-  };
-  const byRow = (a: number, b: number) => a - b;
-  return [
-    ...[...edits.deleted].sort(byRow).map((row): Author => (added.deleted.has(row) ? "agent" : "user")),
-    ...[...edits.updates.keys()]
-      .filter((row) => !edits.deleted.has(row))
-      .sort(byRow)
-      .map((row): Author => {
-        const cells = [...edits.updates.get(row)!];
-        const own = cells.filter(([col, value]) => {
-          const put = added.updates.get(row)?.get(col);
-          return put !== undefined && sameValue(put, value);
-        }).length;
-        return own === cells.length ? "agent" : own === 0 ? "user" : "both";
-      }),
-    ...edits.inserted.map(inserted),
-  ];
 }
 
 // Cuantas de las filas guardadas ya no estan entre las que se ven.

@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 189,
-    "tests": 1919,
-    "ignored": 40,
+    "files": 191,
+    "tests": 1926,
+    "ignored": 42,
     "byDecision": {
-      "keep": 189,
+      "keep": 191,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 181,
+      "pr": 183,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2246,17 +2246,6 @@
       "durationMs": null
     },
     {
-      "path": "app/src/lib/results/columnKind.test.ts",
-      "domain": "results",
-      "owner": "app/src/lib/results/columnKind.ts",
-      "property": "El tipo de cada columna decide su icono y su alineación",
-      "risk": "P3",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 1
-    },
-    {
       "path": "app/src/lib/results/cellTypes.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/cellTypes.ts",
@@ -2296,6 +2285,26 @@
         "vitest"
       ],
       "durationMs": 38
+    },
+    {
+      "path": "app/src/lib/results/columnKind.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/columnKind.ts",
+      "property": "El tipo de cada columna decide su icono y su alineación",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "columnKind"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/results/constraintErrors.test.ts",
@@ -2710,6 +2719,26 @@
       "durationMs": 123
     },
     {
+      "path": "app/src/lib/stores/agentPanel.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/stores/agentPanel.ts",
+      "property": "Lugar y tamaño del panel del agente",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "stores/agentPanel"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 5
+    },
+    {
       "path": "app/src/lib/stores/connectionCatalog.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/stores/connection.ts",
@@ -2900,26 +2929,6 @@
         "vitest"
       ],
       "durationMs": 2
-    },
-    {
-      "path": "app/src/lib/stores/agentPanel.test.ts",
-      "domain": "platform",
-      "owner": "app/src/lib/stores/agentPanel.ts",
-      "property": "Lugar y tamaño del panel del agente",
-      "risk": "P3",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 3,
-      "ignored": 0,
-      "environment": "node",
-      "dependencies": [
-        "stores/agentPanel"
-      ],
-      "external": [
-        "vitest"
-      ],
-      "durationMs": 5
     },
     {
       "path": "app/src/lib/stores/sidebarLayout.test.ts",
@@ -3854,7 +3863,7 @@
       ],
       "kind": "rust",
       "crate": "crates/engine",
-      "tests": 15,
+      "tests": 16,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -3993,8 +4002,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 16,
-      "ignored": 16,
+      "tests": 18,
+      "ignored": 18,
       "environment": "real-server",
       "env": [],
       "durationMs": null

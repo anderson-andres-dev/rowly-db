@@ -11,7 +11,7 @@
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { ArrowDown, ArrowUp, ChevronDown, Filter, Plus } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ChevronDown, Filter, Plus, Undo2 } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
   import type { ColumnCatalogInfo, QueryColumn, QueryRow, SortKey } from "$lib/types";
   import { numberFormat, t } from "$lib/i18n";
@@ -74,6 +74,8 @@
     sortable = false,
     onsort = () => {},
     filteredColumns = null,
+    onrevertrow,
+    plainHeader = false,
     onfilter = () => {},
     filterText = () => null,
     authorOf = () => null,
@@ -137,6 +139,10 @@
     // Quien hizo el cambio pendiente de una celda.
     authorOf?: (row: number, col: number) => string | null;
     // Clic derecho (o la tecla de menu) en una celda, que ya quedo elegida.
+    // En la revision, cada fila se quita desde su numero.
+    onrevertrow?: (row: number) => void;
+    // Sin menu de columna: esas filas no se filtran ni se ordenan.
+    plainHeader?: boolean;
     oncellmenu?: (cell: GridCell, at: { x: number; y: number }) => void;
   } = $props();
 
@@ -2633,6 +2639,26 @@
   }
 </script>
 
+{#snippet rowLabel(row: number)}
+  {#if onrevertrow}
+    {@const label = $t("grid.cell.revertRow", { row: rowOffset + row + 1 })}
+    <button
+      type="button"
+      class="revert-row"
+      aria-label={label}
+      use:tooltip={label}
+      onclick={(event) => {
+        event.stopPropagation();
+        onrevertrow(row);
+      }}
+    >
+      <Undo2 size={13} aria-hidden="true" />
+    </button>
+  {:else}
+    {rowOffset + row + 1}
+  {/if}
+{/snippet}
+
 {#if clippedColumnsSelector}
   {@html `<style>${clippedColumnsSelector}{overflow:hidden;text-overflow:ellipsis}</style>`}
 {/if}
@@ -2758,7 +2784,7 @@
                         {#if sort.length > 1}<span class="sort-priority">{sortIndex + 1}</span>{/if}
                       </span>
                     {/if}
-                    <button
+                    {#if !plainHeader}<button
                       type="button"
                       class="filter-button"
                       class:active={filteredColumns?.has(columnIndex) ?? false}
@@ -2776,7 +2802,7 @@
                       {:else}
                         <ChevronDown size={13} aria-hidden="true" />
                       {/if}
-                    </button>
+                    </button>{/if}
                   </span>
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
                   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2812,7 +2838,7 @@
                     class:current={cursor?.row === rowIndex}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
-                    {rowOffset + rowIndex + 1}
+                    {@render rowLabel(rowIndex)}
                   </div>
                 {/each}
               </div>
@@ -2822,7 +2848,7 @@
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="row-number inserted" class:current={cursor?.row === rows.length + index} onclick={(event) => selectRow(rows.length + index, event)}>
-              {rowOffset + rows.length + index + 1}
+              {@render rowLabel(rows.length + index)}
             </div>
           {/each}
         </div>
@@ -3099,6 +3125,31 @@
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
+  }
+
+  .revert-row {
+    display: inline-flex;
+    width: 1.375rem;
+    height: 1.375rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    vertical-align: middle;
+    cursor: pointer;
+  }
+
+  .revert-row:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  .revert-row:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   .row-number:hover {

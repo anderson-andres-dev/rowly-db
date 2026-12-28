@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { typeProblem } from "./cellTypes";
 import { localValue } from "./localFormats";
-import { EMPTY_EDITS, buildChanges, inverseOf, rowLabels, type EditableColumn, type ResultEditInfo } from "./resultEditing";
+import { EMPTY_EDITS, buildChanges, inverseOf, type EditableColumn, type ResultEditInfo } from "./resultEditing";
 
 describe("lo escrito como se escribe aqui", () => {
   it.each([
@@ -63,10 +63,6 @@ describe("lo que se guarda", () => {
     expect(inverseOf(buildChanges({ ...EMPTY_EDITS, deleted: new Set([0]) }, info, rows))).toBeNull();
     const key = { ...EMPTY_EDITS, updates: new Map([[0, new Map([[0, { kind: "text" as const, value: "9" }]])]]) };
     expect(inverseOf(buildChanges(key, info, rows))).toBeNull();
-  });
-
-  it("cada fila se llama por su nombre y su clave", () => {
-    expect(rowLabels({ ...EMPTY_EDITS, deleted: new Set([1, 0]) }, info, rows)).toEqual({ deletes: ["Ana (id 1)", "id 2"], updates: [] });
   });
 
   it("una obligatoria sin llenar se omite: la dice la base, no un NULL", () => {

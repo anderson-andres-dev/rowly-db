@@ -653,8 +653,6 @@ export function createLiveData(port: LivePort) {
     proposed: (key: string) => live(key).proposal,
     // El borrador del agente, retocado por el usuario.
     shared: (key: string) => live(key).proposal !== null && !untouched(key),
-    // Lo que puso el agente en un borrador que el usuario tambien toco.
-    byAgent: (key: string) => (live(key).proposal !== null && !untouched(key) ? (authored.get(key) ?? null) : null),
     // De quien es una celda cambiada; null si en ese borrador no hubo agente.
     authorOf(key: string, row: number, col: number): AgentKind | "user" | null {
       const { proposal } = live(key);
