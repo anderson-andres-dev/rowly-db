@@ -48,19 +48,25 @@ function goBack() {
 function sortBy(col, dir) { look((v) => { v.sort = dir ? { col, dir } : null; }); }
 function flash(text) { S.flash = text; render(); setTimeout(() => { if (S.flash === text) { S.flash = ""; render(); } }, 1600); }
 
+const SORTS = { int: ["Menor", "Mayor"], numeric: ["Menor", "Mayor"], datetime: ["Antiguas", "Recientes"] };
 function columnMenu(anchor, col) {
-  const v = view(), values = [...new Set(dataRows().map((r) => r[col]).filter((x) => x !== null))].slice(0, 8);
-  const groups = [{ items: [
-    { icon: icon("arrow-up"), label: "Ascendente", current: v.sort?.col === col && v.sort.dir === 1, run: () => sortBy(col, 1) },
-    { icon: icon("arrow-down"), label: "Descendente", current: v.sort?.col === col && v.sort.dir === -1, run: () => sortBy(col, -1) },
-  ] }];
-  if (values.length < 8 || col === "ciudad") groups.push({ title: "Filtrar", items: values.map((x) => ({ label: String(x), current: v.filters[col] === String(x), run: () => look((n) => { n.filters[col] = String(x); }) })) });
-  if (v.filters[col] !== undefined) groups.push({ items: [{ icon: icon("x"), label: "Quitar filtro", run: () => look((n) => { delete n.filters[col]; }) }] });
-  openMenu(anchor, { groups });
+  const v = view(), type = typeOf(col), [up, down] = SORTS[type] || ["A a Z", "Z a A"];
+  const sorted = (dir) => v.sort?.col === col && v.sort.dir === dir;
+  const sort = (dir, label, ic) => ({ icon: icon(ic), label, current: sorted(dir), run: () => sortBy(col, sorted(dir) ? 0 : dir) });
+  const groups = [{ cls: "sorting", items: [sort(1, up, "arrow-up"), sort(-1, down, "arrow-down")] }];
+  // Cuantas filas tiene cada valor, respetando los demas filtros
+  const counts = new Map();
+  for (const r of dataRows()) if (Object.entries(v.filters).every(([c, val]) => c === col || String(r[c]) === val) && r[col] !== null) counts.set(String(r[col]), (counts.get(String(r[col])) || 0) + 1);
+  const values = [...counts].sort((a, b) => b[1] - a[1]);
+  if (values.length && values.length <= 8) groups.push({ cls: "values", title: "Filtrar", items: values.map(([x, n]) => ({ label: x, hint: String(n), current: v.filters[col] === x, run: () => look((w) => { v.filters[col] === x ? delete w.filters[col] : (w.filters[col] = x); }) })) });
+  if (v.filters[col] !== undefined) groups.push({ items: [{ icon: icon("x"), label: "Quitar filtro", run: () => look((w) => { delete w.filters[col]; }) }] });
+  openMenu(anchor, { head: `${typeIcon(col)}${col}`, meta: col === "id" ? `${type}, clave` : type, groups }, "end");
+  const most = values[0]?.[1];
+  menu.querySelectorAll(".values button").forEach((b, i) => b.style.setProperty("--p", `${Math.round((values[i][1] / most) * 100)}%`));
 }
 function cellMenu(td, row, col, point) {
   const value = current(row, col), mine = S.tab === "clientes";
-  openMenu(td, { groups: [
+  openMenu(td, { head: `${typeIcon(col)}${col}`, meta: show(value), groups: [
     { items: [
       { icon: icon("copy"), label: "Copiar", keys: "Ctrl+C", run: () => flash("Copiado") },
       { icon: icon("funnel"), label: "Filtrar por este valor", run: () => look((v) => { v.filters[col] = String(value); }) },
@@ -153,7 +159,11 @@ function grid() {
     th.querySelector(".col").onclick = () => sortBy(h, !sorted ? 1 : v.sort.dir === 1 ? -1 : 0);
     const more = th.querySelector(".filter-btn");
     more.onclick = (e) => { e.stopPropagation(); hideTip(); columnMenu(more, h); };
-    more.dataset.tip = on ? `${h} = ${v.filters[h]}` : "Ordenar y filtrar";
+    more.dataset.tip = "Ordenar y filtrar";
+    if (on) more.rich = `<div class="t-head">${icon("funnel")}<code>${h} = '${v.filters[h]}'</code></div>`;
+    const name = th.querySelector(".col");
+    name.dataset.tip = h;
+    name.rich = `<div class="t-head">${typeIcon(h)}<strong>${h}</strong><span>${h === "id" ? "int, clave primaria" : typeOf(h)}</span></div>`;
     g.querySelector("thead tr").append(th);
   }
   g.querySelector("thead tr").append(Object.assign(document.createElement("th"), { className: "fill" }));
@@ -168,7 +178,10 @@ function grid() {
     head.forEach((h, c) => {
       const edit = mine && !added && S.d.edits[`${r.id}|${h}`];
       const td = el(`<table><tbody><tr><td tabindex="-1" class="${edit ? "edit" : ""} ${isNumber(h) ? "r" : ""}">${hit(show(edit ? edit.v : added && h === "id" ? null : r[h]))}</td></tr></tbody></table>`).querySelector("td");
-      if (edit) td.dataset.tip = `Antes: ${r[h] ?? "NULL"}`;
+      if (edit) {
+        td.dataset.tip = "Cambio pendiente";
+        td.rich = `<div class="t-diff"><s>${show(r[h])}</s>${icon("arrow-right")}<b>${show(edit.v)}</b></div><div class="t-by">${edit.by === "Agente" ? logo(S.name) : icon("user")}${edit.by === "Agente" ? S.name : "Tú"}</div>`;
+      }
       td.onmousedown = () => { S.cell = { r: i, c }; S.cellFocus = true; paintCell(true); if (!S.picked) { S.picked = true; setTimeout(() => document.querySelector('.acts [data-tool="del"]')?.removeAttribute("aria-disabled")); } };
       td.ondblclick = () => editCell(td, r, h);
       td.oncontextmenu = (e) => { e.preventDefault(); S.cell = { r: i, c }; paintCell(); cellMenu(td, r, h, { x: e.clientX, y: e.clientY }); };

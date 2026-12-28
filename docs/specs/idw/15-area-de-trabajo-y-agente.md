@@ -38,7 +38,12 @@ La búsqueda se abre dentro de la barra, sin mover los datos, y resalta las coin
 
 La tabla ocupa todo el ancho. La cabecera va sobre un tono propio, con un icono según el tipo de columna (clave, número, texto o fecha) y los números alineados a la derecha. La celda activa marca también su fila y su columna. Las barras de desplazamiento son finas, con los tokens `--scrollbar-thumb`.
 
-### Pie
+### Menú de columna y tooltips
+
+El menú de columna tiene cabecera con nombre y tipo, dos botones de orden con rótulos según el tipo y, hasta ocho valores distintos, la lista de filtro con el número de filas de cada uno y una barra proporcional. Los tooltips de la cuadrícula muestran el tipo de la columna, la condición del filtro o el valor anterior, el nuevo y el autor de un cambio pendiente. El menú de celda encabeza con la columna y el valor.
+
+Pendiente de decidir: los conteos requieren una consulta adicional en una tabla paginada.
+
 
 El pie es fijo y no tapa datos: a la izquierda la selección, al centro la paginación (primera, anterior, rango, filas por página, siguiente, última) y a la derecha los cambios pendientes con deshacer, rehacer y «Revisar».
 

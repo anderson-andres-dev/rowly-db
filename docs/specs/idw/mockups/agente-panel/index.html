@@ -456,6 +456,29 @@
   .data td.at { background-color:#1f2e2e !important; }
   .foot { border-top:1px solid #23282a; }
   .reviewing .data th.end { background:#1d2122; border-bottom:1px solid var(--border); }
+  /* Tooltips y menus de la cuadricula */
+  .tip.rich { padding:7px 10px; border-radius:9px; }
+  .tip.rich div { gap:8px; }
+  .tip.rich svg { width:13px; height:13px; color:var(--muted); }
+  .t-head span { color:var(--muted); margin-left:6px; } .t-head code { font:12px var(--mono); }
+  .t-diff { font:12px var(--mono); } .t-diff s { color:var(--muted); } .t-diff b { color:var(--warn); font-weight:600; }
+  .tip.rich .t-by { margin-top:5px; color:var(--muted); font-size:11.5px; }
+  .tip.rich .t-by svg.logo { width:13px; height:13px; }
+  .menu header strong { display:flex; align-items:center; gap:7px; font-size:13px; }
+  .menu header strong svg { width:13px; height:13px; color:var(--muted); }
+  .menu header { align-items:center; border-bottom:1px solid var(--border); margin:-4px -4px 4px; padding:8px 12px 7px; }
+  .menu header span { max-width:170px; overflow:hidden; text-overflow:ellipsis; font:11.5px var(--mono); }
+  .menu .sorting { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:2px; }
+  .menu .sorting button { justify-content:center; gap:6px; min-height:30px; background:var(--strip); }
+  .menu .sorting button .mt { flex:none; } .menu .sorting button > svg:last-child { display:none; }
+  .menu .sorting button[aria-checked="true"] { background:#173634; color:var(--text); }
+  .menu .sorting button[aria-checked="true"] .mi { color:var(--accent); }
+  .menu .values button { position:relative; isolation:isolate; gap:8px; }
+  .menu .values button::before { content:""; position:absolute; z-index:-1; left:0; top:3px; bottom:3px; width:var(--p); border-radius:5px; background:#ffffff0a; }
+  .menu .values button[aria-checked="true"]::before { background:#2bbbad26; }
+  .menu .values button:not([aria-checked="true"])::after { content:""; width:14px; flex:none; }
+  .menu .values .hint { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .menu .values button > svg:last-child { width:14px; }
 </style>
 
 <div class="demo">

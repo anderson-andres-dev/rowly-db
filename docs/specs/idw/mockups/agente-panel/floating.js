@@ -35,6 +35,7 @@ function showTip(anchor) {
   tipTimer = setTimeout(() => {
     if (!anchor.isConnected || anchor.getAttribute("aria-expanded") === "true" || (menu && !menu.contains(anchor))) return;
     const d = anchor.dataset;
+    if (anchor.rich) { tip = el(`<div class="tip rich" role="tooltip">${anchor.rich}</div>`); document.body.append(tip); return place(tip, anchor, "center", 8); }
     tip = el(`<div class="tip" role="tooltip"><div><span>${d.tip}</span>${kbd(d.keys)}</div>${d.why ? `<p class="why-off">${d.why}</p>` : ""}</div>`);
     document.body.append(tip);
     place(tip, anchor, "center", 8);
