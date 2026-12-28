@@ -16,35 +16,76 @@ Al implementarse, este documento sustituye en [Interfaz y flujo](14-interfaz-y-f
 
 | Zona | Decisión |
 |---|---|
-| Superficies | Explorador, consola, panel inferior y agente son superficies redondeadas, separadas por tono y espacio, sin líneas entre zonas. La cuadrícula conserva sus líneas. |
+| Barra de título | Explorador, regreso, conexión, pestañas de consola, botón del agente, ajustes y ventana en una sola fila. |
+| Superficies | Explorador, editor, panel inferior y agente empiezan a la misma altura, redondeados y separados por tono y espacio. La cuadrícula conserva sus líneas. |
 | Pestañas de consola | Estilo actual de Rowly: contorno de acento, unidas al editor. |
-| Pestañas inferiores | Suaves, con fondo en la activa, dentro de su superficie. |
-| Panel inferior | Una sola fila: resultados, separador, terminales y `+`. Sin vistas que se alternen ni botón de regreso. |
-| Tablas del explorador | Se abren en el panel inferior, junto a los resultados de consultas. |
-| Barra de la cuadrícula | Sin cambios respecto de la aplicación actual. |
-| Barra de estado | Muestra los pasos de un resultado transformado, por ejemplo `clientes > solo Cuenca`. |
+| Pestañas inferiores | Resultados y terminales en una fila, suaves, con fondo en la activa. |
+| Nueva terminal | `+` después de la última pestaña. Al desbordar queda fijo al final, con `»` para la lista; las pestañas pasan por debajo. |
+| Tablas del explorador | Se abren en el panel inferior. |
+| Tema | El oscuro actual, sin cambios. El botón principal usa un turquesa profundo con texto claro. |
 
 La disposición se inspira en DataGrip 2026 (superficies separadas y árbol con filas redondeadas), con colores e iconos propios.
+
+## Cuadrícula
+
+### Acciones
+
+A la vista quedan agregar fila, eliminar fila, buscar y «Copiar como». El menú `···` contiene todas, incluidas recargar y exportar, cada una con una chincheta para mostrarla en la barra. La elección persiste entre sesiones.
+
+La búsqueda se abre dentro de la barra, sin mover los datos, y resalta las coincidencias.
+
+### Pie
+
+El pie es fijo y no tapa datos: a la izquierda la selección, al centro la paginación (primera, anterior, rango, filas por página, siguiente, última) y a la derecha los cambios pendientes con deshacer, rehacer y «Revisar».
+
+### Uso manual
+
+| Acción | Teclado o ratón |
+|---|---|
+| Moverse | Flechas, `Inicio`, `Fin`, `RePág`, `AvPág`; con `Ctrl`, hasta el borde |
+| Editar | Escribir, `Intro`, `F2` o doble clic; `Intro` baja, `Tab` avanza, `Esc` cancela |
+| Ordenar | Clic en el nombre de la columna |
+| Filtrar | Flecha de la columna o clic derecho en la celda |
+| Seleccionar filas | Clic en el número, con `Shift` o `Ctrl` |
+| Anular o eliminar | `Supr` pone `NULL`; `Ctrl+Supr` elimina la fila |
+| Buscar y paginar | `Ctrl+F`, `Alt+←`, `Alt+→` |
+
+### Revisión y aplicación
+
+Las ediciones, filas nuevas y eliminaciones, del usuario o del agente, se acumulan sin escribirse. «Revisar» muestra la misma cuadrícula solo con las filas afectadas y todas sus columnas, por lo que no se elige cuál identifica la fila. La celda editada muestra el valor anterior tachado y el nuevo, y cada fila se puede quitar. La vista SQL presenta las sentencias con indentación y resaltado.
+
+«Aplicar» abre un diálogo con conexión, entorno, tabla, número de filas nuevas, editadas y eliminadas, y el SQL exacto. Con eliminaciones, «Confirmar» se marca como destructivo y el foco empieza en «Cancelar».
+
+## Consulta y cuadrícula
+
+1. Filtrar u ordenar, por el usuario o por el agente, reescribe con `WHERE` y `ORDER BY` la sentencia que produjo la cuadrícula y marca las líneas cambiadas.
+2. Cada sentencia modificada guarda su original y su posición.
+3. «Restablecer» aparece junto al recuadro de la sentencia solo si está activa y fue modificada. Reemplaza únicamente ese rango y no descarta los cambios pendientes de filas.
+4. Si el usuario edita a mano la sentencia, el original se descarta.
+5. El agente conoce el restablecimiento o la aplicación de cambios en el siguiente mensaje del usuario, porque la aplicación no escribe en la conversación del CLI.
+
+Pendiente de decidir: en consultas con `JOIN` o subconsultas se propone filtrar la cuadrícula sin reescribir el texto, y que la consulta la reescriba el agente a pedido.
 
 ## Panel del agente
 
 - Es un panel, no una pestaña, y no tapa la cuadrícula.
-- El botón `IA` y `Ctrl+Shift+A` lo muestran u ocultan, igual que el explorador. No tiene botón de cerrar propio.
-- Posiciones: derecha, abajo o izquierda. Valor inicial: derecha desde 1100 px de ancho de ventana y abajo por debajo. La elección del usuario prevalece y persiste entre sesiones.
+- El botón de la barra de título y `Ctrl+Shift+A` lo muestran u ocultan. Sin agente elegido muestra un icono genérico; después, el logo del elegido.
+- Sin agente elegido, el panel lista los agentes disponibles, con «Iniciar sesión» donde falte.
+- Posiciones: derecha, abajo o izquierda. Valor inicial: derecha desde 1100 px de ancho de ventana y abajo por debajo. La elección del usuario prevalece y persiste.
 - El ancho se ajusta arrastrando el borde (300 a 560 px en la maqueta), también persistente.
-- Ocultar el panel no detiene al agente. El botón `IA` marca con un punto fijo que está trabajando o que hay cambios por revisar.
-- El punto no parpadea ni hay animaciones de «pensando».
+- Ocultar el panel no detiene al agente. El botón marca con un punto fijo que está trabajando o que hay cambios por revisar.
 - Por dentro es la terminal de Claude Code o Codex. No hay chat propio.
 
-La cabecera ocupa una fila: logo y nombre del agente con su selector, porcentaje de uso y `···` para mover el panel. No muestra una etiqueta de contexto: con muchas tablas no aporta.
+La cabecera ocupa una fila: logo y nombre del agente con su selector, porcentaje de uso y `···` para mover el panel.
+
+No se añaden textos que expliquen lo evidente; la interfaz comunica con estados y controles.
 
 ## Trabajo sobre lo visible
 
 1. El contexto que recibe el agente incluye la cuadrícula a la vista, sea de una tabla, de una pestaña de datos o del resultado de una consulta, con las filas seleccionadas. Sin permiso no recibe filas.
-2. Un pedido sobre lo visible filtra, marca o propone cambios en esa misma cuadrícula, con pasos que permiten volver.
-3. El SQL de la consola no cambia salvo que el usuario lo pida.
-4. Los cambios de datos quedan en borrador y los aplica el usuario.
-5. Ante dos destinos posibles, el agente pregunta.
+2. Un pedido sobre lo visible filtra, marca o propone cambios en esa misma cuadrícula, sin mostrar en ella el texto del pedido.
+3. Los cambios de datos quedan en borrador y los aplica el usuario.
+4. Ante dos destinos posibles, el agente pregunta.
 
 Estado actual del código: `hasOwnGrid` (`app/src/lib/stores/queryConsoles.ts`) limita estas acciones a pestañas de tabla y de datos. `gridTab` (`app/src/lib/data/liveData.ts`) responde `not_a_grid` ante el resultado de una consola, y `rowsOf` (`app/src/lib/agent/context.ts`) no lo incluye en el contexto. Es la parte de mayor tamaño del cambio.
 
@@ -59,40 +100,19 @@ Estado actual del código: `hasOwnGrid` (`app/src/lib/stores/queryConsoles.ts`) 
 
 ## Superficies flotantes
 
-Tres piezas con la misma anatomía (cabecera, cuerpo y pie opcional), en `floating.js` de la maqueta:
-
-| Pieza | Responde | Comportamiento |
-|---|---|---|
-| Tooltip | Qué hace y con qué tecla | Aparece a los 450 ms; inmediato al pasar entre controles vecinos. Un control apagado explica el motivo. |
-| Ficha | Qué es un objeto | Aparece al detener el cursor, admite que el puntero entre y se fija con clic. |
-| Menú | Qué se puede elegir | Icono, nombre, descripción, atajo y marca del valor actual. Flechas, `Inicio`, `Fin` y `Esc`, que devuelve el foco. |
-
-Animación de 150 ms desde el punto de origen, sin animación con movimiento reducido.
-
-| Elemento | Contenido |
-|---|---|
-| Porcentaje de uso | Sesión y semana con hora de renovación, modelo y contexto usado. Ámbar desde 70%. |
-| Selector de agente | Estado de cada uno e «Iniciar sesión» si falta. |
-| Mover el agente | Tres dibujos de la pantalla y el atajo para ocultar. |
-| `+` | Base de datos (`Ctrl+Shift+D`) y terminales (`Ctrl+Shift+T`) con su ruta. Sin agentes, que viven en su panel. |
-| Copiar como | Cantidad de filas, muestra de cada formato y confirmación «Copiado». |
-| Nombre de la conexión | Conexiones con motor y host; producción en rojo. |
-| Abrir archivo o carpeta | Las dos opciones con su descripción. |
-| Ficha de tabla | Columnas, tipos y relaciones. |
-| Clic derecho en una tabla | Abrir datos, consultar en la consola, copiar nombre, fijar y preguntar a la IA. |
-| Pestaña de resultado y pasos | SQL, filas y tiempo. |
-| Marca de sentencia ejecutada | SQL, filas, tiempo y antigüedad. |
-| Revisar cambios | El `UPDATE` pendiente. |
+En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un control apagado, el motivo. Los menús son de una línea por opción. Flechas, `Inicio`, `Fin` y `Esc` operan los menús. Animación de 150 ms, nula con movimiento reducido.
 
 ## Funciones nuevas
 
 La maqueta simula sus datos y respuestas. Las siguientes funciones no son solo estilo:
 
 - El agente sobre el resultado de una consulta.
-- Fila única de resultados y terminales.
+- Fila única de resultados y terminales, y pestañas de consola en la barra de título.
 - Panel del agente con tres posiciones.
+- Barra de la cuadrícula configurable.
+- Revisión sobre la cuadrícula y diálogo de confirmación.
+- Reescritura y restablecimiento de la sentencia.
 - Menú contextual y ficha de las tablas.
-- Muestras en «Copiar como» y antigüedad en la marca de ejecución.
 - Elegir `bash`, `zsh` o `fish`: hoy solo se abre la terminal del sistema y se requiere un cambio en el backend.
 - Uso del plan y estado del agente en la cabecera.
 
@@ -119,6 +139,7 @@ Verificado el 2026-12-28 en documentación oficial; puede cambiar y no constituy
 |---|---|
 | Disposición | `src/lib/components/Workspace.svelte` |
 | Fila inferior | `src/lib/components/results/ResultPane.svelte`, `src/lib/components/Terminal.svelte` |
+| Cuadrícula y revisión | `src/lib/components/results/DataGrid.svelte`, `ResultPager.svelte`, `TableFilters.svelte` |
 | Explorador | `src/lib/components/SchemaTree.svelte` |
 | Flotantes | `src/lib/tooltip.ts`, `src/lib/styles/tooltip.css` |
 | Trabajo sobre lo visible | `src/lib/agent/context.ts`, `src/lib/data/liveData.ts`, `src-tauri/src/services/agent_tools.rs` |
@@ -129,6 +150,7 @@ La numeración de la primera terminal de base de datos, que hoy aparece como «B
 ## Pendiente
 
 - Cambios adicionales de diseño que pida el usuario.
+- Arrastre de la ventana con pestañas en la barra de título.
 - Permiso de los logos o sustitución por un icono neutro.
 - Revisión de la maqueta en tema claro y con textos en alemán.
 - Ajuste por uso real de los tiempos de aparición de tooltips y fichas.

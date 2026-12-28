@@ -22,7 +22,6 @@ function ib(html, label, run, attrs = "", cls = "", more = {}) {
   const b = el(`<button class="ib ${cls}" aria-label="${label}" ${attrs.replace("disabled", 'aria-disabled="true"')}>${html}</button>`);
   b.dataset.tip = label;
   if (more.keys) b.dataset.keys = more.keys;
-  if (more.note) b.dataset.note = more.note;
   if (more.why && b.getAttribute("aria-disabled")) b.dataset.why = more.why;
   b.onclick = (e) => { e.stopPropagation(); hideTip(); if (!b.getAttribute("aria-disabled")) run?.(b); };
   return b;
@@ -36,7 +35,7 @@ function showTip(anchor) {
   tipTimer = setTimeout(() => {
     if (!anchor.isConnected || anchor.getAttribute("aria-expanded") === "true" || menu) return;
     const d = anchor.dataset;
-    tip = el(`<div class="tip" role="tooltip"><div><span>${d.tip}</span>${kbd(d.keys)}</div>${d.why ? `<p class="why-off">${d.why}</p>` : d.note ? `<p>${d.note}</p>` : ""}</div>`);
+    tip = el(`<div class="tip" role="tooltip"><div><span>${d.tip}</span>${kbd(d.keys)}</div>${d.why ? `<p class="why-off">${d.why}</p>` : ""}</div>`);
     document.body.append(tip);
     place(tip, anchor, "center", 8);
   }, wait);
@@ -87,7 +86,12 @@ function openMenu(anchor, spec, align = "start", point) {
     for (const it of group.items) {
       const b = el(`<button role="${"current" in it ? "menuitemradio" : "menuitem"}" ${"current" in it ? `aria-checked="${!!it.current}"` : ""}>${it.icon ? `<i class="mi">${it.icon}</i>` : ""}<span class="mt"><span>${it.label}</span>${it.desc ? `<small>${it.desc}</small>` : ""}${it.preview ? `<code>${it.preview}</code>` : ""}</span>${it.action ? `<em>${it.action}</em>` : ""}${it.hint ? `<small class="hint">${it.hint}</small>` : ""}${kbd(it.keys)}${it.current && !group.tiles ? icon("check") : ""}</button>`);
       b.onclick = (e) => { e.stopPropagation(); closeMenu(); it.run?.(); };
-      box.append(b);
+      if (!it.side) { box.append(b); continue; }
+      const row = el('<div class="mrow"></div>');
+      const side = el(`<button role="menuitemcheckbox" class="side" aria-checked="${it.side.on}" aria-label="${it.side.label}" data-tip="${it.side.label}">${it.side.icon}</button>`);
+      side.onclick = (e) => { e.stopPropagation(); hideTip(); it.side.run(); };
+      row.append(b, side);
+      box.append(row);
     }
     menu.append(box);
   }
