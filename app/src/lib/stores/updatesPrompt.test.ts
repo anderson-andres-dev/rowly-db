@@ -45,7 +45,7 @@ describe("aviso de version nueva al abrir", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(Date.UTC(2026, 9, 1 + day++ * 2)));
     listCalls = 0;
-    updatePrefs.set({ autoCheck: true, includePrereleases: false, skippedTag: null });
+    updatePrefs.set({ autoCheck: true, skippedTag: null });
     updatePrompt.set(null);
     releaseHighlights.set({});
     highlightAnswer = async () => null;
@@ -91,7 +91,7 @@ describe("aviso de version nueva al abrir", () => {
   });
 
   it("con la busqueda al iniciar apagada, no pregunta", async () => {
-    updatePrefs.set({ autoCheck: false, includePrereleases: false, skippedTag: null });
+    updatePrefs.set({ autoCheck: false, skippedTag: null });
     listed = [release("0.2.4", "newer"), release("0.2.3", "current")];
     await checkOnStartup();
     expect(get(updatePrompt)).toBeNull();

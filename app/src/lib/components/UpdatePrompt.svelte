@@ -1,28 +1,13 @@
 <script lang="ts">
-  import { tick, type Component } from "svelte";
+  import { tick } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import {
     ArrowDownToLine,
-    Check,
     CircleCheck,
-    Database,
-    Eye,
-    FileCode2,
-    History,
-    Keyboard,
-    Palette,
-    Pencil,
-    Rocket,
     RotateCcw,
-    Search,
-    ShieldCheck,
-    Sparkles,
-    Table2,
-    Undo2,
-    Wand2,
     X,
-    Zap,
   } from "@lucide/svelte";
+  import HighlightPoints from "$lib/components/HighlightPoints.svelte";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { locale, t, type MessageKey } from "$lib/i18n";
   import {
@@ -53,27 +38,6 @@
   const notes = $derived(release.notes.trim());
   const highlight = $derived($releaseHighlights[release.tag] ?? null);
   const version = $derived(`v${release.version}`);
-
-  // Los iconos que puede pedir una novedad; uno desconocido usa el de
-  // novedad. La lista esta en CONTRIBUTING (novedad de la version).
-  const ICONS: Record<string, Component<{ size?: number; "aria-hidden"?: "true" }>> = {
-    sparkles: Sparkles,
-    database: Database,
-    table: Table2,
-    pencil: Pencil,
-    eye: Eye,
-    "shield-check": ShieldCheck,
-    zap: Zap,
-    keyboard: Keyboard,
-    search: Search,
-    history: History,
-    "file-code": FileCode2,
-    palette: Palette,
-    undo: Undo2,
-    check: Check,
-    rocket: Rocket,
-    wand: Wand2,
-  };
 
   $effect(() => {
     void tick().then(() => {
@@ -173,18 +137,7 @@
         </p>
 
         {#if highlight.items.length > 0 && !install}
-          <ul class="points">
-            {#each highlight.items as item, index (index)}
-              {@const Icon = ICONS[item.icon ?? ""] ?? Sparkles}
-              <li>
-                <span class="point-icon"><Icon size={16} aria-hidden="true" /></span>
-                <span class="point-text">
-                  <strong>{localizedText(item.title, $locale)}</strong>
-                  {#if item.text}<span>{localizedText(item.text, $locale)}</span>{/if}
-                </span>
-              </li>
-            {/each}
-          </ul>
+          <div class="points"><HighlightPoints items={highlight.items} /></div>
         {/if}
 
         {@render status()}
@@ -472,40 +425,7 @@
   }
 
   .points {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    margin: var(--space-5) 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .points li {
-    display: flex;
-    gap: var(--space-3);
-  }
-
-  .point-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    padding-top: 1px;
-    color: var(--accent);
-  }
-
-  .point-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.8125rem;
-    line-height: 1.45;
-  }
-
-  .point-text strong {
-    font-weight: 600;
-  }
-
-  .point-text span {
-    color: var(--text-secondary);
+    margin-top: var(--space-5);
   }
 
   /* La accion principal arriba y ancha; el resto al pie. */

@@ -415,7 +415,7 @@ Settings panel, themes, icons and motion.
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento
 - Terms (en): settings, preferences, theme, dark, light, palette, motion, animations
-- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/components/FormatPreview.svelte`, `app/src/lib/components/GridPreview.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/scrollbars.ts`, `app/src/lib/scrollFade.ts`, `app/src/lib/styles/`
+- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/components/FormatPreview.svelte`, `app/src/lib/components/GridPreview.svelte`, `app/src/lib/components/HighlightPoints.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/scrollbars.ts`, `app/src/lib/scrollFade.ts`, `app/src/lib/styles/`
 - Tests: `app/src/lib/motion.dom.test.ts`, `app/src/lib/onePerFrame.test.ts`, `app/src/lib/scrollFade.dom.test.ts`, `app/src/lib/scrollbars.dom.test.ts`, `app/src/lib/theming/codemirrorTheme.test.ts`, `app/src/lib/theming/palettes.test.ts`
 - Related: [`ui-components`](#ui-components), [`i18n`](#i18n)
 
@@ -439,7 +439,7 @@ The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, pa
 - Terms (es): editor, consola SQL, código, comentarios, sangría, resaltado, pegar, configuración del editor
 - Terms (en): editor, SQL console, comments, indentation, syntax highlighting, paste, editor settings
 - Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
-- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/sqlComments.test.ts`
+- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
 - Related: [`editor-completion`](#editor-completion), [`sql-diagnostics`](#sql-diagnostics), [`editor-formatting`](#editor-formatting), [`editor-search`](#editor-search), [`statement-execution`](#statement-execution)
 
 ## statement-execution

@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 200,
-    "tests": 1970,
+    "files": 201,
+    "tests": 1972,
     "ignored": 42,
     "byDecision": {
-      "keep": 200,
+      "keep": 201,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 192,
+      "pr": 193,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2931,6 +2931,25 @@
         "vitest"
       ],
       "durationMs": 7
+    },
+    {
+      "path": "app/src/lib/stores/editorSettings.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/stores/editorSettings.ts",
+      "property": "El alias de tabla es nunca de fabrica: el siempre guardado antes pasa al nuevo valor y lo elegido se respeta",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/stores/gridSettings.test.ts",

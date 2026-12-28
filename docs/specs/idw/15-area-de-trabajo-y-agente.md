@@ -118,7 +118,7 @@ En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un 
 
 El formulario de conexión encabeza con las iniciales, el color, el motor, el entorno y la dirección, actualizados al editar. Los campos se agrupan en identidad, servidor y acceso.
 
-Ajustes y el formulario de conexión se construyen como el área de trabajo: un marco (`.ui-frame`) y paneles sólidos (`.ui-panel`, `.set-group`) con `--frame-gap` y `--card-radius`. En Ajustes, un panel de cada sección toma el alto restante: tabla de ejemplo en General, temas en miniatura en Apariencia, vista previa del formato en Editor SQL y versiones en Actualizaciones. Atajos muestra un grupo a la vez en dos columnas; la búsqueda abarca todos los grupos.
+Ajustes y el formulario de conexión se construyen como el área de trabajo: un marco (`.ui-frame`) y paneles sólidos (`.ui-panel`, `.set-group`) con `--frame-gap` y `--card-radius`. En Ajustes, un panel de cada sección toma el alto restante: filas de ejemplo y el texto que copiarían en General, una muestra lisa por tema en Tema, vista previa del formato en Editor SQL y novedades de la versión en Actualizaciones, donde la lista de versiones es una segunda vista. La opción elegida de un control segmentado usa `--control-selected`. El alias de tabla es «Nunca» de fábrica. Atajos muestra un grupo a la vez en dos columnas; la búsqueda abarca todos los grupos.
 
 En Ajustes, una elección entre pocas opciones usa el control segmentado, y el formato del editor se muestra con una vista previa que aplica el formateador real y marca el ancho de línea.
 

@@ -4,6 +4,10 @@
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { ArrowDownToLine, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
+  import Loader from "$lib/components/Loader.svelte";
+  import HighlightPoints from "$lib/components/HighlightPoints.svelte";
+  import RowlyMark from "$lib/components/RowlyMark.svelte";
+  import Segmented from "$lib/components/Segmented.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { locale, t, type MessageKey } from "$lib/i18n";
   import {
@@ -11,7 +15,10 @@
     checking,
     installRelease,
     installState,
+    loadReleaseHighlight,
+    localizedText,
     newerRelease,
+    releaseHighlights,
     releases,
     releasesError,
     retryAt,
@@ -24,6 +31,8 @@
 
   let pendingRollback = $state<ReleaseInfo | null>(null);
   let openNotes = $state<string | null>(null);
+  // Lo nuevo de la ultima version; la lista completa, solo si se pide.
+  let view = $state<"news" | "versions">("news");
 
   onMount(() => {
     void checkForUpdates({ automatic: true });
@@ -35,6 +44,14 @@
   // siendo la vieja, asi que la lista todavia la muestra como "nueva".
   // Mientras tanto no se ofrece instalar nada: primero reiniciar.
   const pendingRestart = $derived($installState.phase === "done" ? $installState : null);
+  // La que se cuenta: la nueva o, al dia, la instalada.
+  const featured = $derived($newerRelease ?? $visibleReleases.find((release) => release.relation === "current") ?? null);
+  const highlight = $derived(featured ? $releaseHighlights[featured.tag] : null);
+
+  $effect(() => {
+    if (featured) void loadReleaseHighlight(featured);
+  });
+
   const checkErrorText = $derived.by(() => {
     if (!$releasesError) return "";
     const message = $t(`updates.error.${$releasesError}` as MessageKey);
@@ -150,14 +167,15 @@
 {/snippet}
 
 <!-- Mismo lenguaje que el resto de Ajustes (styles/controls.css): la version
-     instalada arriba, las preferencias y las publicadas. -->
+     instalada arriba, lo que trae y la preferencia al pie. -->
 <div class="updates">
   <!-- Arriba, lo justo: la version instalada, si hay otra y la accion que
        toca (reiniciar, actualizar o buscar). -->
   <div class="set-group">
     <div class="set-row summary" aria-live="polite">
+      <RowlyMark size="2.25rem" />
       <div class="set-text">
-        <span class="summary-version">v{$updateContext?.currentVersion ?? "…"}</span>
+        <span class="summary-version">Rowly DB {$updateContext?.currentVersion ?? "…"}</span>
         {#if pendingRestart}
           <span class="set-desc status ready">
             <CircleCheck size={13} aria-hidden="true" />
@@ -183,35 +201,70 @@
           </button>
         {:else}
           {@const newest = $newerRelease && canInstall && $newerRelease.installable ? $newerRelease : null}
+          <button
+            class="ui-icon-button"
+            type="button"
+            aria-label={$t("updates.check")}
+            use:tooltip={$t("updates.check")}
+            disabled={$checking || busy || $retryAt !== null}
+            onclick={() => void checkForUpdates()}
+          >
+            <RefreshCw size={16} class={$checking ? "spin" : undefined} aria-hidden="true" />
+          </button>
           {#if newest}
-            <!-- Con una version nueva, buscar otra vez queda como icono. -->
-            <button
-              class="ui-icon-button"
-              type="button"
-              aria-label={$t("updates.check")}
-              use:tooltip={$t("updates.check")}
-              disabled={$checking || busy || $retryAt !== null}
-              onclick={() => void checkForUpdates()}
-            >
-              <RefreshCw size={14} class={$checking ? "spin" : undefined} aria-hidden="true" />
-            </button>
             <button class="action-button primary small" type="button" disabled={busy} onclick={() => choose(newest)}>
               <ArrowDownToLine size={13} aria-hidden="true" />
               {$t("updates.action.update")}
             </button>
-          {:else}
-            <button
-              class="action-button secondary small"
-              type="button"
-              disabled={$checking || busy || $retryAt !== null}
-              onclick={() => void checkForUpdates()}
-            >
-              <RefreshCw size={13} class={$checking ? "spin" : undefined} aria-hidden="true" />
-              {$checking ? $t("updates.checking") : $t("updates.check")}
-            </button>
           {/if}
         {/if}
       </div>
+    </div>
+  </div>
+
+  <!-- Lo que trae la version o, en la otra vista, todas las publicadas. -->
+  <div class="ui-panel versions">
+    <div class="versions-head">
+      <Segmented
+        value={view}
+        options={[
+          { value: "news", label: $t("updates.prompt.whatsNew") },
+          { value: "versions", label: $t("updates.versions") },
+        ]}
+        label={$t("settings.nav.updates")}
+        onchange={(next) => (view = next)}
+      />
+    </div>
+    <div class="version-list" use:scrollFade>
+      {#if $releasesError}
+        <p class="note failed" role="alert">
+          <CircleAlert size={14} aria-hidden="true" />
+          {checkErrorText}
+        </p>
+      {:else if !$releases}
+        <p class="note">{$checking ? $t("updates.checking") : ""}</p>
+      {:else if $visibleReleases.length === 0}
+        <p class="note">{$t("updates.empty")}</p>
+      {/if}
+      {#if view === "versions"}
+        {#each $visibleReleases as release (release.tag)}
+          {@render releaseRow(release)}
+        {/each}
+      {:else if featured && highlight}
+        <article class="news" class:with-image={!!highlight.image}>
+          <div>
+            <h2>{localizedText(highlight.title, $locale)}</h2>
+            <HighlightPoints items={highlight.items} />
+          </div>
+          {#if highlight.image}
+            <img src={highlight.image} alt={highlight.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""} />
+          {/if}
+        </article>
+      {:else if featured && highlight === undefined}
+        <p class="note"><Loader size={16} label={$t("common.loading")} /></p>
+      {:else if featured && highlight === null}
+        <p class="note plain">{featured.notes.trim() || $t("updates.noNotes")}</p>
+      {/if}
     </div>
   </div>
 
@@ -228,39 +281,6 @@
       >
         <span></span>
       </button>
-    </div>
-    <div class="set-row" data-setting="prerelease-updates">
-      <span class="set-label" id="prereleases-label">{$t("updates.prereleases")}</span>
-      <button
-        class="ui-switch"
-        type="button"
-        role="switch"
-        aria-checked={$updatePrefs.includePrereleases}
-        aria-labelledby="prereleases-label"
-        onclick={() => updatePrefs.update((prefs) => ({ ...prefs, includePrereleases: !prefs.includePrereleases }))}
-      >
-        <span></span>
-      </button>
-    </div>
-  </div>
-
-  <!-- Las publicadas, en el panel que toma el alto que sobra. -->
-  <div class="set-group versions">
-    <h2 class="set-caption">{$t("updates.table.version")}</h2>
-    <div class="version-list" use:scrollFade>
-      {#if $releasesError}
-        <p class="note failed" role="alert">
-          <CircleAlert size={14} aria-hidden="true" />
-          {checkErrorText}
-        </p>
-      {:else if !$releases}
-        <p class="note">{$checking ? $t("updates.checking") : ""}</p>
-      {:else if $visibleReleases.length === 0}
-        <p class="note">{$t("updates.empty")}</p>
-      {/if}
-      {#each $visibleReleases as release (release.tag)}
-        {@render releaseRow(release)}
-      {/each}
     </div>
   </div>
 </div>
@@ -292,12 +312,57 @@
   .versions {
     min-height: 9rem;
     flex: 1 0 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .versions-head {
+    flex-shrink: 0;
+    padding: var(--space-2);
+  }
+
+  .news {
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .news.with-image {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+
+  .news h2 {
+    margin: 0 0 var(--space-4);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .news img {
+    display: block;
+    width: 100%;
+    border-radius: var(--radius-sm);
+  }
+
+  .note.plain {
+    display: block;
+    white-space: pre-wrap;
   }
 
   .version-list {
     min-height: 0;
     flex: 1;
     overflow-y: auto;
+  }
+
+  .summary {
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+
+  .summary .set-text {
+    flex: 1;
   }
 
   .summary-version {

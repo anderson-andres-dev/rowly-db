@@ -951,9 +951,8 @@
   }
 
   .environment-option.selected {
-    background: color-mix(in srgb, var(--text-primary) 16%, var(--surface-elevated));
+    background: var(--control-selected);
     color: var(--text-primary);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
   }
 
   .environment-option.production.selected {

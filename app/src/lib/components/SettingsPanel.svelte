@@ -10,7 +10,7 @@
   import FormatPreview from "$lib/components/FormatPreview.svelte";
   import GridPreview from "$lib/components/GridPreview.svelte";
   import { newerRelease } from "$lib/stores/updates";
-  import { LOCALE_NAMES, LOCALES, localePreference, t, type LocalePreference, type MessageKey } from "$lib/i18n";
+  import { LOCALE_NAMES, LOCALES, localePreference, numberFormat, t, type LocalePreference, type MessageKey } from "$lib/i18n";
   import { THEME_FAMILIES, palettes, themeVariant, type ThemeFamily } from "$lib/theming/palettes";
   import { requestedScheme, themeChoice, type SchemePreference } from "$lib/theming/theme";
   import { commandsCollide, type CommandGroup } from "$lib/workspace/commands";
@@ -30,6 +30,9 @@
     setTableAliases,
   } from "$lib/stores/editorSettings";
   import type { IndentStyle } from "$lib/sqlIndentationConfig";
+  import { COPY_FORMATS, type CopyFormat } from "$lib/results/gridClipboard";
+  import { copySettings } from "$lib/stores/copyFormat";
+  import { PAGE_SIZE_OPTIONS, defaultPageSize } from "$lib/stores/resultPaging";
   import { GRID_ROW_STYLES, gridSettings, setGridRowStyle } from "$lib/stores/gridSettings";
   import { closeSettings, settingsPanel, showSettingsSection, type SettingsSection } from "$lib/stores/settingsPanel";
 
@@ -139,6 +142,14 @@
     themeChoice.update((choice) => ({ ...choice, family }));
   }
 
+  // Con la cantidad propia que se haya escrito en el paginador.
+  const pageSizeOptions = $derived(
+    [...new Set<number>([...PAGE_SIZE_OPTIONS, $defaultPageSize])]
+      .sort((a, b) => a - b)
+      .map((size) => ({ value: String(size), label: $numberFormat.format(size) })),
+  );
+  const copyOptions = COPY_FORMATS.map((format) => ({ value: format.id, label: format.label }));
+
   const languageOptions = LOCALES.map((option) => ({ value: option, label: LOCALE_NAMES[option], lang: option }));
   const tableAliasOptions = $derived(
     (["always", "multiple", "never"] as const).map((mode) => ({
@@ -225,8 +236,8 @@
   </span>
 {/snippet}
 
-{#snippet toggle(label: string, checked: boolean, onchange: (value: boolean) => void)}
-  <button class="ui-switch" type="button" role="switch" aria-checked={checked} aria-label={label} onclick={() => onchange(!checked)}>
+{#snippet toggle(label: string, checked: boolean, onchange: (value: boolean) => void, disabled = false)}
+  <button class="ui-switch" type="button" role="switch" {disabled} aria-checked={checked} aria-label={label} onclick={() => onchange(!checked)}>
     <span></span>
   </button>
 {/snippet}
@@ -287,6 +298,9 @@
                   onchange={(value) => localePreference.set(value as LocalePreference)}
                 />
               </div>
+            </div>
+        <div class="set-group">
+          <h2 class="set-caption">{$t("settings.shortcuts.group.results")}</h2>
               <div class="set-row" data-setting="grid-rows">
                 <span class="set-label">{$t("settings.appearance.rows")}</span>
                 <Segmented
@@ -296,8 +310,33 @@
                   onchange={setGridRowStyle}
                 />
               </div>
-            </div>
-        <div class="ui-panel fill"><GridPreview /></div>
+          <div class="set-row" data-setting="default-page-size">
+            <span class="set-label">{$t("settings.results.pageSize")}</span>
+            <Select
+              quiet
+              value={String($defaultPageSize)}
+              options={pageSizeOptions}
+              label={$t("settings.results.pageSize")}
+              onchange={(value) => defaultPageSize.set(Number(value))}
+            />
+          </div>
+          <div class="set-row">
+            <span class="set-label">{$t("settings.results.copy")}</span>
+            <Select
+              quiet
+              value={$copySettings.format}
+              options={copyOptions}
+              label={$t("settings.results.copy")}
+              onchange={(value) => copySettings.update((settings) => ({ ...settings, format: value as CopyFormat }))}
+            />
+          </div>
+          <!-- Solo TSV y CSV pueden ir sin nombres; los demas ya los llevan. -->
+          <div class="set-row">
+            <span class="set-label">{$t("settings.results.headers")}</span>
+            {@render toggle($t("settings.results.headers"), $copySettings.headers, (headers) => copySettings.update((settings) => ({ ...settings, headers })), !["tsv", "csv"].includes($copySettings.format))}
+          </div>
+        </div>
+        <div class="fill"><GridPreview /></div>
       {:else if activeSection === "appearance"}
         <div class="set-group">
           <div class="set-row" data-setting="color-scheme">
@@ -315,8 +354,8 @@
             />
           </div>
         </div>
-        <!-- Cada tema es la app en miniatura, con sus colores en el modo que se
-             pide: explorador, editor y resultado sobre su marco. -->
+        <!-- Una muestra lisa por tema, como una carta de colores: su fondo, su
+             letra y tres colores de su sintaxis, en el modo que se pide. -->
         <div class="ui-panel fill themes" role="radiogroup" aria-label={$t("settings.appearance.palette")}>
           {#each THEME_FAMILIES as family (family.id)}
             {@const { shell, editor } = themeVariant(family.id, $requestedScheme)}
@@ -328,22 +367,15 @@
               type="button"
               role="radio"
               aria-checked={selected}
+              style:background={editor.background}
+              style:color={editor.foreground}
+              style:border-color={shell.border}
               onclick={() => setFamily(family.id)}
             >
-              <span class="mini" style:background={shell.frame} style:border-color={shell.border} aria-hidden="true">
-                <span class="mini-panel tree" style:background={shell.surfaceContent}>
-                  <i style:background={shell.accent}></i>
-                  {#each [70, 55, 80, 60] as size (size)}<i style:background={shell.textSecondary} style:width={`${size}%`}></i>{/each}
-                </span>
-                <span class="mini-panel" style:background={editor.background}>
-                  <span class="code"><i style:background={editor.keyword} style:width="28%"></i><i style:background={editor.foreground} style:width="40%"></i></span>
-                  <span class="code"><i style:background={editor.keyword} style:width="20%"></i><i style:background={editor.function} style:width="30%"></i></span>
-                  <span class="code"><i style:background={editor.string} style:width="34%"></i><i style:background={editor.number} style:width="12%"></i></span>
-                </span>
-                <span class="mini-panel table" style:background={shell.surfaceContent} style:color={shell.gridLine}>
-                  <i style:background={shell.accent}></i>
-                </span>
+              <span class="dots" aria-hidden="true">
+                {#each [editor.keyword, editor.string, editor.number] as color, index (index)}<i style:background={color}></i>{/each}
               </span>
+              {#if selected}<span class="theme-check" style:color={shell.accent}><Check size={16} aria-hidden="true" /></span>{/if}
               <span class="theme-name">
                 {family.label}
                 {#if !palettes[family.id].light}
@@ -352,7 +384,6 @@
                     <span class="visually-hidden">{$t("settings.appearance.darkOnly")}</span>
                   </span>
                 {/if}
-                {#if selected}<Check size={14} class="theme-check" aria-hidden="true" />{/if}
               </span>
             </button>
           {/each}
@@ -804,97 +835,61 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
-    gap: var(--space-1);
-    padding: var(--space-2);
+    gap: var(--space-3);
+    padding: var(--space-3);
   }
 
   .theme {
+    position: relative;
     display: flex;
     min-width: 0;
     min-height: 0;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-2);
-    border: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: var(--space-3);
+    border: 1px solid;
     border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
     font: inherit;
+    text-align: left;
     cursor: pointer;
-    transition: background-color var(--duration-fast);
   }
 
   .theme:hover {
-    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
-    color: var(--text-primary);
+    box-shadow: 0 0 0 1px var(--control-hover-border);
   }
 
   .theme.selected {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-    color: var(--text-primary);
+    box-shadow: 0 0 0 2px var(--accent);
   }
 
   .theme:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+    outline-offset: 3px;
   }
 
-  .mini {
-    display: grid;
-    min-height: 0;
-    flex: 1;
-    grid-template-rows: 1.2fr 1fr;
-    grid-template-columns: 1fr 2.2fr;
-    gap: 3px;
-    padding: 4px;
-    border: 1px solid;
-    border-radius: var(--radius-sm);
+  /* Elegido y con el foco: un solo aro, mas grueso. */
+  .theme.selected:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--focus-ring);
   }
 
-  .mini-panel {
+  .dots {
     display: flex;
-    min-width: 0;
-    min-height: 0;
-    flex-direction: column;
     gap: 5px;
-    overflow: hidden;
-    padding: 6px;
-    border-radius: 4px;
   }
 
-  .mini i {
-    display: block;
-    height: 3px;
-    flex-shrink: 0;
-    border-radius: 999px;
+  .dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
 
-  .tree {
-    grid-row: 1 / -1;
-  }
-
-  .tree i {
-    width: 45%;
-  }
-
-  .tree i:not(:first-child) {
-    opacity: 0.45;
-  }
-
-  .code {
-    display: flex;
-    gap: 4px;
-  }
-
-  /* Las lineas de la cuadricula del tema. */
-  .table {
-    background-image: linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px);
-    background-position: 0 14px;
-    background-size: 33% 9px;
-  }
-
-  .table i {
-    width: 24%;
+  .theme-check {
+    position: absolute;
+    top: 9px;
+    right: var(--space-3);
+    display: inline-flex;
   }
 
   .theme-name {
@@ -903,17 +898,11 @@
     gap: 6px;
     font-size: 0.8125rem;
     font-weight: 500;
-    line-height: 1.2;
   }
 
   .theme-mode {
     display: inline-flex;
-    color: var(--text-secondary);
-  }
-
-  .theme-name :global(.theme-check) {
-    margin-left: auto;
-    color: var(--accent);
+    opacity: 0.6;
   }
 
   .visually-hidden {

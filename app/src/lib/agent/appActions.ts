@@ -309,6 +309,7 @@ export const SETTINGS: Record<string, Setting> = {
   },
   // El "predeterminado" del paginador: vale para las consultas siguientes.
   "default-page-size": {
+    section: "general",
     value: () => get(defaultPageSize),
     range: [1, MAX_PAGE_SIZE],
     set: (value: number) => defaultPageSize.set(value),
@@ -317,11 +318,6 @@ export const SETTINGS: Record<string, Setting> = {
     "updates",
     () => get(updatePrefs).autoCheck,
     (autoCheck) => updatePrefs.update((prefs) => ({ ...prefs, autoCheck })),
-  ),
-  "prerelease-updates": boolean(
-    "updates",
-    () => get(updatePrefs).includePrereleases,
-    (includePrereleases) => updatePrefs.update((prefs) => ({ ...prefs, includePrereleases })),
   ),
 };
 
