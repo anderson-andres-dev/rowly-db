@@ -596,7 +596,7 @@
     box-sizing: border-box;
     overflow: hidden;
     /* La luz de la barra de la ventana, en el color de la app. */
-    background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 16%, var(--frame)), var(--frame) 45%);
+    background: linear-gradient(to bottom right, color-mix(in srgb, var(--accent) 13%, var(--frame)), var(--frame) 80%);
   }
 
   .settings {

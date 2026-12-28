@@ -789,7 +789,7 @@
     padding: 0;
     overflow: visible;
     /* El color de la conexion tiñe el marco entero y rodea al panel. */
-    background: linear-gradient(115deg, color-mix(in srgb, var(--identity) 26%, var(--frame)), var(--frame) 60%);
+    background: linear-gradient(to bottom right, color-mix(in srgb, var(--identity) 17%, var(--frame)), var(--frame) 80%);
   }
 
   .dialog-header {
@@ -842,7 +842,7 @@
     place-items: center;
     border-radius: 50%;
     background: var(--surface-elevated);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--identity) 24%, var(--frame));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--identity) 15%, var(--frame));
   }
 
   .close {
