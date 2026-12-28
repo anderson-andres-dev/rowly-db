@@ -904,6 +904,13 @@
     overflow: hidden;
     flex-direction: column;
     border-radius: var(--card-radius);
+  }
+
+  /* La base y los archivos, cada uno en su tarjeta. */
+  .schema-pane,
+  .files-pane {
+    overflow: hidden;
+    border-radius: var(--card-radius);
     background: var(--surface-content);
   }
 
@@ -919,15 +926,14 @@
     --files-duration: calc(var(--duration-fast) * 1.6);
     flex-shrink: 0;
     min-height: 0;
-    overflow: hidden;
-    padding-top: var(--space-1);
+    padding-block: var(--space-1);
     box-sizing: border-box;
     transition: height var(--files-duration) cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .files-pane.collapsed {
-    /* padding-top + alto de la cabecera de FileTree (.files-header). */
-    height: calc(var(--space-1) + 2rem);
+    /* Los margenes + alto de la cabecera de FileTree (.files-header). */
+    height: calc(var(--space-2) + 2rem);
   }
 
   .sidebar-content.resizing-files .files-pane {
@@ -938,16 +944,22 @@
     pointer-events: none;
   }
 
-  /* Divisor entre el arbol de la base y el de archivos: sin linea en
-     reposo (la separacion la da el espacio); la linea de acento aparece
-     al pasar el mouse o arrastrar, como en el borde del sidebar. */
+  /* Divisor entre el arbol de la base y el de archivos: el marco que se ve
+     entre las dos tarjetas, como en el resto del area de trabajo. */
   .files-resize-handle {
     position: relative;
+    z-index: 2;
     flex-shrink: 0;
-    height: 6px;
-    margin: var(--space-1) 0 -3px;
+    height: var(--frame-gap);
     cursor: row-resize;
     touch-action: none;
+  }
+
+  /* Se toma tambien 5 px a cada lado, sobre el borde de las tarjetas. */
+  .files-resize-handle::before {
+    position: absolute;
+    inset: -5px 0;
+    content: "";
   }
 
   .sidebar-content.resizing-files {
