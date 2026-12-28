@@ -435,7 +435,7 @@
 
   /* Dividido, cada hoja es una tarjeta: la separa el marco, no una linea. */
   .mosaic:has(.tile ~ .tile) .tile {
-    background: var(--surface);
+    background: var(--frame);
   }
 
   .mosaic:has(.tile ~ .tile) .tile > :global(*) {
@@ -445,11 +445,11 @@
   }
 
   .tile.edge-left {
-    border-left: var(--frame-gap) solid var(--surface);
+    border-left: var(--frame-gap) solid var(--frame);
   }
 
   .tile.edge-top {
-    border-top: var(--frame-gap) solid var(--surface);
+    border-top: var(--frame-gap) solid var(--frame);
   }
 
   /* Divisor entre hojas: la franja del marco, para agarrar, sin pintar. Al

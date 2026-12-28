@@ -6,7 +6,6 @@
   import { registerTabCommands, stepTab } from "$lib/workspace/tabCommands";
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
-  import { inTitleBar } from "$lib/titleBar";
   import { tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, tick, untrack } from "svelte";
@@ -100,7 +99,6 @@
     setQueryConsoleEncoding,
   } from "$lib/stores/queryConsoles";
   import { moveItem, reorderable } from "$lib/reorder";
-  import TabOutline from "$lib/components/TabOutline.svelte";
   import { editorGroups, setEditorGroups } from "$lib/stores/consoleMosaic";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
   import {
@@ -1630,108 +1628,103 @@
         <!-- La fila de un grupo: carpetas como las del resultado (tabs.css),
              con lo propio de una consola: cambios sin guardar, renombrar, su
              menu y guardar o descartar al cerrar. -->
-        <div class="strip-home">
+        <div
+          class="result-tabs tab-strip console-strip"
+          class:dimmed={editorGrouped && group !== layout?.focus}
+          role="tablist"
+          aria-label={$t("workspace.tabs.aria")}
+        >
           <div
-            class="result-tabs tab-strip console-strip"
-            use:inTitleBar={!editorGrouped}
-            class:dimmed={editorGrouped && group !== layout?.focus}
-            role="tablist"
-            aria-label={$t("workspace.tabs.aria")}
+            class="result-tabs-scroll"
+            use:tabScroll={`${chosen}|${mine.length}`}
+            use:reorderable={{
+              items: ".result-tab.closable",
+              onmove: (from, to) => reorderGroupConsoles(group, from, to),
+              detach: (tab, event, grab) => !!tab.dataset.consoleId && beginConsoleDrag(tab.dataset.consoleId, event, tab, grab),
+            }}
           >
-            <div
-              class="result-tabs-scroll"
-              use:tabScroll={`${chosen}|${mine.length}`}
-              use:reorderable={{
-                items: ".result-tab.closable",
-                onmove: (from, to) => reorderGroupConsoles(group, from, to),
-                detach: (tab, event, grab) => !!tab.dataset.consoleId && beginConsoleDrag(tab.dataset.consoleId, event, tab, grab),
-              }}
-            >
-              {#each mine as item (item.id)}
-                {@const dirty = isQueryConsoleDirty(item)}
-                {@const title = consoleDisplayTitle(item.title, $t)}
-                <div
-                  class="result-tab closable console-tab"
-                  class:active={item.id === chosen}
-                  class:dirty
-                  data-console-id={item.id}
-                  role="presentation"
-                  style:--tab-active={!isSqlConsole(item) ? "var(--surface-content)" : $editorPalette.background}
-                  oncontextmenu={(event) => openTabMenu(event, item.id)}
-                  in:tabEnter
-                  out:tabExit
-                >
-                  <TabOutline />
-                  {#if renamingId === item.id}
-                    <input
-                      class="rename-input"
-                      aria-label={$t("workspace.tabs.renameAria")}
-                      bind:this={renameInput}
-                      bind:value={renameValue}
-                      onclick={(event) => event.stopPropagation()}
-                      onkeydown={(event) => {
-                        event.stopPropagation();
-                        if (event.key === "Enter") finishRename(true);
-                        if (event.key === "Escape") finishRename(false);
-                      }}
-                      onblur={() => finishRename(true)}
-                    />
-                  {:else}
-                    <button
-                      type="button"
-                      role="tab"
-                      class="tab-select"
-                      aria-selected={item.id === chosen}
-                      onclick={() => activateQueryConsole(profileId, item.id)}
-                    >
-                      {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
-                        <Loader size={12} label={$t("report.querying")} />
-                      {:else if item.surface === "report"}
-                        <ChartBar size={12} aria-hidden="true" />
-                      {:else if item.surface === "data"}
-                        <Table size={12} aria-hidden="true" />
-                      {:else if item.surface}
-                        <Workflow size={12} aria-hidden="true" />
-                      {:else if item.table}
-                        <Table size={12} aria-hidden="true" />
-                      {:else if item.filePath}
-                        <FileCode size={12} aria-hidden="true" />
-                      {:else}
-                        <SquareTerminal size={12} aria-hidden="true" />
-                      {/if}
-                      <span
-                        class="console-tab-title"
-                        use:tooltip={item.table ? `${item.table.schema}.${item.table.name}` : (item.filePath ?? title)}>{title}</span
-                      >
-                    </button>
-                  {/if}
+            {#each mine as item (item.id)}
+              {@const dirty = isQueryConsoleDirty(item)}
+              {@const title = consoleDisplayTitle(item.title, $t)}
+              <div
+                class="result-tab closable console-tab"
+                class:active={item.id === chosen}
+                class:dirty
+                data-console-id={item.id}
+                role="presentation"
+                oncontextmenu={(event) => openTabMenu(event, item.id)}
+                in:tabEnter
+                out:tabExit
+              >
+                {#if renamingId === item.id}
+                  <input
+                    class="rename-input"
+                    aria-label={$t("workspace.tabs.renameAria")}
+                    bind:this={renameInput}
+                    bind:value={renameValue}
+                    onclick={(event) => event.stopPropagation()}
+                    onkeydown={(event) => {
+                      event.stopPropagation();
+                      if (event.key === "Enter") finishRename(true);
+                      if (event.key === "Escape") finishRename(false);
+                    }}
+                    onblur={() => finishRename(true)}
+                  />
+                {:else}
                   <button
                     type="button"
-                    class="tab-close"
-                    aria-label={$t(dirty ? "workspace.tabs.closeDirty" : "workspace.tabs.close", { title })}
-                    use:tooltip={dirty
-                      ? $t(item.filePath ? "workspace.tabs.unsavedFile" : "workspace.tabs.unsavedConsole", {
-                          shortcut: shortcutKeys("save-query-console"),
-                        })
-                      : undefined}
-                    onclick={(event) => closeConsole(event, item.id)}
+                    role="tab"
+                    class="tab-select"
+                    aria-selected={item.id === chosen}
+                    onclick={() => activateQueryConsole(profileId, item.id)}
                   >
-                    <span class="dirty-dot" aria-hidden="true"></span>
-                    <X size={11} class="close-icon" aria-hidden="true" />
+                    {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
+                      <Loader size={12} label={$t("report.querying")} />
+                    {:else if item.surface === "report"}
+                      <ChartBar size={12} aria-hidden="true" />
+                    {:else if item.surface === "data"}
+                      <Table size={12} aria-hidden="true" />
+                    {:else if item.surface}
+                      <Workflow size={12} aria-hidden="true" />
+                    {:else if item.table}
+                      <Table size={12} aria-hidden="true" />
+                    {:else if item.filePath}
+                      <FileCode size={12} aria-hidden="true" />
+                    {:else}
+                      <SquareTerminal size={12} aria-hidden="true" />
+                    {/if}
+                    <span
+                      class="console-tab-title"
+                      use:tooltip={item.table ? `${item.table.schema}.${item.table.name}` : (item.filePath ?? title)}>{title}</span
+                    >
                   </button>
-                </div>
-              {/each}
-            </div>
-            <button
-              type="button"
-              class="new-console"
-              use:tooltip={$t("workspace.tabs.newTitle", { shortcut: shortcutKeys("new-query-console") })}
-              aria-label={$t("workspace.tabs.newAria")}
-              onclick={() => newConsoleIn(group)}
-            >
-              <Plus size={14} aria-hidden="true" />
-            </button>
+                {/if}
+                <button
+                  type="button"
+                  class="tab-close"
+                  aria-label={$t(dirty ? "workspace.tabs.closeDirty" : "workspace.tabs.close", { title })}
+                  use:tooltip={dirty
+                    ? $t(item.filePath ? "workspace.tabs.unsavedFile" : "workspace.tabs.unsavedConsole", {
+                        shortcut: shortcutKeys("save-query-console"),
+                      })
+                    : undefined}
+                  onclick={(event) => closeConsole(event, item.id)}
+                >
+                  <span class="dirty-dot" aria-hidden="true"></span>
+                  <X size={11} class="close-icon" aria-hidden="true" />
+                </button>
+              </div>
+            {/each}
           </div>
+          <button
+            type="button"
+            class="new-console"
+            use:tooltip={$t("workspace.tabs.newTitle", { shortcut: shortcutKeys("new-query-console") })}
+            aria-label={$t("workspace.tabs.newAria")}
+            onclick={() => newConsoleIn(group)}
+          >
+            <Plus size={14} aria-hidden="true" />
+          </button>
         </div>
       {/snippet}
       {#snippet consoleBody(group: string)}
@@ -2211,21 +2204,6 @@
     flex-shrink: 0;
   }
 
-  /* El contenedor propio de la fila: ella puede irse a la barra de titulo. */
-  .strip-home {
-    display: contents;
-  }
-
-  /* En la barra de titulo la fila no es una franja: las carpetas nacen del
-     borde de abajo y se unen al editor. */
-  :global(.console-strip.in-title-bar) {
-    --tab-strip-bg: var(--topbar-background);
-    min-width: 0;
-    max-width: 100%;
-    border-bottom: 0;
-    background: transparent;
-  }
-
   .new-console {
     display: inline-flex;
     flex-shrink: 0;
@@ -2416,6 +2394,7 @@
     flex-shrink: 0;
     overflow: hidden;
     border-radius: var(--card-radius);
+    background: var(--surface-content);
   }
 
   .editor-host {

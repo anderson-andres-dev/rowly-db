@@ -81,7 +81,9 @@
   --topbar-background: var(--palette-topbar-background);
 
   /* Superficies del area de trabajo: tarjetas sobre el marco */
-  --frame-gap: 6px;
+  /* El marco es mas claro que las tarjetas: asi se lee la separacion. */
+  --frame: color-mix(in srgb, var(--text-primary) 7%, var(--surface));
+  --frame-gap: 8px;
   /* La accion primaria: el acento oscurecido, con texto claro en todos los temas. */
   --action-primary: color-mix(in srgb, var(--accent) 60%, #000);
   --text-on-action: #f0fbf9;

@@ -33,7 +33,6 @@
   import type { IconNode } from "@lucide/svelte";
   import FindBar from "$lib/components/results/FindBar.svelte";
   import { reorderable } from "$lib/reorder";
-  import TabOutline from "$lib/components/TabOutline.svelte";
   import { findInPage, type FindOptions, type FindResult } from "$lib/results/gridFind";
 
   import { COPY_FORMATS, type PasteBlock } from "$lib/results/gridClipboard";
@@ -852,12 +851,10 @@
         type="button"
         role="tab"
         class="result-tab"
-        style:--tab-active="var(--surface-content)"
         class:active={showingOutput}
         aria-selected={showingOutput}
         onclick={() => onselecttab("output")}
       >
-        <TabOutline />
         <SquareArrowRightExit size={12} aria-hidden="true" />
         <span>{$t("results.tab.output")}</span>
       </button>
@@ -879,7 +876,6 @@
           class:active={selectedKey === tab.key}
           data-result-key={tab.key}
         >
-          <TabOutline />
           <button
             type="button"
             role="tab"

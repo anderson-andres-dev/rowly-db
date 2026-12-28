@@ -16,9 +16,9 @@ Al implementarse, este documento sustituye en [Interfaz y flujo](14-interfaz-y-f
 
 | Zona | Decisión |
 |---|---|
-| Barra de título | Explorador, regreso, conexión, pestañas de consola, botón del agente, ajustes y ventana en una sola fila. |
+| Barra de título | Explorador, regreso, conexión, botón del agente, ajustes y ventana en una sola fila, sobre el marco. |
 | Superficies | Explorador, editor, panel inferior y agente empiezan a la misma altura, redondeados y separados por tono y espacio. La cuadrícula conserva sus líneas. |
-| Pestañas de consola | Estilo actual de Rowly: contorno de acento, unidas al editor. |
+| Pestañas de consola | Dentro de la tarjeta del editor, como píldoras; la elegida con el tinte del acento (referencia: DataGrip). |
 | Pestañas inferiores | Resultados y terminales en una fila, suaves, con fondo en la activa. |
 | Nueva terminal | `+` después de la última pestaña. Al desbordar queda fijo al final, con `»` para la lista; las pestañas pasan por debajo. |
 | Tablas del explorador | Se abren en el panel inferior. |
@@ -118,7 +118,7 @@ En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un 
 La maqueta simula sus datos y respuestas. Las siguientes funciones no son solo estilo:
 
 - El agente sobre el resultado de una consulta.
-- Fila única de resultados y terminales, y pestañas de consola en la barra de título.
+- Fila única de resultados y terminales, y pestañas de consola dentro de la tarjeta del editor.
 - Panel del agente con tres posiciones.
 - Barra de la cuadrícula configurable.
 - Revisión sobre la cuadrícula y diálogo de confirmación.
@@ -161,7 +161,6 @@ La numeración de la primera terminal de base de datos, que hoy aparece como «B
 ## Pendiente
 
 - Cambios adicionales de diseño que pida el usuario.
-- Arrastre de la ventana con pestañas en la barra de título.
 - Permiso de los logos o sustitución por un icono neutro.
 - Revisión de la maqueta en tema claro y con textos en alemán.
 - Ajuste por uso real de los tiempos de aparición de tooltips y fichas.

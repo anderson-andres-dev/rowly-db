@@ -1201,7 +1201,6 @@
           "app/src/lib/components/Workspace.svelte",
           "app/src/lib/components/MosaicArea.svelte",
           "app/src/lib/components/TilePicker.svelte",
-          "app/src/lib/components/TabOutline.svelte",
           "app/src/lib/workspace/mosaic.ts",
           "app/src/lib/workspace/tabGroups.ts",
           "app/src/lib/workspace/tabCommands.ts",
@@ -1209,7 +1208,6 @@
           "app/src/lib/reorder.ts",
           "app/src/lib/dragGhost.ts",
           "app/src/lib/tabScroll.ts",
-          "app/src/lib/titleBar.ts",
           "app/src/lib/sessionMount.ts",
           "app/src/lib/settleTransitions.ts"
         ],

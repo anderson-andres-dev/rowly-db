@@ -9,7 +9,6 @@
   import { tooltip } from "$lib/tooltip";
   import { editorPalette } from "$lib/theming/theme";
   import TerminalSession from "$lib/components/TerminalSession.svelte";
-  import TabOutline from "$lib/components/TabOutline.svelte";
   import MosaicArea from "$lib/components/MosaicArea.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -309,7 +308,7 @@
     {#snippet tile(group: string)}
       <div class="terminal-group">
         <div class="result-tabs tab-strip terminal-strip" class:dimmed={grouped && group !== layout.focus}
-          style:--terminal-bg={$editorPalette.background} style:--tab-active={$editorPalette.background}>
+          style:--terminal-bg={$editorPalette.background}>
           <div class="result-tabs-scroll" role="tablist" aria-label={$t("workspace.terminal.title")}
             use:tabScroll={`${layout.selected[group]}|${sessions.length}`}
             use:reorderable={{ items: ".session:not([data-tab-closing])",
@@ -318,7 +317,6 @@
             {#each open.filter(s => layout.member[s.key] === group) as session (session.key)}
               <div class="result-tab closable session" class:active={session.key === layout.selected[group]}
                 data-session-key={session.key} in:tabEnter out:tabExit onoutroend={() => remove(session.key)}>
-                <TabOutline />
                 {#if renaming === session.key}
                   <input class="rename-input" aria-label={$t("workspace.terminal.renameAria")} bind:this={renameInput} bind:value={renameValue}
                     onkeydown={(event) => { event.stopPropagation(); if (event.key === "Enter") finishRename(true); if (event.key === "Escape") finishRename(false); }}
@@ -393,7 +391,7 @@
   /* La fila sobre el fondo de la terminal, apenas distinto: se nota que es
      otro espacio que el de los datos. */
   .terminal-strip {
-    --tab-strip-bg: color-mix(in srgb, var(--text-primary) 4%, var(--terminal-bg));
+    --tab-strip-bg: var(--terminal-bg);
   }
 
   .session .prompt {

@@ -2008,17 +2008,6 @@
       "durationMs": 5
     },
     {
-      "path": "app/src/lib/titleBar.dom.test.ts",
-      "domain": "workspace",
-      "owner": "app/src/lib/titleBar.ts",
-      "property": "Las pestañas suben a la barra de título, vuelven a su grupo y no quedan sueltas al desmontar",
-      "risk": "P3",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 2
-    },
-    {
       "path": "app/src/lib/reorder.dom.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/reorder.ts",

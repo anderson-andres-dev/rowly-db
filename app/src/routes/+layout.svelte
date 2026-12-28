@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { titleBarSlot } from "$lib/titleBar";
   import { tooltip } from "$lib/tooltip";
   import { onMount, onDestroy, tick } from "svelte";
   import { onePerFrame } from "$lib/onePerFrame";
@@ -423,8 +422,6 @@
       </span>
     {/if}
     {#if $connection.connected}
-      <!-- Tan ancho como el explorador: las pestañas empiezan donde el editor. -->
-      <div class="topbar-lead" style:min-width={$sidebarCollapsed ? undefined : `calc(${liveSidebarWidth}px - var(--space-3))`}>
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
       {#if $sidebarCollapsed}
@@ -458,8 +455,6 @@
           disabled={$connection.connecting}
         />
       </div>
-      </div>
-      <div class="topbar-tabs" use:titleBarSlot></div>
     {/if}
     <div class="drag-region" data-tauri-drag-region></div>
     <button
@@ -521,7 +516,7 @@
         class="sidebar-content"
         class:resizing-files={dragFilePanelHeight !== null}
         bind:this={sidebarContent}
-        style:width={`${Math.max(liveSidebarWidth, MIN_SIDEBAR_WIDTH)}px`}
+        style:width={`calc(${Math.max(liveSidebarWidth, MIN_SIDEBAR_WIDTH)}px - var(--frame-gap))`}
       >
         <div class="schema-pane" use:focusZoneAction={{ zone: "explorer", focusDefault: focusFirstTable }}>
         <SchemaTree
@@ -640,7 +635,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--frame);
   }
 
   .shell.with-sidebar {
@@ -656,7 +651,7 @@
     box-sizing: border-box;
     gap: var(--space-3);
     padding: var(--space-1) var(--space-3);
-    background: var(--topbar-background);
+    background: var(--frame);
   }
 
   /* Degradado en un pseudo-elemento para que aparezca con un fundido al
@@ -668,24 +663,6 @@
        tres se nota donde termina el degradado. */
   /* Marca en el topbar de inicio: el pajaro y "Rowly" con peso, "DB" en
      tono secundario, mas chico y espaciado, como una etiqueta. */
-  .topbar-lead {
-    position: relative;
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  /* Las pestañas de consola ocupan lo que necesitan; el resto de la barra
-     sigue arrastrando la ventana. */
-  .topbar-tabs {
-    display: flex;
-    min-width: 0;
-    flex: 0 1 auto;
-    align-self: flex-end;
-    margin-bottom: calc(-1 * var(--space-1));
-  }
-
   .topbar-brand {
     position: relative;
     display: inline-flex;
@@ -767,7 +744,6 @@
   }
 
   .drag-region {
-    min-width: 3rem;
     align-self: stretch;
     flex: 1;
   }
@@ -1009,7 +985,7 @@
     overflow: hidden;
     min-width: 0;
     min-height: 0;
-    background: var(--surface);
+    background: var(--frame);
   }
 
   .route-content {
