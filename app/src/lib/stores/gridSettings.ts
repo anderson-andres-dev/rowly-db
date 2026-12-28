@@ -8,9 +8,9 @@ export type GridRowStyle = "striped" | "plain";
 export const GRID_ROW_STYLES: readonly GridRowStyle[] = ["striped", "plain"];
 
 // Acciones de la barra del resultado; las fijadas se ven sin abrir "···".
-export const TOOLBAR_ACTIONS = ["reload", "add", "delete", "undo", "redo", "preview", "apply", "pin", "filter", "search", "export"] as const;
+export const TOOLBAR_ACTIONS = ["reload", "add", "delete", "undo", "redo", "preview", "apply", "pin", "filter", "search", "copy", "export"] as const;
 export type ToolbarAction = (typeof TOOLBAR_ACTIONS)[number];
-const DEFAULT_TOOLBAR: ToolbarAction[] = ["add", "delete", "search"];
+const DEFAULT_TOOLBAR: ToolbarAction[] = ["add", "delete", "search", "copy"];
 
 export interface GridSettings {
   rowStyle: GridRowStyle;
@@ -29,8 +29,8 @@ function loadGridSettings(): GridSettings {
   if (!browser) return { rowStyle: "striped", toolbar: [...DEFAULT_TOOLBAR] };
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    const parsed = stored ? (JSON.parse(stored) as Partial<GridSettings>) : {};
-    return { rowStyle: normalizeRowStyle(parsed.rowStyle), toolbar: normalizeToolbar(parsed.toolbar) };
+    const parsed = stored ? (JSON.parse(stored) as { rowStyle?: unknown; actions?: unknown }) : {};
+    return { rowStyle: normalizeRowStyle(parsed.rowStyle), toolbar: normalizeToolbar(parsed.actions) };
   } catch {
     return { rowStyle: "striped", toolbar: [...DEFAULT_TOOLBAR] };
   }
@@ -41,7 +41,7 @@ export const gridSettings = writable<GridSettings>(loadGridSettings());
 if (browser) {
   gridSettings.subscribe((settings) => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ rowStyle: normalizeRowStyle(settings.rowStyle), toolbar: normalizeToolbar(settings.toolbar) }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ rowStyle: normalizeRowStyle(settings.rowStyle), actions: normalizeToolbar(settings.toolbar) }));
     } catch {
       // Sin almacenamiento, el valor vive en memoria.
     }

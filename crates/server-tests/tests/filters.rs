@@ -120,6 +120,7 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: name.clone(),
                 data_type: all.types[column].clone(),
                 excluded,
+                included: None,
             };
             let mut shown: BTreeMap<Option<String>, u64> = BTreeMap::new();
             for row in &all.rows {
@@ -180,6 +181,30 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                     ));
                 }
             }
+
+            // Dejar solo un valor trae exactamente las filas que aquello quito.
+            for value in shown.keys() {
+                let mut only = filter(vec![]);
+                only.included = Some(vec![value.clone()]);
+                let filtered = filter_sql(&base, dialect, options, &[only]).unwrap();
+                let expected: Vec<Vec<Option<String>>> = all
+                    .rows
+                    .iter()
+                    .filter(|row| &row[column] == value)
+                    .cloned()
+                    .collect();
+                match grid(&conn, &filtered).await {
+                    Ok(got) if ids(&got.rows) == ids(&expected) => {}
+                    Ok(got) => failures.push(format!(
+                        "{engine:?} {name} solo {value:?}: quedan {:?}, no {:?}\n{filtered}",
+                        ids(&got.rows),
+                        ids(&expected)
+                    )),
+                    Err(error) => failures.push(format!(
+                        "{engine:?} {name} solo {value:?}: {error}\n{filtered}"
+                    )),
+                }
+            }
         }
 
         // Con varios filtros: se ordena y pagina sobre las filas que pasan, y
@@ -189,11 +214,13 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: "txt".into(),
                 data_type: String::new(),
                 excluded: vec![Some("abc".into()), None],
+                included: None,
             },
             ColumnFilter {
                 name: "lat".into(),
                 data_type: String::new(),
                 excluded: vec![Some("ñu".into())],
+                included: None,
             },
         ];
         let passes = |row: &Vec<Option<String>>| {
@@ -236,6 +263,7 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: "lat".into(),
                 data_type: String::new(),
                 excluded: vec![],
+                included: None,
             },
             1000,
         )
@@ -277,6 +305,7 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: "txt".into(),
                 data_type: String::new(),
                 excluded: vec![Some(HOSTILE.into())],
+                included: None,
             }],
         )
         .unwrap();

@@ -618,6 +618,7 @@ mod tests {
                 name: "estado".into(),
                 data_type: "VARCHAR".into(),
                 excluded: vec![Some("baja".into()), None],
+                included: None,
             }]
         );
         let request: PageRequest =

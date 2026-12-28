@@ -140,8 +140,9 @@ pub fn count_sql(sql: &str, dialect: Dialect, options: GuardOptions) -> Option<S
     )
 }
 
-/// El filtro del embudo de una columna del grid: los valores DESMARCADOS
-/// (`None` es NULL), tal como los mostro `column_values_sql`. La columna se
+/// El filtro de una columna del grid: los valores DESMARCADOS o, con
+/// `included`, los unicos que pasan (`None` es NULL), tal como los mostro
+/// `column_values_sql`. La columna se
 /// nombra por su nombre en el resultado (la UI solo filtra en el servidor si
 /// los nombres no se repiten) y su tipo decide como se compara.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -152,6 +153,19 @@ pub struct ColumnFilter {
     pub data_type: String,
     #[serde(default)]
     pub excluded: Vec<Option<String>>,
+    #[serde(default)]
+    pub included: Option<Vec<Option<String>>>,
+}
+
+impl ColumnFilter {
+    /// Quita alguna fila: hay algo que filtrar.
+    pub fn is_active(&self) -> bool {
+        self.included.is_some() || !self.excluded.is_empty()
+    }
+
+    fn values(&self) -> &[Option<String>] {
+        self.included.as_deref().unwrap_or(&self.excluded)
+    }
 }
 
 /// Lo que mira el filtro de una columna: su texto tal como lo muestra el
@@ -179,9 +193,10 @@ fn filter_condition(
     column: &ColumnFilter,
 ) -> Option<String> {
     let name = dialect.quote_identifier(&column.name);
-    let null_excluded = column.excluded.iter().any(Option::is_none);
+    let only = column.included.is_some();
+    let with_null = column.values().iter().any(Option::is_none);
     let mut values: Vec<&str> = column
-        .excluded
+        .values()
         .iter()
         .flatten()
         .map(String::as_str)
@@ -189,18 +204,25 @@ fn filter_condition(
     values.sort_unstable();
     values.dedup();
     if values.is_empty() {
-        return null_excluded.then(|| format!("{name} IS NOT NULL"));
+        return match (only, with_null) {
+            (true, true) => Some(format!("{name} IS NULL")),
+            // Nada marcado: ninguna fila.
+            (true, false) => Some("1 = 0".to_string()),
+            (false, true) => Some(format!("{name} IS NOT NULL")),
+            (false, false) => None,
+        };
     }
     let list = values
         .iter()
         .map(|value| dialect.string_literal_with(value, backslash_escapes))
         .collect::<Vec<_>>()
         .join(", ");
-    let not_in = format!("{} NOT IN ({list})", filter_operand(dialect, column));
-    Some(if null_excluded {
-        format!("{name} IS NOT NULL AND {not_in}")
-    } else {
-        format!("({name} IS NULL OR {not_in})")
+    let operand = filter_operand(dialect, column);
+    Some(match (only, with_null) {
+        (true, true) => format!("({name} IS NULL OR {operand} IN ({list}))"),
+        (true, false) => format!("{operand} IN ({list})"),
+        (false, true) => format!("{name} IS NOT NULL AND {operand} NOT IN ({list})"),
+        (false, false) => format!("({name} IS NULL OR {operand} NOT IN ({list}))"),
     })
 }
 
@@ -223,7 +245,7 @@ fn filter_conditions(
         }
         if no_backslash
             && column
-                .excluded
+                .values()
                 .iter()
                 .flatten()
                 .any(|value| value.contains('\\'))
@@ -707,7 +729,32 @@ mod tests {
                 .iter()
                 .map(|value| value.map(str::to_string))
                 .collect(),
+            included: None,
         }
+    }
+
+    #[test]
+    fn solo_estos_valores_deja_fuera_los_que_no_se_nombraron() {
+        let only = |values: &[Option<&str>]| {
+            let filter = ColumnFilter {
+                included: Some(filter("", values).excluded),
+                ..filter("a", &[])
+            };
+            filter_sql("SELECT * FROM t", Dialect::Postgres, PLAIN, &[filter])
+                .unwrap()
+                .split_once(" WHERE ")
+                .unwrap()
+                .1
+                .to_string()
+        };
+        let exact = "CAST(\"a\" AS TEXT) COLLATE \"C\"";
+        assert_eq!(only(&[Some("x")]), format!("{exact} IN ('x')"));
+        assert_eq!(
+            only(&[None, Some("x")]),
+            format!("(\"a\" IS NULL OR {exact} IN ('x'))")
+        );
+        assert_eq!(only(&[None]), "\"a\" IS NULL");
+        assert_eq!(only(&[]), "1 = 0");
     }
 
     #[test]

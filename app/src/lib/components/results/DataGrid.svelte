@@ -2,6 +2,7 @@
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
   import { columnKind } from "$lib/results/columnKind";
+  import { columnIcon } from "$lib/results/columnIcon";
   import { motionOf, outOfOrder, type Motion } from "$lib/data/motion";
   import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
   import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
@@ -10,7 +11,7 @@
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key, Plus, CalendarClock, Hash, Type } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ChevronDown, Filter, Plus } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
   import type { ColumnCatalogInfo, QueryColumn, QueryRow, SortKey } from "$lib/types";
   import { numberFormat, t } from "$lib/i18n";
@@ -74,6 +75,9 @@
     onsort = () => {},
     filteredColumns = null,
     onfilter = () => {},
+    filterText = () => null,
+    authorOf = () => null,
+    oncellmenu,
   }: {
     columns: QueryColumn[];
     rows: QueryRow[];
@@ -128,6 +132,12 @@
     // abrir el filtro.
     filteredColumns?: ReadonlySet<number> | null;
     onfilter?: (column: number, anchor: { left: number; top: number }) => void;
+    // La condicion que tiene puesta una columna, para su tooltip.
+    filterText?: (column: number) => string | null;
+    // Quien hizo el cambio pendiente de una celda.
+    authorOf?: (row: number, col: number) => string | null;
+    // Clic derecho (o la tecla de menu) en una celda, que ya quedo elegida.
+    oncellmenu?: (cell: GridCell, at: { x: number; y: number }) => void;
   } = $props();
 
   // --- Posicion visible de cada fila ------------------------------------
@@ -772,8 +782,19 @@
   // Con varios rangos (Ctrl+clic) se copia la union de sus filas por la
   // union de sus columnas, en orden: filas 5 y 150 enteras => esas dos
   // filas; columnas A y D => esas dos columnas de todas las filas.
-  async function copySelection() {
+  // Sin una seleccion de varias celdas, «Copiar como» lleva lo que se ve.
+  export function copyAs(format: CopyFormat) {
     const ranges = allSelections.map(normalized);
+    const several = visibleCells(ranges) > 1;
+    void copySelection(format, several ? ranges : [{ minRow: 0, maxRow: totalRows - 1, minCol: 0, maxCol: columns.length - 1 }]);
+  }
+
+  export const copy = () => void copySelection();
+  export const clear = (cell: GridCell) => clearCells(cell.row, cell.col);
+  export const currentValue = (cell: GridCell) => valueAt(cell.row, cell.col);
+  export const blockedAt = (cell: GridCell) => editableColumn(cell.row, cell.col);
+
+  async function copySelection(format: CopyFormat = copyFormat, ranges: RowRange[] = allSelections.map(normalized)) {
     if (ranges.length === 0) return;
     const rowSet = new Set<number>();
     const colSet = new Set<number>();
@@ -788,7 +809,7 @@
     const values: CellValue[][] = rowList.map((row) => colList.map((col) => valueAt(row, col)));
     if (values.length === 0 || copyColumns.length === 0) return;
     const text = serializeSelection(copyColumns, values, {
-      format: copyFormat,
+      format,
       headers: copyHeaders,
       tableName: copyTableName || $t("grid.defaultTableName"),
       quoteString: $activeEngine?.quoteString,
@@ -875,20 +896,12 @@
     }
   }
 
-  // --- Tooltip de columna (nombre, tipo, comentario) ------------------
-  // Propio de la app, no el title nativo del navegador (que ademas
-  // aparece con delay y se ve distinto por SO). position:fixed para
-  // escapar del overflow/scroll de .grid-viewport sin importar donde
-  // este montado en el arbol.
-  let hoveredColumn = $state<{ index: number; x: number; y: number } | null>(null);
-
-  function showColumnTooltip(event: Event, columnIndex: number) {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    hoveredColumn = { index: columnIndex, x: rect.left, y: rect.bottom };
-  }
-
-  function hideColumnTooltip() {
-    hoveredColumn = null;
+  // Lo que dice el nombre de una columna al pasar: su tipo, si es clave y su
+  // comentario.
+  function columnTooltip(column: QueryColumn) {
+    const info = catalogInfoFor(column.name);
+    const key = info?.isPrimaryKey ? $t("grid.column.primaryKey") : info?.isForeignKey ? $t("grid.column.foreignKey") : null;
+    return { label: column.name, detail: [column.type, key].filter(Boolean).join(", "), note: info?.comment ?? "", focus: false };
   }
 
   // --- Ancho de columnas -------------------------------------------------
@@ -1128,6 +1141,33 @@
     });
   });
 
+  // La celda activa: marca tambien su fila y su columna.
+  const cursor = $derived(
+    selection && widthsLocked && selection.startRow < totalRows && selection.startCol < columns.length && !hiddenRows?.has(selection.startRow)
+      ? { row: selection.startRow, col: selection.startCol }
+      : null,
+  );
+
+  // Dentro de lo elegido se conserva la seleccion: las opciones valen para toda.
+  function openCellMenu(row: number, col: number, at: { x: number; y: number }) {
+    if (!oncellmenu) return;
+    const inside = selectedRanges().some((range) => row >= range.minRow && row <= range.maxRow && col >= range.minCol && col <= range.maxCol);
+    if (!inside) selectCell(row, col);
+    if (tooltipCell) hideTooltipFor(tooltipCell);
+    oncellmenu({ row, col }, at);
+  }
+
+  function onBodyContextMenu(event: MouseEvent) {
+    if (event.target instanceof HTMLInputElement) return;
+    const cell = cellFromEvent(event);
+    if (!cell || !oncellmenu) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Otro menu abierto se cierra: este clic no llega al documento.
+    window.dispatchEvent(new Event("khipu:context-menu"));
+    openCellMenu(cell.row, cell.col, { x: event.clientX, y: event.clientY });
+  }
+
   function onCellPointerDown(event: PointerEvent, row: number, col: number) {
     if (event.button !== 0) return;
     // Sin setPointerCapture a proposito: si el puntero queda "capturado"
@@ -1152,6 +1192,19 @@
 
   function onCellKeydown(event: KeyboardEvent, row: number, col: number) {
     const mod = event.ctrlKey || event.metaKey;
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      event.preventDefault();
+      const box = cellElement(row, col)?.getBoundingClientRect();
+      if (box) openCellMenu(row, col, { x: box.left + 8, y: box.bottom });
+      return;
+    }
+    // Alt+Abajo abre el menu de la columna, como en una planilla.
+    if (event.key === "ArrowDown" && event.altKey && !mod && !event.shiftKey) {
+      event.preventDefault();
+      const header = gridEl?.querySelectorAll<HTMLElement>(".filter-button")[col]?.getBoundingClientRect();
+      if (header) onfilter(col, { left: header.left, top: header.bottom + 4 });
+      return;
+    }
     // Enter o F2 entran a editar la celda (otro Enter sale, ver
     // onEditorKeydown).
     if ((event.key === "Enter" || event.key === "F2") && !mod && !event.altKey) {
@@ -1612,21 +1665,34 @@
     const cell = cellFromEvent(event);
     if (cell) onCellPointerEnter(cell.row, cell.col);
     const td = event.target instanceof Element ? event.target.closest("td") : null;
-    if (td?.dataset.problem) {
-      problemTooltipCell = td;
-      scheduleTooltipFor(td, td.dataset.problem);
-    }
+    if (!td || td === tooltipCell) return;
+    const tip = td.dataset.problem ? td.dataset.problem : cell && changeTooltip(cell.row, cell.col);
+    if (!tip) return;
+    tooltipCell = td;
+    scheduleTooltipFor(td, tip);
   }
 
-  // El motivo de una celda en rojo (paintCell): el tooltip de la app, pedido
-  // a mano porque las celdas son HTML armado, no componentes.
-  let problemTooltipCell: HTMLTableCellElement | null = null;
+  // Un cambio pendiente: lo que habia, lo que queda y de quien es.
+  function changeTooltip(row: number, col: number) {
+    const value = edits.updates.get(row)?.get(col);
+    if (!value || edits.deleted.has(row)) return null;
+    const shown = (text: string | null) => (text === null ? "NULL" : text === "" ? $t("grid.filter.empty") : text.length > MAX_WAS ? `${text.slice(0, MAX_WAS)}…` : text);
+    return {
+      was: shown(rows[row]?.[col] ?? null),
+      label: value.kind === "default" ? `<${$t("grid.value.default")}>` : shown(value.kind === "text" ? value.value : null),
+      note: authorOf(row, col) ?? "",
+    };
+  }
+
+  // El motivo de una celda en rojo (paintCell) o su cambio: el tooltip de la
+  // app, pedido a mano porque las celdas son HTML armado, no componentes.
+  let tooltipCell: HTMLTableCellElement | null = null;
 
   function onBodyPointerOut(event: PointerEvent) {
     const td = event.target instanceof Element ? event.target.closest("td") : null;
-    if (td && td === problemTooltipCell && !td.contains(event.relatedTarget as Node | null)) {
+    if (td && td === tooltipCell && !td.contains(event.relatedTarget as Node | null)) {
       hideTooltipFor(td);
-      problemTooltipCell = null;
+      tooltipCell = null;
     }
   }
 
@@ -2399,9 +2465,9 @@
     // un tramo sin montar, el cuerpo (en este mismo evento, antes de pintar).
     syncChunks();
     scheduleThumbUpdate();
-    if (problemTooltipCell) {
-      hideTooltipFor(problemTooltipCell);
-      problemTooltipCell = null;
+    if (tooltipCell) {
+      hideTooltipFor(tooltipCell);
+      tooltipCell = null;
     }
   }
 
@@ -2654,76 +2720,62 @@
             <tr>
               {#each columns as column, columnIndex (columnIndex)}
                 {@const info = catalogInfoFor(column.name)}
+                {@const sortIndex = sort.findIndex((key) => key.column === columnIndex)}
+                {@const sorted = sort[sortIndex]}
                 <th
                   scope="col"
                   class="column-header"
                   class:fresh={freshColumns?.has(columnIndex)}
                   onclick={(event) => selectColumn(columnIndex, event)}
-                  onmouseenter={(event) => showColumnTooltip(event, columnIndex)}
-                  onmouseleave={hideColumnTooltip}
-                  onfocusin={(event) => showColumnTooltip(event, columnIndex)}
-                  onfocusout={hideColumnTooltip}
+                  class:num={kinds[columnIndex] === "number"}
+                  class:current={cursor?.col === columnIndex}
+                  aria-sort={!sorted ? undefined : sorted.descending ? "descending" : "ascending"}
                 >
                   <span class="column-header-content">
                     {#if freshColumns?.has(columnIndex)}
                       <Plus size={12} class="column-type-icon" aria-label={$t("data.newColumn")} />
-                    {:else if info?.isPrimaryKey}
-                      <Key size={12} class="column-type-icon pk" aria-hidden="true" />
-                    {:else if info?.isForeignKey}
-                      <Key size={12} class="column-type-icon fk" aria-hidden="true" />
-                    {:else if kinds[columnIndex] === "number"}
-                      <Hash size={12} class="column-type-icon" aria-hidden="true" />
-                    {:else if kinds[columnIndex] === "date"}
-                      <CalendarClock size={12} class="column-type-icon" aria-hidden="true" />
-                    {:else if kinds[columnIndex] === "text"}
-                      <Type size={12} class="column-type-icon" aria-hidden="true" />
                     {:else}
-                      <Columns3 size={12} class="column-type-icon" aria-hidden="true" />
+                      {@const Icon = columnIcon(kinds[columnIndex], !!info?.isPrimaryKey || !!info?.isForeignKey)}
+                      <Icon size={12} class={`column-type-icon ${info?.isPrimaryKey ? "pk" : info?.isForeignKey ? "fk" : ""}`} aria-hidden="true" />
                     {/if}
-                    <span class="column-header-label">{column.name}</span>
+                    <!-- El nombre ordena; el resto del encabezado elige la columna. -->
                     {#if sortable}
-                      {@const sortIndex = sort.findIndex((key) => key.column === columnIndex)}
-                      {@const active = sortIndex >= 0 ? sort[sortIndex] : null}
                       <button
                         type="button"
-                        class="sort-button"
-                        class:active={active !== null}
-                        aria-label={active
-                          ? $t(active.descending ? "grid.sort.descendingLabel" : "grid.sort.ascendingLabel")
-                          : $t("grid.sort.by", { column: column.name })}
-                        use:tooltip={active
-                          ? $t(active.descending ? "grid.sort.descendingTitle" : "grid.sort.ascendingTitle")
-                          : $t("grid.sort.title")}
+                        class="column-header-label sorts"
+                        use:tooltip={columnTooltip(column)}
                         onclick={(event) => {
                           event.stopPropagation();
                           onsort(columnIndex, event.shiftKey);
-                        }}
+                        }}>{column.name}</button
                       >
-                        {#if active?.descending}
-                          <ArrowDown size={12} aria-hidden="true" />
-                        {:else if active}
-                          <ArrowUp size={12} aria-hidden="true" />
-                        {:else}
-                          <ChevronsUpDown size={12} aria-hidden="true" />
-                        {/if}
-                        {#if active && sort.length > 1}
-                          <span class="sort-priority">{sortIndex + 1}</span>
-                        {/if}
-                      </button>
+                    {:else}
+                      <span class="column-header-label" use:tooltip={columnTooltip(column)}>{column.name}</span>
+                    {/if}
+                    {#if sorted}
+                      <span class="sorted" aria-hidden="true">
+                        {#if sorted.descending}<ArrowDown size={12} />{:else}<ArrowUp size={12} />{/if}
+                        {#if sort.length > 1}<span class="sort-priority">{sortIndex + 1}</span>{/if}
+                      </span>
                     {/if}
                     <button
                       type="button"
-                      class="sort-button filter-button"
+                      class="filter-button"
                       class:active={filteredColumns?.has(columnIndex) ?? false}
-                      aria-label={$t("grid.filter.open", { column: column.name })}
-                      use:tooltip={$t(filteredColumns?.has(columnIndex) ? "grid.filter.active" : "grid.filter.tooltip")}
+                      aria-haspopup="dialog"
+                      aria-label={$t(sortable ? "grid.menu.open" : "grid.filter.open", { column: column.name })}
+                      use:tooltip={filterText(columnIndex) ?? $t(sortable ? "grid.menu.tooltip" : "grid.filter.tooltip")}
                       onclick={(event) => {
                         event.stopPropagation();
                         const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
                         onfilter(columnIndex, { left: rect.left, top: rect.bottom + 4 });
                       }}
                     >
-                      <Filter size={11} aria-hidden="true" />
+                      {#if filteredColumns?.has(columnIndex)}
+                        <Filter size={11} aria-hidden="true" />
+                      {:else}
+                        <ChevronDown size={13} aria-hidden="true" />
+                      {/if}
                     </button>
                   </span>
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -2757,6 +2809,7 @@
                     class:deleted={edits.deleted.has(rowIndex)}
                     class:find-hidden={hiddenRows?.has(rowIndex)}
                     class:marked={markedRows?.has(rowIndex)}
+                    class:current={cursor?.row === rowIndex}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
                     {rowOffset + rowIndex + 1}
@@ -2768,13 +2821,16 @@
           {#each edits.inserted as _, index (index)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="row-number inserted" onclick={(event) => selectRow(rows.length + index, event)}>
+            <div class="row-number inserted" class:current={cursor?.row === rows.length + index} onclick={(event) => selectRow(rows.length + index, event)}>
               {rowOffset + rows.length + index + 1}
             </div>
           {/each}
         </div>
 
         <div class="grid-body-table" style={columnWidthVars}>
+          {#if cursor}
+            <div class="cursor-row" style={`top:${visualRow(cursor.row) * rowHeight}px; height:${rowHeight}px;`}></div>
+          {/if}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="grid-body-rows chunked"
@@ -2784,6 +2840,7 @@
             onpointerover={onBodyPointerOver}
             onpointerout={onBodyPointerOut}
             onkeydown={onBodyKeydown}
+            oncontextmenu={onBodyContextMenu}
             ondblclick={onBodyDoubleClick}
           ></div>
           {#if edits.inserted.length > 0}
@@ -2794,6 +2851,7 @@
               onpointerdown={onBodyPointerDown}
               onpointerover={onBodyPointerOver}
               onkeydown={onBodyKeydown}
+              oncontextmenu={onBodyContextMenu}
               ondblclick={onBodyDoubleClick}
             >
               <table class="body-batch">
@@ -2893,17 +2951,6 @@
     ></div>
   {/if}
 </div>
-
-{#if hoveredColumn}
-  {@const column = columns[hoveredColumn.index]}
-  {@const info = catalogInfoFor(column.name)}
-  <div class="column-tooltip" style={`left:${hoveredColumn.x}px; top:${hoveredColumn.y}px;`} role="tooltip">
-    <div class="column-tooltip-title">{column.name}: {column.type}</div>
-    {#if info?.comment}
-      <div class="column-tooltip-comment">{info.comment}</div>
-    {/if}
-  </div>
-{/if}
 
 <style>
   .data-grid {
@@ -3186,6 +3233,24 @@
     box-shadow: inset 0 -1px 0 var(--border);
   }
 
+  /* La columna y la fila de la celda activa. */
+  .column-header.current {
+    color: var(--text-primary);
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+
+  .cursor-row {
+    position: absolute;
+    right: 0;
+    left: 0;
+    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+    pointer-events: none;
+  }
+
+  .row-number.current {
+    color: var(--accent);
+  }
+
   .column-header-content {
     display: flex;
     align-items: center;
@@ -3204,53 +3269,31 @@
     background: color-mix(in srgb, var(--accent) 10%, var(--surface-elevated));
   }
 
-  /* Orden: tenue hasta pasar por el encabezado; activo, en acento. A la
-     derecha de la celda, fuera del nombre. */
-  .sort-button {
+  .column-header-label.sorts {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .column-header-label.sorts:hover {
+    color: var(--text-primary);
+  }
+
+  .column-header-label.sorts:focus-visible {
+    border-radius: 2px;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+
+  .sorted {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 1px;
-    margin-left: auto;
-    padding: 2px 3px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    opacity: 0;
-    cursor: pointer;
-    transition:
-      opacity var(--duration-fast) ease,
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts): si
-     no, los botones de orden se ven un instante antes de ocultarse. */
-  .data-grid:not([data-settled]) .sort-button {
-    transition: none;
-  }
-
-  .column-header:hover .sort-button,
-  .sort-button:focus-visible {
-    opacity: 0.7;
-  }
-
-  .sort-button:hover {
-    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
-    color: var(--text-primary);
-    opacity: 1;
-  }
-
-  .sort-button.active {
     color: var(--accent);
-    opacity: 1;
-  }
-
-  /* Junto al de orden, sin empujar hacia el borde de nuevo. */
-  .sort-button + .filter-button {
-    margin-left: 0;
   }
 
   .sort-priority {
@@ -3260,7 +3303,59 @@
     line-height: 1;
   }
 
-  .sort-button:focus-visible {
+  /* Los numeros van a la derecha, y su nombre sobre ellos. */
+  .column-header.num .column-header-content {
+    flex-direction: row-reverse;
+  }
+
+  .column-header.num .filter-button {
+    margin-right: auto;
+    margin-left: 0;
+  }
+
+  /* El menu de la columna: aparece al pasar por el encabezado; con un filtro
+     puesto queda a la vista, en acento. */
+  .filter-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-left: auto;
+    padding: 2px 3px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    opacity: 0;
+    cursor: pointer;
+    transition:
+      opacity var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts): si
+     no, los botones se ven un instante antes de ocultarse. */
+  .data-grid:not([data-settled]) .filter-button {
+    transition: none;
+  }
+
+  .column-header:hover .filter-button,
+  .column-header.current .filter-button,
+  .filter-button:focus-visible {
+    opacity: 1;
+  }
+
+  .filter-button:hover {
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    color: var(--text-primary);
+  }
+
+  .filter-button.active {
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  .filter-button:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
@@ -3750,35 +3845,5 @@
   .grid-body-table :global(td.null-value) {
     color: var(--text-secondary);
     font-style: italic;
-  }
-
-  /* position:fixed (no absolute dentro de .data-grid) a proposito: asi
-     escapa del overflow/scroll de .grid-viewport sin importar que tan
-     adentro del arbol este montado el componente. */
-  .column-tooltip {
-    position: fixed;
-    z-index: 1000;
-    max-width: 20rem;
-    margin-top: 2px;
-    padding: var(--space-2) var(--space-3);
-    box-sizing: border-box;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
-    color: var(--text-primary);
-    font-size: 0.75rem;
-    box-shadow: var(--shadow-elevated);
-    pointer-events: none;
-    white-space: normal;
-  }
-
-  .column-tooltip-title {
-    overflow-wrap: anywhere;
-    font-weight: var(--font-weight-heading);
-  }
-
-  .column-tooltip-comment {
-    margin-top: var(--space-1);
-    color: var(--text-secondary);
   }
 </style>

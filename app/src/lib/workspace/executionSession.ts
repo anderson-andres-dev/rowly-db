@@ -26,15 +26,16 @@ import {
 } from "$lib/queryExecution";
 import { sqlTokens } from "$lib/editor/context";
 import { splitStatements, type SqlLexical } from "$lib/sqlStatements";
-import { nextSort } from "$lib/results/gridSort";
+import { nextSort, type SortDirection } from "$lib/results/gridSort";
 import {
   canFilterOnServer,
   filterRequests,
   serverValueCounts,
   type ColumnFilterRequest,
+  NO_FILTER,
   type ColumnFilters,
+  type ColumnValues,
   type ServerColumnValues,
-  type ValueCount,
 } from "$lib/results/columnFilters";
 import { appendLog } from "$lib/stores/executionLog";
 import { recordQuery, type HistoryOutcome } from "$lib/stores/queryHistory";
@@ -210,7 +211,7 @@ export interface ExecutionFlow {
   cancel(consoleId: string): boolean;
   reload(key: string): Promise<void>;
   navigate(key: string, offset: number, pageSize: number): Promise<void>;
-  sort(key: string, column: number, additive: boolean): Promise<void>;
+  sort(key: string, column: number, additive: boolean, direction?: SortDirection): Promise<void>;
   // La consulta de una pestaña de tabla (SELECT con sus filtros). Devuelve el
   // error del filtro, null si salio bien, o undefined si no llego a correr
   // (otra ejecucion en curso, cambios sin descartar o una confirmacion).
@@ -226,7 +227,7 @@ export interface ExecutionFlow {
   filter(key: string, filters: ColumnFilters): Promise<void>;
   // Los valores del embudo de una columna en todo el resultado; null si se
   // filtra lo cargado (o la base no pudo): los cuenta el grid.
-  columnValues(key: string, column: number): Promise<ValueCount[] | null>;
+  columnValues(key: string, column: number): Promise<ColumnValues | null>;
   firstPage(key: string): PageRequest;
   // Algo que ya corrio por otro lado (el agente, en su propia conexion):
   // queda en la Salida y, con filas, en su pestaña.
@@ -582,12 +583,12 @@ export function createExecutionFlow(
 
     // Clic en un encabezado: nuevo orden, de vuelta a la primera pagina
     // (mismo tamaño). Es la misma consulta, asi que el total se conserva.
-    async sort(key, column, additive) {
+    async sort(key, column, additive, direction) {
       const current = execution(key);
       const sql = current.resultSql;
       if (!sql || !current.page?.sortable) return;
       if (!(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
-      const sort = nextSort(current.sort, column, additive);
+      const sort = nextSort(current.sort, column, additive, direction);
       setQuerySort(key, sort);
       await run(
         key,
@@ -713,7 +714,7 @@ export function createExecutionFlow(
           dataType: info.type,
           excluded: [],
         }, current.isolated);
-        return serverValueCounts(server, current.columnFilters.get(column) ?? new Set());
+        return { values: serverValueCounts(server, current.columnFilters.get(column) ?? NO_FILTER), complete: !server.truncated };
       } catch (error) {
         appendLog(consoleOfKey(key), { kind: "error", text: String(error) });
         return null;

@@ -253,7 +253,7 @@ pub async fn count_query_rows(
         .then_some(())
         .ok_or_else(|| Message::key("count.unsupported"))?;
         let filters = filters.as_deref().unwrap_or_default();
-        let filtered = if filters.iter().any(|filter| !filter.excluded.is_empty()) {
+        let filtered = if filters.iter().any(ColumnFilter::is_active) {
             Some(
                 khipu_engine::pagination::filter_sql(
                     sql,

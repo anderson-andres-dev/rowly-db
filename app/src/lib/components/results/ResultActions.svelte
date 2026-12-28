@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { Component } from "svelte";
+  import type { Component, Snippet } from "svelte";
   import type { ToolbarAction } from "$lib/stores/gridSettings";
 
   export interface ResultAction {
@@ -13,7 +13,11 @@
     badge?: number;
     // Se ve en la barra aunque no este fijada: algo encendido que hay que ver.
     forced?: boolean;
-    run: () => void;
+    // Abre un menu, junto al boton que recibe `run`.
+    popup?: boolean;
+    // Ocupa el lugar del boton en la barra: el campo de buscar.
+    field?: Snippet;
+    run: (button: HTMLElement) => void;
   }
 </script>
 
@@ -83,6 +87,9 @@
 <svelte:window onpointerdown={onPointerDown} />
 
 {#each visible as action (action.id)}
+  {#if action.field}
+    {@render action.field()}
+  {:else}
   <ToolbarButton
     icon={action.icon}
     label={action.label}
@@ -91,8 +98,10 @@
     disabledReason={action.disabledReason}
     tone={action.tone}
     badge={action.badge}
+    popup={action.popup}
     onclick={action.run}
   />
+  {/if}
 {/each}
 <button
   type="button"
@@ -127,7 +136,7 @@
           disabled={action.disabled}
           onclick={() => {
             close(true);
-            action.run();
+            action.run(trigger!);
           }}
         >
           <Icon size={14} aria-hidden="true" />

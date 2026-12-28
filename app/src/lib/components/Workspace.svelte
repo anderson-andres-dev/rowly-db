@@ -52,6 +52,7 @@
   import ParametersDialog from "$lib/components/ParametersDialog.svelte";
   import ChangesPreview from "$lib/components/results/ChangesPreview.svelte";
   import DataTrail from "$lib/components/results/DataTrail.svelte";
+  import { AGENT_NAMES } from "$lib/agent/bridge";
   import { createLiveData, missingIn } from "$lib/data/liveData";
   import ExportDialog, { type ExportSummary } from "$lib/components/results/ExportDialog.svelte";
   import TableFilters from "$lib/components/results/TableFilters.svelte";
@@ -729,6 +730,17 @@
   function referForAgent(text: string) {
     if (agentView?.insert(text, true) && text) void showAgent();
   }
+
+  // «Preguntar a la IA» deja escrito de que se habla; sin conversacion abierta,
+  // se elige con quien.
+  function askAgent(about: string) {
+    if (!insertForAgent(about)) void showAgent();
+  }
+
+  const authorNames = (key: string) => (row: number, col: number) => {
+    const who = liveData.authorOf(key, row, col);
+    return who && (who === "user" ? $t("data.byYou") : AGENT_NAMES[who]);
+  };
 
   function insertForAgent(text: string): boolean {
     if (!agentView?.insert(text)) return false;
@@ -1867,7 +1879,7 @@
               previousPageShortcut={shortcutKeys("previous-result-page")}
               onnavigate={(offset, pageSize) => void navigatePage(item.id, offset, pageSize)}
               sort={view.sort}
-              onsort={(column, additive) => void sortResult(item.id, column, additive)}
+              onsort={(column, additive, direction) => void sortResult(item.id, column, additive, direction)}
               oncount={() => countTotalRows(item.id)}
               editInfo={edit.info ?? null}
               editBlockedReason={edit.blockedReason ?? null}
@@ -1898,6 +1910,8 @@
               markedRows={live?.mark?.rows ?? null}
               freshColumns={live?.change?.columns ?? null}
               compare={!!live?.proposal}
+              authorOf={authorNames(item.id)}
+              onask={askAgent}
               filters={table ? tableFiltersBar : undefined}
               filterCount={table?.where ? table.conditions.filter((condition) => condition.column).length : 0}
               filterError={!!tableFilterError[item.id]}
@@ -2066,7 +2080,7 @@
             previousPageShortcut={shortcutKeys("previous-result-page")}
             onnavigate={(offset, pageSize) => void navigatePage(key, offset, pageSize)}
             sort={view.sort}
-            onsort={(column, additive) => void sortResult(key, column, additive)}
+            onsort={(column, additive, direction) => void sortResult(key, column, additive, direction)}
             oncount={() => countTotalRows(key)}
             editInfo={edit.info ?? null}
             editBlockedReason={edit.blockedReason ?? null}
@@ -2093,6 +2107,8 @@
             columnFilters={view.columnFilters}
             onfilterchange={(filters) => void filterResult(key, filters)}
             loadColumnValues={(column) => executions.columnValues(key, column)}
+            authorOf={authorNames(key)}
+            onask={askAgent}
             ondetach={beginResultDrag}
             onexport={() => (exportFor = key)}
             onpin={() => pinCurrentResult(consoleId)}

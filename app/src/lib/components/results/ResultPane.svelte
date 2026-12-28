@@ -22,18 +22,27 @@
     Redo2, Undo2,
     X,
     Check,
-    ChevronDown,
+    Bot,
+    CircleSlash2,
+    Funnel,
+    Trash2,
     FileOutput,
     Pin,
     PinOff,
     Search,
     Filter,
   } from "@lucide/svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
+  import { columnIcon } from "$lib/results/columnIcon";
+  import { columnKind } from "$lib/results/columnKind";
+  import type { GridCell } from "$lib/results/gridNavigation";
+  import type { SortDirection } from "$lib/results/gridSort";
   import FindBar from "$lib/components/results/FindBar.svelte";
   import { reorderable } from "$lib/reorder";
   import { findInPage, type FindOptions, type FindResult } from "$lib/results/gridFind";
 
-  import { COPY_FORMATS, type PasteBlock } from "$lib/results/gridClipboard";
+  import { COPY_FORMATS, type CopyFormat, type PasteBlock } from "$lib/results/gridClipboard";
   import { copySettings } from "$lib/stores/copyFormat";
   import type { EditStep } from "$lib/stores/resultEdits";
   import type { LogEntry } from "$lib/stores/executionLog";
@@ -67,8 +76,14 @@
   import {
     columnValueCounts,
     rowsHiddenByFilters,
+    NO_FILTER,
+    describeFilter,
+    onlyThese,
+    passes,
+    valueKey,
     withColumnFilter,
     type ColumnFilters,
+    type ColumnValues,
     type ValueCount,
   } from "$lib/results/columnFilters";
   import { softSwap } from "$lib/motion";
@@ -138,6 +153,8 @@
     markedRows = null,
     freshColumns = null,
     compare = false,
+    authorOf = () => null,
+    onask,
     ondetach,
   }: {
     isExecuting: boolean;
@@ -154,7 +171,7 @@
     onnavigate?: (offset: number, pageSize: number) => void;
     // Orden de los encabezados de la pestaña y el clic (Shift = agregar).
     sort?: SortKey[];
-    onsort?: (column: number, additive: boolean) => void;
+    onsort?: (column: number, additive: boolean, direction?: SortDirection) => void;
     oncount?: () => Promise<number | null>;
     editInfo?: ResultEditInfo | null;
     editBlockedReason?: string | null;
@@ -251,11 +268,15 @@
     onfilterchange?: (filters: ColumnFilters) => void;
     // Los valores del embudo en todo el resultado (la base); null: se
     // cuentan los de las filas cargadas.
-    loadColumnValues?: (column: number) => Promise<ValueCount[] | null>;
+    loadColumnValues?: (column: number) => Promise<ColumnValues | null>;
     // Filas resaltadas y, con cambios propuestos, lo anterior en cada celda.
     markedRows?: ReadonlySet<number> | null;
     freshColumns?: ReadonlySet<number> | null;
     compare?: boolean;
+    // Quien hizo el cambio pendiente de una celda, si no fue solo el usuario.
+    authorOf?: (row: number, col: number) => string | null;
+    // Empieza una pregunta al agente sobre lo elegido.
+    onask?: (about: string) => void;
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
 
@@ -303,7 +324,7 @@
   const readOnlyReason = $derived(editInfo === null ? editBlockedReason : null);
 
   function shortcutKeys(id: string): string {
-    return $shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "";
+    return ($shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "").replace(/\bDelete$/, $t("results.key.delete"));
   }
 
   const cancelQueryKeys = $derived(shortcutKeys("cancel-query"));
@@ -474,7 +495,6 @@
   let findFilter = $state(false);
   let findCurrent = $state(-1);
   let findResult = $state<FindResult>({ matches: [], error: null, capped: false });
-  let findBar = $state<ReturnType<typeof FindBar>>();
 
   // Las filas que toca la seleccion, para el agente («estas»).
   export function selectedRows(): number[] {
@@ -617,7 +637,7 @@
   // Los valores de la base para el embudo abierto. Se piden al abrirlo y con
   // cada cambio de filtros; mientras llegan, siguen los anteriores de esa
   // columna (las casillas cambian al instante, los conteos al llegar).
-  let serverValues = $state<{ column: number; values: ValueCount[] } | null>(null);
+  let serverValues = $state<({ column: number } & ColumnValues) | null>(null);
   // La columna de la que ya respondio la base, aunque no los haya dado.
   let answeredColumn = $state<number | null>(null);
   $effect(() => {
@@ -631,7 +651,7 @@
     let stale = false;
     void loadColumnValues(column).then((values) => {
       if (stale) return;
-      serverValues = values ? { column, values } : null;
+      serverValues = values ? { column, ...values } : null;
       answeredColumn = column;
     });
     return () => {
@@ -649,12 +669,17 @@
   // suma de los marcados (cada uno ya cuenta los filtros de las otras).
   const filterMatches = $derived.by(() => {
     if (!filterPopover || serverValues?.column !== filterPopover.column) return rows.length - (hiddenRows?.size ?? 0);
-    const excluded = columnFilters.get(filterPopover.column);
-    return serverValues.values.reduce((sum, item) => (excluded?.has(item.key) ? sum : sum + item.count), 0);
+    const filter = columnFilters.get(filterPopover.column) ?? NO_FILTER;
+    return serverValues.values.reduce((sum, item) => (passes(filter, item.key) ? sum + item.count : sum), 0);
   });
 
   function openColumnFilter(column: number, position: { left: number; top: number }) {
     filterPopover = filterPopover?.column === column ? null : { column, position };
+  }
+
+  function sortedBy(column: number): SortDirection | null {
+    const key = sort.find((item) => item.column === column);
+    return key ? (key.descending ? "descending" : "ascending") : null;
   }
 
   function closeColumnFilter() {
@@ -662,12 +687,106 @@
     void tick().then(() => gridScroll?.querySelector<HTMLElement>('[role="grid"]')?.focus({ preventScroll: true }));
   }
 
-  // --- Formato de copia ---------------------------------------------------
-  let formatMenuOpen = $state(false);
-  let formatButton = $state<HTMLButtonElement>();
-  let formatMenu = $state<HTMLDivElement>();
-  let formatMenuPosition = $state({ right: 0, top: 0 });
-  const formatLabel = $derived(COPY_FORMATS.find((item) => item.id === $copySettings.format)?.label ?? "TSV");
+  // --- Menus --------------------------------------------------------------
+  // El de «Copiar como» y el de una celda: uno a la vez, con el menu de la app.
+  let menu = $state.raw<{ x: number; y: number; align: "start" | "end"; head: ContextMenuHead; items: ContextMenuItem[]; from: HTMLElement | null } | null>(null);
+  const resultColumns = $derived(result?.type === "resultSet" ? result.columns : []);
+  const catalogOf = (name: string) => columnCatalogInfo?.get(name.toLowerCase());
+  const iconOf = (column: number) => {
+    const { name, type } = resultColumns[column];
+    const info = catalogOf(name);
+    return columnIcon(columnKind(type), !!info?.isPrimaryKey || !!info?.isForeignKey);
+  };
+  const typeOf = (column: number) => {
+    const { name, type } = resultColumns[column];
+    return catalogOf(name)?.isPrimaryKey ? `${type}, ${$t("grid.column.primaryKey")}` : type;
+  };
+  const countRows = (count: number) => $t(count === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", { count: $numberFormat.format(count) });
+
+  function closeMenu() {
+    const from = menu?.from;
+    menu = null;
+    if (from?.isConnected) from.focus();
+    else grid?.focusCell();
+  }
+
+  // Elegir un formato copia y queda para Ctrl+C.
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  function copyAs(format: CopyFormat) {
+    copySettings.update((current) => ({ ...current, format }));
+    void tick().then(() => grid?.copyAs(format));
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1100);
+  }
+
+  async function openCopyMenu(button: HTMLElement) {
+    const box = button.getBoundingClientRect();
+    // El pointerdown de un menu abierto ya lo cerro.
+    await tick();
+    const several = selectionSummary && selectionSummary.cells > 1;
+    menu = {
+      x: box.right,
+      y: box.bottom + 4,
+      align: "end",
+      from: button,
+      head: {
+        title: $t("results.copyFormat.heading"),
+        detail: several ? $t("results.selection.cells", { count: $numberFormat.format(selectionSummary!.cells) }) : countRows(rows.length - (hiddenRows?.size ?? 0) + edits.inserted.length),
+      },
+      items: [
+        ...COPY_FORMATS.map((item) => ({ label: item.label, checked: $copySettings.format === item.id, action: () => copyAs(item.id) })),
+        {
+          label: $t("results.includeHeaders"),
+          separatorBefore: true,
+          checked: $copySettings.headers,
+          action: () => copySettings.update((current) => ({ ...current, headers: !current.headers })),
+        },
+      ],
+    };
+  }
+
+  async function openCellMenu(cell: GridCell, at: { x: number; y: number }) {
+    await tick();
+    if (!grid || !resultColumns[cell.col]) return;
+    const value = grid.currentValue(cell);
+    const text = value.kind === "text" ? value.value : value.kind === "null" ? "NULL" : $t("grid.value.default");
+    const { name } = resultColumns[cell.col];
+    const stored = cell.row < rows.length;
+    const blocked = grid.blockedAt(cell);
+    const several = grid.selectedRanges().some((range) => range.maxRow > range.minRow);
+    const nullable = editInfo?.columns[cell.col]?.nullable !== false;
+    menu = {
+      ...at,
+      align: "start",
+      from: null,
+      head: { icon: iconOf(cell.col), title: name, code: true, detail: text === "" ? $t("grid.filter.empty") : text.slice(0, 80) },
+      items: [
+        { icon: Copy, label: $t("grid.cell.copy"), shortcut: "Ctrl+C", action: () => grid?.copy() },
+        ...(stored
+          ? [{ icon: Funnel, label: $t("grid.cell.filter"), disabled: isExecuting, action: () => setColumnFilters(withColumnFilter(columnFilters, cell.col, onlyThese([valueKey(rows[cell.row][cell.col] ?? null)]))) }]
+          : []),
+        ...(editable
+          ? [
+              { icon: CircleSlash2, label: $t("grid.edit.setNull"), shortcut: $t("results.key.delete"), separatorBefore: true, disabled: blocked !== null || !nullable, action: () => grid?.clear(cell) },
+              { icon: Trash2, label: $t(several ? "grid.cell.deleteRows" : "grid.cell.deleteRow"), shortcut: shortcutKeys("delete-result-rows"), action: deleteSelectedRows },
+            ]
+          : []),
+        ...(onask && stored
+          ? [{ icon: Bot, label: $t("grid.cell.ask"), separatorBefore: true, action: () => onask(askAbout(cell)) }]
+          : []),
+      ],
+    };
+  }
+
+  // Nombra lo elegido sin copiar su contenido: verlo depende del permiso.
+  function askAbout(cell: GridCell): string {
+    const chosen = selectedRows();
+    return chosen.length > 1
+      ? $t("grid.cell.askRows", { count: $numberFormat.format(chosen.length) })
+      : $t("grid.cell.askCell", { column: resultColumns[cell.col].name, row: $numberFormat.format((page?.offset ?? 0) + cell.row + 1) });
+  }
 
   // --- Barra de filtros (vista de tabla) --------------------------------
   // Como la barra de buscar: el boton la abre y la cierra, Esc la cierra y
@@ -686,23 +805,6 @@
   $effect(() => {
     if (filterError && tableView) filtersOpen = true;
   });
-
-  function toggleFormatMenu() {
-    if (formatMenuOpen) {
-      formatMenuOpen = false;
-      return;
-    }
-    const rect = formatButton?.getBoundingClientRect();
-    if (rect) formatMenuPosition = { right: window.innerWidth - rect.right, top: rect.bottom + 4 };
-    formatMenuOpen = true;
-  }
-
-  function onWindowPointerDown(event: PointerEvent) {
-    if (!formatMenuOpen) return;
-    const target = event.target as Node;
-    if (formatMenu?.contains(target) || formatButton?.contains(target)) return;
-    formatMenuOpen = false;
-  }
 
   // Las acciones de la barra, en su orden. Una pestaña fijada es de solo
   // lectura: lo que edita queda deshabilitado.
@@ -742,7 +844,8 @@
       });
     }
     list.push(
-      { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind },
+      { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
+      { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), popup: true, run: (button) => void openCopyMenu(button) },
       { id: "export", icon: FileOutput, label: $t("results.export.title"), disabled: isExecuting, run: () => onexport?.() },
     );
     return list;
@@ -803,13 +906,6 @@
 
 </script>
 
-<svelte:window
-  onpointerdown={onWindowPointerDown}
-  onkeydown={(event) => {
-    if (formatMenuOpen && event.key === "Escape") formatMenuOpen = false;
-  }}
-/>
-
 {#snippet cancelButton()}
   {#if oncancelquery}
     <button
@@ -829,22 +925,24 @@
 {#snippet toolbar()}
   <div class="result-toolbar" role="toolbar" aria-label={$t("results.toolbar")} use:settleTransitions>
     <ResultActions {actions} />
-    <button
-      type="button"
-      class="format-button"
-      class:open={formatMenuOpen}
-      aria-haspopup="menu"
-      aria-expanded={formatMenuOpen}
-      aria-label={$t("results.actions.copyAs")}
-      use:tooltip={$t("results.actions.copyAs")}
-      bind:this={formatButton}
-      onclick={toggleFormatMenu}
-    >
-      <Copy size={14} aria-hidden="true" />
-      <span>{formatLabel}</span>
-      <ChevronDown size={12} aria-hidden="true" />
-    </button>
   </div>
+{/snippet}
+
+<!-- Buscar se abre en la propia barra: los datos no se mueven. -->
+{#snippet findField()}
+  <FindBar
+    bind:query={findQuery}
+    bind:options={findOptions}
+    bind:filterRows={findFilter}
+    count={findResult.matches.length}
+    current={findCurrent}
+    capped={findResult.capped}
+    error={findResult.error}
+    partial={result?.type === "resultSet" && result.truncated ? result.rows.length : null}
+    onnext={() => stepFind(1)}
+    onprevious={() => stepFind(-1)}
+    onclose={closeFind}
+  />
 {/snippet}
 
 <div class="result-pane" bind:this={paneRoot}>
@@ -895,7 +993,7 @@
             aria-selected={selectedKey === tab.key}
             onclick={() => onselecttab(tab.key)}
           >
-            {#if tab.pinned}
+            {#if tab.pinned && selectedKey !== tab.key}
               <Pin size={12} aria-hidden="true" />
             {:else}
               <Table size={12} aria-hidden="true" />
@@ -903,6 +1001,18 @@
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
             <span use:tooltip={tab.label}>{tab.label}</span>
           </button>
+          {#if selectedKey === tab.key && !tableView && !isExecuting}
+            <button
+              type="button"
+              class="tab-close tab-pin"
+              aria-pressed={tab.pinned}
+              aria-label={$t(tab.pinned ? "results.unpin" : "results.pin")}
+              use:tooltip={{ label: $t(tab.pinned ? "results.unpin" : "results.pin"), note: tab.pinned ? "" : $t("results.pinNote") }}
+              onclick={() => (tab.pinned ? onunpin() : tab.key.includes("#pin") ? onrepin() : onpin())}
+            >
+              <Pin size={11} aria-hidden="true" />
+            </button>
+          {/if}
           <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: tab.label })} onclick={() => onclosetab(tab.key)}>
             <X size={11} aria-hidden="true" />
           </button>
@@ -928,72 +1038,24 @@
     {#if showingResult}
       {#if tableView}<div class="table-bar">{@render toolbar()}</div>{/if}
       {#if filters && (!tableView || filtersOpen)}{@render filters()}{/if}
-      {#if findOpen}
-        <FindBar
-          bind:this={findBar}
-          bind:query={findQuery}
-          bind:options={findOptions}
-          bind:filterRows={findFilter}
-          count={findResult.matches.length}
-          current={findCurrent}
-          capped={findResult.capped}
-          error={findResult.error}
-          partial={result?.type === "resultSet" && result.truncated ? result.rows.length : null}
-          onnext={() => stepFind(1)}
-          onprevious={() => stepFind(-1)}
-          onclose={closeFind}
-        />
-      {/if}
       {#if filterPopover && result?.type === "resultSet"}
         {@const column = filterPopover.column}
         <ColumnFilterPopover
           column={result.columns[column]?.name ?? ""}
           values={filterValues}
           loading={loadColumnValues !== undefined && answeredColumn !== column}
-          excluded={columnFilters.get(column) ?? new Set()}
+          complete={serverValues?.column === column ? serverValues.complete : !loadColumnValues && !result.truncated}
+          type={typeOf(column)}
+          icon={iconOf(column)}
+          kind={columnKind(result.columns[column]?.type ?? "")}
+          sorted={sortedBy(column)}
+          onsort={page?.sortable && !isExecuting ? (direction) => onsort(column, false, direction) : undefined}
+          filter={columnFilters.get(column) ?? NO_FILTER}
           matches={filterMatches}
           position={filterPopover.position}
-          onchange={(excluded) => setColumnFilters(withColumnFilter(columnFilters, column, excluded))}
+          onchange={(filter) => setColumnFilters(withColumnFilter(columnFilters, column, filter))}
           onclose={closeColumnFilter}
         />
-      {/if}
-      {#if formatMenuOpen}
-        <div
-          class="ui-menu format-menu"
-          role="menu"
-          aria-label={$t("results.copyFormat.menu")}
-          bind:this={formatMenu}
-          style={`right:${formatMenuPosition.right}px; top:${formatMenuPosition.top}px;`}
-        >
-          <div class="menu-heading">{$t("results.copyFormat.heading")}</div>
-          {#each COPY_FORMATS as item (item.id)}
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={$copySettings.format === item.id}
-              class="ui-menu-item menu-item"
-              onclick={() => {
-                copySettings.update((current) => ({ ...current, format: item.id }));
-                formatMenuOpen = false;
-              }}
-            >
-              <span class="ui-menu-check">{#if $copySettings.format === item.id}<Check size={13} aria-hidden="true" />{/if}</span>
-              <span>{item.label}</span>
-            </button>
-          {/each}
-          <div class="menu-gap" aria-hidden="true"></div>
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={$copySettings.headers}
-            class="ui-menu-item menu-item"
-            onclick={() => copySettings.update((current) => ({ ...current, headers: !current.headers }))}
-          >
-            <span class="ui-menu-check">{#if $copySettings.headers}<Check size={13} aria-hidden="true" />{/if}</span>
-            <span>{$t("results.includeHeaders")}</span>
-            <span class="hint">TSV, CSV</span>
-          </button>
-        </div>
       {/if}
     {/if}
   {/if}
@@ -1066,6 +1128,12 @@
             {compare}
             {filteredColumns}
             onfilter={openColumnFilter}
+            filterText={(column) => {
+              const filter = columnFilters.get(column);
+              return filter ? describeFilter(result.columns[column].name, filter) : null;
+            }}
+            {authorOf}
+            oncellmenu={(cell, at) => void openCellMenu(cell, at)}
             {sort}
             sortable={page?.sortable === true && !isExecuting}
             {onsort}
@@ -1193,6 +1261,9 @@
   {/if}
   {/if}
   </div>
+  {#if menu}
+    <ContextMenu x={menu.x} y={menu.y} align={menu.align} head={menu.head} items={menu.items} onclose={closeMenu} />
+  {/if}
   {#if terminal}
     <div class="terminal-view" class:hidden={!terminalActive}>
       {@render terminal()}
@@ -1316,68 +1387,9 @@
     padding-left: 0;
   }
 
-  /* 4px entre botones: el hover de uno no toca al de al lado y la burbuja
-     de contador no queda encima del vecino. */
-  .format-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    height: 1.75rem;
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
-  .result-toolbar:not([data-settled]) .format-button,
   .result-tabs:not([data-settled]) .result-tab {
     transition: none;
-  }
-
-  .format-button:hover,
-  .format-button.open {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-
-  .format-button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-
-  /* El menu compartido (.ui-menu); aca solo su posicion. */
-  .format-menu {
-    position: fixed;
-    z-index: 1000;
-    min-width: 12.5rem;
-  }
-
-  .menu-heading {
-    padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) * 2 + 1rem);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-
-
-
-  .hint {
-    margin-left: auto;
-    padding-left: var(--space-3);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-  .menu-gap {
-    height: var(--space-2);
   }
 
   /* Lo del resultado sin caja propia. */

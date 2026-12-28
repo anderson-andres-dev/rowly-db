@@ -147,6 +147,12 @@
   cursor: pointer;
 }
 
+/* Fijar un resultado: encendido queda en acento. */
+.tab-pin[aria-pressed="true"],
+.result-tab .tab-pin[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+
 .tab-close:hover {
   background: color-mix(in srgb, var(--text-primary) 12%, transparent);
   color: var(--text-primary);

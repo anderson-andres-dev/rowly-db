@@ -1,13 +1,11 @@
 <script lang="ts">
-  import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
-  import { ArrowDown, ArrowUp, Search, X } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ListFilter, Search, X } from "@lucide/svelte";
   import type { FindOptions } from "$lib/results/gridFind";
   import { numberFormat, t } from "$lib/i18n";
 
-  // Barra de busqueda del grid (Ctrl+F): fila propia entre la barra de
-  // herramientas y el encabezado del grid. Solo UI: la busqueda la hace
+  // El campo de buscar del grid (Ctrl+F), en la barra de sus acciones. Solo UI: la busqueda la hace
   // ResultPane con findInPage.
   let {
     query = $bindable(""),
@@ -74,321 +72,186 @@
     return $t("results.find.position", { current: $numberFormat.format(current + 1), total });
   });
 
+  const toggles = [
+    { key: "matchCase", sign: "Cc", label: "results.find.matchCase" },
+    { key: "regex", sign: ".*", label: "results.find.regex" },
+    { key: "wholeWord", sign: "W", label: "results.find.wholeWord" },
+  ] as const;
+
   function toggle(key: keyof FindOptions) {
     options = { ...options, [key]: !options[key] };
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="find-bar" role="search" onkeydown={onKeydown}>
-  <div class="find-main">
-    <div class="field" class:invalid={error !== null}>
-      <Search size={14} class="field-icon" aria-hidden="true" />
-      <input
-        bind:this={input}
-        bind:value={query}
-        placeholder={$t("results.find.label")}
-        aria-label={$t("results.find.label")}
-        spellcheck="false"
-        autocomplete="off"
-      />
-      {#if query}
-        <button type="button" class="clear" aria-label={$t("results.find.clear")} onclick={() => ((query = ""), void focus())}>
-          <X size={12} aria-hidden="true" />
-        </button>
-      {/if}
-    </div>
-
-    <span class="status" class:error={error !== null} use:tooltip={error ?? (status || undefined)} aria-live="polite">{status}</span>
-  </div>
-
-  <div class="find-controls">
-    <div class="toggles" role="group" aria-label={$t("results.find.options")}>
-      <button
-        type="button"
-        class="toggle"
-        class:on={options.matchCase}
-        aria-pressed={options.matchCase}
-        use:tooltip={$t("results.find.matchCase")}
-        onclick={() => toggle("matchCase")}>Cc</button
-      >
-      <button
-        type="button"
-        class="toggle mono"
-        class:on={options.regex}
-        aria-pressed={options.regex}
-        use:tooltip={$t("results.find.regex")}
-        onclick={() => toggle("regex")}>.*</button
-      >
-      <button
-        type="button"
-        class="toggle"
-        class:on={options.wholeWord}
-        aria-pressed={options.wholeWord}
-        use:tooltip={$t("results.find.wholeWord")}
-        onclick={() => toggle("wholeWord")}>W</button
-      >
-    </div>
-
-    <div class="nav">
-      <button
-        type="button"
-        class="icon"
-        aria-label={$t("results.find.previousLabel")}
-        use:tooltip={$t("results.find.previousTitle")}
-        disabled={count === 0}
-        onclick={onprevious}
-      >
-        <ArrowUp size={14} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class="icon"
-        aria-label={$t("results.find.nextLabel")}
-        use:tooltip={$t("results.find.nextTitle")}
-        disabled={count === 0}
-        onclick={onnext}
-      >
-        <ArrowDown size={14} aria-hidden="true" />
-      </button>
-    </div>
-
-    <span class="filter"><Checkbox bind:checked={filterRows} label={$t("results.find.filterRows")} /></span>
-
-    <button type="button" class="icon close" aria-label={$t("results.find.closeLabel")} use:tooltip={$t("results.find.closeTitle")} onclick={onclose}>
-      <X size={14} aria-hidden="true" />
+<div class="find" class:invalid={error !== null} role="search" onkeydown={onKeydown}>
+  <Search size={14} class="find-icon" aria-hidden="true" />
+  <input
+    bind:this={input}
+    bind:value={query}
+    placeholder={$t("results.find.label")}
+    aria-label={$t("results.find.label")}
+    spellcheck="false"
+    autocomplete="off"
+  />
+  <span class="status" class:error={error !== null} use:tooltip={error ?? (status || undefined)} aria-live="polite">{status}</span>
+  <div class="options" role="group" aria-label={$t("results.find.options")}>
+    {#each toggles as { key, sign, label } (key)}
+      <button type="button" class="toggle" aria-pressed={options[key]} aria-label={$t(label)} use:tooltip={$t(label)} onclick={() => toggle(key)}>{sign}</button>
+    {/each}
+    <button
+      type="button"
+      class="toggle"
+      aria-pressed={filterRows}
+      aria-label={$t("results.find.filterRows")}
+      use:tooltip={$t("results.find.filterRows")}
+      onclick={() => (filterRows = !filterRows)}
+    >
+      <ListFilter size={13} aria-hidden="true" />
     </button>
   </div>
+  <div class="nav">
+    <button type="button" aria-label={$t("results.find.previousLabel")} use:tooltip={$t("results.find.previousTitle")} disabled={count === 0} onclick={onprevious}>
+      <ArrowUp size={14} aria-hidden="true" />
+    </button>
+    <button type="button" aria-label={$t("results.find.nextLabel")} use:tooltip={$t("results.find.nextTitle")} disabled={count === 0} onclick={onnext}>
+      <ArrowDown size={14} aria-hidden="true" />
+    </button>
+  </div>
+  <button type="button" aria-label={$t("results.find.closeLabel")} use:tooltip={$t("results.find.closeTitle")} onclick={onclose}>
+    <X size={14} aria-hidden="true" />
+  </button>
 </div>
 
 <style>
-  .find-bar {
+  /* Ocupa el lugar de su boton en la barra. */
+  .find {
     display: flex;
-    flex-shrink: 0;
+    width: 25rem;
+    height: 1.75rem;
+    min-width: 0;
+    flex: 0 1 auto;
     align-items: center;
-    gap: var(--space-3);
-    min-height: 2.375rem;
-    padding: 0 var(--space-2);
+    gap: 1px;
+    padding: 0 2px 0 var(--space-2);
     box-sizing: border-box;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-content);
+    color: var(--text-secondary);
     font-size: 0.8125rem;
-    animation: find-in 140ms ease-out;
-  }
-
-  /* En ancho normal, los grupos participan en la misma fila. En un mosaico
-     estrecho se convierten en dos filas con tamaños independientes. */
-  .find-main,
-  .find-controls {
-    display: contents;
+    animation: find-in var(--duration-fast) ease-out;
   }
 
   @keyframes find-in {
     from {
+      width: 10rem;
       opacity: 0;
-      transform: translateY(-3px);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .find-bar {
+    .find {
       animation: none;
     }
   }
 
-  .field {
-    order: 0;
-    display: flex;
-    width: min(22rem, 40%);
-    min-width: 10rem;
-    align-items: center;
-    gap: var(--space-2);
-    height: 1.75rem;
-    padding: 0 var(--space-1) 0 var(--space-2);
-    box-sizing: border-box;
-    border: 1px solid var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    transition: border-color var(--duration-fast) ease;
-  }
-
-  .field:focus-within {
+  .find:focus-within {
     border-color: var(--focus-ring);
   }
 
-  .field.invalid {
+  .find.invalid {
     border-color: var(--danger);
   }
 
-  .field :global(.field-icon) {
+  .find :global(.find-icon) {
     flex-shrink: 0;
-    color: var(--text-secondary);
+    margin-right: var(--space-1);
   }
 
-  .field input {
-    min-width: 0;
+  input {
+    min-width: 4rem;
     flex: 1;
+    padding: 0;
     border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
     outline: none;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-  }
-
-  .clear,
-  .icon,
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .clear {
-    width: 1.25rem;
-    height: 1.25rem;
-    padding: 0;
-  }
-
-  .icon {
-    width: 1.625rem;
-    height: 1.625rem;
-    padding: 0;
-  }
-
-  .clear:hover,
-  .icon:hover:not(:disabled),
-  .toggle:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-
-  .icon:disabled {
-    cursor: default;
-    opacity: 0.35;
-  }
-
-  .toggles,
-  .nav {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-
-  .toggles {
-    order: 1;
-  }
-
-  .nav {
-    order: 3;
-  }
-
-  .toggle {
-    min-width: 1.75rem;
-    height: 1.625rem;
-    padding: 0 var(--space-1);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  .toggle.mono {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
-  }
-
-  .toggle.on {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
-    color: var(--text-primary);
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .status {
-    order: 2;
-    min-width: 6.5rem;
-    color: var(--text-secondary);
+    max-width: 9rem;
+    overflow: hidden;
+    padding: 0 var(--space-2);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .status:empty {
+    display: none;
   }
 
   .status.error {
     color: var(--danger);
   }
 
-  .filter {
-    order: 4;
+  .options,
+  .nav {
+    display: flex;
+    flex-shrink: 0;
+    gap: 1px;
+  }
+
+  button {
     display: inline-flex;
-    white-space: nowrap;
+    width: 1.375rem;
+    height: 1.375rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.6875rem;
+    cursor: pointer;
   }
 
-  .close {
-    order: 5;
-    margin-left: auto;
+  button:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text-primary);
   }
 
-  @container (max-width: 42rem) {
-    .find-bar {
-      flex-direction: column;
-      align-items: stretch;
-      gap: var(--space-1);
-      padding-block: var(--space-1);
-    }
-
-    .find-main,
-    .find-controls {
-      display: flex;
-      min-width: 0;
-      align-items: center;
-      gap: var(--space-1);
-    }
-
-    .field {
-      width: auto;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .status {
-      min-width: 0;
-      width: 5rem;
-      flex-shrink: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .find-controls .toggle {
-      min-width: 1.5rem;
-      padding-inline: 2px;
-    }
-
-    .find-controls .icon {
-      width: 1.5rem;
-      flex-shrink: 0;
-    }
-
-    .filter {
-      min-width: 0;
-      flex: 0 1 auto;
-      white-space: normal;
-    }
-
-    .filter :global(.ui-checkbox) {
-      text-align: left;
-      white-space: normal;
-    }
+  button:disabled {
+    cursor: default;
+    opacity: 0.35;
   }
 
-  .clear:focus-visible,
-  .icon:focus-visible,
-  .toggle:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
+  }
+
+  .toggle[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+  }
+
+  /* En un panel angosto queda lo esencial. */
+  @container (max-width: 44rem) {
+    .find {
+      width: 15rem;
+    }
+
+    .options {
+      display: none;
+    }
   }
 </style>

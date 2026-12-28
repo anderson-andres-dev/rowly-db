@@ -22,15 +22,28 @@ export type TooltipParams =
   | undefined
   // focus: false, solo al pasar el mouse: las filas de un arbol, que se
   // recorren con las flechas y ya muestran su nombre.
-  | { label: string | null | undefined; shortcut?: string; placement?: "below" | "above"; focus?: boolean };
+  // detail: lo que matiza la etiqueta (el tipo de una columna). was: el valor
+  // anterior de un cambio, tachado antes del nuevo. note: una linea aparte.
+  | {
+      label: string | null | undefined;
+      shortcut?: string;
+      detail?: string;
+      was?: string;
+      note?: string;
+      placement?: "below" | "above";
+      focus?: boolean;
+    };
 
 const SHOW_DELAY_MS = 350;
 const GAP_PX = 6;
 const EDGE_PX = 8;
 
 let element: HTMLDivElement | null = null;
+let wasSpan: HTMLElement;
 let labelSpan: HTMLSpanElement;
+let detailSpan: HTMLSpanElement;
 let shortcutSpan: HTMLSpanElement;
+let noteSpan: HTMLSpanElement;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let owner: HTMLElement | null = null;
 
@@ -42,10 +55,17 @@ function ensureElement(): HTMLDivElement {
   element.className = "app-tooltip";
   element.setAttribute("role", "tooltip");
   if (supportsPopover) element.setAttribute("popover", "manual");
-  labelSpan = document.createElement("span");
-  shortcutSpan = document.createElement("span");
-  shortcutSpan.className = "app-tooltip-shortcut";
-  element.append(labelSpan, shortcutSpan);
+  const part = (name: string, tag = "span") => {
+    const span = document.createElement(tag);
+    span.className = `app-tooltip-${name}`;
+    return span;
+  };
+  wasSpan = part("was", "del");
+  labelSpan = part("label");
+  detailSpan = part("detail");
+  shortcutSpan = part("shortcut");
+  noteSpan = part("note");
+  element.append(wasSpan, labelSpan, detailSpan, shortcutSpan, noteSpan);
   document.body.append(element);
   // Al escribir estorba, aunque el puntero siga encima de su dueño.
   window.addEventListener("keydown", () => hide(), true);
@@ -55,6 +75,9 @@ function ensureElement(): HTMLDivElement {
 interface Resolved {
   label: string;
   shortcut: string;
+  detail: string;
+  was: string;
+  note: string;
   placement: "below" | "above";
 }
 
@@ -63,7 +86,7 @@ const TRAILING_SHORTCUT = /^(.*\S)\s+\(((?:[A-Za-z0-9]+\+)+[A-Za-z0-9]+|F\d{1,2}
 
 function resolve(params: TooltipParams): Resolved | null {
   if (!params) return null;
-  const raw = typeof params === "string" ? { label: params } : params;
+  const raw: Exclude<TooltipParams, string | null | undefined> = typeof params === "string" ? { label: params } : params;
   if (!raw.label) return null;
   let label = raw.label;
   let shortcut = typeof params === "string" ? "" : (params.shortcut ?? "");
@@ -74,6 +97,9 @@ function resolve(params: TooltipParams): Resolved | null {
   return {
     label,
     shortcut: prettyShortcut(shortcut),
+    detail: raw.detail ?? "",
+    was: raw.was ?? "",
+    note: raw.note ?? "",
     placement: typeof params === "string" ? "below" : (params.placement ?? "below"),
   };
 }
@@ -103,8 +129,16 @@ function show(anchor: HTMLElement, resolved: Resolved) {
   const tip = ensureElement();
   owner = anchor;
   labelSpan.textContent = resolved.label;
-  shortcutSpan.textContent = resolved.shortcut;
-  shortcutSpan.hidden = resolved.shortcut === "";
+  for (const [span, text] of [
+    [wasSpan, resolved.was],
+    [detailSpan, resolved.detail],
+    [shortcutSpan, resolved.shortcut],
+    [noteSpan, resolved.note],
+  ] as const) {
+    span.textContent = text;
+    span.hidden = text === "";
+  }
+  tip.classList.toggle("change", resolved.was !== "");
   if (supportsPopover) {
     // Volver a abrirlo lo pone al final de la capa superior: encima de un
     // modal abierto despues.

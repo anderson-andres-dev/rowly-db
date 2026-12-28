@@ -5,7 +5,8 @@
   inset: auto;
   z-index: 2000;
   display: none;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
   max-width: min(22rem, calc(100vw - 16px));
   margin: 0;
   padding: var(--space-1) var(--space-2);
@@ -27,16 +28,45 @@
   animation: app-tooltip-in 110ms ease-out;
 }
 
-.app-tooltip > span:first-child {
+.app-tooltip > [hidden] {
+  display: none;
+}
+
+.app-tooltip-label {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
+.app-tooltip-detail,
+.app-tooltip-shortcut,
+.app-tooltip-was,
+.app-tooltip-note {
+  color: var(--text-secondary);
+}
+
 .app-tooltip-shortcut {
   flex-shrink: 0;
-  color: var(--text-secondary);
+  margin-left: var(--space-1);
   white-space: nowrap;
+}
+
+/* En su propia linea, sin ensanchar el tooltip. */
+.app-tooltip-note {
+  width: 0;
+  min-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* El valor anterior y el nuevo de un cambio. */
+.app-tooltip.change .app-tooltip-was,
+.app-tooltip.change .app-tooltip-label {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
+
+.app-tooltip.change .app-tooltip-label {
+  color: var(--accent);
 }
 
 @keyframes app-tooltip-in {

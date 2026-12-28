@@ -16,6 +16,7 @@
     badge = 0,
     size,
     onclick,
+    popup = false,
   }: {
     icon: Component<{
       size?: number;
@@ -38,7 +39,9 @@
     // Sin valor usa la correccion optica de iconOptics.ts: cada glifo a su
     // tamaño medido para que todos se vean del mismo tamaño.
     size?: number;
-    onclick: () => void;
+    // Recibe el boton: un menu se abre junto a el.
+    onclick: (button: HTMLElement) => void;
+    popup?: boolean;
   } = $props();
 
   const reason = $derived(disabled ? disabledReason : null);
@@ -55,7 +58,8 @@
   {disabled}
   use:tooltip={reason ? { label: reason } : { label, shortcut }}
   use:settleTransitions
-  {onclick}
+  aria-haspopup={popup ? "menu" : undefined}
+  onclick={(event) => onclick(event.currentTarget)}
 >
   <Icon
     size={size ?? opticalIconSize(Icon as Component<never>)}

@@ -19,12 +19,12 @@ describe("estilo de las filas del resultado", () => {
 
 describe("acciones fijadas en la barra del resultado", () => {
   it("empieza con agregar, quitar y buscar, y fijar respeta el orden de la barra", () => {
-    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "search"]);
+    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "search", "copy"]);
     toggleToolbarAction("reload");
-    expect(get(gridSettings).toolbar).toEqual(["reload", "add", "delete", "search"]);
+    expect(get(gridSettings).toolbar).toEqual(["reload", "add", "delete", "search", "copy"]);
     toggleToolbarAction("reload");
     toggleToolbarAction("delete");
-    expect(get(gridSettings).toolbar).toEqual(["add", "search"]);
+    expect(get(gridSettings).toolbar).toEqual(["add", "search", "copy"]);
     toggleToolbarAction("delete");
   });
 });

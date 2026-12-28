@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import type { ContextMenuItem } from "$lib/contextMenu";
+  import { Check } from "@lucide/svelte";
+  import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
 
   let {
     x,
     y,
     align = "start",
+    head = null,
     items,
     onclose,
   }: {
@@ -14,6 +16,7 @@
     align?: "start" | "end";
     x: number;
     y: number;
+    head?: ContextMenuHead | null;
     items: ContextMenuItem[];
     onclose: () => void;
   } = $props();
@@ -39,13 +42,14 @@
       return;
     }
 
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
     if (buttons.length === 0) return;
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    buttons[(current + step + buttons.length) % buttons.length].focus();
+    if (event.key === "Home") buttons[0].focus();
+    else if (event.key === "End") buttons[buttons.length - 1].focus();
+    else buttons[(current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();
   }
 
   async function run(item: ContextMenuItem) {
@@ -53,6 +57,9 @@
     onclose();
     await item.action();
   }
+
+  // Con alguna marca, todas dejan su lugar: los textos quedan alineados.
+  const marks = $derived(items.some((item) => item.checked !== undefined));
 
   $effect(() => {
     x;
@@ -93,16 +100,28 @@
   oncontextmenu={(event) => event.preventDefault()}
   onkeydown={handleKeydown}
 >
+  {#if head}
+    {@const Icon = head.icon}
+    <div class="head">
+      {#if Icon}<Icon size={13} aria-hidden="true" />{/if}
+      <strong>{head.title}</strong>
+      {#if head.detail}<span class:code={head.code}>{head.detail}</span>{/if}
+    </div>
+  {/if}
   {#each items as item}
+    {@const Icon = item.icon}
     {#if item.separatorBefore}<div class="separator" role="separator"></div>{/if}
     <button
       type="button"
-      role="menuitem"
+      role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={item.checked}
       disabled={item.disabled}
       onclick={() => run(item)}
     >
-      <span>{item.label}</span>
+      {#if Icon}<Icon size={14} class="item-icon" aria-hidden="true" />{/if}
+      <span class="label">{item.label}</span>
       {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
+      {#if marks}<span class="mark">{#if item.checked}<Check size={13} aria-hidden="true" />{/if}</span>{/if}
     </button>
   {/each}
 </div>
@@ -115,7 +134,7 @@
     padding: var(--space-1);
     box-sizing: border-box;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: 8px;
     background: var(--surface-elevated);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
@@ -128,11 +147,10 @@
     width: 100%;
     min-height: 1.875rem;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-5);
+    gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 4px;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -155,7 +173,68 @@
     background: transparent;
   }
 
+  button :global(.item-icon) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+  }
+
+  button:disabled :global(.item-icon) {
+    color: inherit;
+  }
+
+  .label {
+    flex: 1;
+    white-space: nowrap;
+  }
+
+  .mark {
+    display: inline-flex;
+    width: 1rem;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    color: var(--accent);
+  }
+
+  .head {
+    display: flex;
+    max-width: 20rem;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-1);
+    padding: var(--space-1) var(--space-2) var(--space-2);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+
+  .head > :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .head strong {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head span {
+    min-width: 3rem;
+    margin-left: auto;
+    overflow: hidden;
+    padding-left: var(--space-3);
+    font-size: 0.75rem;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .head .code {
+    font-family: var(--font-mono);
+  }
+
   kbd {
+    padding-left: var(--space-4);
     color: var(--text-secondary);
     font: inherit;
     font-size: 0.75rem;

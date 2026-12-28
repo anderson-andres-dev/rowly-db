@@ -8,7 +8,7 @@ import {
   type ExecutionView,
 } from "./executionSession";
 import { OUTPUT_TAB } from "./resultTabs";
-import { NULL_KEY } from "$lib/results/columnFilters";
+import { NULL_KEY, allBut } from "$lib/results/columnFilters";
 import type { PageRequest, StatementCheck } from "$lib/queryExecution";
 import type { ColumnFilterRequest, ServerColumnValues } from "$lib/results/columnFilters";
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
@@ -385,7 +385,7 @@ describe("createExecutionFlow", () => {
     await fixture.flow.request(fixture.consoleId, "SELECT id FROM t");
     answers["SELECT id FROM t"] = { ...filtered, page: { ...filtered.page!, filtered: true } };
     await fixture.flow.navigate(fixture.consoleId, 100, 100);
-    await fixture.flow.filter(fixture.consoleId, new Map([[0, new Set(["1", NULL_KEY])]]));
+    await fixture.flow.filter(fixture.consoleId, new Map([[0, allBut(["1", NULL_KEY])]]));
     const request = [{ name: "id", dataType: undefined, excluded: ["1", null] }];
     expect(fixture.pages.at(-1)).toEqual({ offset: 0, pageSize: 100, sort: [], filters: request });
     expect(fixture.state().totalRows).toBe(1);
@@ -407,15 +407,15 @@ describe("createExecutionFlow", () => {
     const fixture = flowFixture(answers);
     await fixture.flow.request(fixture.consoleId, "SELECT id FROM t");
     answers["SELECT id FROM t"] = () => (fixture.pages.at(-1)?.filters ? failure("no such column") : rows(2));
-    await fixture.flow.filter(fixture.consoleId, new Map([[0, new Set(["1"])]]));
+    await fixture.flow.filter(fixture.consoleId, new Map([[0, allBut(["1"])]]));
     expect(fixture.pages.slice(-2).map((page) => page.filters?.length ?? 0)).toEqual([1, 0]);
     expect(fixture.log()).toContain('error: workspace.output.filterFailed {"error":"no such column"}');
     expect(fixture.state().result?.type).toBe("resultSet");
     expect(fixture.state().localFilters).toBe(true);
-    expect(fixture.state().columnFilters.get(0)).toEqual(new Set(["1"]));
+    expect(fixture.state().columnFilters.get(0)).toEqual(allBut(["1"]));
     // Lo que sigue ya no lo pide a la base: ni la pagina ni el embudo.
     const before = fixture.pages.length;
-    await fixture.flow.filter(fixture.consoleId, new Map([[0, new Set(["0"])]]));
+    await fixture.flow.filter(fixture.consoleId, new Map([[0, allBut(["0"])]]));
     expect(fixture.pages.length).toBe(before);
     expect(await fixture.flow.columnValues(fixture.consoleId, 0)).toBeNull();
   });
@@ -424,7 +424,7 @@ describe("createExecutionFlow", () => {
     const unpaged = rows(2) as Extract<ExecuteQueryResponse, { type: "completed" }>;
     const fixture = flowFixture({ "SHOW TABLES": { ...unpaged, page: { ...unpaged.page!, pageable: false } } });
     await fixture.flow.request(fixture.consoleId, "SHOW TABLES");
-    await fixture.flow.filter(fixture.consoleId, new Map([[0, new Set(["1"])]]));
+    await fixture.flow.filter(fixture.consoleId, new Map([[0, allBut(["1"])]]));
     expect(fixture.executed).toHaveLength(1);
     expect(fixture.state().columnFilters.size).toBe(1);
     expect(await fixture.flow.columnValues(fixture.consoleId, 0)).toBeNull();
@@ -442,13 +442,13 @@ describe("createExecutionFlow", () => {
       },
     );
     await fixture.flow.request(fixture.consoleId, "SELECT id FROM t");
-    await fixture.flow.filter(fixture.consoleId, new Map([[0, new Set(["zz"])]]));
-    expect(await fixture.flow.columnValues(fixture.consoleId, 0)).toEqual([
+    await fixture.flow.filter(fixture.consoleId, new Map([[0, allBut(["zz"])]]));
+    expect(await fixture.flow.columnValues(fixture.consoleId, 0)).toEqual({ complete: true, values: [
       { key: NULL_KEY, value: null, count: 1 },
       { key: "b", value: "b", count: 2 },
       // Desmarcado pero fuera de los que vinieron: sigue en la lista.
       { key: "zz", value: "zz", count: 0 },
-    ]);
+    ] });
     expect(asked).toEqual([{ filters: [{ name: "id", dataType: undefined, excluded: ["zz"] }], column: "id" }]);
   });
 

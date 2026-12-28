@@ -1,6 +1,7 @@
 import type { Component } from "svelte";
 import {
   ArrowUpFromLine,
+  Copy,
   Eye,
   FileOutput,
   Filter,
@@ -35,6 +36,7 @@ import {
 //   pin                  15.9 x 21.9   18.7   14.75
 //   rotate-cw            20.0 x 20.0   20.0   14.25
 //   search               20.0 x 20.0   20.0   14.25
+//   copy                 21.9 x 21.9   21.9   14.25 (dos hojas, casi vacio)
 //   file-output          20.0 x 21.9   20.9   14
 //   pin-off              21.9 x 21.9   21.9   13.75
 //   funnel (Filter)      21.9 x 20.9   21.4   13.75
@@ -59,6 +61,7 @@ const OPTICAL_SIZES = new Map<Component<never>, number>([
   [Pin, 14.75],
   [RotateCw, 14.25],
   [Search, 14.25],
+  [Copy, 14.25],
   [FileOutput, 14],
   [PinOff, 13.75],
   [Filter, 13.75],
