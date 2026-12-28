@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+  import { edgeFade } from "$lib/scrollFade";
   import { tick, type Snippet } from "svelte";
   import { Check, ChevronDown, Copy } from "@lucide/svelte";
   import { t } from "$lib/i18n";
@@ -112,7 +113,7 @@
 />
 
 <div class="output">
-  <div class="output-log selectable" role="log" aria-live="polite" bind:this={scroller} onscroll={onScroll}>
+  <div class="output-log selectable" role="log" aria-live="polite" use:edgeFade bind:this={scroller} onscroll={onScroll}>
     {#if entries.length === 0 && !running}
       <p class="empty">{$t("results.output.empty")}</p>
     {/if}

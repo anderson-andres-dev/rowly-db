@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EDGE_FADE, edgeFade } from "$lib/scrollFade";
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
   import { columnKind } from "$lib/results/columnKind";
@@ -1330,13 +1331,15 @@
     if (!el) return;
     const top = headerHeight + visualRow(row) * rowHeight;
     let scrollTop = el.scrollTop;
-    if (top < el.scrollTop + headerHeight) scrollTop = top - headerHeight;
-    else if (top + rowHeight > el.scrollTop + el.clientHeight) scrollTop = top + rowHeight - el.clientHeight;
+    // A la vista es fuera del desvanecido de los bordes; el navegador recorta
+    // en el principio y el final, donde no lo hay.
+    if (top - EDGE_FADE < el.scrollTop + headerHeight) scrollTop = top - headerHeight - EDGE_FADE;
+    else if (top + rowHeight + EDGE_FADE > el.scrollTop + el.clientHeight) scrollTop = top + rowHeight + EDGE_FADE - el.clientHeight;
     const left = rowNumberWidth + (columnLefts[col] ?? 0);
     const right = left + (columnWidths[col] ?? 0);
     let scrollLeft = el.scrollLeft;
-    if (left < el.scrollLeft + rowNumberWidth) scrollLeft = left - rowNumberWidth;
-    else if (right > el.scrollLeft + el.clientWidth) scrollLeft = right - el.clientWidth;
+    if (left - EDGE_FADE < el.scrollLeft + rowNumberWidth) scrollLeft = left - rowNumberWidth - EDGE_FADE;
+    else if (right + EDGE_FADE > el.scrollLeft + el.clientWidth) scrollLeft = right + EDGE_FADE - el.clientWidth;
     if (scrollTop !== el.scrollTop || scrollLeft !== el.scrollLeft) {
       el.scrollTo({ top: Math.max(0, scrollTop), left: Math.max(0, scrollLeft) });
     }
@@ -2527,6 +2530,7 @@
   aria-label={$t("grid.label")}
   tabindex="-1"
   bind:this={gridEl}
+  style={`--edge-top:${headerHeight}px; --edge-left:${rowNumberWidth}px;`}
   use:settleTransitions
   onselectstart={preventNativeSelection}
   onkeydown={onGridKeydown}
@@ -2542,6 +2546,7 @@
     class="grid-viewport"
     id={viewportId}
     bind:this={viewportEl}
+    use:edgeFade={["top", "bottom", "left", "right"]}
     onscroll={onViewportScroll}
     style={`--scrollbar-top:${headerHeight + 4}px; --scrollbar-left:${rowNumberWidth + 4}px;`}
   >
@@ -2812,6 +2817,9 @@
   .data-grid {
     outline: none;
     --row-height: 1.75rem;
+    /* La cabecera: una banda de lado a lado, tambien donde no hay columnas. */
+    --head: color-mix(in srgb, var(--text-primary) 7%, var(--surface-content));
+    --edge-head: var(--head);
     position: relative;
     height: 100%;
     overflow: hidden;
@@ -2837,6 +2845,7 @@
   .grid-canvas {
     position: relative;
     width: max-content;
+    min-width: 100%;
     font-size: 0.8125rem;
   }
 
@@ -2870,15 +2879,12 @@
     height: var(--row-height);
     margin-bottom: calc(-1 * var(--row-height));
     box-sizing: border-box;
-    background: var(--surface-elevated);
-    box-shadow:
-      inset -1px 0 0 var(--border),
-      inset 0 -1px 0 var(--border);
+    background: var(--head);
     cursor: pointer;
   }
 
   .grid-corner:hover {
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface-elevated));
+    background: color-mix(in srgb, var(--accent) 12%, var(--head));
   }
 
   .grid-header {
@@ -2886,7 +2892,7 @@
     top: 0;
     z-index: 2;
     display: flex;
-    background: var(--surface-elevated);
+    background: var(--head);
   }
 
   .grid-header-spacer {
@@ -2904,7 +2910,7 @@
     z-index: 1;
     flex: none;
     width: var(--gutter-width);
-    background: var(--surface);
+    background: var(--surface-content);
   }
 
   .gutter-rows {
@@ -2957,7 +2963,7 @@
   }
 
   .row-number:hover {
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-content));
   }
 
   .grid-body-table {
@@ -3060,10 +3066,12 @@
   .column-header {
     position: relative;
     cursor: pointer;
-    background: var(--surface-elevated);
-    color: var(--text-secondary);
+    /* Entre columnas, una marca corta: separa y dice donde se agarra. */
+    border-right: 0;
+    background: linear-gradient(var(--grid-mark), var(--grid-mark)) right center / 1px 0.875rem no-repeat var(--head);
+    --grid-mark: color-mix(in srgb, var(--text-primary) 16%, transparent);
+    color: var(--text-primary);
     font-weight: var(--font-weight-heading);
-    box-shadow: inset 0 -1px 0 var(--border);
   }
 
   /* La columna y la fila de la celda activa. */
@@ -3099,7 +3107,7 @@
   }
 
   .column-header:hover {
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface-elevated));
+    background-color: color-mix(in srgb, var(--accent) 12%, var(--head));
   }
 
   .column-header-label.sorts {
@@ -3375,7 +3383,7 @@
   }
 
   .row-number.deleted {
-    background: color-mix(in srgb, var(--delete-red) 22%, var(--surface));
+    background: color-mix(in srgb, var(--delete-red) 22%, var(--surface-content));
     box-shadow:
       inset 2px 0 0 var(--delete-red),
       inset -1px 0 0 var(--border);
@@ -3566,7 +3574,7 @@
   }
 
   .row-number.inserted {
-    background: color-mix(in srgb, var(--success) 20%, var(--surface));
+    background: color-mix(in srgb, var(--success) 20%, var(--surface-content));
     color: var(--text-primary);
   }
 

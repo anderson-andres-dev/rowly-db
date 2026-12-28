@@ -2,7 +2,7 @@
 // pestaña elegida, con el mouse o con Ctrl+Tab: el mismo camino). Con
 // "reducir movimiento" no se anima.
 
-const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+export const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // Solo la pestaña nueva: un desplazamiento de 3px sin animar su consola.
 // La salida cierra tambien el espacio; el contenido vecino ya esta elegido.

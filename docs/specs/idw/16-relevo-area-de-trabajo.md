@@ -57,7 +57,7 @@ Limitaciones:
 
 ## Verificación
 
-- `cd app && npm run check` y `npx vitest run`: sin errores (1701 pruebas, 1 omitida). `khipu-desktop --lib` pasa 142 pruebas y `khipu-engine --lib`, 126. `largeDocuments.test.ts` tiene una prueba de tiempo intermitente. Las pruebas de extremo a extremo no se han ejecutado.
+- `cd app && npm run check` y `npx vitest run`: sin errores (1710 pruebas, 1 omitida). `khipu-desktop --lib` pasa 142 pruebas y `khipu-engine --lib`, 126. `largeDocuments.test.ts` tiene una prueba de tiempo intermitente. Las pruebas de extremo a extremo no se han ejecutado.
 - `node tools/orient/features.mjs --check`, `node tools/inventory/tests.mjs --check`, `node tools/architecture/graph.mjs --check`.
 - La app de desarrollo del usuario (`npm run tauri dev`, sin variables `CLAUDE*`) usa datos reales, incluida una conexión de producción. No enviarle teclas ni acciones.
 - Para capturas se usa una segunda instancia aislada: `target/debug/khipu-desktop` con `env -i`, `HOME` y `XDG_*` propios, `GDK_BACKEND=x11`, `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9477`, `xvfb-run` y `dbus-run-session` con un bus sin servicios. Se maneja con `app/tests/e2e/inspector.mjs` y se captura con `import -window root`. Base de ejemplo: `tools/test-dbs/up.sh mysql` (`rowly`/`rowly`, puerto 33306, `sakila`).

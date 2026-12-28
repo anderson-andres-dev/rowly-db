@@ -81,6 +81,75 @@
   background: color-mix(in srgb, var(--scrollbar-thumb-hover) 85%, var(--text-primary));
 }
 
+/* Bordes que se desvanecen donde queda contenido (scrollFade.ts). --fade-top y
+   --fade-bottom estan registradas en controls.css para poder animarse. */
+.scroll-fade {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  transition:
+    --fade-top 180ms ease,
+    --fade-bottom 180ms ease;
+}
+
+.scroll-fade.fade-top {
+  --fade-top: 1.5rem;
+}
+
+.scroll-fade.fade-bottom {
+  --fade-bottom: 1.5rem;
+}
+
+/* El contenedor puede dejar libre lo que tiene fijo (--edge-top, --edge-left)
+   y decir su color (--edge-color; --edge-head, el de su encabezado). */
+.edge-fade {
+  --edge-fade: 18px;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: var(--edge-color, var(--surface-content));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.edge-fade.shown {
+  opacity: 1;
+}
+
+.edge-fade.top {
+  top: var(--edge-top, 0px);
+  bottom: auto;
+  height: calc(var(--edge-fade) * 0.6);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+}
+
+.edge-fade.bottom {
+  top: auto;
+  height: var(--edge-fade);
+  mask-image: linear-gradient(to top, #000, transparent);
+}
+
+.edge-fade.left,
+.edge-fade.right {
+  width: var(--edge-fade);
+  background: linear-gradient(
+    var(--edge-head, var(--edge-color, var(--surface-content))) var(--edge-top, 0px),
+    var(--edge-color, var(--surface-content)) var(--edge-top, 0px)
+  );
+}
+
+.edge-fade.left {
+  right: auto;
+  left: var(--edge-left, 0px);
+  mask-image: linear-gradient(to right, #000, transparent);
+}
+
+.edge-fade.right {
+  left: auto;
+  mask-image: linear-gradient(to left, #000, transparent);
+}
+
 /* La terminal dibuja la suya (xterm): con la misma forma y los mismos pasos. */
 .xterm .xterm-scrollable-element > .scrollbar > .slider {
   right: 1px;
@@ -144,6 +213,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .scroll-layer,
+  .scroll-fade,
+  .edge-fade,
   .scroll-thumb::after,
   .panel-divider::after,
   .xterm .xterm-scrollable-element > .scrollbar > .slider {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { tooltip } from "$lib/tooltip";
   import { Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, X } from "@lucide/svelte";
@@ -273,7 +274,7 @@
         </button>
       </header>
 
-      <div class="settings-scroll" bind:this={scrollEl} onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 0)}>
+      <div class="settings-scroll" use:scrollFade bind:this={scrollEl} onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 0)}>
         <div class="settings-content">
           {#if activeSection === "general"}
             <div class="set-group">

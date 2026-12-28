@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { onMount, tick, untrack } from "svelte";
   import { ArrowDown, ArrowUp, Check, Minus, Search } from "@lucide/svelte";
   import type { Component } from "svelte";
@@ -225,7 +226,7 @@
     <span class="count">{$t("grid.filter.count")}</span>
   </div>
   {/if}
-  <div class="list" role="group">
+  <div class="list" role="group" use:scrollFade>
     {#each shown as item (item.key)}
       {@const checked = passes(filter, item.key)}
       <div class="row" class:zero={item.count === 0} class:checked style={`--share:${uneven ? Math.round((item.count / most) * 100) : 0}%`}>

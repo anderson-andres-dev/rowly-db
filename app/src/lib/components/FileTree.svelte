@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { treeKeys } from "$lib/treeKeys";
   import { tick, untrack } from "svelte";
@@ -352,6 +353,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <nav
     class="files-scroll"
+    use:scrollFade
     aria-label={$t("workspace.files.folderAria")}
     inert={collapsed}
     oncontextmenu={(event) => openMenu(event, folderMenuItems(folder))}

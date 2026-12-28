@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { Pin, Plus, Search } from "@lucide/svelte";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
@@ -116,7 +117,7 @@
     />
   </label>
 
-  <div class="entries" id="tile-picker-list" role="listbox" aria-label={label} bind:this={list}>
+  <div class="entries" use:scrollFade id="tile-picker-list" role="listbox" aria-label={label} bind:this={list}>
     {#if filtered.length === 0}
       <p class="empty">{$t("mosaic.picker.empty")}</p>
     {/if}

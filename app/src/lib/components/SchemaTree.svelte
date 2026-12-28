@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { treeKeys } from "$lib/treeKeys";
   import {
@@ -129,27 +130,6 @@
   };
 
   const CONNECTION_KEY = "connection";
-
-  // Bordes que se desvanecen al hacer scroll (como las pestañas de consola):
-  // arriba solo si hay contenido oculto arriba, abajo si queda mas por ver.
-  function scrollFade(node: HTMLElement) {
-    const update = () => {
-      node.classList.toggle("fade-top", node.scrollTop > 1);
-      node.classList.toggle("fade-bottom", node.scrollTop + node.clientHeight < node.scrollHeight - 1);
-    };
-    // El contenido cambia de alto al abrir o cerrar ramas del arbol.
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    for (const child of node.children) observer.observe(child);
-    node.addEventListener("scroll", update, { passive: true });
-    update();
-    return {
-      destroy() {
-        observer.disconnect();
-        node.removeEventListener("scroll", update);
-      },
-    };
-  }
 
   let filter = $state("");
   // Estado explicito de cada nodo que el usuario abrio o cerro; lo que no
@@ -516,6 +496,7 @@
         use:tooltip={$t("explorer.open.label")}
         aria-label={$t("explorer.open.label")}
         aria-haspopup="menu"
+        aria-expanded={openMenuAt !== null}
         onclick={openMenu}
       >
         <FolderOpen size={14} aria-hidden="true" />
@@ -747,6 +728,16 @@
     flex-shrink: 0;
     align-items: center;
     gap: 2px;
+    opacity: 0;
+    transition: opacity var(--duration-fast) ease;
+  }
+
+  /* Como en archivos y reportes (side-tree.css): solo con el puntero sobre el
+     panel, con foco dentro o mientras algo de ahi esta en curso. */
+  .schema-tree:hover .explorer-actions,
+  .explorer-actions:focus-within,
+  .explorer-actions:has([aria-expanded="true"], .spinning) {
+    opacity: 1;
   }
 
   .action {
@@ -844,30 +835,10 @@
   }
 
   .tree-scroll {
-    --fade-top: 0px;
-    --fade-bottom: 0px;
     overflow-y: auto;
     min-height: 0;
     padding: 0 var(--space-1) var(--space-2);
     box-sizing: border-box;
-    mask-image: linear-gradient(
-      to bottom,
-      transparent,
-      #000 var(--fade-top),
-      #000 calc(100% - var(--fade-bottom)),
-      transparent
-    );
-    transition:
-      --fade-top 180ms ease,
-      --fade-bottom 180ms ease;
-  }
-
-  .tree-scroll:global(.fade-top) {
-    --fade-top: 1.5rem;
-  }
-
-  .tree-scroll:global(.fade-bottom) {
-    --fade-bottom: 1.5rem;
   }
 
   ul {

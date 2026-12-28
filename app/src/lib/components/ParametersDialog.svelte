@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tick, untrack } from "svelte";
   import { Variable } from "@lucide/svelte";
   import { t } from "$lib/i18n";
@@ -151,7 +152,7 @@
       <p>{$t("workspace.parameters.message")}</p>
     </div>
   </div>
-  <div class="fields">
+  <div class="fields" use:scrollFade>
     {#each rows as row, index (row.name)}
       {@const value = resolved[index]}
       {@const invalid = !value.ok && value.error !== "empty" && row.value.trim() !== ""}

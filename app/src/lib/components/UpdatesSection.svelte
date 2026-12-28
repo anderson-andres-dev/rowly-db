@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -45,25 +46,6 @@
     if ($releasesError !== "rateLimited" || $retryAt === null) return message;
     const time = new Intl.DateTimeFormat($locale, { hour: "numeric", minute: "2-digit" }).format(new Date($retryAt));
     return `${message} ${$t("updates.error.retryAt", { time })}`;
-  });
-
-  // El desvanecido de la lista de anteriores, solo del lado donde queda algo
-  // por ver.
-  let olderList = $state<HTMLElement>();
-  let fadeTop = $state(false);
-  let fadeBottom = $state(false);
-
-  function updateFades() {
-    if (!olderList) return;
-    const { scrollTop, scrollHeight, clientHeight } = olderList;
-    fadeTop = scrollTop > 1;
-    fadeBottom = scrollTop + clientHeight < scrollHeight - 1;
-  }
-
-  $effect(() => {
-    olderReleases;
-    showOlder;
-    if (olderList) requestAnimationFrame(updateFades);
   });
 
   function formatDate(iso: string | null): string {
@@ -268,10 +250,7 @@
         <div
           id="older-releases"
           class="set-group older-list"
-          class:fade-top={fadeTop}
-          class:fade-bottom={fadeBottom}
-          bind:this={olderList}
-          onscroll={updateFades}
+          use:scrollFade
         >
           {#each olderReleases as release (release.tag)}
             {@render releaseRow(release)}
@@ -563,19 +542,6 @@
     margin-top: var(--space-2);
     overflow-y: auto;
     overscroll-behavior: contain;
-    --fade: 1.75rem;
-  }
-
-  .older-list.fade-bottom {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
-  }
-
-  .older-list.fade-top {
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade));
-  }
-
-  .older-list.fade-top.fade-bottom {
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
   }
 
   .row-error {

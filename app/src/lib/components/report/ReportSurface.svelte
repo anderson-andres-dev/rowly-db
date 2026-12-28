@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { edgeFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
@@ -445,6 +446,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="report-surface"
+  use:edgeFade={["bottom"]}
   bind:this={host}
   role="region"
   aria-label={definition.title}

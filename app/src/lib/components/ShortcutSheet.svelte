@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { Search } from "@lucide/svelte";
   import { t, type MessageKey } from "$lib/i18n";
   import type { CommandGroup } from "$lib/workspace/commands";
@@ -72,7 +73,7 @@
     <input type="search" bind:value={query} placeholder={$t("settings.shortcuts.search")} use:focusOnMount />
   </label>
 
-  <div class="groups">
+  <div class="groups" use:scrollFade>
     {#if groups.length === 0}
       <p class="empty">{$t("settings.shortcuts.noResults", { query: query.trim() })}</p>
     {/if}

@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 197,
-    "tests": 1964,
+    "files": 198,
+    "tests": 1966,
     "ignored": 42,
     "byDecision": {
-      "keep": 196,
+      "keep": 197,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 188,
+      "pr": 189,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2685,6 +2685,26 @@
         "vitest"
       ],
       "durationMs": 7
+    },
+    {
+      "path": "app/src/lib/scrollFade.dom.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/scrollFade.ts",
+      "property": "Solo se desvanece el borde donde queda contenido y los velos se van con su superficie",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "scrollFade"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/scrollbars.dom.test.ts",

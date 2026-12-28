@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { settleTransitions } from "$lib/settleTransitions";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
   import { Check, ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, LoaderCircle } from "@lucide/svelte";
@@ -80,7 +81,7 @@
   let customInput = $state<HTMLInputElement>();
   let sizeButton = $state<HTMLButtonElement>();
   let menuEl = $state<HTMLDivElement>();
-  let menuPosition = $state({ left: 0, bottom: 0 });
+  let menuPosition = $state({ left: 0, top: 0 });
 
   async function toggleMenu() {
     if (menuOpen) {
@@ -89,9 +90,13 @@
     }
     customOpen = false;
     const rect = sizeButton?.getBoundingClientRect();
-    if (rect) menuPosition = { left: rect.left, bottom: window.innerHeight - rect.top + 6 };
+    if (rect) menuPosition = { left: rect.left, top: rect.bottom + 4 };
     menuOpen = true;
     await tick();
+    // Sin lugar abajo, se abre hacia arriba; nunca fuera de la ventana.
+    const { offsetHeight, offsetWidth } = menuEl!;
+    if (rect && menuPosition.top + offsetHeight > window.innerHeight - 8) menuPosition.top = Math.max(8, rect.top - 4 - offsetHeight);
+    menuPosition.left = Math.max(8, Math.min(menuPosition.left, window.innerWidth - offsetWidth - 8));
     menuEl?.querySelector<HTMLElement>(".menu-item.selected, .menu-item")?.focus();
   }
 
@@ -144,14 +149,14 @@
     class="nav-button"
     aria-label={label}
     disabled={!enabled}
-    use:tooltip={{ label, shortcut, placement: "above" }}
+    use:tooltip={{ label, shortcut }}
     onclick={action}
   >
     <Icon size={15} aria-hidden="true" />
   </button>
 {/snippet}
 
-<div class="pager" role="group" aria-label={$t("results.pager.label")}>
+<div class="pager" use:settleTransitions role="group" aria-label={$t("results.pager.label")}>
   {@render navButton($t("results.pager.first"), "", canGoBack, goFirst, ChevronFirst)}
   {@render navButton($t("results.pager.previous"), previousShortcut, canGoBack, goPrevious, ChevronLeft)}
 
@@ -164,7 +169,7 @@
     disabled={busy}
     bind:this={sizeButton}
     onclick={() => void toggleMenu()}
-    use:tooltip={menuOpen ? null : { label: $t("results.pager.changeSize"), placement: "above" }}
+    use:tooltip={menuOpen ? null : { label: $t("results.pager.changeSize") }}
   >
     <span class="range">{format(start)}-{format(end)}</span>
     <ChevronDown size={13} aria-hidden="true" />
@@ -180,7 +185,7 @@
       class="total-button"
       disabled={busy || counting}
       onclick={() => void oncount()}
-      use:tooltip={{ label: $t("results.pager.countHint"), placement: "above" }}
+      use:tooltip={{ label: $t("results.pager.countHint") }}
     >
       {#if counting}
         <LoaderCircle size={13} class="spin" aria-label={$t("results.pager.counting")} />
@@ -204,7 +209,7 @@
     tabindex="-1"
     aria-label={$t("results.pager.pageSize")}
     bind:this={menuEl}
-    style={`left:${menuPosition.left}px; bottom:${menuPosition.bottom}px;`}
+    style={`left:${menuPosition.left}px; top:${menuPosition.top}px;`}
     onkeydown={onMenuKeydown}
   >
     <div class="menu-heading">{$t("results.pager.pageSize")}</div>
@@ -281,9 +286,21 @@
   /* En un mosaico angosto el rango ("1-500") no se parte en dos lineas. */
   .pager {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 2px;
     white-space: nowrap;
+    font-size: 0.75rem;
+  }
+
+  /* Angosto: el rango y las vecinas; el principio y el final, con sus teclas o
+     al ensanchar. */
+  @container (max-width: 27rem) {
+    .nav-button:first-child,
+    .nav-button:last-child,
+    .of {
+      display: none;
+    }
   }
 
   .nav-button,
@@ -302,6 +319,11 @@
     transition:
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease;
+  }
+
+  /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
+  .pager:not([data-settled]) button {
+    transition: none;
   }
 
   .nav-button {

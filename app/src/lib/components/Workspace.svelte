@@ -7,7 +7,7 @@
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
-  import { tabEnter, tabExit } from "$lib/motion";
+  import { prefersReducedMotion, tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
@@ -553,12 +553,19 @@
     } else openTerminal(task);
   }
 
+  // La primera vez se carga antes de abrir: el panel no sube vacio.
   function openTerminal(start: SessionTask = { kind: "shell" }) {
     if (terminalActive) return;
     terminalStart = start;
     terminalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    terminalActive = true;
-    if (!TerminalDock) void import("$lib/components/Terminal.svelte").then((module) => (TerminalDock = module.default));
+    if (TerminalDock) {
+      terminalActive = true;
+      return;
+    }
+    void import("$lib/components/Terminal.svelte").then((module) => {
+      TerminalDock = module.default;
+      terminalActive = true;
+    });
   }
 
   const hasOutput = $derived(!!resultConsole && ($executionLog[resultConsole.id] ?? []).length > 0);
@@ -1570,6 +1577,48 @@
       !Object.values(editorLayout?.selected ?? {}).some((id) => consoles.some((item) => item.id === id && isSqlConsole(item))),
   );
 
+  // Al abrirse o plegarse, el panel de abajo se desliza desde donde este, tambien
+  // a media animacion. Su contenido va desde el principio al alto final y se
+  // descubre: ni la cuadricula ni la terminal se recalculan en cada cuadro.
+  let panelSlide: Animation | null = null;
+  let panelSliding = $state(false);
+  // Las pestañas de la terminal que se oculta bajan con el panel.
+  let terminalLeaving = $state(false);
+  let hadTerminal = false;
+  let wasReading: boolean | null = null;
+  $effect.pre(() => {
+    const folded = reading;
+    const pane = editorPane;
+    const leaving = hadTerminal && !terminalActive && terminalTabs.length > 0;
+    hadTerminal = terminalActive;
+    const change = wasReading !== null && wasReading !== folded && !!pane?.isConnected;
+    wasReading = folded;
+    if (!change || prefersReducedMotion()) return;
+    // Plegado no hay franja entre las tarjetas: la fila de pestañas arranca
+    // donde estaba.
+    const gap = resultRegion?.previousElementSibling?.getBoundingClientRect().height ?? 0;
+    const from = pane.getBoundingClientRect().height + (folded ? gap : 0);
+    const height = resultRegion?.getBoundingClientRect().height ?? 0;
+    void tick().then(() => {
+      panelSlide?.cancel();
+      const to = pane.getBoundingClientRect().height;
+      if (!pane.isConnected || Math.abs(to - from) < 1) return;
+      const strip = folded ? 0 : (resultRegion?.previousElementSibling?.getBoundingClientRect().height ?? 0);
+      const open = resultRegion?.getBoundingClientRect().height ?? 0;
+      resultRegion?.style.setProperty("--panel-height", `${Math.max(height, open)}px`);
+      panelSliding = true;
+      terminalLeaving = folded && leaving;
+      const slide = pane.animate([{ flexBasis: `${from - strip}px` }, { flexBasis: `${to}px` }], { duration: 280, easing: "cubic-bezier(0.4, 0, 0.1, 1)" });
+      panelSlide = slide;
+      slide.onfinish = slide.oncancel = () => {
+        if (panelSlide !== slide) return;
+        panelSlide = null;
+        panelSliding = false;
+        terminalLeaving = false;
+      };
+    });
+  });
+
   // --- Resultado en grupos (workspace/tabGroups.ts) -------------------------
   // El mismo sistema que el editor: los resultados de resultConsole y las
   // tablas abiertas se parten en grupos, cada uno con su fila de carpetas y la pestaña elegida debajo. La
@@ -1860,7 +1909,7 @@
           return focusIn(zone, `[data-tile-id="${group}"] .cm-content`) || focusIn(zone, `[data-tile-id="${group}"] [role="grid"]`) || focusIn(zone, `[data-tile-id="${group}"] [data-surface]`) || focusIn(zone, ".cm-content");
         },
       }}
-      style={`flex-basis: ${editorFraction * 100}%`}
+      style:flex-basis={reading ? "calc(100% - var(--card-header))" : `${editorFraction * 100}%`}
     >
       <MosaicArea
         bind:this={editorMosaic}
@@ -2075,6 +2124,8 @@
     {/if}
     <div
       class="result-region"
+      class:sliding={panelSliding}
+      class:leaving={terminalLeaving}
       class:card={!terminalActive && !(!reading && resultLayout)}
       bind:this={resultRegion}
       tabindex="-1"
@@ -2606,6 +2657,7 @@
 
   /* Un grupo: su fila y debajo la consola elegida. */
   .editor-group {
+    position: relative;
     display: flex;
     min-height: 0;
     flex: 1;
@@ -2743,8 +2795,22 @@
     background: var(--surface-content);
   }
 
-  .reading .editor-pane {
-    flex-grow: 1;
+  /* Mientras se desliza (panelSlide), su contenido conserva el alto. */
+  .result-region.sliding > :global(.result-pane) {
+    height: var(--panel-height);
+    flex: none;
+  }
+
+  .result-region.leaving :global(.terminal-view.hidden) {
+    display: flex;
+    pointer-events: none;
+    animation: terminal-leave 280ms ease-in both;
+  }
+
+  @keyframes terminal-leave {
+    to {
+      opacity: 0;
+    }
   }
 
   .reading .splitter {
@@ -2759,8 +2825,6 @@
 
   .reading .result-region {
     position: relative;
-    flex: none;
-    height: calc(var(--card-header) + var(--card-radius));
     box-sizing: border-box;
     margin-top: calc(var(--card-radius) * -1);
     padding-top: var(--card-radius);

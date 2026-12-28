@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
   import { engineFor } from "$lib/engines";
   import { tooltip } from "$lib/tooltip";
@@ -405,7 +406,7 @@
       handleSubmit();
     }}
   >
-    <div class="form-body">
+    <div class="form-body" use:scrollFade>
       <div class="identity">
         <div class="name-row">
           <Field

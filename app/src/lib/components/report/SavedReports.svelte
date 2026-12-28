@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
   import { ChartBar, ChevronRight, Workflow } from "@lucide/svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
@@ -57,7 +58,7 @@
       </button>
     </header>
     {#if !collapsed}
-      <nav class="files-scroll" aria-label={$t("report.savedList")}>
+      <nav class="files-scroll" use:scrollFade aria-label={$t("report.savedList")}>
         <ul class="tree" role="tree" use:treeKeys>
           {#each items as item (item.id)}
             <li role="treeitem" aria-selected={item.id === activeId}>

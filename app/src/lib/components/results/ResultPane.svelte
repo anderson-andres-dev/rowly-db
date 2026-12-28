@@ -911,6 +911,13 @@
     return list;
   });
 
+  function leaveReview(event: KeyboardEvent) {
+    if (!reviewing || event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeReview();
+  }
+
   // Comandos del grid (lib/workspace/commands.ts): solo con el foco en el grid y no
   // mientras se edita una celda (su input tiene sus propias teclas), asi un
   // atajo no actua sobre las filas desde la barra de filtros o de busqueda.
@@ -979,11 +986,35 @@
   {/if}
 {/snippet}
 
-<!-- Las acciones del resultado. Una pestaña fijada es de solo lectura: lo que
-     edita queda deshabilitado y el alfiler pasa a "Desfijar". -->
+<!-- Las herramientas del resultado: sus acciones y, al otro extremo, las
+     paginas; al revisar cambios, volver y como verlos. Una pestaña fijada es de
+     solo lectura: lo que edita queda deshabilitado. -->
 {#snippet toolbar()}
-  <div class="result-toolbar" role="toolbar" aria-label={$t("results.toolbar")} use:settleTransitions>
-    {#if !reviewing}<ResultActions {actions} />{/if}
+  <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions onkeydown={leaveReview}>
+    {#if reviewing}
+      <ToolbarButton icon={ArrowLeft} label={$t("results.review.back")} shortcut="Esc" onclick={closeReview} />
+      <div class="ui-segmented" role="radiogroup" aria-label={$t("results.actions.review")}>
+        {#each [["rows", $t("results.review.rows")], ["sql", "SQL"]] as const as [id, label] (id)}
+          <button type="button" role="radio" aria-checked={review === id} onclick={() => (review = id)}>{label}</button>
+        {/each}
+      </div>
+    {:else}
+      <div class="tools"><ResultActions {actions} /></div>
+      {#if page && result?.type === "resultSet"}
+        <ResultPager
+          {page}
+          rowCount={result.rows.length}
+          hasMore={result.truncated}
+          {totalRows}
+          {counting}
+          busy={isExecuting}
+          nextShortcut={nextPageShortcut}
+          previousShortcut={previousPageShortcut}
+          {onnavigate}
+          {oncount}
+        />
+      {/if}
+    {/if}
   </div>
 {/snippet}
 
@@ -1005,8 +1036,7 @@
 {/snippet}
 
 <div class="result-pane" bind:this={paneRoot}>
-  <!-- Una sola fila: las pestañas a la izquierda y las acciones del resultado
-       a la derecha. -->
+  <!-- Dos filas: que se mira (pestañas) y que se hace con ello. -->
   {#if !tiles}
     <div
       class="result-tabs tab-strip"
@@ -1085,9 +1115,6 @@
       </div>
       {/if}
       {@render terminals?.add()}
-      {#if showingResult && !tiles}
-        {@render toolbar()}
-      {/if}
     </div>
   {/if}
   <!-- Los datos siguen montados debajo de la terminal (grids, scroll,
@@ -1098,6 +1125,7 @@
   {:else}
   {#if hasActivity}
     {#if showingResult}
+      {@render toolbar()}
       {#if filters && !reviewing && (!tableView || filtersOpen)}{@render filters()}{/if}
       {@render trail?.()}
       {#if filterPopover && result?.type === "resultSet"}
@@ -1151,12 +1179,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="grid-region"
-      onkeydown={(event) => {
-        if (!reviewing || event.key !== "Escape" || event.defaultPrevented) return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeReview();
-      }}
+      onkeydown={leaveReview}
     >
       <div class="grid-scroll" bind:this={gridScroll}>
 
@@ -1222,22 +1245,12 @@
           </div>
         {/if}
       </div>
-      <!-- Barra fija al pie: estadisticas a la izquierda y la paginacion
-           centrada en el panel (grid de tres columnas: el centro no se
-           corre aunque cambie el ancho del texto de los costados). -->
-      <div class="status-bar" class:reviewing>
+      <!-- El pie: cuantas filas a la izquierda; a la derecha, lo seleccionado
+           y los cambios. -->
+      <div class="status-bar">
         <!-- Segun el ancho de la barra (@container, abajo): las columnas y el
              tiempo se van cayendo; las filas quedan siempre. -->
-        {#if reviewing}
-        <div class="review-views">
-          <ToolbarButton icon={ArrowLeft} label={$t("results.review.back")} shortcut="Esc" onclick={closeReview} />
-          <div class="ui-segmented" role="radiogroup" aria-label={$t("results.actions.review")}>
-            {#each [["rows", $t("results.review.rows")], ["sql", "SQL"]] as const as [id, label] (id)}
-              <button type="button" role="radio" aria-checked={review === id} onclick={() => (review = id)}>{label}</button>
-            {/each}
-          </div>
-        </div>
-        {:else}
+        {#if !reviewing}
         <span class="stats">
           <!-- Con un filtro (por columna o "Filtrar filas"), cuantas se ven de
                las de esta pagina. Filtradas en la base, en acento: el total y
@@ -1268,20 +1281,6 @@
             >
           {/if}
         </span>
-        {/if}
-        {#if page && !reviewing}
-          <ResultPager
-            {page}
-            rowCount={result.rows.length}
-            hasMore={result.truncated}
-            {totalRows}
-            {counting}
-            busy={isExecuting}
-            nextShortcut={nextPageShortcut}
-            previousShortcut={previousPageShortcut}
-            {onnavigate}
-            {oncount}
-          />
         {/if}
         <!-- A la derecha: con mas de una celda, cuantas filas y celdas y, si
              hay numeros en columnas numericas, su suma exacta y su promedio,
@@ -1438,7 +1437,6 @@
     }
   }
 
-  /* Una sola cabecera: pestañas y acciones en la misma fila, sin linea. */
   .strip-tabs {
     display: flex;
     min-width: 0;
@@ -1448,16 +1446,37 @@
     gap: 2px;
   }
 
+  /* Mas baja que las pestañas y con sus botones alineados a ellas. */
   .result-toolbar {
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 2px;
-    margin-left: auto;
-    padding-left: var(--space-4);
+    justify-content: space-between;
+    gap: var(--space-3);
+    height: 2rem;
+    padding: 0 var(--space-2) var(--space-1);
+    box-sizing: border-box;
+    background: var(--surface-content);
+    color: var(--text-secondary);
   }
 
-  /* Una tabla: sus acciones solas, a la izquierda como en un editor. */
+  .tools {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .result-toolbar .ui-segmented {
+    margin-right: auto;
+  }
+
+  .result-toolbar .ui-segmented button {
+    height: 1.375rem;
+    font-size: 0.75rem;
+  }
+
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
   .result-tabs:not([data-settled]) .result-tab {
     transition: none;
@@ -1544,40 +1563,33 @@
   }
 
   .status-bar {
-    display: grid;
+    display: flex;
     flex-shrink: 0;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
+    justify-content: space-between;
     gap: var(--space-3);
-    min-height: 2.5rem;
-    padding: var(--space-1) var(--space-3);
+    min-height: 1.75rem;
+    padding: 0 var(--space-3);
     box-sizing: border-box;
-    border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
     background: var(--surface-content);
     color: var(--text-secondary);
     font-size: 0.75rem;
   }
 
-  /* Siempre en la tercera columna, aunque no haya paginacion en el centro.
-     Ocupa su columna y nada mas: lo que no cabe se recorta, nunca se monta
-     sobre la paginacion. */
-  /* Sin paginacion que centrar, todo el ancho es de los cambios. */
-  .status-bar.reviewing {
-    grid-template-columns: auto 0 minmax(0, 1fr);
-    column-gap: 0;
-  }
-
+  /* Lo que no cabe se recorta. */
   .status-right {
     display: flex;
-    grid-column: 3;
     justify-content: flex-end;
+    margin-left: auto;
     align-items: center;
     gap: var(--space-3);
     min-width: 0;
     overflow: hidden;
   }
 
+  /* Con cambios el pie crece lo justo para sus botones. */
   .changes {
+    height: 2.25rem;
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -1591,7 +1603,7 @@
   }
 
   .review {
-    height: 1.625rem;
+    height: 1.5rem;
     margin-left: var(--space-2);
     padding: 0 var(--space-3);
     border: 0;
@@ -1614,17 +1626,6 @@
     color: var(--text-primary);
   }
 
-  .review-views {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .review-views .ui-segmented button {
-    height: 1.375rem;
-    font-size: 0.75rem;
-  }
-
   .review-sql-view {
     position: absolute;
     z-index: 5;
@@ -1643,7 +1644,7 @@
   }
 
   /* Prioridades por el ancho de la barra: amplio, todo; medio, lo esencial;
-     angosto, lo minimo. La paginacion y el encoding se ven siempre. */
+     angosto, lo minimo. El encoding se ve siempre. */
   .status-bar {
     container-type: inline-size;
   }
@@ -1676,10 +1677,6 @@
 
   .stats .filtered {
     color: var(--accent);
-  }
-
-  .status-bar.minimal {
-    min-height: 1.75rem;
   }
 
   .selection-summary {

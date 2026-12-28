@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
   import { Check, ChevronDown, FolderMinus, Plus } from "@lucide/svelte";
@@ -130,7 +131,7 @@
       />
 
       {#if options.length > 0}
-        <div id="group-picker-list" class="options" role="listbox" aria-label={$t("connections.group.list")}>
+        <div id="group-picker-list" class="options" use:scrollFade role="listbox" aria-label={$t("connections.group.list")}>
           {#each options as option, index (option.kind + option.group)}
             <button
               id={`group-option-${index}`}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EDGE_FADE, edgeFade } from "$lib/scrollFade";
   import { Check, ChevronDown, ChevronUp, CircleX } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
   import {
@@ -390,6 +391,8 @@
 
   const unregisterTextFlush = registerConsoleTextFlush(flushText);
 
+  let fades: ReturnType<typeof edgeFade> | null = null;
+
   onMount(() => {
     const configured = configuration.initial(get(editorPalette), get(effectiveScheme));
     view = new EditorView({
@@ -417,7 +420,7 @@
         // el cursor no se queda pegado al borde, asi el popup de sugerencias
         // cabe debajo de lo que se escribe.
         scrollPastEnd(),
-        EditorView.scrollMargins.of(() => ({ bottom: CURSOR_BOTTOM_MARGIN })),
+        EditorView.scrollMargins.of(() => ({ bottom: CURSOR_BOTTOM_MARGIN, right: EDGE_FADE })),
         statementIndex,
         configured.hints,
         parameterHints,
@@ -468,6 +471,7 @@
         }),
       ],
     });
+    fades = edgeFade(view.scrollDOM, ["top", "bottom", "right"]);
   });
 
   // Sigue la ejecucion lanzada en executeCurrentSql(). Arranca en
@@ -584,6 +588,7 @@
     unregisterCommands();
     analysis.destroy();
     details.destroy();
+    fades?.destroy();
     view?.destroy();
   });
 </script>
@@ -593,6 +598,7 @@
     class="sql-editor"
     role="group"
     aria-label={$t("editor.label")}
+    style:--edge-color={$editorPalette.background}
     bind:this={container}
     oncontextmenu={openContextMenu}
   ></div>

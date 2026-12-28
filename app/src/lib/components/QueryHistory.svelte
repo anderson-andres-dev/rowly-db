@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { Search } from "@lucide/svelte";
   import { locale, numberFormat, t } from "$lib/i18n";
@@ -122,7 +123,7 @@
     />
   </label>
 
-  <div class="entries" id="query-history-list" role="listbox" aria-label={$t("history.label")} bind:this={list}>
+  <div class="entries" use:scrollFade id="query-history-list" role="listbox" aria-label={$t("history.label")} bind:this={list}>
     {#if entries.length === 0}
       <p class="empty">{$t("history.empty")}</p>
     {:else if filtered.length === 0}
