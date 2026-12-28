@@ -5,6 +5,8 @@ import {
   clearResultPendingEdits,
   commitResultEdits,
   editStateFor,
+  exitRequest,
+  requestExit,
   resetResultEdits,
   resultEdits,
   undoResultEdit,
@@ -41,5 +43,28 @@ describe("resultEdits: historial", () => {
     commitResultEdits("c2", edited(1), at(1));
     resetResultEdits("c2", "SELECT * FROM t");
     expect(editStateFor(get(resultEdits), "c2").history).toEqual([]);
+  });
+});
+
+describe("resultEdits: salir de la app", () => {
+  it("sale sin preguntar si no hay nada pendiente", () => {
+    resultEdits.set({});
+    let left = 0;
+    requestExit(() => left++);
+    expect(left).toBe(1);
+    expect(get(exitRequest)).toBeNull();
+  });
+
+  it("con cambios pendientes en cualquier resultado, espera la confirmacion", () => {
+    resultEdits.set({});
+    resetResultEdits("limpio", "SELECT 1");
+    resetResultEdits("editado", "SELECT * FROM t");
+    commitResultEdits("editado", edited(1), at(1));
+    let left = 0;
+    requestExit(() => left++);
+    expect(left).toBe(0);
+    get(exitRequest)?.();
+    expect(left).toBe(1);
+    exitRequest.set(null);
   });
 });

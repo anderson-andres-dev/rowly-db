@@ -44,6 +44,8 @@
   import { initLocaleEffects, t } from "$lib/i18n";
   import { checkOnStartup, newerRelease } from "$lib/stores/updates";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import { exitRequest, requestExit } from "$lib/stores/resultEdits";
   import { fade } from "svelte/transition";
   import {
     ArrowLeft,
@@ -170,14 +172,24 @@
   }
   const appWindow = getCurrentWindow();
 
-  // Lo que se guarda con retraso (consolas, textos grandes, historial) sale
-  // antes de cerrar: no se depende de que el webview dispare pagehide.
-  function closeWindow() {
-    flushConsoleTexts();
-    flushConsolePersistence();
-    flushQueryHistory();
-    void appWindow.close();
-  }
+  // Pasa por aqui todo cierre: el boton de la app y el del sistema. Lo que se
+  // guarda con retraso (consolas, textos grandes, historial) sale antes, sin
+  // depender de que el webview dispare pagehide. Las ediciones del grid no se
+  // guardan: si hay pendientes, se pregunta.
+  onMount(() => {
+    const unlisten = appWindow.onCloseRequested((event) => {
+      flushConsoleTexts();
+      flushConsolePersistence();
+      flushQueryHistory();
+      let leave = false;
+      requestExit(() => (leave = true));
+      if (leave) return;
+      event.preventDefault();
+      // destroy no vuelve a pedir el cierre.
+      exitRequest.set(() => void appWindow.destroy());
+    });
+    return () => void unlisten.then((stop) => stop());
+  });
 
   // "Recargar tablas" es, en la practica, volver a conectar al mismo
   // perfil activo: connect reemplaza la conexion de la ventana y vuelve a
@@ -481,7 +493,7 @@
         type="button"
         use:tooltip={$t("common.close")}
         aria-label={$t("common.close")}
-        onclick={closeWindow}
+        onclick={() => appWindow.close()}
       >
         <X size={15} aria-hidden="true" />
       </button>
@@ -583,6 +595,20 @@
   {/if}
   {#if $settingsPanel.open}
     <SettingsPanel />
+  {/if}
+  {#if $exitRequest}
+    <ConfirmDialog
+      title={$t("workspace.discard.title")}
+      message={$t("workspace.discard.message")}
+      confirmLabel={$t("common.discard")}
+      onconfirm={() => {
+        // Se lee antes de vaciarlo: vaciarlo desmonta el dialogo.
+        const leave = $exitRequest;
+        exitRequest.set(null);
+        leave?.();
+      }}
+      oncancel={() => exitRequest.set(null)}
+    />
   {/if}
 </div>
 

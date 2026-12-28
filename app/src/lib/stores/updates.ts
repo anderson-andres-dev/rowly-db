@@ -1,5 +1,6 @@
 import { browser } from "$app/environment";
 import { invoke } from "@tauri-apps/api/core";
+import { requestExit } from "./resultEdits";
 import { listen } from "@tauri-apps/api/event";
 import { derived, get, writable } from "svelte/store";
 
@@ -303,6 +304,6 @@ export async function installRelease(release: ReleaseInfo): Promise<void> {
   }
 }
 
-export function restartApp(): Promise<void> {
-  return invoke("restart_app");
+export function restartApp() {
+  requestExit(() => void invoke("restart_app"));
 }

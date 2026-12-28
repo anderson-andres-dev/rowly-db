@@ -568,6 +568,13 @@ fn cancelled_before_start() -> QueryExecutionResult {
 /// `ExecutionOutcome::connection_reusable`).
 const MAX_ROWS_TO_DRAIN: usize = 1000;
 
+/// Un error que manda el servidor (entre ellos, el de cancelar) termina el
+/// resultado: no quedan filas sin leer y la sesion, con su transaccion y sus
+/// temporales, sigue. Si ademas cerro la conexion, lo detecta el `ping`.
+fn ends_cleanly(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::Database(_))
+}
+
 struct ExecutionOutcome {
     result: QueryExecutionResult,
     /// `false` when the connection still has unread rows pending (or its
@@ -670,8 +677,8 @@ async fn run_without_columns(
             }
             Err(error) => {
                 return ExecutionOutcome {
+                    connection_reusable: ends_cleanly(&error),
                     result: mysql_error_to_result(error),
-                    connection_reusable: false,
                 };
             }
         };
@@ -779,8 +786,8 @@ async fn read_result_set(
             }
             Err(error) => {
                 return ExecutionOutcome {
+                    connection_reusable: ends_cleanly(&error),
                     result: mysql_error_to_result(error),
-                    connection_reusable: false,
                 };
             }
         };
