@@ -90,7 +90,7 @@
     type ColumnValues,
     type ValueCount,
   } from "$lib/results/columnFilters";
-  import { softSwap } from "$lib/motion";
+  import { glide, softSwap } from "$lib/motion";
 
   let {
     isExecuting,
@@ -992,7 +992,7 @@
   <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions onkeydown={leaveReview}>
     {#if reviewing}
       <ToolbarButton icon={ArrowLeft} label={$t("results.review.back")} shortcut="Esc" onclick={closeReview} />
-      <div class="ui-segmented" role="radiogroup" aria-label={$t("results.actions.review")}>
+      <div class="ui-segmented" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("results.actions.review")}>
         {#each [["rows", $t("results.review.rows")], ["sql", "SQL"]] as const as [id, label] (id)}
           <button type="button" role="radio" aria-checked={review === id} onclick={() => (review = id)}>{label}</button>
         {/each}
@@ -1030,7 +1030,7 @@
       use:settleTransitions
     >
       {#if hasActivity || terminals}
-      <div class="strip-tabs" role="tablist" aria-label={$t("results.tabs")}>
+      <div class="strip-tabs" use:glide={".result-tab.active"} role="tablist" aria-label={$t("results.tabs")}>
       {#if hasActivity && showOutputTab}
       <button
         type="button"

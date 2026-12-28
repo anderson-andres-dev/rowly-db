@@ -2,6 +2,7 @@
   import type { Component } from "svelte";
   import { ChevronDown } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
+  import { squeeze } from "$lib/motion";
   import { settleTransitions } from "$lib/settleTransitions";
   import { opticalIconSize } from "$lib/iconOptics";
   import { ICON_STROKE } from "$lib/iconStroke";
@@ -45,7 +46,7 @@
     // Recibe el boton: un menu se abre junto a el.
     onclick: (button: HTMLElement) => void;
     popup?: boolean;
-    // Junto al icono mientras la barra tiene ancho (--button-text).
+    // Junto al icono mientras la barra tiene ancho.
     text?: string;
   } = $props();
 
@@ -55,7 +56,6 @@
 <button
   type="button"
   class="toolbar-button"
-  class:with-text={text !== ""}
   class:submit={tone === "submit"}
   class:active={tone === "active"}
   class:danger={tone === "danger"}
@@ -74,8 +74,9 @@
     aria-hidden="true"
   />
   {#if text}
-    <span class="text">{text}</span>
-    {#if popup}<ChevronDown size={12} class="chevron" aria-hidden="true" />{/if}
+    <span class="text" transition:squeeze>
+      {text}{#if popup}<ChevronDown size={12} aria-hidden="true" />{/if}
+    </span>
   {/if}
   {#if badge > 0}
     <!-- {#key}: cada cambio del numero vuelve a montar la burbuja y repite
@@ -92,37 +93,39 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
+    min-width: 1.75rem;
     height: 1.75rem;
-    padding: 0;
+    padding: 0 5px;
+    box-sizing: border-box;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
     cursor: pointer;
     transition:
+      scale var(--duration-fast) var(--ease-out),
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease,
       opacity var(--duration-fast) ease;
   }
 
-  .with-text {
-    width: auto;
-    min-width: 1.75rem;
-    gap: 6px;
-    padding: 0 6px;
-    font: inherit;
-    font-size: 0.75rem;
-    white-space: nowrap;
+  .toolbar-button:active:not(:disabled) {
+    scale: 0.92;
+  }
+
+  .toolbar-button :global(svg) {
+    flex-shrink: 0;
   }
 
   .text {
-    display: var(--button-text, inline);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0 1px 0 6px;
     color: var(--text-primary);
-  }
-
-  .with-text :global(.chevron) {
-    margin-left: -2px;
   }
 
   .toolbar-button.active .text,

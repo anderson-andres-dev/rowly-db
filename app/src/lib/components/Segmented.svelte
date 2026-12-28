@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends string | number">
   import type { Component } from "svelte";
+  import { glide } from "$lib/motion";
 
   // Elegir una entre pocas opciones, todas a la vista (styles/controls.css
   // .ui-segmented). Un solo Tab; las flechas mueven y eligen.
@@ -28,7 +29,7 @@
 </script>
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div class="ui-segmented" role="radiogroup" aria-label={label} onkeydown={onKeydown}>
+<div class="ui-segmented" role="radiogroup" aria-label={label} use:glide={'[aria-checked="true"]'} onkeydown={onKeydown}>
   {#each options as option, index (option.value)}
     {@const Icon = option.icon}
     <button

@@ -124,12 +124,11 @@
 </div>
 
 <style>
-  /* Crece hacia el espacio libre de la barra: los demas botones no se mueven. */
   .find {
     display: flex;
-     height: 1.75rem;
+    width: 100%;
+    height: 1.75rem;
     min-width: 0;
-    flex: 0 1 25rem;
     align-items: center;
     gap: 1px;
     padding: 0 2px 0 var(--space-2);
@@ -139,19 +138,6 @@
     background: var(--surface-content);
     color: var(--text-secondary);
     font-size: 0.8125rem;
-    animation: find-in var(--duration-fast) ease-out;
-  }
-
-  @keyframes find-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .find {
-      animation: none;
-    }
   }
 
   .find:focus-within {

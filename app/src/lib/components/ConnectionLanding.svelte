@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tooltip } from "$lib/tooltip";
+  import { glide } from "$lib/motion";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { browser } from "$app/environment";
@@ -141,7 +142,7 @@
           </div>
         </div>
         <div class="toolbar">
-          <div class="ui-segmented" role="group" aria-label={$t("connections.landing.view")}>
+          <div class="ui-segmented" use:glide={'[aria-pressed="true"]'} role="group" aria-label={$t("connections.landing.view")}>
             <button
               type="button"
               aria-pressed={view === "cards"}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
+  import { unfold } from "$lib/motion";
   import { treeKeys } from "$lib/treeKeys";
   import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
@@ -261,7 +262,7 @@
             <span class="label">{entry.name}</span>
           </button>
           {#if open}
-            <ul role="group">
+            <ul role="group" transition:unfold>
               {@render dirContents(entry.path, depth + 1)}
             </ul>
           {/if}

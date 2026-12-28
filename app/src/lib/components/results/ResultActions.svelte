@@ -28,7 +28,8 @@
   import { Ellipsis } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
-  import { EDIT_GROUPS, READ_GROUPS, fitToolbar } from "$lib/results/toolbarFit";
+  import { MOVE_MS, squeeze } from "$lib/motion";
+  import { EDIT_GROUPS, ICON_WIDTH, READ_GROUPS, fitToolbar } from "$lib/results/toolbarFit";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
 
   // Las acciones del resultado, todas a la vista en bloques: a la izquierda lo
@@ -46,6 +47,7 @@
   // El ancho del nombre, con la letra de la barra (ToolbarButton: 12 px).
   const canvas = document.createElement("canvas").getContext("2d");
   const FIELD_WIDTH = 280;
+  const FIELD_MAX = 400;
 
   function textWidth(text: string): number {
     if (!canvas || !bar) return text.length * 7;
@@ -66,13 +68,25 @@
   );
   const shown = $derived(actions.filter((action) => !fit.hidden.has(action.id)));
   const hidden = $derived(actions.filter((action) => fit.hidden.has(action.id)));
+  // Mientras el campo se encoge, su boton espera: es la misma pieza.
+  let closing = $state<ToolbarAction | null>(null);
   const inGroups = (groups: ToolbarAction[][]) =>
     groups
-      .map((ids) => ids.flatMap((id) => shown.find((action) => action.id === id && !action.field) ?? []))
-      .filter((group) => group.length > 0);
+      .map((ids) => ({
+        id: ids[0],
+        items: ids.flatMap((id) => shown.find((action) => action.id === id && !action.field && id !== closing) ?? []),
+      }))
+      .filter((group) => group.items.length > 0);
   const edit = $derived(inGroups(EDIT_GROUPS));
   const read = $derived(inGroups(READ_GROUPS));
-  const field = $derived(actions.find((action) => action.field)?.field);
+  const searching = $derived(actions.find((action) => action.field));
+
+  // Lo que mide el boton de buscar: de ahi sale el campo y ahi vuelve.
+  let searchWidth = $state(ICON_WIDTH);
+  $effect(() => {
+    const search = actions.find((action) => action.id === "search");
+    if (search && !search.field) searchWidth = ICON_WIDTH + (fit.labels.has("search") ? 6 + textWidth(search.text) : 0);
+  });
 
   $effect(() => {
     if (hidden.length === 0) open = false;
@@ -119,8 +133,9 @@
 <svelte:window onpointerdown={onPointerDown} />
 
 {#snippet block(group: ResultAction[])}
-  <div class="group">
+  <div class="group" transition:squeeze={{ duration: group.every((action) => action.id === "search") ? 0 : MOVE_MS }}>
     {#each group as action (action.id)}
+      <span class="slot" transition:squeeze={{ duration: action.id === "search" ? 0 : MOVE_MS }}>
       <ToolbarButton
         icon={action.icon}
         label={action.label}
@@ -133,15 +148,29 @@
         text={fit.labels.has(action.id) ? action.text : ""}
         onclick={action.run}
       />
+      </span>
     {/each}
   </div>
 {/snippet}
 
 <div class="bar" bind:this={bar} bind:clientWidth={width}>
-  {#each edit as group (group[0].id)}{@render block(group)}{/each}
+  {#each edit as group (group.id)}{@render block(group.items)}{/each}
   <span class="space"></span>
-  {@render field?.()}
-  {#each read as group (group[0].id)}{@render block(group)}{/each}
+  <!-- El boton de buscar se abre en campo y empuja a los demas; al cerrar,
+       vuelve a su tamaño. -->
+  {#if searching}
+    {@const id = searching.id}
+    <div
+      class="field"
+      transition:squeeze={{ from: searchWidth, to: FIELD_MAX }}
+      onintrostart={() => (closing = null)}
+      onoutrostart={() => (closing = id)}
+      onoutroend={() => (closing = null)}
+    >
+      {@render searching.field?.()}
+    </div>
+  {/if}
+  {#each read as group (group.id)}{@render block(group.items)}{/each}
   {#if hidden.length > 0}
     <button
       type="button"
@@ -203,6 +232,17 @@
     flex-shrink: 0;
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  }
+
+  .slot {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .field {
+    display: flex;
+    min-width: 0;
+    flex: 0 1 25rem;
   }
 
   .space {

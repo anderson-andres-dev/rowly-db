@@ -7,7 +7,7 @@
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
-  import { prefersReducedMotion, tabEnter, tabExit } from "$lib/motion";
+  import { glide, prefersReducedMotion, tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
@@ -1955,6 +1955,7 @@
         >
           <div
             class="result-tabs-scroll"
+            use:glide={".result-tab.active"}
             use:tabScroll={`${chosen}|${mine.length}`}
             use:reorderable={{
               items: ".result-tab.closable",

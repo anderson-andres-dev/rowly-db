@@ -52,6 +52,8 @@ La cabecera de columnas es una banda que ocupa todo el ancho. Donde queda conten
 
 El panel se desliza al abrirse y al plegarse, y con movimiento reducido cambia sin animación.
 
+Todo desplazamiento comparte una curva y una duración (`--ease-out` y `--duration-move`, 240 ms; `motion.ts`). El botón de buscar del resultado se abre en campo y empuja a sus vecinos. La marca de la opción elegida viaja entre pestañas, segmentados y secciones de Ajustes. Las pestañas nuevas y las ramas de los árboles se abren paso; una rama con más de 80 elementos aparece sin animación.
+
 ### Uso manual
 
 | Acción | Teclado o ratón |
@@ -116,7 +118,7 @@ No se añaden textos que expliquen lo evidente; la interfaz comunica con estados
 
 En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un control apagado, el motivo. Los menús son de una línea por opción. Todos comparten una base (`.ui-menu` en `styles/controls.css`): icono a la izquierda, nombre, dato o atajo a la derecha y marca de la opción elegida al final; cabecera y separadores ocupan todo el ancho. Un valor propio se escribe en la última fila y se aplica con `Enter`. En el menú de filas por página, la chincheta fija el tamaño predeterminado. Flechas, `Inicio`, `Fin` y `Esc` operan los menús. Animación de 150 ms, nula con movimiento reducido.
 
-El formulario de conexión encabeza con las iniciales, el color, el motor, el entorno y la dirección, actualizados al editar. Todos los campos van en un solo panel. El entorno se muestra en toda la aplicación como un icono con su nombre en el tooltip.
+El formulario de conexión encabeza con las iniciales, el color, el motor, el entorno y la dirección, actualizados al editar. Todos los campos van en un solo panel, en tres bloques separados por espacio: identidad, servidor y acceso. Los campos cortos (color, grupo, puerto y guardado de la contraseña) comparten la columna derecha. El color de la conexión tiñe el marco completo. El entorno se muestra en toda la aplicación como un icono con su nombre en el tooltip.
 
 En el tema Rowly, los neutros comparten un matiz y suben de claridad en pasos regulares; los estados y la sintaxis comparten claridad y saturación. `--accent` se reserva para iconos, bordes y texto, y `--accent-solid` para los rellenos con texto encima. Los modales usan `--surface-modal`. En claro, la escala va del marco gris a los paneles laterales (`--surface-side`), al editor y los resultados, y a los menús y modales, que son lo más claro.
 

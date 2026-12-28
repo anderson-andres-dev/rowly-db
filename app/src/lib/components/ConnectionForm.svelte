@@ -5,7 +5,7 @@
   import { tooltip } from "$lib/tooltip";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Database, KeyRound, Layers, PlugZap, Server, ShieldCheck, Tag, TriangleAlert, UserRound, X } from "@lucide/svelte";
-  import { slide } from "svelte/transition";
+  import { glide, unfold } from "$lib/motion";
   import Field from "$lib/components/Field.svelte";
   import Button from "$lib/components/Button.svelte";
   import ColorPicker from "$lib/components/ColorPicker.svelte";
@@ -387,12 +387,13 @@
 <dialog
   bind:this={dialogEl}
   class="ui-frame"
+  style:--identity={color ?? NEUTRAL_IDENTITY_COLOR}
   aria-labelledby="connection-dialog-title"
   onclose={onclose}
   oncancel={handleCancel}
   onclick={handleDialogClick}
 >
-  <header class="dialog-header" style:--identity={color ?? NEUTRAL_IDENTITY_COLOR}>
+  <header class="dialog-header">
     <!-- Como se vera la conexion en la app: cambia mientras se edita. -->
     <span class="portrait">
       {#if name.trim()}
@@ -437,6 +438,8 @@
   >
     <div class="form-body" use:scrollFade>
       <section class="section">
+        <div class="block">
+        <div class="pair">
           <Field
             label={$t("connections.form.name")}
             icon={Tag}
@@ -448,17 +451,18 @@
             orientation="horizontal"
             required
             disabled={busy}
-          >
-            {#snippet trailing()}
-              <ColorPicker bind:value={color} disabled={busy} />
-            {/snippet}
-          </Field>
+          />
+          <div class="side">
+            <span class="row-label" aria-hidden="true">{$t("connections.color.button")}</span>
+            <ColorPicker bind:value={color} disabled={busy} />
+          </div>
+        </div>
 
         <!-- Un clic elige el entorno; otro clic sobre el elegido lo quita. -->
+        <div class="pair">
         <div class="environment-row">
           <span class="row-label" id="environment-label"><Layers size={14} aria-hidden="true" />{$t("connections.environment.label")}</span>
-          <div class="environment-controls">
-          <div class="environment-options" role="radiogroup" aria-labelledby="environment-label">
+          <div class="ui-segmented environment-options" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-labelledby="environment-label">
             {#each CONNECTION_ENVIRONMENTS as option (option)}
               {@const Icon = ENVIRONMENT_ICONS[option]}
               <button
@@ -475,11 +479,16 @@
               </button>
             {/each}
           </div>
+        </div>
+        <div class="side">
+          <span class="row-label" id="group-label">{$t("connections.group.label")}</span>
           <GroupPicker bind:value={group} groups={existingGroups} disabled={busy} />
-          </div>
+        </div>
+        </div>
         </div>
 
-        <div class="endpoint">
+        <div class="block">
+        <div class="pair">
           <Field
             label={$t("connections.form.host")}
             icon={Server}
@@ -520,6 +529,9 @@
           disabled={busy}
         />
 
+        </div>
+
+        <div class="block">
         <Field
           label={$t("connections.form.username")}
           icon={UserRound}
@@ -533,7 +545,7 @@
           disabled={busy}
         />
 
-        <div class="password-row">
+        <div class="pair">
           <Field
             label={$t("connections.form.password")}
             icon={KeyRound}
@@ -596,7 +608,7 @@
           </div>
 
           {#if sslEnabled && sslExpanded}
-            <div id="ssl-modes" class="ssl-modes" role="radiogroup" aria-labelledby="ssl-label" transition:slide={{ duration: 140 }}>
+            <div id="ssl-modes" class="ssl-modes" role="radiogroup" aria-labelledby="ssl-label" transition:unfold>
               {#each SSL_MODES as mode (mode)}
                 <button
                   class="ssl-mode"
@@ -630,6 +642,7 @@
             disabled={busy}
           />
         {/if}
+        </div>
       </section>
 
       {#if credentialError}
@@ -770,11 +783,13 @@
 
 <style>
   dialog {
-    width: min(44rem, calc(100vw - 2rem));
+    width: min(48rem, calc(100vw - 2rem));
     max-width: none;
     max-height: calc(100vh - 2rem);
     padding: 0;
     overflow: visible;
+    /* El color de la conexion tiñe el marco entero y rodea al panel. */
+    background: linear-gradient(115deg, color-mix(in srgb, var(--identity) 26%, var(--frame)), var(--frame) 60%);
   }
 
   .dialog-header {
@@ -782,14 +797,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-4);
-    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
-    background: linear-gradient(
-      100deg,
-      color-mix(in srgb, var(--identity) 20%, transparent),
-      color-mix(in srgb, var(--identity) 6%, transparent) 55%,
-      transparent
-    );
-    border-radius: calc(var(--card-radius) + var(--frame-gap) - 1px) calc(var(--card-radius) + var(--frame-gap) - 1px) 0 0;
+    padding: var(--space-5) var(--space-5) var(--space-4) calc(var(--space-5) + var(--frame-gap));
   }
 
   .dialog-title {
@@ -834,7 +842,7 @@
     place-items: center;
     border-radius: 50%;
     background: var(--surface-elevated);
-    box-shadow: 0 0 0 2px var(--frame);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--identity) 24%, var(--frame));
   }
 
   .close {
@@ -885,22 +893,25 @@
     padding: 0 var(--frame-gap);
   }
 
+  /* El desvanecido (scrollFade) recortaria el menu abierto. */
+  .form-body:has(:global([aria-haspopup][aria-expanded="true"])) {
+    mask-image: none !important;
+  }
+
   .section {
-    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-6) + var(--space-1));
+    padding: var(--space-5);
     border-radius: var(--card-radius);
     background: var(--surface-content);
+  }
+
+  /* Que es, donde esta y con que cuenta se entra: lo separa el espacio. */
+  .block {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-  }
-
-  .environment-controls {
-    display: flex;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
   }
 
   .environment-row {
@@ -912,48 +923,21 @@
   }
 
   .environment-options {
-    display: inline-flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--control-track);
+    display: flex;
+    min-width: 0;
   }
 
   .environment-option {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 1.75rem;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.8125rem;
-    cursor: pointer;
-    transition:
-      background 120ms ease,
-      color 120ms ease;
-  }
-
-  .environment-option:hover:not(:disabled, .selected) {
-    color: var(--text-primary);
-  }
-
-  .environment-option.selected {
-    background: var(--control-selected);
-    color: var(--text-primary);
+    flex: 1 1 auto;
+    justify-content: center;
   }
 
   .environment-option.production.selected {
-    background: color-mix(in srgb, var(--danger) 16%, var(--surface));
     color: var(--danger);
   }
 
-  .environment-option:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+  .environment-option.production.selected::before {
+    background: color-mix(in srgb, var(--danger) 16%, var(--surface));
   }
 
   .environment-option:disabled {
@@ -1099,14 +1083,21 @@
     color: var(--text-secondary);
   }
 
-  /* Campo principal a lo ancho y, a su derecha, uno corto (Puerto, Guardar)
-     con el mismo ancho en ambas filas para que queden alineados. */
-  .endpoint,
-  .password-row {
+  /* Campo principal y, a su derecha, uno corto. Todas las filas comparten las
+     dos columnas y sus rotulos. */
+  .pair {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 12.5rem;
+    grid-template-columns: minmax(0, 1fr) 13.5rem;
     align-items: start;
-    gap: var(--space-4);
+    gap: var(--space-5);
+  }
+
+  .side,
+  .pair > :global(.field.compact) {
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-2);
   }
 
   .address {
@@ -1198,7 +1189,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--frame-gap));
   }
 
   .test-area {

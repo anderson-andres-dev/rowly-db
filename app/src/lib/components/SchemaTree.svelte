@@ -2,6 +2,7 @@
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
+  import { unfold } from "$lib/motion";
   import { treeKeys } from "$lib/treeKeys";
   import {
     Bot,
@@ -462,7 +463,7 @@
     </div>
 
     {#if open}
-      <ul role="group">
+      <ul role="group" transition:unfold>
         {#each node.children ?? [] as child (child.key)}
           {@render treeNode(child, depth + 1)}
         {/each}
@@ -627,7 +628,7 @@
         </div>
 
         {#if isConnectionOpen()}
-          <ul role="group">
+          <ul role="group" transition:unfold>
             {#each nodes as node (node.key)}
               {@render treeNode(node, 1)}
             {:else}

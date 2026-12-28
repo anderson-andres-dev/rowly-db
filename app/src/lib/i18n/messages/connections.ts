@@ -37,12 +37,12 @@ export default defineMessages({
 
     "driver.subtitle": "Elige el motor de la base de datos.",
 
-    "group.add": "Añadir grupo",
+    "group.label": "Grupo",
+    "group.none": "Ninguno",
     "group.search": "Buscar o crear grupo",
     "group.list": "Grupos",
     "group.create": "Crear «{name}»",
     "group.remove": "Quitar del grupo",
-    "group.change": "Cambiar grupo",
 
     "color.button": "Color",
     "color.buttonLabel": "Color: {color}",
@@ -174,12 +174,12 @@ export default defineMessages({
 
     "driver.subtitle": "Choose the database engine.",
 
-    "group.add": "Add group",
+    "group.label": "Group",
+    "group.none": "None",
     "group.search": "Search or create group",
     "group.list": "Groups",
     "group.create": "Create “{name}”",
     "group.remove": "Remove from group",
-    "group.change": "Change group",
 
     "color.button": "Color",
     "color.buttonLabel": "Color: {color}",
@@ -310,12 +310,12 @@ export default defineMessages({
 
     "driver.subtitle": "Escolha o mecanismo do banco de dados.",
 
-    "group.add": "Adicionar grupo",
+    "group.label": "Grupo",
+    "group.none": "Nenhum",
     "group.search": "Buscar ou criar grupo",
     "group.list": "Grupos",
     "group.create": "Criar “{name}”",
     "group.remove": "Remover do grupo",
-    "group.change": "Alterar grupo",
 
     "color.button": "Cor",
     "color.buttonLabel": "Cor: {color}",
@@ -446,12 +446,12 @@ export default defineMessages({
 
     "driver.subtitle": "Choisissez le moteur de base de données.",
 
-    "group.add": "Ajouter un groupe",
+    "group.label": "Groupe",
+    "group.none": "Aucun",
     "group.search": "Rechercher ou créer un groupe",
     "group.list": "Groupes",
     "group.create": "Créer « {name} »",
     "group.remove": "Retirer du groupe",
-    "group.change": "Changer de groupe",
 
     "color.button": "Couleur",
     "color.buttonLabel": "Couleur : {color}",
@@ -583,12 +583,12 @@ export default defineMessages({
 
     "driver.subtitle": "Wähle das Datenbanksystem aus.",
 
-    "group.add": "Gruppe hinzufügen",
+    "group.label": "Gruppe",
+    "group.none": "Keine",
     "group.search": "Gruppe suchen oder erstellen",
     "group.list": "Gruppen",
     "group.create": "„{name}“ erstellen",
     "group.remove": "Aus Gruppe entfernen",
-    "group.change": "Gruppe ändern",
 
     "color.button": "Farbe",
     "color.buttonLabel": "Farbe: {color}",

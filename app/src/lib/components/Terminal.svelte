@@ -4,7 +4,7 @@
   import { tabScroll } from "$lib/tabScroll";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { moveItem, reorderable } from "$lib/reorder";
-  import { tabEnter, tabExit } from "$lib/motion";
+  import { glide, tabEnter, tabExit } from "$lib/motion";
   import { sessionMount } from "$lib/sessionMount";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
@@ -273,6 +273,7 @@
         <div class="result-tabs tab-strip terminal-strip" class:dimmed={grouped && group !== layout.focus}
           style:--terminal-bg={$editorPalette.background}>
           <div class="result-tabs-scroll" role="tablist" aria-label={$t("workspace.terminal.title")}
+            use:glide={".result-tab.active"}
             use:tabScroll={`${layout.selected[group]}|${sessions.length}`}
             use:reorderable={{ items: ".session:not([data-tab-closing])",
               onmove: (from, to) => reorderSessions(group, from, to),

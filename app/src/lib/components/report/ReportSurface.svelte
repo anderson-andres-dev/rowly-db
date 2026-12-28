@@ -32,6 +32,7 @@
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { tooltip } from "$lib/tooltip";
+  import { glide } from "$lib/motion";
   import { FORM_ICONS, iconMarkup } from "./icons";
 
   // Un reporte o una explicacion del agente en su pestaña. Rowly coloca las
@@ -526,7 +527,7 @@
             </span>
           {/if}
           {#if definition.kind === "explanation" && definition.nodes.length > 1}
-            <div class="ui-segmented" role="radiogroup" aria-label={$t("report.view")}>
+            <div class="ui-segmented" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("report.view")}>
               {#each definition.nodes as node, index (node.id)}
                 <button type="button" role="radio" aria-checked={node === shownNode} onclick={() => (view = index)}>{node.label}</button>
               {/each}

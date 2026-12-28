@@ -125,8 +125,18 @@
   border-radius: 50%;
   background: var(--text-primary);
   transition:
-    transform var(--duration-fast),
+    transform var(--duration-move) var(--ease-out),
+    width var(--duration-move) var(--ease-out),
     background-color var(--duration-fast);
+}
+
+/* Al apretar, el boton se estira hacia donde va a ir. */
+.ui-switch:active:not(:disabled) > span {
+  width: 1.25rem;
+}
+
+.ui-switch[aria-checked="true"]:active:not(:disabled) > span {
+  transform: translateX(0.75rem);
 }
 
 .ui-switch[aria-checked="true"] {
@@ -160,6 +170,8 @@
 }
 
 .ui-segmented button {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -172,9 +184,17 @@
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
-  transition:
-    background-color var(--duration-fast),
-    color var(--duration-fast);
+  transition: color var(--duration-fast);
+}
+
+/* La marca de la elegida, aparte del boton: viaja entre opciones (glide en
+   motion.ts). */
+.ui-segmented button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
 }
 
 .ui-segmented button:hover:not([aria-checked="true"], [aria-pressed="true"]) {
@@ -184,8 +204,12 @@
 /* La elegida lleva el acento, como un interruptor encendido. */
 .ui-segmented button[aria-checked="true"],
 .ui-segmented button[aria-pressed="true"] {
-  background: var(--control-selected);
   color: var(--text-primary);
+}
+
+.ui-segmented button[aria-checked="true"]::before,
+.ui-segmented button[aria-pressed="true"]::before {
+  background: var(--control-selected);
 }
 
 .ui-segmented button:focus-visible {
@@ -268,7 +292,12 @@
   cursor: pointer;
   transition:
     background-color var(--duration-fast),
-    color var(--duration-fast);
+    color var(--duration-fast),
+    scale var(--duration-fast) var(--ease-out);
+}
+
+.ui-icon-button:active:not(:disabled) {
+  scale: 0.92;
 }
 
 .ui-icon-button:hover {
@@ -326,13 +355,14 @@
   color: var(--text-primary);
   font-family: var(--font-family);
   font-size: 0.8125rem;
-  animation: ui-menu-in 120ms ease-out;
+  transform-origin: top;
+  animation: ui-menu-in 180ms var(--ease-out);
 }
 
 @keyframes ui-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-3px);
+    transform: translateY(-4px) scale(0.97);
   }
 }
 

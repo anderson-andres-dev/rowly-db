@@ -2,6 +2,7 @@
   import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { tooltip } from "$lib/tooltip";
+  import { glide } from "$lib/motion";
   import { Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, X } from "@lucide/svelte";
   import UpdatesSection from "$lib/components/UpdatesSection.svelte";
   import Select from "$lib/components/Select.svelte";
@@ -261,7 +262,7 @@
     </header>
 
     <aside class="ui-panel settings-nav">
-      <nav bind:this={navEl} aria-label={$t("settings.sections")}>
+      <nav bind:this={navEl} use:glide={".active"} aria-label={$t("settings.sections")}>
         {#each sections as section (section.id)}
           {@const Icon = section.icon}
           <button
@@ -639,6 +640,8 @@
 
   /* Mismo resaltado que las pestañas: relleno tenue en la activa. */
   .nav-item {
+    position: relative;
+    isolation: isolate;
     display: flex;
     width: 100%;
     align-items: center;
@@ -663,9 +666,20 @@
     color: var(--text-primary);
   }
 
+  .nav-item::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+
   .nav-item.active {
-    background: color-mix(in srgb, var(--text-primary) 9%, transparent);
     color: var(--text-primary);
+  }
+
+  .nav-item.active::before {
+    background: color-mix(in srgb, var(--text-primary) 9%, transparent);
   }
 
   .nav-item.active :global(svg) {
@@ -701,6 +715,29 @@
 
   .settings-content > :global(*) {
     flex-shrink: 0;
+    animation: panel-in var(--duration-move) var(--ease-out) backwards;
+  }
+
+  /* Los paneles de la seccion llegan uno tras otro. */
+  .settings-content > :global(:nth-child(2)) {
+    animation-delay: 35ms;
+  }
+
+  .settings-content > :global(:nth-child(n + 3)) {
+    animation-delay: 70ms;
+  }
+
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-content > :global(*) {
+      animation: none;
+    }
   }
 
   /* El principal toma el alto que sobra. */

@@ -28,7 +28,7 @@
   transition:
     background-color var(--duration-fast),
     color var(--duration-fast),
-    transform var(--duration-fast);
+    transform var(--duration-fast) var(--ease-out);
 }
 
 /* El foco inicial programado en un modal tambien debe verse. */

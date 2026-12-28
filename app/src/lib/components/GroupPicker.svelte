@@ -1,6 +1,5 @@
 <script lang="ts">
   import { scrollFade } from "$lib/scrollFade";
-  import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
   import { Check, ChevronDown, FolderMinus, Plus, Search } from "@lucide/svelte";
   import { t } from "$lib/i18n";
@@ -97,21 +96,16 @@
     bind:this={trigger}
     type="button"
     class="pill"
-    class:add={!value}
+    class:empty={!value}
     class:open
     {disabled}
-    use:tooltip={value ? $t("connections.group.change") : undefined}
+    aria-label={`${$t("connections.group.label")}: ${value || $t("connections.group.none")}`}
     aria-haspopup="listbox"
     aria-expanded={open}
     onclick={() => (open ? close() : openPicker())}
   >
-    {#if value}
-      <span class="pill-label">{value}</span>
-      <ChevronDown size={14} class="pill-chevron" aria-hidden="true" />
-    {:else}
-      <Plus size={14} aria-hidden="true" />
-      <span>{$t("connections.group.add")}</span>
-    {/if}
+    <span class="pill-label">{value || $t("connections.group.none")}</span>
+    <ChevronDown size={14} class="pill-chevron" aria-hidden="true" />
   </button>
 
   {#if open}
@@ -170,17 +164,19 @@
 <style>
   .group-picker {
     position: relative;
-    display: inline-flex;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
   }
 
   .pill {
-    display: inline-flex;
-    max-width: 14rem;
+    display: flex;
+    width: 100%;
     align-items: center;
-    gap: 5px;
+    gap: var(--space-2);
     height: 2rem;
     box-sizing: border-box;
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2) 0 var(--space-3);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--control-track);
@@ -195,8 +191,8 @@
       color var(--duration-fast);
   }
 
-  .pill.add {
-    color: var(--accent);
+  .pill.empty {
+    color: var(--text-secondary);
   }
 
   .pill:hover:not(:disabled),
@@ -216,6 +212,8 @@
 
   .pill-label {
     overflow: hidden;
+    flex: 1;
+    text-align: left;
     text-overflow: ellipsis;
   }
 
@@ -225,20 +223,20 @@
 
   .pill :global(.pill-chevron) {
     flex-shrink: 0;
-    transition: transform var(--duration-fast);
+    color: var(--text-secondary);
+    transition: transform var(--duration-move) var(--ease-out);
   }
 
   .pill.open :global(.pill-chevron) {
     transform: rotate(180deg);
   }
 
-  /* Alineado a la derecha: la pastilla vive en el borde derecho del
-     formulario y el menu no debe salirse del modal. */
+  /* fixed sin coordenadas: queda bajo su boton, pero el panel que se desplaza
+     no lo recorta. */
   .menu {
-    position: absolute;
+    position: fixed;
     z-index: 30;
-    top: calc(100% + 4px);
-    right: 0;
+    margin-top: calc(2rem + 4px);
     width: 15rem;
   }
 

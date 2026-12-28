@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { tooltip } from "$lib/tooltip";
   import { Ban, Check, ChevronDown, Pipette } from "@lucide/svelte";
   import { CONNECTION_COLORS, colorLabel, isPaletteColor } from "$lib/connectionColors";
   import { t } from "$lib/i18n";
 
-  // Menu "Color ⌄" que va dentro del campo Nombre del formulario de
-  // conexion, como en DataGrip: sin color, la paleta con nombre y un color
+  // El color de la conexion en su formulario, con el aspecto de un campo: sin
+  // color, la paleta con nombre y un color
   // personalizado con el selector nativo del sistema.
   let {
     value = $bindable<string | undefined>(undefined),
@@ -46,14 +45,13 @@
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label={$t("connections.color.buttonLabel", { color: colorLabel(value, $t) })}
-    use:tooltip={colorLabel(value, $t)}
     {disabled}
     onclick={() => (open = !open)}
   >
     {#if value}
       <span class="dot" style:--dot={value}></span>
     {/if}
-    <span>{$t("connections.color.button")}</span>
+    <span class="name">{colorLabel(value, $t)}</span>
     <ChevronDown size={14} aria-hidden="true" />
   </button>
 
@@ -114,31 +112,54 @@
 <style>
   .color-picker {
     position: relative;
-    display: inline-flex;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
   }
 
   .trigger {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    height: 2rem;
     align-items: center;
-    gap: 5px;
-    padding: 3px 6px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
+    gap: var(--space-2);
+    padding: 0 var(--space-2) 0 var(--space-3);
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--control-track);
+    color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;
+    text-align: left;
     cursor: pointer;
+    transition: border-color var(--duration-fast);
+  }
+
+  .trigger > :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+    transition: transform var(--duration-move) var(--ease-out);
+  }
+
+  .trigger[aria-expanded="true"] > :global(svg) {
+    transform: rotate(180deg);
+  }
+
+  .name {
+    overflow: hidden;
+    flex: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .trigger:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--text-primary);
+    border-color: var(--control-hover-border);
   }
 
   .trigger:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    border-color: var(--focus-ring);
+    outline: none;
   }
 
   .trigger:disabled {
@@ -158,11 +179,12 @@
     background: color-mix(in srgb, var(--dot) 28%, transparent);
   }
 
+  /* fixed sin coordenadas: queda bajo su boton, pero el panel que se desplaza
+     no lo recorta. */
   .menu {
-    position: absolute;
+    position: fixed;
     z-index: 30;
-    top: calc(100% + 4px);
-    right: 0;
+    margin-top: calc(2rem + 4px);
     min-width: 11rem;
   }
 
