@@ -125,6 +125,9 @@ function measureStatementLines(view: EditorView): number {
   const range = document.createRange();
   for (const line of view.contentDOM.querySelectorAll<HTMLElement>(".cm-activeStatement")) {
     range.selectNodeContents(line);
+    // «Restablecer» va fuera del recuadro.
+    const reset = line.querySelector(".cm-resetStatement");
+    if (reset) range.setEndBefore(reset);
     const contentLeft = line.getBoundingClientRect().left + parseFloat(getComputedStyle(line).paddingLeft);
     width = Math.max(width, range.getBoundingClientRect().right - contentLeft);
   }

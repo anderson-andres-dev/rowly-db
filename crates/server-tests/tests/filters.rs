@@ -7,6 +7,7 @@ use khipu_engine::execution_guard::GuardOptions;
 use khipu_engine::pagination::{
     ColumnFilter, SortKey, column_values_sql, count_sql, filter_sql, paginate_sql, sort_sql,
 };
+use khipu_engine::rewrite::{OutputColumn, rewrite_select};
 use rowly_server_tests::*;
 use std::collections::BTreeMap;
 
@@ -203,6 +204,52 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                     Err(error) => failures.push(format!(
                         "{engine:?} {name} solo {value:?}: {error}\n{filtered}"
                     )),
+                }
+
+                // Y la sentencia reescrita dice lo mismo. En un texto manda la
+                // intercalacion de la columna: los que solo cambian en
+                // mayusculas o en espacios al final pueden contar como iguales.
+                let columns: Vec<OutputColumn> = all
+                    .names
+                    .iter()
+                    .map(|name| OutputColumn {
+                        name: name.clone(),
+                        written: name.clone(),
+                    })
+                    .collect();
+                let same = |cell: &Option<String>| {
+                    let fold = |text: &String| text.trim_end().to_lowercase();
+                    cell == value
+                        || (["txt", "lat"].contains(&name.as_str())
+                            && engine.is_mysql_family()
+                            && cell.is_some()
+                            && cell.as_ref().map(fold) == value.as_ref().map(fold))
+                };
+                for exclude in [false, true] {
+                    let mut written = filter(vec![value.clone()]);
+                    if !exclude {
+                        written.included = Some(std::mem::take(&mut written.excluded));
+                    }
+                    let text =
+                        rewrite_select(&base, dialect, options, &[written], &[], &columns).unwrap();
+                    let right = |got: &Grid| {
+                        let got = ids(&got.rows);
+                        all.rows.iter().all(|row| {
+                            let shown = got.contains(row[0].as_ref().unwrap());
+                            let exact = (&row[column] == value) != exclude;
+                            shown == exact || (same(&row[column]) && &row[column] != value)
+                        })
+                    };
+                    match grid(&conn, &text).await {
+                        Ok(got) if right(&got) => {}
+                        Ok(got) => failures.push(format!(
+                            "{engine:?} {name} escrito {value:?}: quedan {:?}\n{text}",
+                            ids(&got.rows)
+                        )),
+                        Err(error) => failures.push(format!(
+                            "{engine:?} {name} escrito {value:?}: {error}\n{text}"
+                        )),
+                    }
                 }
             }
         }

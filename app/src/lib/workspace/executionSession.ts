@@ -185,6 +185,8 @@ export interface ExecutionView {
   resultReady(key: string, sql: string, result: QueryExecutionResult): void;
   // Lo que hay en la grilla esta por cambiar a `result`: puede despedirlo.
   leaving?(key: string, result: QueryExecutionResult): Promise<void>;
+  // La misma consulta quedo con otro orden u otros filtros.
+  headersChanged?(key: string): void;
   // Pregunta antes de descartar cambios pendientes; false = no seguir.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
   // Las pestañas que una ejecucion nueva reemplaza (la normal y las desfijadas).
@@ -217,7 +219,7 @@ export interface ExecutionFlow {
   // (otra ejecucion en curso, cambios sin descartar o una confirmacion).
   // `isolated`: el paso de una pestaña de datos, que se lee en su propia
   // conexion y es otra consulta (sin los filtros de los encabezados).
-  table(consoleId: string, sql: string, isolated?: boolean): Promise<string | null | undefined>;
+  table(key: string, sql: string, isolated?: boolean): Promise<string | null | undefined>;
   // El total de filas de la consulta del resultado (COUNT(*)), con su
   // registro en la Salida; null si no se pudo.
   count(key: string): Promise<number | null>;
@@ -225,6 +227,8 @@ export interface ExecutionFlow {
   // primera pagina; si la consulta no se filtra ahi, solo se guardan (el
   // grid filtra lo cargado).
   filter(key: string, filters: ColumnFilters): Promise<void>;
+  // La consulta sin orden ni filtros de los encabezados.
+  clearHeaders(key: string): Promise<void>;
   // Los valores del embudo de una columna en todo el resultado; null si se
   // filtra lo cargado (o la base no pudo): los cuenta el grid.
   columnValues(key: string, column: number): Promise<ColumnValues | null>;
@@ -382,6 +386,7 @@ export function createExecutionFlow(
     applyResponse(key, sql, response, paging);
     if (response.type === "completed") {
       view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
+      if (moving && !cancelled && response.result.type === "resultSet") view.headersChanged?.(key);
       await refreshAfterDdl(sql, response.result, cancelled);
     }
   }
@@ -604,19 +609,22 @@ export function createExecutionFlow(
     // Los filtros se ejecutan mientras se arman. Un filtro con error no
     // borra lo que se estaba viendo: el error queda al lado de los filtros
     // y en la Salida. Los del embudo se conservan: son las mismas columnas.
-    async table(consoleId, sql, isolated = false) {
-      if (!(await view.confirmDiscard(view.replaceableKeys(consoleId))) || !beginQueryExecution(consoleId)) {
+    async table(key, sql, isolated = false) {
+      const consoleId = consoleOfKey(key);
+      // El paso de un resultado solo cambia ese resultado.
+      const replaced = isolated ? key : view.replaceableKeys(key);
+      if (!(await view.confirmDiscard(replaced)) || !beginQueryExecution(key)) {
         return undefined;
       }
-      if (!isolated) setQuerySort(consoleId, []);
+      if (!isolated) setQuerySort(key, []);
       const startedAt = Date.now();
       const started = performance.now();
       const { response, cancelled } = await session.run(consoleId, sql, null, {
-        ...firstPage(consoleId),
-        ...(isolated ? { isolated } : { filters: serverFilters(consoleId) }),
+        ...firstPage(key),
+        ...(isolated ? { isolated } : { filters: serverFilters(key) }),
       });
       if (response.type !== "completed") {
-        applyResponse(consoleId, sql, response, false);
+        applyResponse(key, sql, response, false);
         return undefined;
       }
       appendLog(consoleId, { kind: "query", schema: view.schema(), text: sql, at: startedAt });
@@ -626,19 +634,19 @@ export function createExecutionFlow(
           ? view.text("workspace.output.cancelled")
           : outcomeText(response.result, response.page?.offset ?? 0, performance.now() - started),
       });
-      const hadRows = execution(consoleId).result?.type === "resultSet";
+      const hadRows = execution(key).result?.type === "resultSet";
       const error = response.result.type === "error" ? outcomeText(response.result, 0, 0) : null;
       if (error !== null && hadRows) {
-        stopQueryExecution(consoleId);
+        stopQueryExecution(key);
         return error;
       }
       if (isolated) {
-        await view.leaving?.(consoleId, response.result);
-        resetHeaders(consoleId, true);
+        await view.leaving?.(key, response.result);
+        resetHeaders(key, true);
       }
-      applyResponse(consoleId, sql, response, false);
-      view.showTab(consoleId, response.result.type === "resultSet" ? consoleId : OUTPUT_TAB);
-      view.dropUnpinned(consoleId);
+      applyResponse(key, sql, response, false);
+      view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
+      if (!isolated) view.dropUnpinned(consoleId);
       return error;
     },
 
@@ -697,6 +705,15 @@ export function createExecutionFlow(
         sort: current.sort,
         filters: serverFilters(key),
       }, false, false, true);
+    },
+
+    async clearHeaders(key) {
+      const current = execution(key);
+      const sql = current.resultSql;
+      if (!sql || !(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
+      setQuerySort(key, []);
+      setQueryColumnFilters(key, new Map());
+      await run(key, sql, null, firstPage(key), false, false, true);
     },
 
     async columnValues(key, column) {

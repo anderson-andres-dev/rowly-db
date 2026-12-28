@@ -101,3 +101,15 @@ export async function columnValues(
 ): Promise<ServerColumnValues> {
   return await invoke<ServerColumnValues>("column_values", { sql, filters, column, isolated });
 }
+
+// La sentencia con el filtro y el orden de la cuadricula escritos en ella;
+// null si no se puede decir lo mismo (JOIN, LIMIT, agregados). `written`: el
+// nombre de la columna como lo escribe el motor.
+export async function rewriteSelect(
+  sql: string,
+  filters: ColumnFilterRequest[],
+  sort: SortKey[],
+  columns: { name: string; written: string }[],
+): Promise<string | null> {
+  return await invoke<string | null>("rewrite_select", { sql, filters, sort, columns });
+}

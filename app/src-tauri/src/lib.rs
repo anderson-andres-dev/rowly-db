@@ -96,6 +96,7 @@ pub fn run() {
             commands::files::trash_sql_file,
             commands::query::count_query_rows,
             commands::query::column_values,
+            commands::query::rewrite_select,
             commands::report::read_report_dataset,
             commands::artifacts::list_saved_reports,
             commands::artifacts::read_saved_report,

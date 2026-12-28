@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 192,
-    "tests": 1930,
+    "files": 194,
+    "tests": 1949,
     "ignored": 42,
     "byDecision": {
-      "keep": 192,
+      "keep": 194,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 184,
+      "pr": 186,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -1811,6 +1811,30 @@
         "vitest"
       ],
       "durationMs": 9900
+    },
+    {
+      "path": "app/src/lib/editor/statementRewrite.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/statementRewrite.ts",
+      "property": "Una sentencia reescrita cambia solo su rango, guarda el original y lo olvida si se edita a mano",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 13,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "editor/executionMarker",
+        "editor/statementIndex",
+        "statementRewrite"
+      ],
+      "external": [
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/writing.test.ts",
@@ -3915,6 +3939,25 @@
       "kind": "rust",
       "crate": "crates/engine",
       "tests": 7,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/engine/src/rewrite.rs",
+      "domain": "sql-engine",
+      "owner": "crates/engine/src/rewrite.rs",
+      "property": "El filtro y el orden de la cuadricula escritos en la sentencia dicen lo mismo y no tocan el resto; con JOIN, LIMIT, agregados o subconsultas no se escribe nada",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G7"
+      ],
+      "kind": "rust",
+      "crate": "crates/engine",
+      "tests": 6,
       "ignored": 0,
       "environment": "none",
       "env": [],

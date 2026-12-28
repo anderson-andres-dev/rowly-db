@@ -20,6 +20,7 @@ import {
 } from "$lib/results/resultEditing";
 import type { DatasetFailure } from "$lib/report/surfaces";
 import { executionForConsole, hasOwnGrid, queryConsoles, turnIntoData } from "$lib/stores/queryConsoles";
+import { consoleOfKey } from "$lib/stores/pinnedResults";
 import { clearResultPendingEdits, commitResultEdits, editStateFor, resultEdits } from "$lib/stores/resultEdits";
 import type { ExecuteQueryResponse, QueryColumn, QueryExecutionResult, QueryRow } from "$lib/types";
 import type { ExecutionFlow } from "$lib/workspace/executionSession";
@@ -100,6 +101,11 @@ export interface LivePort {
   openTab(title: string): string;
   focusTab(id: string): void;
   tableSql(id: string): string;
+  // El nombre de lo que muestra una grilla.
+  nameOf(key: string): string;
+  // El resultado de una consola sale ahora de otra consulta: la escribe en la
+  // sentencia que lo produjo.
+  rewritten(key: string, from: string, to: string): void;
   selectedRows(key: string): number[];
   reveal(key: string, range: RowRange): Promise<void>;
   leave(key: string, change: Transition): Promise<void>;
@@ -157,6 +163,9 @@ export function createLiveData(port: LivePort) {
   const revisiting = new Set<string>();
   // La columna de la que trata el paso que esta llegando.
   const focusing = new Map<string, string>();
+  // La consulta de cada resultado de una consola: si el usuario ejecuta otra,
+  // sus pasos y lo resaltado ya no son de estas filas.
+  const sources = new Map<string, string>();
   // Lo que habia en la grilla antes del resultado que esta llegando.
   const before = new Map<string, Page>();
   // Se aplico una fila nueva: la recarga va a ella, al final.
@@ -223,6 +232,15 @@ export function createLiveData(port: LivePort) {
     known.set(edits(key).edits, { agent, authored: authored.get(key), whole: untouched(key) });
   }
 
+  function forget(key: string) {
+    marking.get(key)?.abort();
+    drafts.delete(key);
+    before.delete(key);
+    saved.delete(key);
+    moved.delete(key);
+    sources.delete(key);
+  }
+
   const stops = [
     // Aplicado, descartado o deshecho por el usuario: ya no hay propuesta.
     resultEdits.subscribe((state) => {
@@ -246,16 +264,12 @@ export function createLiveData(port: LivePort) {
         else setTimeout(() => pending(key) === 0 && live(key).decided === null && settle(key, { status: "discarded" }), REDO_WAIT_MS);
       }
     }),
-    queryConsoles.subscribe(({ consoles }) => {
+    queryConsoles.subscribe(({ consoles, executionByConsole }) => {
       const open = new Set(consoles.map((item) => item.id));
-      const closed = Object.keys(get(tabs)).filter((key) => !open.has(key));
+      const closed = Object.keys(get(tabs)).filter((key) => !open.has(consoleOfKey(key)) || (!open.has(key) && !executionByConsole[key]));
       if (closed.length === 0) return;
       for (const key of closed) {
-        marking.get(key)?.abort();
-        drafts.delete(key);
-        before.delete(key);
-        saved.delete(key);
-        moved.delete(key);
+        forget(key);
         closedByUser.add(key);
         settle(key, { status: "discarded" });
       }
@@ -263,14 +277,20 @@ export function createLiveData(port: LivePort) {
     }),
   ];
 
-  function gridTab(id: string) {
-    const tab = get(queryConsoles).consoles.find((item) => item.id === id);
-    if (!tab && closedByUser.has(id)) {
+  const gridOf = (key: string) => get(queryConsoles).consoles.find((item) => item.id === consoleOfKey(key)) ?? { table: null, surface: undefined };
+
+  // La pestaña de una grilla: la propia (una tabla, datos) o la consola de un
+  // resultado, cuya clave es la de la consola o la de su pestaña fijada.
+  function gridTab(key: string) {
+    const tab = get(queryConsoles).consoles.find((item) => item.id === consoleOfKey(key));
+    if (closedByUser.has(key) && (!tab || !page(key))) {
       throw new AgentActionError("closed_by_user", "The user closed that tab, and its steps are gone. Do not rebuild it: ask whether they still want it.");
     }
-    if (!tab) throw new AgentActionError("not_found", "No tab with that id is open. Read the context again.", true);
-    if (!hasOwnGrid(tab)) {
-      throw new AgentActionError("not_a_grid", "That tab is not a data or table tab. Show the rows with show_data first.", true);
+    if (!tab || (key !== tab.id && !get(queryConsoles).executionByConsole[key])) {
+      throw new AgentActionError("not_found", "No tab with that id is open. Read the context again.", true);
+    }
+    if (!hasOwnGrid(tab) && !page(key)) {
+      throw new AgentActionError("not_a_grid", "That tab shows no rows. Show them with show_data first.", true);
     }
     return tab;
   }
@@ -456,9 +476,11 @@ export function createLiveData(port: LivePort) {
           throw new AgentActionError("grid_moved", "Nothing changed. The user went back to another step: start from the rows and columns they see now, and send it again.", true, { step: name, sql: from });
         }
         // La tabla abierta es el primer paso de su propia pestaña.
-        const from = tab.table ? 0 : (request.after ?? current.at);
+        // Y la consulta del usuario, el de su resultado.
+        const first = tab.table !== null || current.steps.length === 0;
+        const from = first ? 0 : (request.after ?? current.at);
         dropped = current.steps.slice(from + 1).map(({ label: name }) => name);
-        steps = tab.table ? [{ label: tab.table.name, sql: port.tableSql(id) }] : current.steps.slice(0, (request.after ?? current.at) + 1);
+        steps = first ? [{ label: tab.table?.name ?? port.nameOf(id), sql: port.tableSql(id) }] : current.steps.slice(0, from + 1);
       }
       if (steps.length > 0 && flat(steps.at(-1)!.sql) === flat(sql)) steps = steps.slice(0, -1);
       steps = [...steps, { label, sql }];
@@ -466,6 +488,8 @@ export function createLiveData(port: LivePort) {
       if (id === null) id = port.openTab(steps[0].label);
       else port.focusTab(id);
       const key = id;
+      const own = hasOwnGrid(gridOf(key));
+      const source = own ? "" : port.tableSql(key);
       const old = page(key);
       const next = old && transition(old, response.result);
       const motion = next ? motionOf(next, SCREEN_ROWS) : "none";
@@ -483,18 +507,33 @@ export function createLiveData(port: LivePort) {
       patch(key, { steps, at: steps.length - 1 });
       doneReading(key);
       if (request.focus) focusing.set(key, request.focus);
-      await port.flow().external(key, { source: AGENT_NAMES[agent], sql, result: response.result, page: response.page ?? null, tab: () => key });
+      if (!own) sources.set(key, base(sql));
+      await port.flow().external(consoleOfKey(key), { source: AGENT_NAMES[agent], sql, result: response.result, page: response.page ?? null, tab: () => key });
       focusing.delete(key);
+      if (!own) port.rewritten(key, source, sql);
       const change = live(key).change;
       return { tabId: key, step: steps.length - 1, ...(dropped.length > 0 ? { replacedSteps: dropped } : {}), ...(change && change.names.length > 0 ? { newColumns: change.names } : {}) };
+    },
+
+    // Al fijar un resultado cambia su clave: lo que se sabe de el va con ella.
+    renamed(from: string, to: string) {
+      const tab = get(tabs)[from];
+      if (!tab) return;
+      for (const map of [drafts, authored, sources] as Map<string, unknown>[]) {
+        if (map.has(from)) map.set(to, map.get(from));
+        map.delete(from);
+      }
+      for (const wait of waiting.get(from) ?? []) waiting.set(to, (waiting.get(to) ?? new Set()).add(wait));
+      waiting.delete(from);
+      if (moved.delete(from)) moved.add(to);
+      tabs.update(({ [from]: _moved, ...rest }) => ({ ...rest, [to]: tab }));
     },
 
     // El agente salio a consultar para esa grilla (sin id, la que se ve). Lo
     // que devuelve lo da por terminado, haya traido filas o no.
     reading({ tabId, label }: { tabId: string | null; label: string }): () => void {
       const key = tabId ?? port.activeTab();
-      const tab = get(queryConsoles).consoles.find((item) => item.id === key);
-      if (!key || !tab || !hasOwnGrid(tab) || !page(key)) return () => {};
+      if (!key || !page(key)) return () => {};
       patch(key, { reading: label.trim() });
       return () => doneReading(key);
     },
@@ -502,15 +541,20 @@ export function createLiveData(port: LivePort) {
     // Volver a un paso (o avanzar): los de despues siguen ahi hasta que otro
     // los reemplace.
     async goTo(key: string, index: number) {
-      const step = live(key).steps[index];
+      const { steps, at } = live(key);
+      const step = steps[index];
       if (!step) return;
+      const own = hasOwnGrid(gridOf(key));
+      const source = sources.get(key);
+      if (!own) sources.set(key, base(step.sql));
       revisiting.add(key);
       try {
         const error = await port.flow().table(key, step.sql, true);
         if (error === null) {
           patch(key, { at: index });
           moved.add(key);
-        }
+          if (!own) port.rewritten(key, steps[at].sql, step.sql);
+        } else if (source !== undefined) sources.set(key, source);
         return error;
       } finally {
         revisiting.delete(key);
@@ -521,6 +565,16 @@ export function createLiveData(port: LivePort) {
     // resaltado se vuelve a evaluar sobre ellas.
     leaving,
     resultReady(key: string) {
+      if (get(tabs)[key] && !hasOwnGrid(gridOf(key))) {
+        const now = base(execution(key).resultSql ?? "");
+        const known = sources.get(key);
+        sources.set(key, now);
+        if (known !== undefined && known !== now) {
+          forget(key);
+          sources.set(key, now);
+          tabs.update(({ [key]: _gone, ...rest }) => rest);
+        }
+      }
       if (get(tabs)[key] || before.has(key)) arrived(key);
       const now = saved.delete(key) ? execution(key).result : null;
       if (now?.type === "resultSet" && now.rows.length > 0 && !now.truncated) {
@@ -546,6 +600,7 @@ export function createLiveData(port: LivePort) {
     async mark(key: string, where: string, label: string, signal: AbortSignal) {
       gridTab(key);
       const { mark: next } = await mark(key, where, label, signal);
+      sources.set(key, next.sql);
       patch(key, { mark: next });
       port.focusTab(key);
       if (next.rows.size > 0) void port.reveal(key, { ...wholeRows(key, next.rows), maxRow: Math.min(...next.rows) });
@@ -573,8 +628,8 @@ export function createLiveData(port: LivePort) {
         next = changes(edits(key).edits);
         unchanged = matched - touchedRows(edits(key).edits, next, rows.length).size;
       }
-      const base = edits(key).edits;
-      const touched = [...touchedRows(base, next, rows.length)];
+      const previous = edits(key).edits;
+      const touched = [...touchedRows(previous, next, rows.length)];
       if (touched.length === 0) throw new AgentActionError("no_change", "Those rows already have those values. Tell the user.", true);
       const invalid = invalidCells(next, info, rows);
       if (invalid.length > 0) {
@@ -589,14 +644,15 @@ export function createLiveData(port: LivePort) {
       const cols = [...(next.updates.get(first)?.keys() ?? [])];
       const [minCol, maxCol] = cols.length > 0 ? [Math.min(...cols), Math.min(...cols)] : [range.minCol, range.maxCol];
       if (first < rows.length) await port.reveal(key, { minRow: first, maxRow: first, minCol, maxCol });
-      if (edits(key).edits !== base) throw new AgentActionError("conflict", "The user edited the grid meanwhile. Try again.", true);
+      if (edits(key).edits !== previous) throw new AgentActionError("conflict", "The user edited the grid meanwhile. Try again.", true);
       commitResultEdits(key, next, range);
-      authored.set(key, addedBy(base, next, live(key).proposal ? authored.get(key) : undefined));
+      authored.set(key, addedBy(previous, next, live(key).proposal ? authored.get(key) : undefined));
       if (mine) drafts.set(key, next);
       else drafts.delete(key);
+      sources.set(key, base(execution(key).resultSql ?? ""));
       patch(key, { proposal: agent, decided: null });
       remember(key, agent);
-      port.play(key, played(base, next, rows.length));
+      port.play(key, played(previous, next, rows.length));
       return { changed: touched.length, unchanged, pending: pendingCount(next), missing: [...new Set(missingIn(next, info, rows.length).map(({ name }) => name))] };
     },
 

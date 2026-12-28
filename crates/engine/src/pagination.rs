@@ -163,25 +163,24 @@ impl ColumnFilter {
         self.included.is_some() || !self.excluded.is_empty()
     }
 
-    fn values(&self) -> &[Option<String>] {
+    pub(crate) fn values(&self) -> &[Option<String>] {
         self.included.as_deref().unwrap_or(&self.excluded)
     }
 }
 
 /// Lo que mira el filtro de una columna: su texto tal como lo muestra el
 /// grid, comparado byte a byte, sin la intercalacion de la columna
-/// (`EngineDefinition::exact_text`).
-fn filter_operand(dialect: Dialect, column: &ColumnFilter) -> String {
-    let name = dialect.quote_identifier(&column.name);
+/// (`EngineDefinition::exact_text`). `name` es la columna, ya escrita.
+pub(crate) fn filter_operand(dialect: Dialect, column: &ColumnFilter, name: &str) -> String {
     let exact = dialect.definition().exact_text;
     if exact
         .as_is
         .iter()
         .any(|data_type| data_type.eq_ignore_ascii_case(&column.data_type))
     {
-        name
+        name.to_string()
     } else {
-        exact.template.replace("{}", &name)
+        exact.template.replace("{}", name)
     }
 }
 
@@ -217,7 +216,7 @@ fn filter_condition(
         .map(|value| dialect.string_literal_with(value, backslash_escapes))
         .collect::<Vec<_>>()
         .join(", ");
-    let operand = filter_operand(dialect, column);
+    let operand = filter_operand(dialect, column, &name);
     Some(match (only, with_null) {
         (true, true) => format!("({name} IS NULL OR {operand} IN ({list}))"),
         (true, false) => format!("{operand} IN ({list})"),
@@ -300,7 +299,7 @@ pub fn column_values_sql(
     let others = filter_conditions(dialect, options, filters, Some(&column.name))?;
     let query = parse_pageable_query(sql, dialect, options)?;
     let query = written(&query, dialect)?;
-    let value = filter_operand(dialect, column);
+    let value = filter_operand(dialect, column, &dialect.quote_identifier(&column.name));
     let remaining = if others.is_empty() {
         "COUNT(*)".to_string()
     } else {
@@ -384,7 +383,11 @@ fn set_expr_is_read_only(body: &SetExpr) -> bool {
     }
 }
 
-fn parse_pageable_query(sql: &str, dialect: Dialect, options: GuardOptions) -> Option<Query> {
+pub(crate) fn parse_pageable_query(
+    sql: &str,
+    dialect: Dialect,
+    options: GuardOptions,
+) -> Option<Query> {
     // Con NO_BACKSLASH_ESCAPES la barra no escapa, pero el tokenizer de
     // sqlparser siempre la toma por escape: con barras, leeria otras cadenas
     // que el servidor. No se reescribe.

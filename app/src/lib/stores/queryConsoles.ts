@@ -51,7 +51,7 @@ export function isSqlConsole(item: QueryConsole): boolean {
 }
 
 // Con su propia grilla en el editor: una tabla o una pestaña de datos.
-export function hasOwnGrid(item: QueryConsole): boolean {
+export function hasOwnGrid(item: Pick<QueryConsole, "table" | "surface">): boolean {
   return !!item.table || item.surface === "data";
 }
 

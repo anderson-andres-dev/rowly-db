@@ -60,6 +60,7 @@
     updateExecutionMarker,
     type ExecutionPart,
   } from "$lib/editor/executionMarker";
+  import { rewriteAt, statementRewrite, writeStatement as writeRewritten } from "$lib/editor/statementRewrite";
   import type { QueryExecutionResult } from "$lib/types";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
@@ -77,6 +78,7 @@
     executing = false,
     result = null,
     onopentabledefinition,
+    onreset,
   }: {
     value?: string;
     onchange?: (sql: string) => void;
@@ -84,6 +86,9 @@
     executing?: boolean;
     result?: QueryExecutionResult | null;
     onopentabledefinition?: (ref: CatalogTableRef) => void;
+    // Volver a la sentencia que habia antes de filtrar u ordenar: `base` es la
+    // consulta de la cuadricula.
+    onreset?: (base: string, original: string) => void;
   } = $props();
 
   let container: HTMLDivElement;
@@ -103,7 +108,7 @@
   // `result` es el que habia al lanzarla, para reconocer cuando cambia (ver
   // el $effect de mas abajo que actualiza el marcador de ejecucion).
   let awaitingResult: { result: QueryExecutionResult | null } | null = null;
-  let contextMenu = $state<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  let contextMenu = $state<{ x: number; y: number; hasSelection: boolean; rewritten: boolean } | null>(null);
 
   const contextMenuItems = $derived.by((): ContextMenuItem[] => [
     { label: $t("editor.menu.cut"), shortcut: "Ctrl+X", disabled: !contextMenu?.hasSelection, action: cutSelection },
@@ -118,6 +123,7 @@
         formatCurrentSql();
       },
     },
+    ...(contextMenu?.rewritten ? [{ label: $t("editor.reset"), action: () => view && resetStatement(view) }] : []),
   ]);
 
   function openContextMenu(event: MouseEvent) {
@@ -130,6 +136,7 @@
       x: event.clientX,
       y: event.clientY,
       hasSelection: !!selection && !selection.empty,
+      rewritten: !!view && !!selection && rewriteAt(view.state, selection.head) !== null,
     };
   }
 
@@ -310,6 +317,19 @@
     view?.focus();
   }
 
+  // El filtro y el orden de la cuadricula, en la sentencia que la produjo
+  // (editor/statementRewrite.ts). false si esa sentencia ya no esta.
+  export function writeStatement(change: Parameters<typeof writeRewritten>[1]): boolean {
+    return !!view && writeRewritten(view, change);
+  }
+
+  function resetStatement(current: EditorView) {
+    const rewrite = rewriteAt(current.state, current.state.selection.main.head);
+    if (!rewrite) return;
+    current.focus();
+    onreset?.(rewrite.base, rewrite.original);
+  }
+
   // Inserta en el cursor (reemplaza la seleccion), p. ej. desde el historial.
   export function insertAtCursor(text: string) {
     if (!view) return;
@@ -400,6 +420,7 @@
         parameterHints,
         activeStatementHighlight,
         executionMarker,
+        statementRewrite(resetStatement),
         sqlDiagnostics,
         counter.extension,
         details.hover,

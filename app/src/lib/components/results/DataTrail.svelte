@@ -10,9 +10,7 @@
 
   // Sobre la grilla: los pasos por los que se llego a estas filas, lo
   // resaltado y los cambios que propone el agente. Sin nada de eso no existe.
-  let { live, base, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview, oncomplete, reviewing = false }: {
-    // Se esta revisando: descartar y aplicar estan en el pie.
-    reviewing?: boolean;
+  let { live, base, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, oncomplete }: {
     live: LiveTab;
     // El usuario tambien toco el borrador.
     shared?: boolean;
@@ -31,8 +29,6 @@
     onsql: (sql: string) => void;
     onrow: (row: number) => void;
     onunmark: () => void;
-    ondiscard: () => void;
-    onreview: () => void;
     // Ir a la primera celda que falta.
     oncomplete: () => void;
   } = $props();
@@ -179,9 +175,9 @@
         <span id="data-proposal" role="status">
           {shared ? $t("data.shared", { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) }) : $t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}{#if missing.length > 0}. {$t("data.missing", { columns: missing.join(", ") })}{/if}
         </span>
-        {#if !reviewing || missing.length > 0}
-        <button type="button" class="action-button secondary small" disabled={busy} onclick={ondiscard}>{$t("data.discard")}</button>
-        <button type="button" class="action-button primary small" disabled={busy} onclick={missing.length > 0 ? oncomplete : onreview}>{$t(missing.length > 0 ? "data.complete" : "data.review")}</button>
+        <!-- Revisar y descartar estan en el pie, con el resto de los cambios. -->
+        {#if missing.length > 0}
+          <button type="button" class="action-button secondary small" disabled={busy} onclick={oncomplete}>{$t("data.complete")}</button>
         {/if}
       </div>
     {/if}

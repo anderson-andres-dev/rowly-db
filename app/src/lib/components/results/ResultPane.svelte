@@ -139,6 +139,7 @@
     onunpin = () => {},
     onrepin = () => {},
     filters,
+    trail,
     tableView = false,
     filterCount = 0,
     filterError = false,
@@ -235,6 +236,8 @@
     // Barra extra entre la barra de herramientas y el grid (los filtros
     // de una pestaña de tabla: el constructor visual).
     filters?: Snippet;
+    // Los pasos y la propuesta del agente, bajo la fila de pestañas.
+    trail?: Snippet;
     // Pestaña de tabla (abierta desde el explorador): una sola vista, sin la
     // fila de pestañas del resultado (la pestaña de afuera ya la nombra y los
     // errores del filtro salen junto al filtro) y con los filtros en
@@ -1099,6 +1102,7 @@
     {#if showingResult}
       {#if tableView}<div class="table-bar">{@render toolbar()}</div>{/if}
       {#if filters && !reviewing && (!tableView || filtersOpen)}{@render filters()}{/if}
+      {@render trail?.()}
       {#if filterPopover && result?.type === "resultSet"}
         {@const column = filterPopover.column}
         <ColumnFilterPopover

@@ -8,6 +8,7 @@ pub mod lines;
 pub mod pagination;
 pub mod parser;
 pub mod proposed_sql;
+pub mod rewrite;
 
 pub use dialects::{DoBlocks, EngineDefinition, InsertDefaults, RoutineBodies};
 use std::sync::{Arc, OnceLock, RwLock};

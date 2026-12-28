@@ -12,7 +12,8 @@ use khipu_engine::Dialect;
 use khipu_engine::execution_guard::{
     DestructiveClassification, DestructiveStatement, GuardOptions, classify_sql_with,
 };
-use khipu_engine::pagination::ColumnFilter;
+use khipu_engine::pagination::{ColumnFilter, SortKey};
+use khipu_engine::rewrite::OutputColumn;
 use serde::Serialize;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -376,6 +377,29 @@ pub async fn column_values(
         QueryExecutionResult::Error { message, .. } => Err(message),
         QueryExecutionResult::Command { .. } => Err(Message::key("filter.unsupported")),
     }
+}
+
+/// El filtro y el orden de la cuadricula escritos en la sentencia del editor
+/// (`rewrite::rewrite_select`). Solo arma texto: no ejecuta nada.
+#[tauri::command]
+pub fn rewrite_select(
+    sql: String,
+    filters: Vec<ColumnFilter>,
+    sort: Vec<SortKey>,
+    columns: Vec<OutputColumn>,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, Message> {
+    with_active_connection(&window, &state, |active| {
+        Ok(khipu_engine::rewrite::rewrite_select(
+            &sql,
+            active.dialect,
+            active.guard_options(),
+            &filters,
+            &sort,
+            &columns,
+        ))
+    })
 }
 
 #[cfg(test)]

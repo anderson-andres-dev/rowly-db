@@ -1061,6 +1061,8 @@
           "app/src/lib/components/results/TableFilters.svelte",
           "app/src/lib/components/results/ColumnFilterPopover.svelte",
           "app/src/lib/results/filterBuilder.ts",
+          "app/src/lib/editor/statementRewrite.ts",
+          "crates/engine/src/rewrite.rs",
           "app/src/lib/results/columnFilters.ts",
           "app/src/lib/results/gridSort.ts",
           "app/src/lib/workspace/tableQueries.ts"

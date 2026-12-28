@@ -382,8 +382,8 @@ Filtering and sorting results: the filter builder, per-column filters and sort k
 - Domain: `frontend`
 - Terms (es): filtrar, ordenar, filtro de columna, WHERE, ORDER BY, valores de la columna
 - Terms (en): filter, sort, column filter, WHERE, ORDER BY, column values
-- Files: `app/src/lib/components/results/TableFilters.svelte`, `app/src/lib/components/results/ColumnFilterPopover.svelte`, `app/src/lib/results/filterBuilder.ts`, `app/src/lib/results/columnFilters.ts`, `app/src/lib/results/gridSort.ts`, `app/src/lib/workspace/tableQueries.ts`
-- Tests: `app/src/lib/results/columnFilters.test.ts`, `app/src/lib/results/filterBuilder.test.ts`, `app/src/lib/results/gridSort.test.ts`, `app/src/lib/workspace/tableQueries.test.ts`
+- Files: `app/src/lib/components/results/TableFilters.svelte`, `app/src/lib/components/results/ColumnFilterPopover.svelte`, `app/src/lib/results/filterBuilder.ts`, `app/src/lib/editor/statementRewrite.ts`, `crates/engine/src/rewrite.rs`, `app/src/lib/results/columnFilters.ts`, `app/src/lib/results/gridSort.ts`, `app/src/lib/workspace/tableQueries.ts`
+- Tests: `app/src/lib/editor/statementRewrite.test.ts`, `app/src/lib/results/columnFilters.test.ts`, `app/src/lib/results/filterBuilder.test.ts`, `app/src/lib/results/gridSort.test.ts`, `app/src/lib/workspace/tableQueries.test.ts`, `crates/engine/src/rewrite.rs`
 - Related: [`results-grid`](#results-grid), [`results-paging`](#results-paging)
 
 ## results-grid

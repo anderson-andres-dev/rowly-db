@@ -297,7 +297,7 @@ async fn show(
     let mut answer = run.answer(&sql, response, false).await?;
     if let (Value::Object(answer), Value::Object(shown)) = (&mut answer, shown) {
         answer.remove("rowsShared");
-        answer.insert("shownIn".into(), "the grid of the data tab".into());
+        answer.insert("shownIn".into(), "the grid of that tab".into());
         answer.extend(shown);
     }
     Ok(answer)

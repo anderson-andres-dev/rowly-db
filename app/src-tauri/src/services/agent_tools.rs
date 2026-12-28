@@ -284,7 +284,8 @@ call has its own database session: BEGIN, SET, USE and temporary tables do not l
     Tool {
         name: SHOW_DATA,
         description: "Shows the rows of one SELECT in the grid, for the user to explore, select and edit. By \
-default it transforms the grid in sight: the user sees which columns and rows come and go, and each call is \
+default it transforms the grid in sight, which may be the result of the user's own query: then your SELECT \
+replaces that statement in their editor, so keep how they wrote it. The user sees which columns and rows come and go, and each call is \
 a step they can go back to. So write the whole SELECT again with just what they asked added, and keep the \
 rest: the same columns in the same order, new ones at the end. Give every column its own name (alias \
 repeated ones). Rows can be edited only while the SELECT reads one table with its primary key and no joins. \
@@ -295,7 +296,7 @@ You get columns, types and counts, never rows.",
                     "sql": { "type": "string", "description": "One SELECT, with schema-qualified tables and no LIMIT unless asked. ORDER BY the key unless they want another order: rows then stay in place after an edit." },
                     "params": params_schema(),
                     "label": { "type": "string", "maxLength": 40, "description": "What this step adds, in two or three words of the user's language: customers, with invoices, this month." },
-                    "tabId": text("The data or table tab to continue, if not the one in sight"),
+                    "tabId": text("The grid to continue, if not the one in sight: a data or table tab, or one of the results of a console"),
                     "newTab": { "type": "boolean", "description": "Only when the user wants it apart, or for an unrelated subject" },
                     "after": { "type": "integer", "minimum": 0, "description": "The step to continue from, if not the one in sight. Later ones are dropped: if replacedSteps comes back, say which in a few words." },
                     "focus": text("The column they filtered, sorted or asked about, brought into sight")
@@ -309,7 +310,7 @@ You get columns, types and counts, never rows.",
     },
     Tool {
         name: "mark_rows",
-        description: "Highlights the rows of a data or table tab that meet a condition and goes to the first, \
+        description: "Highlights the rows of a grid (data tab, table tab or console result) that meet a condition and goes to the first, \
 without hiding the rest. The database checks the condition, over the columns the grid shows. A new call \
 replaces the highlight; without where it clears it. Returns how many rows match and how many are in sight.",
         schema: || {
@@ -328,7 +329,7 @@ replaces the highlight; without where it clears it. Returns how many rows match 
     },
     Tool {
         name: "propose_changes",
-        description: "Edits the grid of a data or table tab as a draft, in front of the user: insert adds rows, set \
+        description: "Edits a grid (data tab, table tab or console result) as a draft, in front of the user: insert adds rows, set \
 writes cells (up to 500 rows), delete strikes rows out. One of the three per call; calls add up on the same \
 draft, so go step by step as they speak. If one request needs several calls, send more: true in all but the last: \
 they then decide once. Choose rows with where, or with rows: marked, selected, or new for \
@@ -367,7 +368,7 @@ comment and attend to it; rejected_by_database, that saving failed. If a saved r
     },
     Tool {
         name: "control_grid",
-        description: "Moves the grid of a data or table tab for the user: change page, scroll to a column, reload \
+        description: "Moves a grid (data tab, table tab or console result) for the user: change page, scroll to a column, reload \
 it, undo or redo an unapplied edit, or restore what the last save changed: it opens a confirmation and answers when the user decides, so say it is back only when it answers done. To sort or filter use show_data.",
         schema: || {
             object(

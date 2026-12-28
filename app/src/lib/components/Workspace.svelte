@@ -65,6 +65,9 @@
     resultKey,
     setResultPinned,
   } from "$lib/stores/pinnedResults";
+  import { bareStatement } from "$lib/editor/statementRewrite";
+  import { rewriteSelect } from "$lib/queryExecution";
+  import { filterRequests } from "$lib/results/columnFilters";
   import {
     EMPTY_EDITS,
     pendingCount,
@@ -234,6 +237,7 @@
 
   function keepTabPosition(consoleId: string, fromKey: string, toKey: string) {
     const current = resultTabs.map((tab) => tab.key);
+    liveData.renamed(fromKey, toKey);
     resultTabOrder = { ...resultTabOrder, [consoleId]: replaceTabKey(resultTabOrder[consoleId], current, fromKey, toKey) };
     // Y en los grupos del resultado, el mismo grupo.
     const layout = resultLayouts[consoleId];
@@ -602,6 +606,14 @@
     saveAgentSize(agentSize + (event.key === grow ? 20 : -20));
   }
 
+  // La grilla que el usuario tiene delante: la de la pestaña del editor o, en
+  // una consola, el resultado elegido.
+  function gridInSight(): string | null {
+    if (!activeConsole) return null;
+    if (hasOwnGrid(activeConsole)) return activeConsole.id;
+    return isSqlConsole(activeConsole) && selectedTab !== OUTPUT_TAB ? selectedTab : null;
+  }
+
   const agentPrompts = createAgentPrompts();
   const agentPrompt = agentPrompts.current;
   // Las filas con las que se trabaja con el (lib/data/liveData.ts).
@@ -609,24 +621,32 @@
     flow: () => executions,
     engine: () => $activeEngine,
     read: (sql, limit, signal) => readFrom($databaseExplorer?.context.generation ?? null, limit)(sql, {}, signal),
-    activeTab: () => (activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : null),
+    activeTab: gridInSight,
     openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
-    focusTab: (id) => {
-      if (!typing()) activateQueryConsole(profileId, id);
+    focusTab: (key) => {
+      const consoleId = consoleOfKey(key);
+      if (!typing()) activateQueryConsole(profileId, consoleId);
+      const item = consoles.find((candidate) => candidate.id === consoleId);
+      if (item && !hasOwnGrid(item)) selectTab(consoleId, key);
+    },
+    nameOf: (key) => labelForKey(key) ?? $t("workspace.result"),
+    rewritten: (key, from, to) => {
+      const { result } = executionForConsole($queryConsoles, key);
+      editors[consoleOfKey(key)]?.writeStatement({ base: from, text: to, next: to, executionTimeMs: result?.type === "resultSet" ? result.executionTimeMs : undefined });
     },
     tableSql: (id) => {
       const table = consoles.find((item) => item.id === id)?.table;
       return executionForConsole($queryConsoles, id).resultSql ?? (table ? tableSql(table, quoteIdentifier) : "");
     },
-    selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
+    selectedRows: (key) => gridPane(key)?.selectedRows() ?? [],
     reveal: async (key, range) => {
       await tick();
-      await tableBodies[key]?.reveal(range);
+      await gridPane(key)?.reveal(range);
     },
     leave: async (key, change) => void (await paneOf(key)?.leave(change)),
     enter: async (key, change) => void (await paneOf(key)?.enter(change)),
-    showColumn: (key, column) => tableBodies[key]?.showColumn(column),
-    play: (key, played) => void tableBodies[key]?.play(played),
+    showColumn: (key, column) => gridPane(key)?.showColumn(column),
+    play: (key, played) => void gridPane(key)?.play(played),
   });
   const liveTabs = liveData.tabs;
   // El boton de la barra de titulo lo dice aunque el panel este oculto.
@@ -644,7 +664,7 @@
 
   // Lo que el agente mueve de la grilla. Devuelve por que no se pudo.
   async function controlGrid(key: string, action: string, column?: string): Promise<string | null> {
-    const pane = tableBodies[key];
+    const pane = gridPane(key);
     const { page, result, totalRows } = executionForConsole($queryConsoles, key);
     if (!pane || result?.type !== "resultSet") return "That tab is not a grid in sight.";
     if (action === "undo") return pane.undo() ? null : "There is nothing to undo.";
@@ -707,8 +727,10 @@
         prompts: agentPrompts,
         data: {
           ...liveData,
-          selectedRows: (key) => tableBodies[key]?.selectedRows() ?? [],
+          selectedRows: (key) => gridPane(key)?.selectedRows() ?? [],
           pending: (key) => pendingEditsCount(key),
+          inSight: gridInSight,
+          nameOf: (key) => labelForKey(key) ?? $t("workspace.result"),
           control: controlGrid,
         },
         view: {
@@ -991,9 +1013,14 @@
   // El panel que tiene la grilla de esa pestaña: el de su tabla, o el del
   // grupo que la muestra bajo la consola.
   function paneOf(key: string) {
+    return gridPane(key) ?? resultPane;
+  }
+
+  // Solo si esa grilla esta montada.
+  function gridPane(key: string) {
     if (tableBodies[key]) return tableBodies[key];
     const group = resultLayout && leaves(resultLayout.tree).find((id) => resultLayout.selected[id] === key || (resultLayout.selected[id] === OUTPUT_TAB && resultConsole?.id === key));
-    return group ? resultGroups[group] : resultPane;
+    return group ? resultGroups[group] : undefined;
   }
 
   // Una fila recien guardada queda al final de la tabla, quiza en otra pagina:
@@ -1061,6 +1088,42 @@
     else commitResultEdits(key, EMPTY_EDITS, null);
   }
 
+  // Filtrar u ordenar un resultado se lee en la sentencia que lo produjo. Si no
+  // se puede decir ahi (un JOIN, un LIMIT), la sentencia queda como estaba.
+  async function writeHeaders(key: string) {
+    const engine = $activeEngine;
+    const { resultSql, result, sort, columnFilters, localFilters } = executionForConsole($queryConsoles, key);
+    const editor = editors[consoleOfKey(key)];
+    if (!editor || !engine || !resultSql || result?.type !== "resultSet") return;
+    const filters = localFilters ? [] : filterRequests(result.columns, columnFilters);
+    const columns = result.columns.map(({ name }) => ({ name, written: engine.identifier(name) }));
+    const text = filters.length > 0 || sort.length > 0 ? await rewriteSelect(resultSql, filters, sort, columns).catch(() => null) : null;
+    // Entretanto llego otro resultado: lo escribe el.
+    if (executionForConsole($queryConsoles, key).result !== result) return;
+    editor.writeStatement({ base: resultSql, text: text ?? resultSql, executionTimeMs: result.executionTimeMs });
+  }
+
+  // «Restablecer»: la sentencia vuelve a lo que escribio el usuario y, si hay
+  // cambios sin aplicar, las filas se quedan como estan.
+  async function resetStatement(consoleId: string, from: string, original: string) {
+    const same = (sql: string | null) => sql !== null && bareStatement(sql) === from;
+    const key = [consoleId, ...($pinnedResults[consoleId] ?? []).map((item) => resultKey(consoleId, item.id))].find((candidate) =>
+      same(executionForConsole($queryConsoles, candidate).resultSql),
+    );
+    const write = () => void editors[consoleId]?.writeStatement({ base: from, text: original, next: original });
+    if (key === undefined || pendingEditsCount(key) > 0) return write();
+    const { sort, columnFilters } = executionForConsole($queryConsoles, key);
+    if (from !== original) {
+      const step = liveData.of(key).steps.findIndex(({ sql }) => bareStatement(sql) === original);
+      if (step >= 0) return goToStep(key, step);
+      write();
+      if (key === consoleId) return executions.request(consoleId, original);
+      const error = await executions.table(key, original, true);
+      if (error) notifyError(error);
+    } else if (sort.length > 0 || columnFilters.size > 0) await executions.clearHeaders(key);
+    else write();
+  }
+
   // --- Ejecucion --------------------------------------------------------
   // Pedir, confirmar, ejecutar, paginar, ordenar, recargar y scripts, con su
   // registro en la Salida (workspace/executionSession.ts). Cada ejecucion
@@ -1080,6 +1143,7 @@
       liveData.resultReady(key);
     },
     leaving: (key, result) => liveData.leaving(key, result),
+    headersChanged: (key) => void writeHeaders(key),
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
     dropUnpinned: dropUnpinnedResults,
@@ -1671,6 +1735,30 @@
 
 <svelte:window bind:innerWidth={windowWidth} />
 
+<!-- Sobre las filas de una tabla, de una pestaña de datos o de un resultado. -->
+{#snippet dataTrail(key: string, base: string | undefined)}
+  {@const live = $liveTabs[key]}
+  {@const edit = editStateFor($resultEdits, key)}
+  <DataTrail
+    {live}
+    {base}
+    shared={live.proposal !== null && edit.edits !== EMPTY_EDITS && liveData.shared(key)}
+    missing={live.proposal !== null ? [...new Set(missingCells(key).map(({ name }) => name))] : []}
+    pending={pendingCount(edit.edits)}
+    deleting={edit.edits.deleted.size}
+    inserting={edit.edits.inserted.length}
+    busy={executionForConsole($queryConsoles, key).isExecuting || $applyingChanges}
+    onstep={(index) => void goToStep(key, index)}
+    onsql={openReportSql}
+    onrow={(row) => void gridPane(key)?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: Number.MAX_SAFE_INTEGER })}
+    onunmark={() => liveData.unmark(key)}
+    oncomplete={() => {
+      const [first] = missingCells(key);
+      if (first) void gridPane(key)?.goToCell(first.row, first.col);
+    }}
+  />
+{/snippet}
+
 <div class="workspace" data-agent-side={agentSide}>
   <div class="workspace-main">
   {#if !activeConsole && !terminalActive}
@@ -1859,29 +1947,7 @@
           {@const table = item.table}
           {@const live = $liveTabs[item.id]}
           <div class="table-host">
-            {#if live}
-              <DataTrail
-                {live}
-                base={table?.name}
-                shared={live.proposal !== null && edit.edits !== EMPTY_EDITS && liveData.shared(item.id)}
-                missing={live.proposal !== null ? [...new Set(missingCells(item.id).map(({ name }) => name))] : []}
-                pending={pendingCount(edit.edits)}
-                deleting={edit.edits.deleted.size}
-                inserting={edit.edits.inserted.length}
-                busy={view.isExecuting || $applyingChanges}
-                onstep={(index) => void goToStep(item.id, index)}
-                onsql={openReportSql}
-                onrow={(row) => void tableBodies[item.id]?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: Number.MAX_SAFE_INTEGER })}
-                onunmark={() => liveData.unmark(item.id)}
-                ondiscard={() => clearResultPendingEdits(item.id)}
-                onreview={() => void paneOf(item.id)?.openReview()}
-                reviewing={!!reviews[item.id]}
-                oncomplete={() => {
-                  const [first] = missingCells(item.id);
-                  if (first) void tableBodies[item.id]?.goToCell(first.row, first.col);
-                }}
-              />
-            {/if}
+            {#if live}{@render dataTrail(item.id, table?.name)}{/if}
             <ResultPane
               bind:this={tablePanes[group]}
               isExecuting={view.isExecuting}
@@ -1980,6 +2046,7 @@
                 executing={tileExecution.isExecuting}
                 result={tileExecution.result}
                 onopentabledefinition={(ref) => (tableDefinitionRequest = ref)}
+                onreset={(base, original) => void resetStatement(editing.id, base, original)}
               />
             {/each}
           </div>
@@ -2086,6 +2153,7 @@
           {@const key = tab === OUTPUT_TAB ? consoleId : tab}
           {@const view = executionForConsole($queryConsoles, key)}
           {@const edit = editStateFor($resultEdits, key)}
+          {@const live = $liveTabs[key]}
           <ResultPane
             bind:this={resultGroups[group]}
             isExecuting={view.isExecuting}
@@ -2146,10 +2214,17 @@
             ondiscard={() => discardChanges(key)}
             onsubmit={() => void submitChanges(key)}
             onnotice={notifyError}
+            trail={live && (live.steps.length > 0 || live.mark || live.proposal || live.reading !== null) ? resultTrail : undefined}
+            reading={(live?.reading ?? null) !== null}
+            loading={live?.loading ?? false}
+            markedRows={live?.mark?.rows ?? null}
+            freshColumns={live?.change?.columns ?? null}
+            compare={!!live?.proposal}
             tabCommands={group === layout.focus}
             terminals={group === cornerGroup(layout.tree, "right") ? { tabs: terminalStrip, add: terminalAdd, keys: terminalTabs.map((tab) => tab.key), select: selectTerminal } : undefined}
             dimmed={resultGrouped && group !== layout.focus}
           />
+          {#snippet resultTrail()}{@render dataTrail(key, undefined)}{/snippet}
         {/if}
       {/snippet}
       {#snippet terminalStrip()}

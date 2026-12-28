@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { get } from "svelte/store";
 import { mysql } from "$lib/engines/mysql";
 import { setCellValue, type ResultEditInfo } from "$lib/results/resultEditing";
-import { executionForConsole, finishQueryExecution, openSurfaceConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
+import { createQueryConsole, executionForConsole, finishQueryExecution, moveExecutionState, openSurfaceConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
 import { clearResultPendingEdits, commitResultEdits, editStateFor, redoResultEdit, resetResultEdits, resultEdits, setResultEditInfo, undoResultEdit } from "$lib/stores/resultEdits";
 import type { ExecuteQueryResponse, QueryExecutionResult, QueryRow } from "$lib/types";
 import { MAX_PROPOSED, createLiveData, type LiveData, type LivePort, type Rows } from "./liveData";
@@ -31,6 +31,7 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
   let stepError: string | null = null;
   let active: string | null = null;
   const seen: any[] = [];
+  const written: string[][] = [];
   const land = (key: string, sql: string, result: QueryExecutionResult) => {
     finishQueryExecution(key, sql, result);
     resetResultEdits(key, sql);
@@ -51,7 +52,9 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
     activeTab: () => active,
     openTab: (title) => openSurfaceConsole(profile, title, "data", true),
     focusTab: () => {},
-    tableSql: () => "SELECT * FROM usuarios",
+    tableSql: (key) => executionForConsole(get(queryConsoles), key).resultSql ?? "SELECT * FROM usuarios",
+    nameOf: () => "usuarios",
+    rewritten: (key, from, to) => void written.push([key, from, to]),
     selectedRows: () => selected,
     reveal: async (_key, range) => void revealed.push(range),
     leave: async (_key, change) => void seen.push({ leave: change }),
@@ -65,13 +68,58 @@ function setup(answer: (sql: string) => Rows | Promise<Rows> = () => ({ rows: [[
   const show = (sql: string, label: string, tabId: string | null = null, after: number | null = null, result = response()) =>
     data.show({ sql, label, tabId, newTab: false, after, response: result }, "claude");
   return {
-    data, seen, reads, revealed, activate: (id: string | null) => (active = id), selected, signal, show, profile,
+    data, seen, written, land, reads, revealed, activate: (id: string | null) => (active = id), selected, signal, show, profile,
     editable: (info: ResultEditInfo | null) => (editable = info),
     failStep: (error: string | null) => (stepError = error),
     pending: (key: string) => editStateFor(get(resultEdits), key).edits,
     labels: (key: string) => data.of(key).steps.map(({ label }) => label),
   };
 }
+
+describe("el resultado de una consola", () => {
+  const SQL = "SELECT * FROM usuarios";
+  const consoleWith = (sql = SQL) => {
+    const fixture = setup();
+    const id = createQueryConsole(fixture.profile);
+    fixture.land(id, sql, resultSet());
+    return { ...fixture, id };
+  };
+
+  it("sin filas no hay sobre que trabajar", async () => {
+    const { data, signal, profile } = setup();
+    await expect(data.mark(createQueryConsole(profile), "edad > 30", "mayores", signal)).rejects.toMatchObject({ code: "not_a_grid" });
+  });
+
+  it("se afina en su lugar, y la sentencia cambia con el y vuelve con el primer paso", async () => {
+    const { data, id, show, labels, written, activate } = consoleWith();
+    activate(id);
+    const mayores = `${SQL} WHERE edad > 30`;
+    expect(await show(mayores, "mayores")).toEqual({ tabId: id, step: 1 });
+    expect(labels(id)).toEqual(["usuarios", "mayores"]);
+    await data.goTo(id, 0);
+    expect(written).toEqual([[id, SQL, mayores], [id, mayores, SQL]]);
+    expect(labels(id)).toHaveLength(2);
+  });
+
+  it("propone sobre sus filas; otra consulta del usuario empieza de cero", async () => {
+    const { data, id, signal, pending, show, land } = consoleWith();
+    await show(`${SQL} WHERE edad > 30`, "mayores", id);
+    await data.propose(id, "claude", { where: "edad > 30", set: [{ column: "nombre", value: "X" }] }, signal);
+    expect([pending(id).updates.size, data.proposed(id)]).toEqual([2, "claude"]);
+    clearResultPendingEdits(id);
+    land(id, "SELECT * FROM otra", resultSet());
+    expect(data.of(id).steps).toEqual([]);
+  });
+
+  it("al fijarlo, sus pasos van con el", async () => {
+    const { data, id, show, labels } = consoleWith();
+    await show(`${SQL} WHERE edad > 30`, "mayores", id);
+    const key = `${id}#pin1`;
+    data.renamed(id, key);
+    moveExecutionState(id, key);
+    expect([labels(id), labels(key)]).toEqual([[], ["usuarios", "mayores"]]);
+  });
+});
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 

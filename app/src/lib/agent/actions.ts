@@ -41,7 +41,14 @@ export interface AgentWorkspace {
   // El dibujo de los graficos, que se descarga la primera vez.
   loadCharts(): Promise<unknown>;
   // Las filas de las grillas: pasos, resaltado y cambios propuestos.
-  data?: LiveData & { selectedRows(key: string): number[]; pending(key: string): number; control(key: string, action: string, column?: string): Promise<string | null> };
+  data?: LiveData & {
+    // La grilla que el usuario tiene delante, y el nombre de cualquiera.
+    inSight(): string | null;
+    nameOf(key: string): string;
+    selectedRows(key: string): number[];
+    pending(key: string): number;
+    control(key: string, action: string, column?: string): Promise<string | null>;
+  };
   // Manejar la aplicacion. Sin ella (pruebas de otras acciones) no hay vista
   // que contar.
   app?: AppWindow;
