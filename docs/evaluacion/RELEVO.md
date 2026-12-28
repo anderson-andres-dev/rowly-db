@@ -8,12 +8,12 @@ Escrito el 2026-12-28 para continuar desde otra PC.
 
 | Qué | Dónde | Estado al escribir |
 |---|---|---|
-| Tres fallos bloqueantes corregidos | PR #170, rama `fix/bloqueantes-evaluacion` | Abierto, sin fusionar. CI en curso sin fallos |
+| Tres fallos bloqueantes corregidos | PR #170, rama `fix/bloqueantes-evaluacion` | Abierto, sin fusionar. CI con fallos de infraestructura, relanzado (ver abajo) |
 | Base de desarrollo | PR #171, rama `chore/dev-db` | Abierto. CI falló por descargas (ver abajo) |
 | Panel del agente | Issue #172, rama `docs/mockup-panel-agente` | Maqueta propuesta, sin aprobar ni implementar |
 | Informe y arnés | esta carpeta, rama `docs/relevo-evaluacion` | PR de documentos hacia `develop` |
 
-Los fallos de CI de #171 eran `error from registry: Data limit exceeded` (public.ecr.aws) y un `503` al descargar Sakila/Pagila. Si siguen en rojo, relanza solo los fallidos: `gh run rerun <id> --failed`.
+Los fallos de CI vistos en #170 y #171 eran ajenos al código: `error from registry: Data limit exceeded` (public.ecr.aws), un `503` al descargar Sakila/Pagila y GitHub sin asignar máquina macOS. Si siguen en rojo, lee el registro para confirmar la causa y relanza solo los fallidos: `gh run rerun <id> --failed`.
 
 ## Qué verificar
 
