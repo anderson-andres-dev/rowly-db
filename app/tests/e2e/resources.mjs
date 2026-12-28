@@ -492,7 +492,6 @@ const terminalShown = `!!document.querySelector(".terminal-view:not(.hidden)")`;
 // no como una pestaña dentro de ResultPane.  Los selectores se anclan al
 // dock para no confundir las pestañas de las consolas con las sesiones.
 const sessionCount = `document.querySelectorAll(".terminal-dock .session").length`;
-const terminalTab = `document.querySelector(".terminal-dock .terminal-strip")`;
 
 // Ctrl+T, como lo recibe el despachador de atajos.
 const toggleTerminal = (page) => press(page, { key: "t", code: "KeyT", ctrl: true }, "body");
@@ -643,11 +642,11 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   if (!alive(second)) throw new Error("cerrar la primera sesion cerro la segunda");
   if (!(await page.evaluate(`${terminalText}.includes("RWB${second}")`))) throw new Error("no quedo a la vista la sesion que sigue");
 
-  // La ultima: la pestaña Terminal queda; + abre otra.
+  // La ultima: vuelven los datos; abrirla de nuevo trae otra sesion.
   await closeSession(page, 0, 0);
   await reaped([second]);
-  if (!(await page.evaluate(`!!${terminalTab}`))) throw new Error("cerrar la ultima sesion quito la pestaña Terminal");
-  await addSession(page, 1);
+  await waitFor(page, "los datos tras cerrar la ultima", `!${terminalShown} && ${gridText}.includes("tres")`);
+  await openTerminal(page);
   console.log(`        sin consola, cambio de consola, Ctrl+T ida y vuelta, + y x por sesion; panel ${region}, terminal ${view}`);
 });
 
