@@ -2,8 +2,9 @@ import type { AgentKind, AgentState } from "$lib/agent/bridge";
 
 // Lo que corre una sesion de la terminal.
 export type SessionTask =
-  // El shell del usuario. `typed`: lo que se le deja escrito, sin ejecutarlo.
-  | { kind: "shell"; typed?: string }
+  // El shell del usuario, o el que eligio. `typed`: lo que se le deja escrito,
+  // sin ejecutarlo.
+  | { kind: "shell"; shell?: string; typed?: string }
   // El cliente del motor, conectado a la base (#107).
   | { kind: "database" }
   // El CLI de un agente, unido a esta ventana.

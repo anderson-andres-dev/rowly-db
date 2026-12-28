@@ -1,23 +1,26 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { Plus } from "@lucide/svelte";
+  import { Database, Plus, SquareTerminal } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import { t } from "$lib/i18n";
+  import type { SessionTask } from "$lib/agent/tasks";
+  import { terminalShells } from "$lib/terminal";
   import { shortcuts } from "$lib/stores/shortcuts";
   import { tooltip } from "$lib/tooltip";
 
   // El + tras la ultima pestaña de abajo: un shell o el cliente de la base.
-  let { onnew }: { onnew: (kind: "shell" | "database") => void } = $props();
+  let { onnew }: { onnew: (task: SessionTask) => void } = $props();
 
   let button: HTMLButtonElement;
-  let menu = $state<{ x: number; y: number } | null>(null);
+  let menu = $state<{ x: number; y: number; shells: string[] } | null>(null);
   const keysOf = (id: string) => $shortcuts.find((item) => item.id === id)?.keys;
 
   async function toggle() {
     const box = button.getBoundingClientRect();
+    const shells = await terminalShells();
     // El pointerdown del menu abierto ya lo cerro.
     await tick();
-    menu = { x: box.left, y: box.bottom + 4 };
+    menu = { x: box.left, y: box.bottom + 4, shells };
   }
 </script>
 
@@ -29,8 +32,15 @@
     x={menu.x}
     y={menu.y}
     items={[
-      { label: $t("workspace.terminal.title"), shortcut: keysOf("new-terminal-session"), action: () => onnew("shell") },
-      { label: $t("workspace.terminal.database"), shortcut: keysOf("new-database-terminal"), action: () => onnew("database") },
+      { label: $t("workspace.terminal.database"), icon: Database, shortcut: keysOf("new-database-terminal"), action: () => onnew({ kind: "database" }) },
+      // El primero es el del usuario: el que abre el atajo.
+      ...(menu.shells.length > 0 ? menu.shells : [undefined]).map((shell, index) => ({
+        label: shell ?? $t("workspace.terminal.title"),
+        icon: SquareTerminal,
+        separatorBefore: index === 0,
+        shortcut: index === 0 ? keysOf("new-terminal-session") : undefined,
+        action: () => onnew(index === 0 ? { kind: "shell" } : { kind: "shell", shell }),
+      })),
     ]}
     onclose={() => {
       menu = null;

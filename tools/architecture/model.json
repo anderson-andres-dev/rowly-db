@@ -1636,6 +1636,7 @@
           ]
         },
         "entry": [
+          "app/src/lib/components/AllTabsButton.svelte",
           "app/src/lib/components/Button.svelte",
           "app/src/lib/components/Checkbox.svelte",
           "app/src/lib/components/ColorPicker.svelte",

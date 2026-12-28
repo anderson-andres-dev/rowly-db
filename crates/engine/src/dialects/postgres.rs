@@ -42,6 +42,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
             &["-d", "{database}"],
         ],
         password_env: "PGPASSWORD",
+        ask_password: &[],
     },
 };
 

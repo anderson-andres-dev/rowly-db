@@ -8,6 +8,7 @@
   import type { SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
+  import AllTabsButton from "$lib/components/AllTabsButton.svelte";
   import { tabScroll } from "$lib/tabScroll";
   import {
     Copy,
@@ -1084,6 +1085,7 @@
       {/each}{/if}
       {@render terminals?.tabs()}
       </div>
+      <AllTabsButton />
       </div>
       {/if}
       {@render terminals?.add()}

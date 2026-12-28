@@ -229,7 +229,7 @@
       } else {
         const client = task.kind === "database" ? await databaseClientTarget(profileId) : null;
         const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
-        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null });
+        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null, shell: task.kind === "shell" ? task.shell : null });
       }
     } catch (error) {
       onerror(backendText(error));

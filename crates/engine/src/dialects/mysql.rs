@@ -29,6 +29,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         programs: &["mysql"],
         args: CLI_ARGS,
         password_env: "MYSQL_PWD",
+        ask_password: &["-p"],
     },
 };
 

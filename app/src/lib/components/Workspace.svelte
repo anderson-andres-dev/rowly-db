@@ -31,6 +31,7 @@
   import { createAgentWorkspace } from "$lib/agent/workspace";
   import Loader from "$lib/components/Loader.svelte";
   import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
+  import AllTabsButton from "$lib/components/AllTabsButton.svelte";
   import StripTab from "$lib/components/StripTab.svelte";
   import { TERMINAL_KEY, type TerminalTab } from "$lib/terminal";
   import { agentActivity, AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, sideFor } from "$lib/stores/agentPanel";
@@ -1917,6 +1918,7 @@
               </div>
             {/each}
           </div>
+          <AllTabsButton />
           <button
             type="button"
             class="new-console"
@@ -2233,7 +2235,7 @@
         {/each}
       {/snippet}
       {#snippet terminalAdd()}
-        <NewTerminalButton onnew={(kind) => openSession({ kind })} />
+        <NewTerminalButton onnew={openSession} />
       {/snippet}
       {#snippet resultLead()}
         <StripTab kind="output" label={$t("results.tab.output")} onselect={() => leaveTerminalTo(OUTPUT_TAB)} />

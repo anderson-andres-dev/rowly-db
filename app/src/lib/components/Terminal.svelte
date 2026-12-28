@@ -10,6 +10,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import TerminalSession from "$lib/components/TerminalSession.svelte";
   import MosaicArea from "$lib/components/MosaicArea.svelte";
+  import AllTabsButton from "$lib/components/AllTabsButton.svelte";
   import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
@@ -38,7 +39,8 @@
     onsessions: (sessions: TerminalTab[]) => void;
   } = $props();
 
-  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; since?: number; task: SessionTask };
+  // `named`: el usuario le puso nombre.
+  type Session = { key: string; label: string; named?: boolean; info: TerminalInfo | null; closing?: boolean; since?: number; task: SessionTask };
   let sessions = $state<Session[]>([]);
   let layout = $state<TabGroups>(emptyGroups("t0"));
   let root: HTMLDivElement;
@@ -49,7 +51,6 @@
   let renameValue = $state("");
   let renameInput = $state<HTMLInputElement>();
   let pickerOpen = $state(false);
-  let opened = 0;
   let nextKey = 1;
   let nextGroup = 1;
   const open = $derived(sessions.filter((session) => !session.closing));
@@ -101,10 +102,24 @@
     return mosaic?.tileElement(next) ?? null;
   }
 
+  // «bash», «bash (2)»...
+  function numbered(name: string): string {
+    const taken = new Set(open.map((session) => session.label));
+    if (!taken.has(name)) return name;
+    for (let number = 2; ; number++) if (!taken.has(`${name} (${number})`)) return `${name} (${number})`;
+  }
+
+  function started(session: Session, info: TerminalInfo) {
+    session.info = info;
+    session.since = Date.now();
+    // Cual es el shell del usuario se sabe al abrirlo.
+    if (session.task.kind !== "shell" || session.task.shell || session.named || !info.shell) return;
+    session.label = "";
+    session.label = numbered(info.shell);
+  }
+
   function add(group = layout.focus, task: SessionTask = { kind: "shell" }): string {
-    opened = open.length === 0 ? 1 : opened + 1;
-    const name = $t(task.kind === "database" ? "workspace.terminal.database" : "workspace.terminal.title");
-    const label = open.some((s) => s.label === name) ? `${name} ${opened}` : name;
+    const label = numbered(task.kind === "database" ? $t("workspace.terminal.database") : ((task.kind === "shell" && task.shell) || $t("workspace.terminal.title")));
     const key = String(nextKey++);
     sessions = [...sessions, { key, label, info: null, task }];
     arrange({ ...layout, focus: group, member: { ...layout.member, [key]: group }, selected: { ...layout.selected, [group]: key } });
@@ -164,7 +179,9 @@
   function finishRename(save: boolean) {
     const session = sessions.find(s => s.key === renaming);
     renaming = null;
-    if (save && session && renameValue.trim()) session.label = renameValue.trim();
+    if (!save || !session || !renameValue.trim() || renameValue.trim() === session.label) return;
+    session.label = renameValue.trim();
+    session.named = true;
   }
 
   let pendingDrag: { key: string; from: string } | null = null;
@@ -281,7 +298,8 @@
               </div>
             {/each}
           </div>
-          <NewTerminalButton onnew={(kind) => add(group, { kind })} />
+          <AllTabsButton />
+          <NewTerminalButton onnew={(task) => add(group, task)} />
           {#if !lead}
             <button type="button" class="ui-icon-button hide" aria-label={$t("workspace.terminal.hide")}
               use:tooltip={{ label: $t("workspace.terminal.hide"), shortcut: backKeys }} onclick={onback}>
@@ -305,7 +323,7 @@
       <TerminalSession bind:this={views[session.key]}
         visible={visible && !session.closing && layout.selected[layout.member[session.key]] === session.key}
         focused={visible && active === session.key} {profileId} task={session.task}
-        oninfo={(info) => { session.info = info; session.since = Date.now(); }} onexit={(code) => ended(session, code)} {onerror} />
+        oninfo={(info) => started(session, info)} onexit={(code) => ended(session, code)} {onerror} />
     </div>
   {/each}
 </div>

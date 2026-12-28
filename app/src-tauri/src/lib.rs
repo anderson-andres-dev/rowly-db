@@ -119,6 +119,7 @@ pub fn run() {
             support::remove_support_package,
             support::set_support_line_enabled,
             terminal::create_terminal,
+            terminal::terminal_shells,
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::ack_terminal,

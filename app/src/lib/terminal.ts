@@ -46,12 +46,16 @@ export function createTerminal(
   rows: number,
   cwd: string | null,
   callbacks: TerminalCallbacks,
-  program: { client: ClientTarget | null; login: string | null } = { client: null, login: null },
+  program: { client?: ClientTarget | null; login?: string | null; shell?: string | null } = {},
 ): Promise<TerminalInfo> {
   const output = new Channel<ArrayBuffer>((bytes) => callbacks.output(new Uint8Array(bytes)));
   const exit = new Channel<number | null>((code) => callbacks.exit(code));
   return invoke<TerminalInfo>("create_terminal", { cols, rows, start: { cwd, ...program }, output, exit });
 }
+
+// Los shells instalados, con el del usuario primero. Se preguntan una vez.
+let shells: Promise<string[]> | null = null;
+export const terminalShells = () => (shells ??= invoke<string[]>("terminal_shells").catch(() => []));
 
 // Lo que produce xterm, tal cual. `binary`: lo de `onBinary`, un byte por
 // carácter.

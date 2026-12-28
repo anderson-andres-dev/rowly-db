@@ -100,6 +100,7 @@ const OWNERS: Record<string, string> = {
   remove_support_package: "lib/stores/supportPackages.ts",
   rename_sql_file: "lib/sqlFiles.ts",
   resize_terminal: "lib/terminal.ts",
+  terminal_shells: "lib/terminal.ts",
   restart_app: "lib/stores/updates.ts",
   result_edit_info: "lib/results/resultEditing.ts",
   revoke_agent_rows: "lib/agent/bridge.ts",
