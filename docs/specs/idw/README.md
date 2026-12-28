@@ -40,7 +40,7 @@ Para implementar: [IMPLEMENTAR.md](IMPLEMENTAR.md).
 12. [Fases](12-fases.md).
 13. [Riesgos y preguntas abiertas](13-riesgos-y-preguntas-abiertas.md).
 14. [Interfaz y flujo](14-interfaz-y-flujo.md), con [maqueta navegable](mockups/index.html).
-15. [Área de trabajo y panel del agente](15-area-de-trabajo-y-agente.md), diseño en iteración con [maqueta interactiva](mockups/agente-panel/index.html).
+15. [Área de trabajo y panel del agente](15-area-de-trabajo-y-agente.md), implementado y pendiente de aceptación, con [maqueta interactiva](mockups/agente-panel/index.html).
 
 Cada spec temático contiene propósito, alcance, contrato, diseño, casos de error, pruebas, impacto previsto en el repositorio y enlaces a los temas vecinos.
 

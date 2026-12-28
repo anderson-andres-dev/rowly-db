@@ -2,7 +2,7 @@
 
 ## Encargo
 
-Implementar en la app real de Rowly DB (Tauri 2 y Svelte) el diseño aprobado, en apariencia y en funcionamiento. Lo implementado hasta ahora se considera **visualmente inaceptable** por el usuario: la prioridad es el acabado, no la cantidad de funciones.
+Implementar en la app real de Rowly DB (Tauri 2 y Svelte) el diseño aprobado, en apariencia y en funcionamiento. La prioridad del usuario es el acabado, no la cantidad de funciones.
 
 Palabras del usuario: «haz que la aplicación luzca así, luzca y funcione así». El resultado puede variar respecto de la maqueta solo para mejorar. Lo que la maqueta no cubre (por ejemplo, dos cuadrículas enfrentadas) se diseña con el mismo lenguaje. Ante un conflicto se decide por la mejor opción; si no es claro, se pregunta de forma breve y específica.
 
@@ -19,49 +19,32 @@ Responder en español, con «tú».
 | `AGENTS.md` | Mapa del repositorio. Empezar cada cambio con `start` de `rowly-orient`. |
 | Captura oficial de DataGrip | `https://resources.jetbrains.com/help/img/idea/2026.3/db_ui_main_elements_dark.png`. Descargarla y mirarla. |
 
-## Correcciones pendientes, en este orden
-
-### 1. Colores
-
-El usuario había ordenado: «El tono déjalo como está actual, el modo oscuro está perfecto así, no lo toques». La implementación lo cambió y el usuario lo reclamó. Restaurar los tonos de `5bdf63c` (comparar con `git diff 5bdf63c -- app/src`):
-
-| Elemento | Original | Cambio a revisar |
-|---|---|---|
-| Barra de título | `var(--topbar-background)` | `var(--frame)` |
-| `.shell` y `.main` | `var(--surface)` | `var(--frame)` |
-| Huecos del mosaico | línea `var(--border)` | `var(--frame)` |
-| Barra de resultados y pie | `var(--surface)` | `var(--surface-content)` |
-| Botón primario (toda la app) | `var(--accent)` | `var(--action-primary)` |
-
-`--frame` es un token nuevo (7 % de texto sobre `--surface`) que aclara el marco. El botón verde oscuro `#1D6E65` sí está en la especificación, porque el usuario rechazó el texto negro sobre turquesa. Verificar con el usuario antes de dejarlo global.
-
-### 2. Cortes en las uniones
-
-El usuario envió dos recortes de las esquinas superiores de las tarjetas. Causa probable, sin verificar: `.topbar::before` en `app/src/routes/+layout.svelte` pinta el degradado del color de la conexión solo dentro de la barra, y termina en una línea horizontal dura donde empiezan las tarjetas y los huecos. En DataGrip el degradado se desvanece de forma continua sobre el marco, sin borde. «Esta es para todos»: revisar **todas** las esquinas y uniones (explorador, editor, panel inferior, mosaicos, terminal, ventana), con capturas ampliadas y con una conexión que tenga color asignado.
-
-### 3. Diseño general
-
-El usuario pidió copiar prácticamente el diseño de DataGrip (islas redondeadas, marco continuo, pestañas en píldora dentro de cada isla). La primera versión con pestañas en la barra de título se rechazó por fea y se eliminó, aunque en la maqueta le gustaba. Comparar lado a lado con la captura de DataGrip: espaciado, altura de cabeceras, radios, grosor de líneas, peso tipográfico y estados.
-
 ## Estado del código
 
-Rama `feat/area-de-trabajo`, sin push. Base de la comparación: `5bdf63c`.
+Rama `feat/area-de-trabajo`, sin push. La especificación 15 está implementada:
 
-Hecho, pendiente de pulido:
+| Área | Commit |
+|---|---|
+| Marco continuo, fila inferior única y panel del agente | `26e5910` |
+| Menús de columna y de celda, «Copiar como» y búsqueda en la barra | `4731a41` |
+| Revisión sobre la cuadrícula y diálogo de aplicar | `a109fce` |
+| Uso del plan, aviso de cambios y próximos agentes | `f98fe6f` |
+| Filtro y orden escritos en la sentencia, y agente sobre resultados | `9ebc73e` |
+| Elección del shell y lista de pestañas | `5657270` |
+| Tablas en la fila inferior, menú y ficha del explorador | `4bc83dc` |
 
-- Tarjetas redondeadas con 6 px de separación (`--frame-gap`, `--card-radius` en `tokens.css`).
-- Pestañas en píldora (`styles/tabs.css`). Se eliminó `TabOutline.svelte`, el estilo de carpeta.
-- Editor dividido: cada parte es una tarjeta (`MosaicArea.svelte`).
-- Barra de la cuadrícula con agregar, quitar, buscar, copiar y `···` con fijado persistente (`ResultActions.svelte`, `stores/gridSettings.ts`).
-- Pie con cambios pendientes, deshacer, rehacer y «Revisar».
-- Iconos por tipo de columna y números a la derecha (`results/columnKind.ts`).
+Los tonos originales de la aplicación se conservan. El degradado de la conexión continúa sobre el marco, sin borde bajo la barra de título.
 
-Falta:
+Pendiente:
 
-1. Menús de columna y de celda, tooltips y búsqueda dentro de la barra.
-2. Revisión de cambios sobre la misma cuadrícula y modal de confirmación. «Revisar» abre todavía la pantalla anterior.
-3. Uso del agente en su panel. El panel (derecha, abajo o izquierda), el botón bot, las fichas y la fila inferior única ya están hechos, igual que los colores, los cortes y las tarjetas.
-4. Agente sobre resultados de consultas, reescritura de `WHERE` y `ORDER BY` con «Restablecer», terminales bash, zsh y fish.
+1. Aceptación del usuario.
+2. Pruebas de extremo a extremo.
+3. Permiso de los logos de los agentes.
+
+Limitaciones:
+
+- Las tablas ya no entran en los grupos del editor. Se dividen en el panel inferior.
+- Los clientes de MySQL y MariaDB preguntan la contraseña cuando no hay una guardada, aunque la cuenta no tenga.
 
 ## Decisiones cerradas
 
@@ -73,7 +56,7 @@ Falta:
 
 ## Verificación
 
-- `cd app && npm run check` y `npx vitest run`: sin errores (1673 pruebas, 1 omitida). Tras esa corrida de `vitest` solo hubo dos ajustes de estilo antes de `3c7b1f7`. `largeDocuments.test.ts` tiene una prueba de tiempo intermitente. Las pruebas de extremo a extremo no se han ejecutado.
+- `cd app && npm run check` y `npx vitest run`: sin errores (1691 pruebas, 1 omitida). `khipu-desktop --lib` pasa 142 pruebas y `khipu-engine --lib`, 126. `largeDocuments.test.ts` tiene una prueba de tiempo intermitente. Las pruebas de extremo a extremo no se han ejecutado.
 - `node tools/orient/features.mjs --check`, `node tools/inventory/tests.mjs --check`, `node tools/architecture/graph.mjs --check`.
 - La app de desarrollo del usuario (`npm run tauri dev`, sin variables `CLAUDE*`) usa datos reales, incluida una conexión de producción. No enviarle teclas ni acciones.
 - Para capturas se usa una segunda instancia aislada: `target/debug/khipu-desktop` con `env -i`, `HOME` y `XDG_*` propios, `GDK_BACKEND=x11`, `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9477`, `xvfb-run` y `dbus-run-session` con un bus sin servicios. Se maneja con `app/tests/e2e/inspector.mjs` y se captura con `import -window root`. Base de ejemplo: `tools/test-dbs/up.sh mysql` (`rowly`/`rowly`, puerto 33306, `sakila`).

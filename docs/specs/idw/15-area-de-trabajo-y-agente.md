@@ -1,6 +1,6 @@
 # Área de trabajo y panel del agente
 
-**Estado:** diseño en iteración, sin implementar. **Fecha:** 2026-12-28.
+**Estado:** implementado en la rama `feat/area-de-trabajo`, pendiente de aceptación. **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/agente-panel/index.html).
 
@@ -10,7 +10,7 @@ El usuario trabaja con el agente sobre lo que tiene en pantalla, incluido el res
 
 La maqueta define la intención. En la aplicación se usan los componentes y tokens reales, por lo que habrá diferencias de detalle; la disposición, la jerarquía y el comportamiento aquí descritos se conservan.
 
-Al implementarse, este documento sustituye en [Interfaz y flujo](14-interfaz-y-flujo.md) el lugar de los resultados del agente y de la terminal.
+Este documento sustituye en [Interfaz y flujo](14-interfaz-y-flujo.md) el lugar de los resultados del agente y de la terminal.
 
 ## Disposición
 
@@ -42,8 +42,7 @@ La tabla ocupa todo el ancho. La cabecera va sobre un tono propio, con un icono 
 
 El menú de columna tiene cabecera con nombre y tipo, dos botones de orden con rótulos según el tipo y, hasta ocho valores distintos, la lista de filtro con el número de filas de cada uno y una barra proporcional. Los tooltips de la cuadrícula muestran el tipo de la columna, la condición del filtro o el valor anterior, el nuevo y el autor de un cambio pendiente. El menú de celda encabeza con la columna y el valor.
 
-Pendiente de decidir: los conteos requieren una consulta adicional en una tabla paginada.
-
+Los conteos corresponden a las filas cargadas en la página.
 
 El pie es fijo y no tapa datos: a la izquierda la selección, al centro la paginación (primera, anterior, rango, filas por página, siguiente, última) y a la derecha los cambios pendientes con deshacer, rehacer y «Revisar».
 
@@ -73,7 +72,7 @@ Las ediciones, filas nuevas y eliminaciones, del usuario o del agente, se acumul
 4. Si el usuario edita a mano la sentencia, el original se descarta.
 5. El agente conoce el restablecimiento o la aplicación de cambios en el siguiente mensaje del usuario, porque la aplicación no escribe en la conversación del CLI.
 
-Pendiente de decidir: en consultas con `JOIN` o subconsultas se propone filtrar la cuadrícula sin reescribir el texto, y que la consulta la reescriba el agente a pedido.
+La sentencia se reescribe (`rewrite_select`, en `crates/engine/src/rewrite.rs`) solo si es un `SELECT` de una tabla, sin agrupar ni limitar. En los demás casos, y en consultas con parámetros, se filtra la cuadrícula y el texto no cambia. En columnas de texto, la igualdad escrita sigue la intercalación de la base.
 
 ## Panel del agente
 
@@ -98,8 +97,6 @@ No se añaden textos que expliquen lo evidente; la interfaz comunica con estados
 3. Los cambios de datos quedan en borrador y los aplica el usuario.
 4. Ante dos destinos posibles, el agente pregunta.
 
-Estado actual del código: `hasOwnGrid` (`app/src/lib/stores/queryConsoles.ts`) limita estas acciones a pestañas de tabla y de datos. `gridTab` (`app/src/lib/data/liveData.ts`) responde `not_a_grid` ante el resultado de una consola, y `rowsOf` (`app/src/lib/agent/context.ts`) no lo incluye en el contexto. Es la parte de mayor tamaño del cambio.
-
 ## Explorador
 
 - Superficie propia, con las acciones actuales en la cabecera: abrir, expandir o contraer, actualizar y ocultar.
@@ -115,7 +112,7 @@ En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un 
 
 ## Funciones nuevas
 
-La maqueta simula sus datos y respuestas. Las siguientes funciones no son solo estilo:
+La maqueta simula sus datos y respuestas. Las siguientes funciones, ya implementadas, no son solo estilo:
 
 - El agente sobre el resultado de una consulta.
 - Fila única de resultados y terminales, y pestañas de consola dentro de la tarjeta del editor.
@@ -124,7 +121,7 @@ La maqueta simula sus datos y respuestas. Las siguientes funciones no son solo e
 - Revisión sobre la cuadrícula y diálogo de confirmación.
 - Reescritura y restablecimiento de la sentencia.
 - Menú contextual y ficha de las tablas.
-- Elegir `bash`, `zsh` o `fish`: hoy solo se abre la terminal del sistema y se requiere un cambio en el backend.
+- Elección del shell de una terminal nueva entre los instalados.
 - Uso del plan y estado del agente en la cabecera.
 
 ## Integración con Claude Code y Codex
@@ -156,11 +153,9 @@ Verificado el 2026-12-28 en documentación oficial; puede cambiar y no constituy
 | Trabajo sobre lo visible | `src/lib/agent/context.ts`, `src/lib/data/liveData.ts`, `src-tauri/src/services/agent_tools.rs` |
 | Uso y estado del agente | `src-tauri/src/services/agent_launch.rs` |
 
-La numeración de la primera terminal de base de datos, que hoy aparece como «Base de datos (2)», se corrige junto con la fila inferior.
-
 ## Pendiente
 
 - Cambios adicionales de diseño que pida el usuario.
 - Permiso de los logos o sustitución por un icono neutro.
-- Revisión de la maqueta en tema claro y con textos en alemán.
+- Pruebas de extremo a extremo sobre la nueva disposición.
 - Ajuste por uso real de los tiempos de aparición de tooltips y fichas.
