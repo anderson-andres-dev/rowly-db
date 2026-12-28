@@ -32,7 +32,7 @@
   import { onMount, onDestroy, untrack } from "svelte";
   import { get } from "svelte/store";
   import { basicSetup, EditorView } from "codemirror";
-  import { selectAll } from "@codemirror/commands";
+  import { redo, selectAll, undo } from "@codemirror/commands";
   import { scrollPastEnd } from "@codemirror/view";
   import { EditorSelection } from "@codemirror/state";
   import { editorPalette, effectiveScheme } from "$lib/theming/theme";
@@ -202,6 +202,8 @@
   }
 
   const unregisterCommands = registerCommands("editor", {
+    undo: whenFocused(undo),
+    redo: whenFocused(redo),
     "select-all": whenFocused(selectAll),
     "format-sql": whenFocused(formatCurrentSql),
     "execute-query": whenFocused(executeCurrentSql),

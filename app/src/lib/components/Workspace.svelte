@@ -926,7 +926,6 @@
       "open-sql-file": whenIdle(() => {
         void files.open();
       }),
-      "cancel-query": whenIdle(() => !!activeConsole && cancelExecution(activeConsole.id)),
       "query-history": whenIdle(() => {
         if (!activeConsole || !isSqlConsole(activeConsole)) return false;
         if (historyOpen) closeHistory(true);
@@ -1006,6 +1005,13 @@
   let resultPane = $state<ReturnType<typeof ResultPane>>();
   let editorPane = $state<HTMLElement>();
   let resultRegion = $state<HTMLElement>();
+
+  // Solo mientras algo corre: asi Esc sigue su camino y el menu lo apaga.
+  $effect(() => {
+    const id = activeConsole?.id;
+    if (!id || !executionForConsole($queryConsoles, id).isExecuting) return;
+    return registerCommand("cancel-query", "global", () => $pendingClose === null && cancelExecution(id));
+  });
 
   $effect(() => {
     const cleanupEditor = registerCommand("find", "editor", () => {

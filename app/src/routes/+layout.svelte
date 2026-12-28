@@ -49,7 +49,7 @@
   import { initThemeEffects } from "$lib/theming/theme";
   import { initLocaleEffects, t } from "$lib/i18n";
   import { checkOnStartup, newerRelease } from "$lib/stores/updates";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { exitRequest, requestExit } from "$lib/stores/resultEdits";
   import { fade } from "svelte/transition";
@@ -67,6 +67,9 @@
   import { setLucideProps } from "@lucide/svelte";
   import { ICON_STROKE } from "$lib/iconStroke";
   import RowlyMark from "$lib/components/RowlyMark.svelte";
+  import AppMenu from "$lib/components/AppMenu.svelte";
+  import { openNewWindow } from "$lib/connectionWindow";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
@@ -183,6 +186,26 @@
     }
   }
   const appWindow = getCurrentWindow();
+  const ISSUES_URL = "https://github.com/anderson-andres-dev/rowly-db/issues";
+  let menuOpen = $state(false);
+
+  // Cada ventana pasa por su propio aviso de cambios sin aplicar; esta, al
+  // final, para que las demas alcancen a recibir el pedido.
+  async function quit() {
+    const windows = await getAllWindows();
+    for (const other of windows) if (other.label !== appWindow.label) await other.close();
+    await appWindow.close();
+  }
+
+  // Lo que solo aplica con una conexion abierta: sin ella, el menu lo apaga.
+  $effect(() => {
+    if (!$connection.connected || $connection.connecting) return;
+    return registerCommands("global", {
+      "toggle-sidebar": toggleSidebar,
+      "open-sql-folder": () => void handleOpenFolder(),
+      "close-connection": reset,
+    });
+  });
 
   // Pasa por aqui todo cierre: el boton de la app y el del sistema. Lo que se
   // guarda con retraso (consolas, textos grandes, historial) sale antes, sin
@@ -371,7 +394,7 @@
     if (getCurrentWindow().label === "main") void checkOnStartup();
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
-    const shortcutsBlocked = () => $settingsPanel.open || !!document.querySelector("dialog[open]");
+    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || !!document.querySelector("dialog[open]");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
@@ -380,9 +403,12 @@
     cleanupFocusZones = installFocusZones(shortcutsBlocked);
     cleanupKeybindings = installKeybindings(shortcutsBlocked);
     const cleanupSidebarCommands = registerCommands("global", {
-      "toggle-sidebar": toggleSidebar,
       "shortcut-sheet": toggleShortcutSheet,
       "open-settings": () => openSettings("general"),
+      "open-updates": () => openSettings("updates"),
+      "new-window": () => void openNewWindow().catch(notifyError),
+      "report-problem": () => void openUrl(ISSUES_URL).catch(notifyError),
+      quit: () => void quit().catch(notifyError),
     });
     const cleanupExplorerFind = registerCommands("explorer", { find: findInSidebar });
     const cleanupFilesFind = registerCommands("files", { find: findInSidebar });
@@ -437,12 +463,13 @@
     <!-- En la pantalla de conexiones, el logo y el degradado toman el acento
          del tema elegido; con una conexion abierta, el color de la
          conexion. -->
-    {#if !$connection.connected}
-      <span class="topbar-brand">
-        <RowlyMark size="1.5rem" mono />
+    <span class="topbar-brand">
+      <RowlyMark size="1.5rem" mono />
+      {#if !$connection.connected}
         <span class="wordmark">Rowly<span class="wordmark-db">DB</span></span>
-      </span>
-    {/if}
+      {/if}
+    </span>
+    <AppMenu bind:open={menuOpen} />
     {#if $connection.connected}
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
@@ -782,6 +809,7 @@
 
   .connection-nav {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: var(--space-1);
   }

@@ -1,6 +1,6 @@
 # Espacios de trabajo
 
-**Estado:** propuesta, pendiente de aprobación. **Fecha:** 2026-12-28.
+**Estado:** aprobado el 2026-12-28. Implementado el menú de la aplicación; pendientes las fases 1 a 4. **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/espacio-de-trabajo/index.html), con datos de ejemplo.
 
@@ -66,7 +66,7 @@ El selector situado junto a «Ejecutar» muestra la conexión y permite cambiarl
 
 ### Sesión SQL
 
-Todas las consolas de una ventana comparten hoy una sesión (`crates/driver-core/src/console.rs`): un `BEGIN` o una tabla temporal de una afecta a las otras. Se propone una sesión por consola, abierta en la primera ejecución. Es un cambio observable para quien reparte una transacción entre dos consolas, por lo que debe constar en las notas de la versión.
+Todas las consolas de una ventana comparten hoy una sesión (`crates/driver-core/src/console.rs`): un `BEGIN` o una tabla temporal de una afecta a las otras. Pasa a haber una sesión por consola, abierta en la primera ejecución. Es un cambio observable para quien reparte una transacción entre dos consolas, por lo que debe constar en las notas de la versión.
 
 ## Archivos
 
@@ -76,17 +76,21 @@ Rowly DB no escribe en la carpeta archivos propios. El espacio no contiene contr
 
 ## Menú de la aplicación
 
-El menú se integra en la barra de título existente, seguido del nombre del espacio, que abre los demás. Cabe completo a 900 px en español; si una traducción no cabe, se pliega en un solo botón.
+El menú se integra en la barra de título existente, seguido del nombre del espacio, que abre los demás. Cabe completo a 900 px; en alemán, la traducción medida, queda espacio libre.
 
 | Menú | Contenido |
 |---|---|
-| Archivo | Nueva consola, Nueva conexión, Nuevo espacio, Nueva ventana, Abrir archivo, Abrir carpeta, Abrir reciente, Guardar, Guardar como, Ajustes, Cerrar espacio, Salir |
+| Archivo | Nueva consola, Nueva conexión, Nueva ventana, Abrir archivo, Abrir carpeta, Guardar, Guardar como, Cambiar de conexión, Cerrar conexión, Ajustes, Salir |
 | Editar | Deshacer, Rehacer, Buscar, Reemplazar, Dar formato |
 | Ver | Explorador, Terminal, Agente, Historial, Dividir editor |
-| Ejecutar | Sentencia, Todo el archivo, Cancelar, Conexión de la consola |
-| Ayuda | Atajos de teclado, Novedades, Buscar actualizaciones, Informar de un problema, Acerca de Rowly DB |
+| Ejecutar | Sentencia, Todo el archivo, Cancelar |
+| Ayuda | Atajos de teclado, Novedades y actualizaciones, Informar de un problema |
 
-Cada entrada invoca un comando de `app/src/lib/workspace/commands.ts` y muestra su atajo vigente, incluido el personalizado. El menú no implementa acciones propias. Con el teclado se recorre con flechas, Entrar y Escape; al cerrarse, el foco vuelve a su origen.
+Cada entrada invoca un comando de `app/src/lib/workspace/commands.ts` y muestra su atajo vigente, incluido el personalizado. El menú no implementa acciones propias; su contenido está en `app/src/lib/workspace/appMenu.ts`. Una entrada que no aplica se muestra apagada. `F10` lo abre y se recorre con flechas, Entrar y Escape; al cerrarse, el foco vuelve a su origen.
+
+«Buscar», «Deshacer» y «Rehacer» actúan donde estaba el foco. «Guardar» guarda la consola aunque el foco estuviera en el resultado: aplicar cambios a la base queda en su propio botón. «Nueva conexión» abre otra ventana si ya hay una conexión abierta, hasta la fase 2.
+
+Con los espacios se añaden «Nuevo espacio», «Abrir reciente», «Conexión de la consola» y «Cerrar espacio», que sustituye a «Cerrar conexión».
 
 ## Agente
 
@@ -154,7 +158,7 @@ La copia permite volver a la versión anterior con el estado previo a la migraci
 | 3. Espacios | Pantalla inicial, espacios, carpeta y migración. | Migración con datos de la versión publicada, corte durante el guardado y vuelta atrás. |
 | 4. Agente en el espacio | Destino por operación, permisos por conexión y archivos. | Permisos cruzados entre conexiones, ventanas y rutas fuera de la carpeta. |
 
-El menú de la aplicación no depende de los espacios y puede publicarse antes, junto con la fase 1. Entre las fases 2 y 3, las conexiones añadidas a una ventana no se conservan al cerrarla. Hasta la fase 4, el agente trabaja con una sola conexión, indicada en su panel.
+El menú de la aplicación no depende de los espacios. Entre las fases 2 y 3, las conexiones añadidas a una ventana no se conservan al cerrarla. Hasta la fase 4, el agente trabaja con una sola conexión, indicada en su panel.
 
 ## Criterios de aceptación
 
@@ -170,8 +174,8 @@ El menú de la aplicación no depende de los espacios y puede publicarse antes, 
 - Dos conexiones con el mismo color se distinguen solo por el nombre. El formulario puede advertirlo al elegir el color.
 - Cargar el catálogo de varias conexiones consume memoria. Se carga al conectar cada una y se libera al desconectar.
 
-## Decisiones pendientes
+## Decisiones tomadas
 
-1. Nombre visible: se recomienda «espacio»; la alternativa es «proyecto».
-2. Sesión SQL por consola: se recomienda, aunque cambia el comportamiento actual.
-3. Orden de publicación: se recomienda el menú y la fase 1 primero.
+1. El nombre visible es «espacio».
+2. Cada consola tiene su propia sesión SQL.
+3. El menú de la aplicación se publica primero, seguido de la fase 1.

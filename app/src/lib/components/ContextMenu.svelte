@@ -9,6 +9,7 @@
     y,
     align = "start",
     head = null,
+    label,
     items,
     onclose,
   }: {
@@ -17,6 +18,8 @@
     x: number;
     y: number;
     head?: ContextMenuHead | null;
+    // Nombre accesible, si no es un menu contextual.
+    label?: string;
     items: ContextMenuItem[];
     onclose: () => void;
   } = $props();
@@ -92,7 +95,7 @@
   class="ui-menu context-menu"
   role="menu"
   tabindex="-1"
-  aria-label={$t("shell.contextMenu")}
+  aria-label={label ?? $t("shell.contextMenu")}
   bind:this={menu}
   style:left={`${left}px`}
   style:top={`${top}px`}

@@ -17,6 +17,9 @@
   import Workspace from "$lib/components/Workspace.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { t } from "$lib/i18n";
+  import { openNewWindow } from "$lib/connectionWindow";
+  import { notifyError } from "$lib/stores/notifications";
+  import { registerCommand } from "$lib/workspace/commands";
 
   // "Nueva conexion" abre primero el modal de motores (DriverPicker) y al
   // elegir uno, el formulario; la pantalla de conexiones queda detras.
@@ -34,6 +37,15 @@
     activeProfile = null;
     choosingDriver = true;
   }
+
+  // Con una conexion abierta va en otra ventana: conectar aqui reemplaza la de
+  // esta, y un fallo a medias dejaria sus consolas apuntando a otra base.
+  $effect(() =>
+    registerCommand("new-connection", "global", () => {
+      if ($connection.connected) void openNewWindow({ creating: true }).catch(notifyError);
+      else if (!$connection.connecting) startConnection();
+    }),
+  );
 
   function selectDriver(driver: ConnectionDriver) {
     choosingDriver = false;
@@ -96,7 +108,9 @@
   // ese perfil, con el mismo flujo (y el mismo manejo de errores) que un
   // clic en su tarjeta.
   onMount(() => {
-    const id = new URLSearchParams(window.location.search).get("connect");
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("new")) startConnection();
+    const id = params.get("connect");
     const profile = id ? get(connectionProfiles).find((candidate) => candidate.id === id) : undefined;
     if (profile) void handleConnect(profile);
   });

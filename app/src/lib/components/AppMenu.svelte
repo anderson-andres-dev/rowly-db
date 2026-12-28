@@ -1,0 +1,178 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { get } from "svelte/store";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import type { ContextMenuItem } from "$lib/contextMenu";
+  import { activeZone, focusZone, zoneOf, type Zone } from "$lib/focusZones";
+  import { t } from "$lib/i18n";
+  import { shortcuts } from "$lib/stores/shortcuts";
+  import { appMenus, entryTarget, type MenuEntry } from "$lib/workspace/appMenu";
+  import { commandAvailable, registerCommand, runCommand } from "$lib/workspace/commands";
+
+  // La barra de menus de la app. Que hay en cada uno: workspace/appMenu.ts.
+  // `open` avisa afuera, para que los atajos no actuen con un menu abierto.
+  let { open = $bindable(false) }: { open?: boolean } = $props();
+
+  let bar: HTMLElement;
+  let index = $state<number | null>(null);
+  // Al pasar de un menu a otro ya abierto, el siguiente aparece sin animar.
+  let moving = $state(false);
+  let place = $state({ x: 0, y: 0 });
+  // Donde estaba el foco: ahi vuelve, y ahi actuan Buscar o Deshacer.
+  let previous: HTMLElement | null = null;
+  let from = $state<Zone | null>(null);
+
+  const buttons = () => [...bar.querySelectorAll<HTMLButtonElement>(":scope > button")];
+
+  function remember(active: Element | null = document.activeElement) {
+    if (index !== null || bar.contains(active)) return;
+    previous = active instanceof HTMLElement && active !== document.body ? active : null;
+    from = zoneOf(previous) ?? get(activeZone);
+  }
+
+  function show(next: number) {
+    remember();
+    moving = index !== null;
+    const bounds = buttons()[next].getBoundingClientRect();
+    place = { x: bounds.left, y: bounds.bottom + 4 };
+    index = next;
+    open = true;
+  }
+
+  function close() {
+    if (index === null) return;
+    index = null;
+    open = false;
+    previous?.focus({ preventScroll: true });
+  }
+
+  async function run(entry: MenuEntry) {
+    const { command, zone } = entryTarget(entry, from);
+    await tick();
+    // El comando del editor pide su foco (la consola que se usaba).
+    if (zone && zoneOf(document.activeElement) !== zone) await focusZone(zone);
+    runCommand(command, zone);
+  }
+
+  const items = $derived.by((): ContextMenuItem[] => {
+    if (index === null) return [];
+    return appMenus[index].entries.map((entry) => {
+      const { command, zone } = entryTarget(entry, from);
+      return {
+        label: $t(entry.label),
+        shortcut: $shortcuts.find((shortcut) => shortcut.id === command)?.keys,
+        separatorBefore: entry.separatorBefore,
+        disabled: !commandAvailable(command, zone),
+        action: () => run(entry),
+      };
+    });
+  });
+
+  function handleKeydown(event: KeyboardEvent) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step) {
+      const all = buttons();
+      const current = index ?? all.indexOf(document.activeElement as HTMLButtonElement);
+      const next = (current + step + all.length) % all.length;
+      event.preventDefault();
+      if (index === null) all[next].focus();
+      else show(next);
+    } else if (index === null && event.key === "ArrowDown") {
+      event.preventDefault();
+      show(buttons().indexOf(document.activeElement as HTMLButtonElement));
+    } else if (event.key === "F10") {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  // Un clic en la zona de arrastre con el menu abierto solo lo cierra: si
+  // llegara a Tauri, moveria la ventana en el mismo gesto (ConnectionSwitcher).
+  let closing = false;
+  function guardDrag(event: MouseEvent) {
+    if (!closing || !(event.target instanceof Element) || !event.target.closest("[data-tauri-drag-region]")) return;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
+  $effect(() => registerCommand("open-menu", "global", () => show(0)));
+</script>
+
+<svelte:window onpointerdowncapture={() => (closing = index !== null)} onmousedowncapture={guardDrag} />
+
+<!-- Los clics en la barra no cierran el menu abierto (ContextMenu escucha en
+     document): los resuelve cada boton. -->
+<div
+  class="app-menu"
+  class:moving
+  role="menubar"
+  tabindex="-1"
+  aria-label={$t("shell.menu.label")}
+  bind:this={bar}
+  onpointerdown={(event) => {
+    event.stopPropagation();
+    remember();
+  }}
+  onmousedown={(event) => event.preventDefault()}
+  onfocusin={(event) => {
+    if (event.relatedTarget instanceof HTMLElement && !bar.contains(event.relatedTarget)) remember(event.relatedTarget);
+  }}
+  onkeydown={handleKeydown}
+>
+  {#each appMenus as menu, position (menu.label)}
+    <button
+      type="button"
+      role="menuitem"
+      tabindex={position === (index ?? 0) ? 0 : -1}
+      aria-haspopup="menu"
+      aria-expanded={index === position}
+      onclick={() => (index === position ? close() : show(position))}
+      onpointerenter={() => index !== null && index !== position && show(position)}
+    >
+      {$t(menu.label)}
+    </button>
+  {/each}
+  {#if index !== null}
+    {#key index}
+      <ContextMenu x={place.x} y={place.y} label={$t(appMenus[index].label)} {items} onclose={close} />
+    {/key}
+  {/if}
+</div>
+
+<style>
+  .app-menu {
+    display: flex;
+    flex-shrink: 0;
+    outline: none;
+  }
+
+  .app-menu > button {
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast),
+      color var(--duration-fast);
+  }
+
+  /* Del texto y no gris: la barra lleva el color de la conexion debajo. */
+  .app-menu > button:hover,
+  .app-menu > button[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    color: var(--text-primary);
+  }
+
+  .app-menu > button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .moving :global(.ui-menu) {
+    animation: none;
+  }
+</style>

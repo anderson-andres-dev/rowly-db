@@ -1456,6 +1456,8 @@
             "focus",
             "focus zones",
             "shortcut sheet",
+            "menu bar",
+            "app menu",
             "keys"
           ]
         },
@@ -1466,6 +1468,8 @@
           "app/src/lib/focusZones.ts",
           "app/src/lib/numpadKeys.ts",
           "app/src/lib/workspace/commands.ts",
+          "app/src/lib/workspace/appMenu.ts",
+          "app/src/lib/components/AppMenu.svelte",
           "app/src/lib/dialogKeys.ts"
         ],
         "docs": [

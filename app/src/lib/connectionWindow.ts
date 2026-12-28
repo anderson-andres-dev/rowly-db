@@ -8,10 +8,20 @@ import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 //
 // El label "connection-*" es el que habilita capabilities/default.json.
 export function openConnectionWindow(profile: ConnectionProfile): Promise<void> {
+  return openWindow(`/?connect=${encodeURIComponent(profile.id)}`, `${profile.name} · Rowly DB`);
+}
+
+// Una ventana en la pantalla de conexiones; `creating`, eligiendo ya el motor
+// de una nueva.
+export function openNewWindow({ creating = false } = {}): Promise<void> {
+  return openWindow(creating ? "/?new" : "/", "Rowly DB");
+}
+
+function openWindow(url: string, title: string): Promise<void> {
   const label = `connection-${crypto.randomUUID().slice(0, 8)}`;
   const window = new WebviewWindow(label, {
-    url: `/?connect=${encodeURIComponent(profile.id)}`,
-    title: `${profile.name} · Rowly DB`,
+    url,
+    title,
     width: 1200,
     height: 800,
     minWidth: 900,

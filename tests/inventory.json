@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 202,
-    "tests": 1974,
+    "files": 203,
+    "tests": 1979,
     "ignored": 42,
     "byDecision": {
-      "keep": 202,
+      "keep": 203,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 194,
+      "pr": 195,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -3331,6 +3331,27 @@
       "environment": "happy-dom",
       "dependencies": [
         "treeKeys"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/workspace/appMenu.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/workspace/appMenu.ts",
+      "property": "El menu solo ejecuta comandos del registro, en la zona correcta, y Guardar nunca aplica cambios del resultado",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "appMenu",
+        "commands"
       ],
       "external": [
         "vitest"
