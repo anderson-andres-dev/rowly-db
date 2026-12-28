@@ -81,6 +81,7 @@ export interface FormatSettings {
   formatterAlignColumns: Parameters<typeof formatSqlText>[3];
   indentStyle: Parameters<typeof formatSqlText>[4];
   indentSize: Parameters<typeof formatSqlText>[5];
+  autoUppercaseKeywords: boolean;
 }
 
 export interface EditorCommandsOptions {
@@ -167,6 +168,7 @@ export function createEditorCommands(options: EditorCommandsOptions): EditorComm
         settings.formatterAlignColumns,
         settings.indentStyle,
         settings.indentSize,
+        settings.autoUppercaseKeywords,
       ).then((result) => {
         const current = options.view();
         // La primera ejecucion carga el formateador bajo demanda. Si el

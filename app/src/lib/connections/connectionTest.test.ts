@@ -59,8 +59,7 @@ describe("summaryText", () => {
       "No se pudo conectar\nDestino: db:3306\nError: boom",
     );
     expect(summaryText(summarizeError({ kind: "unknownDatabase", detail: "Unknown database 'core'" }, target))).toBe(
-      "La base «core» no existe\nDestino: db:3306\n" +
-        "Qué revisar: Revisa el nombre; en algunos servidores importan las mayúsculas.\n" +
+      "Base de datos «core» no encontrada\nDestino: db:3306\n" +
         "Detalle: Unknown database 'core'",
     );
   });

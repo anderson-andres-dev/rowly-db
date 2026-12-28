@@ -35,7 +35,7 @@
   } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
-  import { t } from "$lib/i18n";
+  import { t, type MessageKey } from "$lib/i18n";
   import type { DatabaseExplorer } from "$lib/types";
   import { pinnedTables, togglePinnedTable } from "$lib/stores/pinnedTables";
 
@@ -289,6 +289,21 @@
     pickers?.querySelector<HTMLButtonElement>(`[data-picker="${openPicker}"]`)?.focus();
     openPicker = null;
   }
+
+  // Las carpetas de categoria llevan un nombre interno en ingles: se traduce al pintar.
+  const FOLDER_KEYS: Record<string, MessageKey> = {
+    tables: "explorer.folder.tables",
+    views: "explorer.folder.views",
+    routines: "explorer.folder.routines",
+    columns: "explorer.folder.columns",
+    keys: "explorer.folder.keys",
+    "foreign keys": "explorer.folder.foreignKeys",
+    indexes: "explorer.folder.indexes",
+  };
+  const labelOf = $derived((node: ExplorerNode) => {
+    const key = node.icon === "folder" ? FOLDER_KEYS[node.label] : undefined;
+    return key ? $t(key) : node.label;
+  });
 </script>
 
 <svelte:window onpointerdown={closePickerOnOutsideClick} onresize={closePicker} onkeydown={closePickerOnEscape} />
@@ -320,7 +335,7 @@
         type="button"
         class="row"
         style:--depth={depth}
-        use:tooltip={{ label: node.title ?? (node.detail ? `${node.label} ${node.detail}` : node.label), focus: false }}
+        use:tooltip={{ label: node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
         onclick={() => toggle(node.key, open)}
         onkeydown={(event) => onRowKeydown(event, node)}
         ondblclick={() => {
@@ -338,7 +353,7 @@
       <div
         class="row leaf"
         style:--depth={depth}
-        use:tooltip={{ label: node.title ?? (node.detail ? `${node.label} ${node.detail}` : node.label), focus: false }}
+        use:tooltip={{ label: node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
         ondblclick={() => node.relation && onopentable(node.relation.schema, node.relation.name)}
       >
         {@render nodeContent(node, Icon)}
@@ -374,7 +389,7 @@
 
 {#snippet nodeContent(node: ExplorerNode, Icon: IconComponent)}
   <Icon size={node.icon === "folder" ? 14 : 13} class={`node-icon icon-${node.icon}`} aria-hidden="true" />
-  <span class="label">{node.label}</span>
+  <span class="label">{labelOf(node)}</span>
   {#if node.count !== undefined}
     <span class="count">{node.count}</span>
   {/if}

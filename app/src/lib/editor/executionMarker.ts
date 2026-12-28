@@ -1,4 +1,4 @@
-import { RangeSet, RangeValue, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
+import { RangeSet, RangeValue, StateEffect, StateField, type EditorState, type Extension, type Transaction } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -89,9 +89,36 @@ function findPart(parts: RangeSet<PartValue>, index: number, hint: number): { fr
   return null;
 }
 
+// Si el cambio altera lo que hay en [from, to]. Escribir despues del ";"
+// ya es otra sentencia.
+function editsStatement(transaction: Transaction, from: number, to: number): boolean {
+  let edited = false;
+  transaction.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    const overlaps = fromA < to && toA > from;
+    const appends =
+      fromA === to && inserted.toString().trim() !== "" && transaction.startState.sliceDoc(to - 1, to) !== ";";
+    if (overlaps || appends) edited = true;
+  });
+  return edited;
+}
+
+function dropEditedSuccess(marker: ExecutionMarker, transaction: Transaction): ExecutionMarker | null {
+  if (!marker.parts) {
+    return marker.status === "success" && editsStatement(transaction, marker.from, marker.to) ? null : marker;
+  }
+  return {
+    ...marker,
+    parts: marker.parts.update({
+      filter: (from, to, value) => value.status !== "success" || !editsStatement(transaction, from, to),
+    }),
+  };
+}
+
 export const executionMarkerField = StateField.define<ExecutionMarker | null>({
   create: () => null,
   update(marker, transaction) {
+    // Un "correcta" no vale sobre SQL distinto del que corrio.
+    if (marker && transaction.docChanged) marker = dropEditedSuccess(marker, transaction);
     if (marker && transaction.docChanged) {
       const from = transaction.changes.mapPos(marker.from, 1);
       const to = transaction.changes.mapPos(marker.to, -1);

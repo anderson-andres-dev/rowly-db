@@ -241,6 +241,7 @@ export async function tryFormatSqlBlock(
   alignAliases = true,
   indentStyle: IndentStyle = "spaces",
   indentSize: IndentSize = DEFAULT_INDENT_SIZE,
+  uppercase = true,
 ): Promise<FormatResult> {
   if (!sql.trim()) return { ok: true, text: sql };
 
@@ -249,9 +250,9 @@ export async function tryFormatSqlBlock(
   try {
     formatted = formatter.formatDialect(sql, {
       dialect: formatter[engine.formatterDialect],
-      keywordCase: "upper",
-      dataTypeCase: "upper",
-      functionCase: "upper",
+      keywordCase: uppercase ? "upper" : "preserve",
+      dataTypeCase: uppercase ? "upper" : "preserve",
+      functionCase: uppercase ? "upper" : "preserve",
       tabWidth: DEFAULT_INDENT_SIZE,
       useTabs: false,
       expressionWidth: lineWidth,
@@ -272,10 +273,13 @@ export async function tryFormatSqlBlock(
     ok: true,
     text: applyIndentation(
       !scanned.hasComment && scanned.compact.length <= lineWidth
-        ? upperOperatorWords(scanned.compact)
+        ? uppercase
+          ? upperOperatorWords(scanned.compact)
+          : scanned.compact
         : refineLayout(compactStructuredLayout(formatted), {
             width: Math.max(lineWidth, MIN_LAYOUT_WIDTH),
             alignAliases,
+            uppercase,
           }),
       indentStyle,
       indentSize,
@@ -316,10 +320,11 @@ export async function formatSqlText(
   alignAliases = true,
   indentStyle: IndentStyle = "spaces",
   indentSize: IndentSize = DEFAULT_INDENT_SIZE,
+  uppercase = true,
 ): Promise<FormatTextResult> {
   const ranges = splitStatements(sql, engine.lexical);
   if (ranges.length <= 1) {
-    const result = await tryFormatSqlBlock(sql, engine, lineWidth, alignAliases, indentStyle, indentSize);
+    const result = await tryFormatSqlBlock(sql, engine, lineWidth, alignAliases, indentStyle, indentSize, uppercase);
     return result.ok
       ? { text: result.text, formatted: 1, failures: [] }
       : { text: sql, formatted: 0, failures: [{ line: result.line ?? 1, token: result.token }] };
@@ -332,7 +337,7 @@ export async function formatSqlText(
     const gap = sql.slice(last, range.from);
     text += last === 0 || gap.trim() !== "" ? gap : "\n\n";
     const statement = sql.slice(range.from, range.to);
-    const result = await tryFormatSqlBlock(statement, engine, lineWidth, alignAliases, indentStyle, indentSize);
+    const result = await tryFormatSqlBlock(statement, engine, lineWidth, alignAliases, indentStyle, indentSize, uppercase);
     if (result.ok) {
       text += result.text;
       formatted += 1;

@@ -113,12 +113,16 @@ describe("tiempo de ejecucion al escribir", () => {
     expect(positions(state, false)).toEqual([{ pos: 20, text: "411 ms" }]);
   });
 
-  it("al seguir escribiendo al final no queda entre la sentencia y lo nuevo", () => {
-    // Se ejecuto "SELECT * FRO" y despues se escribe la M.
+  it("alargar la sentencia ejecutada retira el resultado", () => {
     let state = stateWithMarker("SELECT * FRO", 0, 12);
     state = state.update({ changes: { from: 12, insert: "M" }, selection: { anchor: 13 } }).state;
-    // Sin foco, el tiempo va despues de la M, no antes.
-    expect(positions(state, false)).toEqual([{ pos: 13, text: "411 ms" }]);
+    expect(state.field(executionMarkerField)).toBeNull();
+  });
+
+  it("escribir despues del punto y coma lo conserva", () => {
+    let state = stateWithMarker("SELECT 1;", 0, 9);
+    state = state.update({ changes: { from: 9, insert: " SELECT 2" }, selection: { anchor: 18 } }).state;
+    expect(positions(state, false)).toEqual([{ pos: 18, text: "411 ms" }]);
   });
 
   it("se oculta mientras el cursor esta en esa linea", () => {

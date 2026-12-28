@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { engineFor } from "$lib/engines";
   import { tooltip } from "$lib/tooltip";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
@@ -9,6 +10,7 @@
   import ColorPicker from "$lib/components/ColorPicker.svelte";
   import GroupPicker from "$lib/components/GroupPicker.svelte";
   import { getDriver, type ConnectionDriver } from "$lib/connections";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { summarizeError, summarizeReport, summaryText, type TestSummary } from "$lib/connections/connectionTest";
   import { writeClipboard } from "$lib/clipboard";
   import { t, type MessageKey } from "$lib/i18n";
@@ -85,12 +87,16 @@
   // Resultado de la ultima prueba: el resumen se arma con `$t` para que
   // cambie de idioma sin volver a probar.
   let testResult = $state<
-    | { kind: "report"; report: TestConnectionReport }
-    | { kind: "error"; failure: ConnectionFailure; target: { host: string; port: number; database: string } }
+    | { kind: "report"; report: TestConnectionReport; signature: string }
+    | { kind: "error"; failure: ConnectionFailure; target: { host: string; port: number; database: string }; signature: string }
     | null
   >(null);
+  // Los datos con los que se conecta: un resultado solo vale mientras no cambien.
+  const targetSignature = $derived(
+    JSON.stringify([host, port, username, password, database, tlsMode, caCertificatePath]),
+  );
   const testSummary = $derived<TestSummary | null>(
-    testResult === null
+    testResult === null || testResult.signature !== targetSignature
       ? null
       : testResult.kind === "report"
         ? summarizeReport(testResult.report, $t)
@@ -167,10 +173,26 @@
       caCertificatePath = profile?.caCertificatePath ?? "";
       initialized = true;
       if (initialError) attempted = true;
+      baseline = untrack(() => formSnapshot());
 
       if (profile) void hydratePassword(profile.id, profile.passwordPolicy);
     }
   });
+
+  // Un error de conexion deja de valer al cambiar los datos.
+  let attemptedSignature: string | null = null;
+  $effect(() => {
+    const signature = targetSignature;
+    if (attemptedSignature !== null && attemptedSignature !== signature) attempted = false;
+    attemptedSignature = signature;
+  });
+
+  // Escape y el clic fuera preguntan antes de perder lo escrito.
+  let baseline = "";
+  let confirmingDiscard = $state(false);
+  function formSnapshot(): string {
+    return JSON.stringify([name, group, color, environment, passwordPolicy, targetSignature]);
+  }
 
   // Al abrir, el foco va al Nombre (lo primero que se escribe), no a la ✕
   // con su anillo.
@@ -231,11 +253,13 @@
     testing = true;
     testPopoverOpen = false;
 
+    const signature = targetSignature;
     try {
-      testResult = { kind: "report", report: await testConnection(driverDefinition.id, config) };
+      testResult = { kind: "report", report: await testConnection(driverDefinition.id, config), signature };
     } catch (error) {
       testResult = {
         kind: "error",
+        signature,
         failure: toConnectionFailure(error),
         target: { host: config.host, port: config.port, database: config.database },
       };
@@ -326,7 +350,9 @@
   }
 
   function requestClose() {
-    if (!busy) dialogEl?.close();
+    if (busy) return;
+    if (formSnapshot() !== baseline) confirmingDiscard = true;
+    else dialogEl?.close();
   }
 
   function handleCancel(event: Event) {
@@ -336,7 +362,10 @@
       testPopoverOpen = false;
       return;
     }
-    if (busy) event.preventDefault();
+    if (busy || formSnapshot() !== baseline) {
+      event.preventDefault();
+      requestClose();
+    }
   }
 
   function handleDialogClick(event: MouseEvent) {
@@ -606,9 +635,7 @@
       {/if}
 
       {#if attempted && $connection.error}
-        <!-- Que paso y que revisar; el texto crudo del driver queda para
-             copiar (connections/connectionErrors.ts). Sin causa reconocida, se muestra
-             tal cual. -->
+        <!-- Titulo corto y el texto del servidor (connections/connectionErrors.ts). -->
         {@const explained = explainConnectionFailure(
           $connection.error,
           { host: host.trim(), port, database: database.trim() },
@@ -623,7 +650,7 @@
                   port,
                 })}
             </strong>
-            <span>{explained.hint ?? explained.detail}</span>
+            <span>{explained.detail}</span>
           </div>
           {#if explained.detail}
             <button
@@ -704,7 +731,7 @@
       </div>
 
       <div class="primary-actions" data-dialog-actions>
-        <Button type="button" variant="secondary" onclick={requestClose} disabled={busy}>
+        <Button type="button" variant="secondary" onclick={() => dialogEl?.close()} disabled={busy}>
           {$t("common.cancel")}
         </Button>
         <Button type="submit" variant="primary" loading={$connection.connecting || saving} disabled={busy}>
@@ -720,6 +747,19 @@
     </footer>
   </form>
 </dialog>
+
+{#if confirmingDiscard}
+  <ConfirmDialog
+    title={$t("connections.form.discard.title")}
+    message={$t("connections.form.discard.message")}
+    confirmLabel={$t("common.discard")}
+    onconfirm={() => {
+      confirmingDiscard = false;
+      dialogEl?.close();
+    }}
+    oncancel={() => (confirmingDiscard = false)}
+  />
+{/if}
 
 <style>
   dialog {
