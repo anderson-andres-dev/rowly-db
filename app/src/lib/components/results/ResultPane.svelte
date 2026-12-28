@@ -19,7 +19,7 @@
     SquareArrowRightExit,
     Table,
     TableProperties,
-    Bot, Redo2, Undo2,
+    Redo2, Undo2,
     X,
     Check,
     ChevronDown,
@@ -28,9 +28,7 @@
     PinOff,
     Search,
     Filter,
-    Icon,
   } from "@lucide/svelte";
-  import type { IconNode } from "@lucide/svelte";
   import FindBar from "$lib/components/results/FindBar.svelte";
   import { reorderable } from "$lib/reorder";
   import { findInPage, type FindOptions, type FindResult } from "$lib/results/gridFind";
@@ -131,8 +129,7 @@
     tiles,
     showOutputTab = true,
     tabCommands = true,
-    onterminal,
-    onagent,
+    terminals,
     dimmed = false,
     commandZone = "results",
     columnFilters = new Map(),
@@ -239,11 +236,9 @@
     tiles?: Snippet;
     showOutputTab?: boolean;
     tabCommands?: boolean;
-    // Con esto, al final de la fila el icono de la terminal (solo el del
-    // grupo de arriba a la derecha): la abre, como Ctrl+T.
-    onterminal?: () => void;
-    // Junto a ella, el agente: con su nombre, para que se sepa que esta.
-    onagent?: () => void;
+    // Las terminales, detras de los resultados en la misma fila (solo en el
+    // grupo de arriba a la derecha): sus pestañas, el + y como elegir una.
+    terminals?: { tabs: Snippet; add: Snippet; keys: string[]; select: (key: string) => void };
     // Un grupo sin el foco: su carpeta elegida en gris, no en acento.
     dimmed?: boolean;
     // Donde responden los atajos del grid: una tabla abierta en un grupo del
@@ -264,10 +259,6 @@
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
 
-  // El ">_" de Lucide (Terminal), distinto del de la Salida. Con el Icon base
-  // y sus datos: el componente del icono sumaba bytes al JS inicial.
-  const TERMINAL_ICON: IconNode = [["path", { d: "M12 19h8" }], ["path", { d: "m4 17 6-6-6-6" }]];
-
   // Al elegir otra pestaña con otro contenido, este entra con un fundido
   // corto. Fijar/desfijar cambia la clave, pero mueve el MISMO resultado:
   // el grid ya esta pintado y no debe parpadear.
@@ -283,7 +274,7 @@
       shownContent = content;
       if (changed) void tick().then(() => {
         if (paneRoot && shownTab === tab && shownContent === content) {
-          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.result-toolbar, .grid-region, .output-region, .centered)"));
+          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.table-bar, .grid-region, .output-region, .centered)"));
         }
       });
     });
@@ -449,7 +440,7 @@
     return () => {
       run();
       void tick().then(() => {
-        if (document.activeElement?.closest(".toolbar-group") || document.activeElement === document.body) grid?.focusCell();
+        if (document.activeElement?.closest(".result-toolbar") || document.activeElement === document.body) grid?.focusCell();
       });
     };
   }
@@ -766,7 +757,7 @@
     return () => {
       const active = document.activeElement;
       if (!gridScroll || !active || active.closest("input, textarea")) return false;
-      const toolbar = active.closest(".result-toolbar");
+      const toolbar = active.closest<HTMLElement>(".result-toolbar");
       if (!gridScroll.contains(active) && !(toolbar && paneRoot?.contains(toolbar))) return false;
       run();
     };
@@ -788,20 +779,21 @@
   );
 
   // Ctrl+Tab y Ctrl+1..9 en el panel: Salida y los resultados, en el orden
-  // de la fila. La terminal no entra (tiene su atajo, Ctrl+T); dentro de
-  // ella, las mismas teclas recorren sus sesiones.
+  // de la fila, y detras las terminales.
   let tabStrip = $state<HTMLElement>();
   const showsResultTabs = $derived(!tableView && hasActivity);
   const stripKeys = $derived(showsResultTabs ? [...(showOutputTab ? ["output"] : []), ...tabs.map((tab) => tab.key)] : []);
+  const rowKeys = $derived([...stripKeys, ...(terminals?.keys ?? [])]);
 
   $effect(() => {
     // Con grupos, cada uno recorre la suya y solo el enfocado responde.
     if (tiles) return;
     return registerTabCommands("results", {
       applies: () => tabCommands,
-      keys: () => stripKeys,
+      keys: () => rowKeys,
       current: () => (terminalActive ? null : showingOutput ? "output" : (selectedKey ?? null)),
       select: (key) => {
+        if (terminals?.keys.includes(key)) return terminals.select(key);
         onselecttab(key);
         // El foco va a la pestaña elegida, como al hacer clic.
         void tick().then(() => tabStrip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
@@ -832,21 +824,42 @@
   {/if}
 {/snippet}
 
+<!-- Las acciones del resultado. Una pestaña fijada es de solo lectura: lo que
+     edita queda deshabilitado y el alfiler pasa a "Desfijar". -->
+{#snippet toolbar()}
+  <div class="result-toolbar" role="toolbar" aria-label={$t("results.toolbar")} use:settleTransitions>
+    <ResultActions {actions} />
+    <button
+      type="button"
+      class="format-button"
+      class:open={formatMenuOpen}
+      aria-haspopup="menu"
+      aria-expanded={formatMenuOpen}
+      aria-label={$t("results.actions.copyAs")}
+      use:tooltip={$t("results.actions.copyAs")}
+      bind:this={formatButton}
+      onclick={toggleFormatMenu}
+    >
+      <Copy size={14} aria-hidden="true" />
+      <span>{formatLabel}</span>
+      <ChevronDown size={12} aria-hidden="true" />
+    </button>
+  </div>
+{/snippet}
+
 <div class="result-pane" bind:this={paneRoot}>
-  <!-- La fila sale siempre (salvo en una tabla sin la terminal abierta): a la
-       derecha, el boton de la terminal, que es de la ventana y no un
-       resultado mas. -->
+  <!-- Una sola fila: las pestañas a la izquierda y las acciones del resultado
+       a la derecha. Una tabla no tiene pestañas y lleva solo sus acciones. -->
   {#if !tiles && (!tableView || terminal)}
     <div
       class="result-tabs tab-strip"
       class:dimmed
-      role="tablist"
-      aria-label={$t("results.tabs")}
       bind:this={tabStrip}
       use:settleTransitions
     >
-      {#if showsResultTabs}
-      {#if showOutputTab}
+      {#if showsResultTabs || terminals}
+      <div class="strip-tabs" role="tablist" aria-label={$t("results.tabs")}>
+      {#if showsResultTabs && showOutputTab}
       <button
         type="button"
         role="tab"
@@ -859,18 +872,17 @@
         <span>{$t("results.tab.output")}</span>
       </button>
       {/if}
-      <!-- Salida y Terminal quedan fijas; los resultados se desplazan entre
-           ellas, como las pestañas de las consolas. -->
+      <!-- La Salida queda fija; lo demas se desplaza a su lado, como las pestañas de las consolas. -->
       <div
         class="result-tabs-scroll"
         use:tabScroll={`${selectedKey}|${tabs.length}`}
         use:reorderable={{
-          items: ".result-tab.closable",
+          items: ".result-tab[data-result-key]",
           onmove: (from, to) => onreordertabs(from, to),
           detach: ondetach ? (item, event, grab) => !!item.dataset.resultKey && ondetach(item.dataset.resultKey, event, item, grab) : undefined,
         }}
       >
-      {#each tabs as tab (tab.key)}
+      {#if showsResultTabs}{#each tabs as tab (tab.key)}
         <div
           class="result-tab closable"
           class:active={selectedKey === tab.key}
@@ -895,70 +907,26 @@
             <X size={11} aria-hidden="true" />
           </button>
         </div>
-      {/each}
+      {/each}{/if}
+      {@render terminals?.tabs()}
+      </div>
       </div>
       {/if}
-      {#if onterminal}
-        <!-- Solo el icono: la terminal es otro espacio, no una pestaña. -->
-        <button
-          type="button"
-          class="strip-terminal"
-          tabindex="-1"
-          data-no-zone-focus
-          aria-label={$t("workspace.terminal.title")}
-          use:tooltip={{ label: $t("workspace.terminal.title"), shortcut: shortcutKeys("toggle-terminal") }}
-          onclick={onterminal}
-        >
-          <Icon iconNode={TERMINAL_ICON} size={14} aria-hidden="true" />
-        </button>
-        {#if onagent}
-          <button
-            type="button"
-            class="strip-agent"
-            data-no-zone-focus
-            use:tooltip={{ label: $t("agent.ask"), shortcut: shortcutKeys("open-agent") }}
-            onclick={onagent}
-          >
-            <Bot size={14} aria-hidden="true" />{$t("agent.ask")}
-          </button>
-        {/if}
+      {@render terminals?.add()}
+      {#if showingResult && !tiles}
+        {@render toolbar()}
       {/if}
     </div>
   {/if}
   <!-- Los datos siguen montados debajo de la terminal (grids, scroll,
        grupos): al volver estan tal como se dejaron. -->
-  <div class="pane-view">
+  <div class="pane-view" class:covered={terminalActive}>
   {#if tiles}
     {@render tiles()}
   {:else}
   {#if hasActivity}
     {#if showingResult}
-      <!-- Barra de herramientas del resultado: fila propia debajo de las
-           pestañas. Una pestaña fijada es de solo lectura: solo copia y
-           exporta. -->
-      <div class="result-toolbar" role="toolbar" aria-label={$t("results.toolbar")} use:settleTransitions>
-        <!-- Misma barra para una pestaña fijada: lo que edita queda
-             deshabilitado (es solo lectura) y el alfiler pasa a "Desfijar". -->
-        <div class="toolbar-group">
-          <ResultActions {actions} />
-        </div>
-        <div class="toolbar-group">
-        <button
-          type="button"
-          class="format-button"
-          class:open={formatMenuOpen}
-          aria-haspopup="menu"
-          aria-expanded={formatMenuOpen}
-          use:tooltip={$t("results.actions.copyAs")}
-          bind:this={formatButton}
-          onclick={toggleFormatMenu}
-        >
-          <Copy size={14} aria-hidden="true" />
-          <span>{formatLabel}</span>
-          <ChevronDown size={13} aria-hidden="true" />
-        </button>
-        </div>
-      </div>
+      {#if tableView}<div class="table-bar">{@render toolbar()}</div>{/if}
       {#if filters && (!tableView || filtersOpen)}{@render filters()}{/if}
       {#if findOpen}
         <FindBar
@@ -1309,38 +1277,43 @@
     }
   }
 
-  /* Pestañas al estilo de las de consola (.console-tab): Salida (fija, sin
-     cerrar) y el resultado (con ×). La activa lleva el acento; las otras
-     son planas y se aclaran al pasar el mouse. */
-  /* Pestañas y barra forman una sola cabecera: sin linea entre ellas, una
-     sola al pie. Nada de cajas: el orden lo dan el espacio y el peso. */
-
-  /* Con la barra debajo, la linea pasa al pie de la barra. */
+  /* Una sola cabecera: pestañas y acciones en la misma fila, sin linea. */
+  .strip-tabs {
+    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
+    align-self: stretch;
+    align-items: center;
+    gap: 2px;
+  }
 
   .result-toolbar {
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: var(--space-4);
-    min-height: 2.5rem;
+    gap: 2px;
+    margin-left: auto;
+    padding-left: var(--space-4);
+  }
+
+  /* Una tabla: sus acciones solas, a la izquierda como en un editor. */
+  .table-bar {
+    display: flex;
+    flex-shrink: 0;
+    min-height: var(--card-header);
+    align-items: center;
     padding: 0 var(--space-2);
-    box-sizing: border-box;
-    background: var(--surface-content);
-    /* Si aun compacta no cabe, se desplaza: nunca pierde botones. */
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .result-toolbar::-webkit-scrollbar {
+  .table-bar::-webkit-scrollbar {
     display: none;
   }
 
-  /* En un grupo angosto, los grupos de botones se juntan. */
-  @container (max-width: 34rem) {
-    .result-toolbar {
-      gap: var(--space-1);
-      padding: 0 var(--space-1);
-    }
+  .table-bar .result-toolbar {
+    margin-left: 0;
+    padding-left: 0;
   }
 
   /* 4px entre botones: el hover de uno no toca al de al lado y la burbuja
@@ -1407,79 +1380,15 @@
     height: var(--space-2);
   }
 
-  /* Grupos por funcion (datos · editar · cambios · pestaña · copiar y
-     exportar): botones juntos dentro del grupo y aire entre grupos. Sin
-     fondos ni contornos: con cinco cajas seguidas la barra se sentia
-     amontonada. */
-  .toolbar-group {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-
-
-
-  /* Scroll nativo sin barra; el desvanecido (tabScroll) indica que hay mas.
-     Reserva a los lados el lugar de las curvas y del contorno que sigue por
-     la linea base de la elegida (si no, contarian como desborde) y baja
-     sobre esa linea para que la elegida la tape; los margenes negativos lo
-     compensan. Las zonas reservadas no toman clics. */
-  /* El icono de la terminal, al final de la fila. */
-  .strip-agent {
-    display: flex;
-    flex: none;
-    align-items: center;
-    align-self: center;
-    gap: var(--space-1);
-    height: 1.75rem;
-    margin-right: var(--space-2);
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-
-  .strip-agent:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-
-  .strip-terminal {
-    display: grid;
-    width: 1.75rem;
-    height: 1.75rem;
-    flex-shrink: 0;
-    align-self: center;
-    margin-left: auto;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  .strip-terminal:hover {
-    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-    color: var(--text-primary);
-  }
-
-  .strip-terminal:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-
   /* Lo del resultado sin caja propia. */
   .pane-view {
     display: contents;
+  }
+
+  /* La terminal dividida deja ver el marco entre sus tarjetas, no los datos
+     que siguen montados debajo. */
+  .pane-view.covered {
+    visibility: hidden;
   }
 
   /* El espacio de la terminal: encima de todo el panel, con su propia fila. */

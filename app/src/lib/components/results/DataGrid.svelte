@@ -2919,6 +2919,18 @@
     user-select: none;
   }
 
+  /* La franja del encabezado llega al borde de la tarjeta aunque las columnas
+     terminen antes. */
+  .data-grid::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--row-height);
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-elevated);
+  }
+
   /* Sin contain / will-change / translateZ a proposito (ni aca ni en los
      sticky): son pistas que cambian como WebKit arma las capas del scroll,
      y en esta estructura no hacen falta — son solo tres elementos sticky. */

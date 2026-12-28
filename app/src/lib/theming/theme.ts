@@ -49,7 +49,8 @@ const SHELL_PALETTE_CSS_VARS: Record<keyof ShellPalette, string> = {
 	scrim: '--palette-scrim',
 	scrollbarThumb: '--palette-scrollbar-thumb',
 	scrollbarThumbHover: '--palette-scrollbar-thumb-hover',
-	topbarBackground: '--palette-topbar-background'
+	topbarBackground: '--palette-topbar-background',
+	frame: '--palette-frame'
 };
 
 // --- systemPrefersDark ------------------------------------------------

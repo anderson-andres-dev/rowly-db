@@ -52,6 +52,7 @@
   --palette-scrollbar-thumb: rgba(150,160,163,0.35);
   --palette-scrollbar-thumb-hover: rgba(150,160,163,0.6);
   --palette-topbar-background: rgba(27,30,31,0.78);
+  --palette-frame: #1E2122;
 
   /* Color semántico — alias estable sobre --palette-* */
   --surface: var(--palette-surface);
@@ -80,14 +81,15 @@
   --scrollbar-thumb-hover: var(--palette-scrollbar-thumb-hover);
   --topbar-background: var(--palette-topbar-background);
 
-  /* Superficies del area de trabajo: tarjetas sobre el marco */
-  /* El marco es mas claro que las tarjetas: asi se lee la separacion. */
-  --frame: color-mix(in srgb, var(--text-primary) 7%, var(--surface));
-  --frame-gap: 8px;
-  /* La accion primaria: el acento oscurecido, con texto claro en todos los temas. */
+  /* Area de trabajo: tarjetas sobre el marco */
+  --frame: var(--palette-frame);
+  --frame-gap: 6px;
+  --card-radius: 10px;
+  /* Cabecera de cada tarjeta: la misma en todas, para que se alineen. */
+  --card-header: 2.5rem;
+  /* Aplicar cambios de datos: el acento oscurecido, con texto claro. */
   --action-primary: color-mix(in srgb, var(--accent) 60%, #000);
   --text-on-action: #f0fbf9;
-  --card-radius: 10px;
 
   /* Espaciado — base 4px */
   --space-1: 4px;
@@ -155,6 +157,7 @@
     --palette-scrollbar-thumb: #C9D8DB;
     --palette-scrollbar-thumb-hover: #A9BEC3;
     --palette-topbar-background: rgba(238,244,245,0.82);
+    --palette-frame: #EEF4F5;
   }
 }
 

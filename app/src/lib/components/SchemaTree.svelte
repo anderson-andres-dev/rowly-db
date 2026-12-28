@@ -613,16 +613,15 @@
     font-size: 0.8rem;
   }
 
-  /* Barra de titulo al estilo "Database Explorer": las acciones solo se ven
-     con el cursor sobre el panel (o con foco dentro, para teclado), asi el
-     sidebar queda limpio mientras no se usa. */
+  /* Titulo y acciones, a la misma altura que las pestañas de la tarjeta de
+     al lado. */
   .explorer-header {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    min-height: 2rem;
+    min-height: var(--card-header);
     padding: 0 var(--space-2) 0 var(--space-3);
   }
 
@@ -639,13 +638,6 @@
     flex-shrink: 0;
     align-items: center;
     gap: 2px;
-    opacity: 0;
-    transition: opacity var(--duration-fast) ease;
-  }
-
-  .schema-tree:hover .explorer-actions,
-  .explorer-actions:focus-within {
-    opacity: 1;
   }
 
   .action {
@@ -709,9 +701,9 @@
     width: 100%;
     height: 1.75rem;
     padding: 0 var(--space-5) 0 1.75rem;
-    border: 1px solid var(--control-border);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: color-mix(in srgb, var(--text-primary) 5%, transparent);
     color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;

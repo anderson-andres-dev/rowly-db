@@ -2,18 +2,18 @@
    .result-tab, y en las que se cierran, .closable con .tab-select y
    .tab-close.
 
-   Van dentro de la tarjeta de lo que muestran, como pildoras: la elegida con
-   el tinte del acento, las demas sin caja. */
+   Van dentro de la tarjeta de lo que muestran, como pildoras. La consola
+   elegida lleva el tinte del acento; abajo la elegida es gris: un solo acento
+   por pantalla. Las demas, sin caja. */
 .tab-strip {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   gap: 2px;
   /* Sin ninguna (una consola sin ejecutar), la fila no se encoge. */
-  min-height: 2.5rem;
+  min-height: var(--card-header);
   padding: 0 var(--space-2);
   box-sizing: border-box;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   background: var(--tab-strip-bg, transparent);
 }
 
@@ -44,14 +44,26 @@
 }
 
 .result-tab.active {
+  border-color: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.console-strip:not(.dimmed) .result-tab.active {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--text-primary);
 }
 
 .result-tab svg {
   flex-shrink: 0;
   color: var(--text-secondary);
+}
+
+/* El icono de una terminal. */
+.result-tab .prompt {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  opacity: 0.8;
 }
 
 .result-tab.active svg {
@@ -212,7 +224,7 @@
   overflow: hidden;
 }
 
-.result-tabs-scroll > .result-tab.closable > .tab-select > span {
+.result-tabs-scroll > .result-tab.closable > .tab-select > span:not(.prompt) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

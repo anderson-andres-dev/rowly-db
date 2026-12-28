@@ -33,7 +33,8 @@
     profileId: string;
     // Lo que corre: el shell, el cliente de la base o el CLI de un agente.
     task: SessionTask;
-    connection: AgentConnection;
+    // Solo la de un agente.
+    connection?: AgentConnection;
     oninfo: (info: TerminalInfo) => void;
     // El programa termino: el dueño quita la sesion. Su codigo, si lo dio.
     onexit: (code: number | null) => void;
@@ -222,7 +223,7 @@
     const opened = term;
     try {
       const callbacks = { output: enqueueOutput, exit: (code: number | null) => onexit(code) };
-      if (task.kind === "agent") {
+      if (task.kind === "agent" && connection) {
         // Sin la contraseña de la base: el agente solo llega a sus herramientas.
         info = (await startAgentSession(task.agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
       } else {
@@ -244,7 +245,7 @@
     if (task.kind === "shell" && task.typed) typeAhead(id, task.typed);
     // Solo lo que se escribe: ni las flechas, ni el foco o el raton, que
     // tambien llegan por onData.
-    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection.ontyping?.());
+    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection?.ontyping?.());
     opened.onData((data) => {
       lastInput = Date.now();
       // Ni el foco ni el raton escriben: lo demas ya es texto del usuario.

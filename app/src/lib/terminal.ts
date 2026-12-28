@@ -18,6 +18,15 @@ export interface TerminalInfo {
   cwd: string;
 }
 
+// Una terminal abierta, en la fila de pestañas del resultado. El prefijo la
+// distingue ahi de la clave de un resultado.
+export interface TerminalTab {
+  key: string;
+  label: string;
+  hint: string;
+}
+export const TERMINAL_KEY = "terminal:";
+
 // La conexion a la que abre el cliente del motor una terminal conectada
 // (#107). La contraseña solo va al entorno de ese proceso; sin ella, el
 // cliente la pide.

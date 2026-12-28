@@ -25,12 +25,15 @@
   import { shortcuts } from "$lib/stores/shortcuts";
   import { readsAny, writtenTables } from "$lib/workspace/staleResults";
   import { createAgentActions } from "$lib/agent/actions";
-  import type { AgentConnection } from "$lib/agent/bridge";
+  import type { AgentConnection, AgentKind, AgentState } from "$lib/agent/bridge";
   import { createAgentPrompts } from "$lib/agent/prompts";
   import { taskFor, type SessionTask } from "$lib/agent/tasks";
   import { createAgentWorkspace } from "$lib/agent/workspace";
-  import AgentPicker from "$lib/components/AgentPicker.svelte";
   import Loader from "$lib/components/Loader.svelte";
+  import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
+  import StripTab from "$lib/components/StripTab.svelte";
+  import { TERMINAL_KEY, type TerminalTab } from "$lib/terminal";
+  import { AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, sideFor } from "$lib/stores/agentPanel";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
@@ -451,11 +454,10 @@
   }
 
   // --- Terminal ------------------------------------------------------------
-  // Una por ventana, en el mismo lugar que los datos pero como otro espacio:
-  // Ctrl+T alterna entre los dos (sin pestaña: no carga la fila del
-  // resultado). Abierta, tapa todo el panel con su propia fila de sesiones;
-  // los datos quedan debajo tal como estaban. No es de ninguna consola:
-  // sigue a la vista al cambiar de consola o sin ninguna abierta.
+  // Una por ventana, en el mismo lugar que los datos y en su misma fila de
+  // pestañas: elegir una terminal tapa los datos, que siguen debajo tal como
+  // estaban. No es de ninguna consola: sigue a la vista al cambiar de consola
+  // o sin ninguna abierta.
   let terminalActive = $state(false);
   // Terminal.svelte (y con el, xterm) se carga la primera vez que se abre:
   // quien no la usa no los descarga ni crea un shell.
@@ -477,19 +479,10 @@
 
   // La primera sesion que crea la terminal al abrirse.
   let terminalStart = $state<SessionTask>({ kind: "shell" });
-  let terminalQuiet = $state(false);
+  // Las abiertas, para la fila del resultado.
+  let terminalTabs = $state<TerminalTab[]>([]);
 
-  // Con un agente abierto lleva a el; si no, se elige uno.
-  function askAgent() {
-    if (!terminalView?.showAgent()) {
-      agentPickerOpen = true;
-      return;
-    }
-    openTerminal();
-    void tick().then(() => terminalView?.focus());
-  }
-
-  // Una sesion nueva de lo que sea: con la terminal ya cargada se agrega a
+  // Una terminal nueva: con la terminal ya cargada se agrega a
   // las suyas, a la vista o no; si no, es la primera al abrirse.
   function openSession(task: SessionTask) {
     if (terminalView) {
@@ -499,20 +492,114 @@
     } else openTerminal(task);
   }
 
-  // El icono de la fila: siempre la abre (abierta, la fila queda tapada).
-  function openTerminal(start: SessionTask = { kind: "shell" }, quiet = false) {
+  function openTerminal(start: SessionTask = { kind: "shell" }) {
     if (terminalActive) return;
-    terminalQuiet = quiet;
     terminalStart = start;
     terminalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     terminalActive = true;
     if (!TerminalDock) void import("$lib/components/Terminal.svelte").then((module) => (TerminalDock = module.default));
   }
 
+  const hasOutput = $derived(!!resultConsole && ($executionLog[resultConsole.id] ?? []).length > 0);
+
+  function selectTerminal(key: string) {
+    openTerminal();
+    terminalView?.select(key.slice(TERMINAL_KEY.length));
+  }
+
+  // De una terminal a una pestaña del resultado, en la misma fila.
+  function leaveTerminalTo(tab: string) {
+    if (!resultConsole) return;
+    terminalActive = false;
+    selectTab(resultConsole.id, tab);
+    const group = resultLayout?.member[tab];
+    if (group) focusGroup(group);
+    void tick().then(() => resultRegion?.querySelector<HTMLElement>('.pane-view [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+  }
+
   // --- Agente ----------------------------------------------------------------
-  // Se elige en un modal y corre en una sesion de la terminal. Lo que puede
+  // Tiene su panel (AgentPanel.svelte), al lado o debajo de lo demas. Lo que puede
   // hacer en esta ventana esta en lib/agent/actions.ts.
-  let agentPickerOpen = $state(false);
+  // Se carga la primera vez que se abre, y oculto sigue trabajando.
+  let AgentDock = $state<typeof import("$lib/components/AgentPanel.svelte").default | null>(null);
+  let agentView = $state<ReturnType<typeof import("$lib/components/AgentPanel.svelte").default>>();
+  let agentCard = $state<HTMLElement>();
+  let agentReturnFocus: HTMLElement | null = null;
+  let windowWidth = $state(typeof window === "undefined" ? 0 : window.innerWidth);
+  const agentSide = $derived(sideFor($agentPlacement.side, windowWidth));
+  // El tamaño mientras se arrastra; al soltar se guarda.
+  let agentDrag = $state<number | null>(null);
+  const agentSize = $derived(agentDrag ?? (agentSide === "bottom" ? $agentPlacement.height : $agentPlacement.width));
+
+  $effect(() => {
+    if ($agentPanelOpen && !AgentDock) void import("$lib/components/AgentPanel.svelte").then((module) => (AgentDock = module.default));
+  });
+  onDestroy(() => agentPanelOpen.set(false));
+
+  async function showAgent() {
+    if (!$agentPanelOpen) agentReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    agentPanelOpen.set(true);
+    if (!AgentDock) AgentDock = (await import("$lib/components/AgentPanel.svelte")).default;
+    await tick();
+    agentView?.focus();
+  }
+
+  function hideAgent() {
+    agentPanelOpen.set(false);
+    if (agentReturnFocus?.isConnected) agentReturnFocus.focus({ preventScroll: true });
+  }
+
+  // Ctrl+Shift+A: lleva a el; con el foco dentro, lo oculta.
+  function toggleAgent() {
+    if ($agentPanelOpen && agentCard?.contains(document.activeElement)) hideAgent();
+    else void showAgent();
+  }
+
+  // Lo que le falta a uno sin instalar se hace en una terminal, a la vista.
+  function pickAgent(agent: AgentKind, state: AgentState) {
+    const task = taskFor(agent, state);
+    if (task.kind === "agent" || task.kind === "login") agentView?.open(task);
+    else openSession(task);
+  }
+
+  function saveAgentSize(size: number) {
+    const [key, range] = agentSide === "bottom" ? (["height", AGENT_HEIGHT] as const) : (["width", AGENT_WIDTH] as const);
+    agentPlacement.update((placement) => ({ ...placement, [key]: Math.round(Math.min(range.max, Math.max(range.min, size))) }));
+  }
+
+  function startAgentResize(event: PointerEvent) {
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    const side = agentSide;
+    const { min, max } = side === "bottom" ? AGENT_HEIGHT : AGENT_WIDTH;
+    const from = side === "bottom" ? event.clientY : event.clientX;
+    const size = agentSize;
+    const live = onePerFrame((next: number) => (agentDrag = next));
+    const onMove = (move: PointerEvent) => {
+      const delta = (side === "bottom" ? move.clientY : move.clientX) - from;
+      live.set(Math.min(max, Math.max(min, side === "left" ? size + delta : size - delta)));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      live.flush();
+      if (agentDrag !== null) saveAgentSize(agentDrag);
+      agentDrag = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  function onAgentResizeKeydown(event: KeyboardEvent) {
+    const grow = { right: "ArrowLeft", left: "ArrowRight", bottom: "ArrowUp" }[agentSide];
+    const shrink = { right: "ArrowRight", left: "ArrowLeft", bottom: "ArrowDown" }[agentSide];
+    if (event.key !== grow && event.key !== shrink) return;
+    event.preventDefault();
+    saveAgentSize(agentSize + (event.key === grow ? 20 : -20));
+  }
+
   const agentPrompts = createAgentPrompts();
   const agentPrompt = agentPrompts.current;
   // Las filas con las que se trabaja con el (lib/data/liveData.ts).
@@ -606,7 +693,7 @@
       createAgentWorkspace({
         profileId: () => profileId,
         editor: (id) => editors[id],
-        showTerminal: () => openTerminal(undefined, true),
+        showTerminal: () => agentPanelOpen.set(true),
         results: () => executions,
         pendingChanges: (key) => pendingEditsCount(key),
         prompts: agentPrompts,
@@ -635,21 +722,17 @@
     generation: () => $databaseExplorer?.context.generation ?? null,
   };
 
-  // Señalar una pieza o pedir otra explicacion: queda escrito en la terminal
-  // del agente, para que el usuario siga la frase. false sin agente.
-  // Lo señalado en un reporte. Vacio, retira lo que se habia escrito, sin
-  // mover el foco.
+  // Señalar una pieza o pedir otra explicacion: queda escrito en la
+  // conversacion del agente, para que el usuario siga la frase. false sin
+  // agente. Lo señalado en un reporte, vacio, retira lo que se habia escrito
+  // sin mover el foco.
   function referForAgent(text: string) {
-    if (terminalView?.insertForAgent(text, true) && text) {
-      openTerminal();
-      terminalView.focus();
-    }
+    if (agentView?.insert(text, true) && text) void showAgent();
   }
 
   function insertForAgent(text: string): boolean {
-    if (!terminalView?.insertForAgent(text)) return false;
-    openTerminal();
-    terminalView.focus();
+    if (!agentView?.insert(text)) return false;
+    void showAgent();
     return true;
   }
 
@@ -657,8 +740,6 @@
     updateQueryConsoleSql(createQueryConsole(profileId), sql);
   }
 
-  // La flecha de la terminal: siempre vuelve a los datos, este donde este el
-  // foco (Ctrl+T, con el foco fuera, primero lleva a ella).
   function closeTerminal() {
     if (!terminalActive) return;
     terminalActive = false;
@@ -672,7 +753,7 @@
       "new-database-terminal": () => openSession({ kind: "database" }),
       "open-agent": () => {
         if (document.querySelector("dialog[open]")) return false;
-        askAgent();
+        toggleAgent();
       },
     }),
   );
@@ -868,11 +949,11 @@
     proposed: (key) => liveData.proposed(key) !== null,
     applied: (key, affected) => {
       const { row, col } = lastEdited(key);
-      // Lo que propuso el agente se decide desde la terminal: el teclado vuelve
+      // Lo que propuso el agente se decide desde su panel: el teclado vuelve
       // alli, no a una celda donde lo que se escriba seria otro cambio.
-      const back = terminalActive && liveData.proposed(key) !== null;
+      const back = $agentPanelOpen && liveData.proposed(key) !== null;
       savedAt = back ? null : { key, row, col };
-      if (back) void tick().then(() => terminalView?.focus());
+      if (back) void tick().then(() => agentView?.focus());
       if (editStateFor($resultEdits, key).edits.inserted.length > 0) insertedIn = key;
       liveData.applied(key, affected);
     },
@@ -1339,9 +1420,9 @@
   // siempre la primera del grupo de arriba a la izquierda. Vive en memoria,
   // por consola, como sus pestañas.
   const FIRST_GROUP = "g0";
-  // Alto de la fila de carpetas de un grupo (2rem + 6px, tabs.css): soltar
+  // Alto de la fila de pestañas de un grupo (--card-header): soltar
   // una pestaña ahi la acopla a ese grupo.
-  const GROUP_STRIP_PX = 38;
+  const GROUP_STRIP_PX = 40;
   const RESULT_PINNED = { [OUTPUT_TAB]: "left" } as const;
   let resultGroupCount = 0;
   let resultLayouts = $state<Record<string, TabGroups>>({});
@@ -1559,7 +1640,10 @@
 
 
 
-<div class="workspace">
+<svelte:window bind:innerWidth={windowWidth} />
+
+<div class="workspace" data-agent-side={agentSide}>
+  <div class="workspace-main">
   {#if !activeConsole && !terminalActive}
     <div class="workspace-empty" in:fade={{ duration: 150 }}>
       <SquareTerminal size={30} strokeWidth={1.25} class="workspace-empty-icon" aria-hidden="true" />
@@ -1734,7 +1818,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || (agentPickerOpen = true)} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
             {/key}
           {/if}
         {:else if item && hasOwnGrid(item)}
@@ -1905,6 +1989,7 @@
     {/if}
     <div
       class="result-region"
+      class:card={!terminalActive && !(resultConsole && !reading && resultLayout)}
       bind:this={resultRegion}
       tabindex="-1"
       use:focusZoneAction={{
@@ -1925,8 +2010,7 @@
         terminal={TerminalDock ? terminalDock : undefined}
         {terminalActive}
         tiles={resultConsole && !reading ? resultTiles : undefined}
-        onterminal={resultConsole && !reading ? undefined : () => openTerminal()}
-        onagent={resultConsole && !reading ? undefined : askAgent}
+        terminals={resultConsole && !reading ? undefined : { tabs: terminalStrip, add: terminalAdd, keys: terminalTabs.map((tab) => tab.key), select: selectTerminal }}
       />
       {#snippet resultTiles()}
         {#if resultLayout}
@@ -2022,43 +2106,82 @@
             onpreview={() => void openChangesPreview(key)}
             onsubmit={() => void submitChanges(key)}
             onnotice={notifyError}
-                tabCommands={group === layout.focus}
-            onterminal={group === cornerGroup(layout.tree, "right") ? () => openTerminal() : undefined}
-            onagent={group === cornerGroup(layout.tree, "right") ? askAgent : undefined}
+            tabCommands={group === layout.focus}
+            terminals={group === cornerGroup(layout.tree, "right") ? { tabs: terminalStrip, add: terminalAdd, keys: terminalTabs.map((tab) => tab.key), select: selectTerminal } : undefined}
             dimmed={resultGrouped && group !== layout.focus}
           />
         {/if}
+      {/snippet}
+      {#snippet terminalStrip()}
+        {#each terminalTabs as tab (tab.key)}
+          <StripTab kind="terminal" label={tab.label} hint={tab.hint} onselect={() => selectTerminal(tab.key)} onclose={() => terminalView?.close(tab.key.slice(TERMINAL_KEY.length))} />
+        {/each}
+      {/snippet}
+      {#snippet terminalAdd()}
+        <NewTerminalButton onnew={(kind) => openSession({ kind })} />
+      {/snippet}
+      {#snippet resultLead()}
+        <StripTab kind="output" label={$t("results.tab.output")} onselect={() => leaveTerminalTo(OUTPUT_TAB)} />
+        {#each resultTabs as tab (tab.key)}
+          <StripTab kind="result" label={tab.label} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
+        {/each}
       {/snippet}
       {#snippet terminalDock()}
         {#if TerminalDock}
           <TerminalDock
             bind:this={terminalView}
             visible={terminalActive}
-            quiet={terminalQuiet}
             {profileId}
             onerror={notifyError}
             onback={closeTerminal}
             backKeys={shortcutKeys("toggle-terminal")}
-            databaseKeys={shortcutKeys("new-database-terminal")}
             start={terminalStart}
-            {agentConnection}
-            agentKeys={shortcutKeys("open-agent")}
-            onagent={() => (agentPickerOpen = true)}
+            lead={resultConsole && (resultTabs.length > 0 || hasOutput) ? resultLead : undefined}
+            leadKeys={resultConsole && (resultTabs.length > 0 || hasOutput) ? [OUTPUT_TAB, ...resultTabs.map((tab) => tab.key)] : []}
+            onlead={leaveTerminalTo}
+            onsessions={(tabs) => (terminalTabs = tabs)}
           />
         {/if}
       {/snippet}
     </div>
   </section>
   {/if}
+  </div>
+  {#if AgentDock}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="agent-splitter"
+      class:hidden={!$agentPanelOpen}
+      role="separator"
+      aria-label={$t("agent.resize")}
+      aria-orientation={agentSide === "bottom" ? "horizontal" : "vertical"}
+      aria-valuenow={agentSize}
+      aria-valuemin={agentSide === "bottom" ? AGENT_HEIGHT.min : AGENT_WIDTH.min}
+      aria-valuemax={agentSide === "bottom" ? AGENT_HEIGHT.max : AGENT_WIDTH.max}
+      tabindex="0"
+      onpointerdown={startAgentResize}
+      onkeydown={onAgentResizeKeydown}
+    ></div>
+    <div
+      class="agent-card"
+      class:hidden={!$agentPanelOpen}
+      bind:this={agentCard}
+      style:flex-basis={`${agentSize}px`}
+      style:background={$editorPalette.background}
+    >
+      <AgentDock
+        bind:this={agentView}
+        visible={$agentPanelOpen}
+        side={agentSide}
+        {profileId}
+        connection={agentConnection}
+        onpick={pickAgent}
+        onhide={hideAgent}
+        onerror={notifyError}
+      />
+    </div>
+  {/if}
 </div>
-
-{#if agentPickerOpen}
-  <AgentPicker
-    onpick={(agent, state) => openSession(taskFor(agent, state))}
-    onclose={() => (agentPickerOpen = false)}
-    onerror={notifyError}
-  />
-{/if}
 
 {#if $agentPrompt}
   {@const prompt = $agentPrompt}
@@ -2195,7 +2318,74 @@
     display: flex;
     min-height: 0;
     height: 100%;
+  }
+
+  .workspace[data-agent-side="bottom"] {
     flex-direction: column;
+  }
+
+  .workspace-main {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  /* El orden es de CSS: mover el panel no vuelve a montar su terminal. */
+  .agent-card {
+    min-width: 0;
+    max-width: 60%;
+    min-height: 0;
+    flex: 0 0 auto;
+    overflow: hidden;
+    border-radius: var(--card-radius);
+  }
+
+  [data-agent-side="bottom"] > .agent-card {
+    max-width: none;
+    max-height: 60%;
+  }
+
+  [data-agent-side="left"] > .agent-card {
+    order: -2;
+  }
+
+  [data-agent-side="left"] > .agent-splitter {
+    order: -1;
+  }
+
+  .agent-splitter {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 var(--frame-gap);
+    outline: none;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  [data-agent-side="bottom"] > .agent-splitter {
+    cursor: row-resize;
+  }
+
+  .agent-splitter::after {
+    content: "";
+    position: absolute;
+    inset: 0 calc(50% - 0.5px);
+  }
+
+  [data-agent-side="bottom"] > .agent-splitter::after {
+    inset: calc(50% - 0.5px) 0;
+  }
+
+  .agent-splitter:hover::after,
+  .agent-splitter:focus-visible::after {
+    background: var(--accent);
+  }
+
+  .agent-card.hidden,
+  .agent-splitter.hidden {
+    display: none;
   }
 
   /* La fila de cada grupo del editor: las carpetas de tabs.css, con lo
@@ -2328,6 +2518,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-5);
+    border-radius: var(--card-radius);
     background: var(--surface-content);
     user-select: none;
   }
@@ -2393,8 +2584,6 @@
     flex-direction: column;
     flex-shrink: 0;
     overflow: hidden;
-    border-radius: var(--card-radius);
-    background: var(--surface-content);
   }
 
   .editor-host {
@@ -2461,6 +2650,10 @@
     flex: 1;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  /* Sin grupos (una tabla o un reporte arriba), la tarjeta es el panel. */
+  .result-region.card {
     border-radius: var(--card-radius);
     background: var(--surface-content);
   }
@@ -2475,7 +2668,7 @@
 
   .reading .result-region {
     flex: none;
-    height: 38px;
+    height: var(--card-header);
   }
 
   .reading .result-region :global(.pane-view) {

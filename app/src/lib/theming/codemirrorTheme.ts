@@ -212,6 +212,13 @@ function createCmTheme(palette: EditorPalette, scheme: ColorScheme): Extension {
 			'.cm-scroller::-webkit-scrollbar-thumb:hover': {
 				backgroundColor: 'var(--scrollbar-thumb-hover)'
 			},
+			// Sin meterse en las esquinas redondeadas de la tarjeta.
+			'.cm-scroller::-webkit-scrollbar-track:horizontal': {
+				marginInline: 'var(--card-radius)'
+			},
+			'.cm-scroller::-webkit-scrollbar-track:vertical': {
+				marginBottom: 'var(--card-radius)'
+			},
 			'.cm-scroller::-webkit-scrollbar-track, .cm-scroller::-webkit-scrollbar-corner': {
 				backgroundColor: 'transparent'
 			},

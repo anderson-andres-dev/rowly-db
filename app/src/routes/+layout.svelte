@@ -3,7 +3,9 @@
   import { onMount, onDestroy, tick } from "svelte";
   import { onePerFrame } from "$lib/onePerFrame";
   import { focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
-  import { registerCommands } from "$lib/workspace/commands";
+  import { registerCommands, runCommand } from "$lib/workspace/commands";
+  import { AGENT_NAMES } from "$lib/agent/bridge";
+  import { agentActivity, agentPanelOpen } from "$lib/stores/agentPanel";
   import { installKeybindings } from "$lib/keybindings";
   import { installNumpadFix } from "$lib/numpadKeys";
   import type { Snippet } from "svelte";
@@ -54,6 +56,7 @@
     Settings,
     Square,
     X,
+    Bot,
   } from "@lucide/svelte";
   import SettingsPanel from "$lib/components/SettingsPanel.svelte";
   import ShortcutSheet from "$lib/components/ShortcutSheet.svelte";
@@ -403,15 +406,17 @@
   });
 </script>
 
-<div class="shell" class:with-sidebar={$connection.connected} class:resizing-sidebar={dragWidth !== null}>
+<div
+  class="shell"
+  class:with-sidebar={$connection.connected}
+  class:tinted={$connection.connected ? !!activeProfile?.color : true}
+  class:resizing-sidebar={dragWidth !== null}
+  style:--identity={$connection.connected ? activeProfile?.color : "var(--accent)"}
+>
   <!-- El color de la conexion activa tiñe la barra con un degradado que
        nace a la izquierda y se desvanece, como la fila de la vista de lista
        en la pantalla de conexiones. -->
-  <header
-    class="topbar"
-    class:tinted={$connection.connected ? !!activeProfile?.color : true}
-    style:--identity={$connection.connected ? activeProfile?.color : "var(--accent)"}
-  >
+  <header class="topbar">
     <!-- En la pantalla de conexiones, el logo y el degradado toman el acento
          del tema elegido; con una conexion abierta, el color de la
          conexion. -->
@@ -457,6 +462,20 @@
       </div>
     {/if}
     <div class="drag-region" data-tauri-drag-region></div>
+    {#if $connection.connected}
+      <button
+        class="icon-button agent-button"
+        class:active={$agentPanelOpen}
+        type="button"
+        use:tooltip={{ label: $t("agent.open"), shortcut: $shortcuts.find((item) => item.id === "open-agent")?.keys ?? "" }}
+        aria-label={$agentActivity.working && $agentActivity.agent ? $t("agent.working", { agent: AGENT_NAMES[$agentActivity.agent] }) : $t("agent.open")}
+        aria-pressed={$agentPanelOpen}
+        onclick={() => ($agentPanelOpen ? agentPanelOpen.set(false) : runCommand("open-agent", null))}
+      >
+        <Bot size={17} aria-hidden="true" />
+        {#if $agentActivity.working}<span class="agent-dot" aria-hidden="true"></span>{/if}
+      </button>
+    {/if}
     <button
       class="icon-button"
       type="button"
@@ -635,10 +654,11 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--frame);
+    background: var(--surface);
   }
 
   .shell.with-sidebar {
+    background: var(--frame);
     grid-template-columns: auto minmax(0, 1fr);
   }
 
@@ -651,16 +671,13 @@
     box-sizing: border-box;
     gap: var(--space-3);
     padding: var(--space-1) var(--space-3);
-    background: var(--frame);
+    border-bottom: 1px solid var(--border);
   }
 
-  /* Degradado en un pseudo-elemento para que aparezca con un fundido al
-     conectar (los gradientes no se interpolan con transition).
-     - bottom: -1px lo extiende sobre el borde inferior de la barra: con
-       inset 0 el borde quedaba gris debajo del color y se leia como un
-       margen sin cubrir.
-     - Muchos puntos de paso con una caida tipo ease-out: con solo dos o
-       tres se nota donde termina el degradado. */
+  .with-sidebar .topbar {
+    border-bottom-color: transparent;
+  }
+
   /* Marca en el topbar de inicio: el pajaro y "Rowly" con peso, "DB" en
      tono secundario, mas chico y espaciado, como una etiqueta. */
   .topbar-brand {
@@ -689,10 +706,14 @@
     letter-spacing: 0.14em;
   }
 
-  .topbar::before {
+  /* El color de la conexion pinta el marco, no la barra: sigue sin corte por
+     los huecos entre las tarjetas y se apaga hacia abajo. En la pantalla de
+     conexiones no hay tarjetas y queda solo en la barra. */
+  .shell::before {
     content: "";
     position: absolute;
-    inset: 0 0 -1px;
+    inset: 0 0 auto;
+    height: 2.625rem;
     background: linear-gradient(
       90deg,
       color-mix(in srgb, var(--identity, transparent) 22%, transparent) 0%,
@@ -709,13 +730,25 @@
     transition: opacity 300ms ease;
   }
 
-  .topbar.tinted::before {
+  .shell.tinted::before {
     opacity: 1;
+  }
+
+  .shell.with-sidebar::before {
+    height: 24rem;
+    mask-image: linear-gradient(
+      to bottom,
+      #000 2.625rem,
+      rgb(0 0 0 / 0.72) 5.5rem,
+      rgb(0 0 0 / 0.42) 10rem,
+      rgb(0 0 0 / 0.16) 16rem,
+      transparent
+    );
   }
 
   /* Sobre la barra clara el mismo porcentaje de color satura mucho mas que
      sobre la oscura: en claro el degradado va a ~60% de intensidad. */
-  :global(:root[data-scheme="light"]) .topbar::before {
+  :global(:root[data-scheme="light"]) .shell::before {
     background: linear-gradient(
       90deg,
       color-mix(in srgb, var(--identity, transparent) 13%, transparent) 0%,
@@ -729,7 +762,7 @@
     );
   }
 
-  :global(:root[data-scheme="light"]) .topbar.tinted .icon-button:hover:not(:disabled) {
+  :global(:root[data-scheme="light"]) .tinted .topbar .icon-button:hover:not(:disabled) {
     background: color-mix(in srgb, var(--identity) 7%, transparent);
   }
 
@@ -774,7 +807,7 @@
   /* Sobre la barra teñida con el color de la conexion, el realce gris se
      lee como un hueco: los botones toman un acento sutil del mismo color,
      igual que el selector de conexion (ConnectionSwitcher). */
-  .topbar.tinted .icon-button:hover:not(:disabled) {
+  .tinted .topbar .icon-button:hover:not(:disabled) {
     border-color: transparent;
     background: color-mix(in srgb, var(--identity) 10%, transparent);
   }
@@ -974,18 +1007,21 @@
     user-select: none;
   }
 
-  /* Posicionada y con fondo opaco: va despues del sidebar en el DOM, asi
-     que se pinta por encima de el. Si WebKitGTK recorta el contenido del
+  /* Posicionada: va despues del sidebar en el DOM, asi que se pinta por
+     encima de el. Si WebKitGTK recorta el contenido del
      sidebar un cuadro tarde al animar su ancho (el arbol tiene su propia
      capa por el scroll), lo que asoma queda debajo de la consola. */
   .main {
-    padding: 0 var(--frame-gap) var(--frame-gap);
     position: relative;
     grid-area: main;
     overflow: hidden;
     min-width: 0;
     min-height: 0;
-    background: var(--frame);
+  }
+
+  /* Conectada, las tarjetas van sobre el marco (y su color): sin fondo. */
+  .with-sidebar .main {
+    padding: 0 var(--frame-gap) var(--frame-gap);
   }
 
   .route-content {
@@ -994,6 +1030,35 @@
   }
 
   /* Hay una versión nueva: un punto sobre el engranaje, sin interrumpir. */
+  .agent-button.active {
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    color: var(--text-primary);
+  }
+
+  /* Trabajando, tambien con el panel oculto. */
+  .agent-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: agent-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes agent-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .agent-dot {
+      animation: none;
+    }
+  }
+
   .update-dot {
     position: absolute;
     top: 4px;

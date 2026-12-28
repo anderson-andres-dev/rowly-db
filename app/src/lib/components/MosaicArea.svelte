@@ -433,23 +433,19 @@
     overflow: clip;
   }
 
-  /* Dividido, cada hoja es una tarjeta: la separa el marco, no una linea. */
-  .mosaic:has(.tile ~ .tile) .tile {
-    background: var(--frame);
-  }
-
-  .mosaic:has(.tile ~ .tile) .tile > :global(*) {
+  /* Cada hoja es una tarjeta: entre dos se ve el marco, no una linea. */
+  .tile > :global(*) {
     overflow: hidden;
     border-radius: var(--card-radius);
     background: var(--surface-content);
   }
 
   .tile.edge-left {
-    border-left: var(--frame-gap) solid var(--frame);
+    padding-left: var(--frame-gap);
   }
 
   .tile.edge-top {
-    border-top: var(--frame-gap) solid var(--frame);
+    padding-top: var(--frame-gap);
   }
 
   /* Divisor entre hojas: la franja del marco, para agarrar, sin pintar. Al
@@ -496,6 +492,7 @@
     z-index: 4;
     box-sizing: border-box;
     border: 1px solid var(--accent);
+    border-radius: var(--card-radius);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     pointer-events: none;
     transition:

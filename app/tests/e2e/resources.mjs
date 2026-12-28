@@ -554,7 +554,9 @@ async function openTerminal(page) {
 }
 
 async function addSession(page, count) {
-  await page.evaluate(`document.querySelector(".terminal-dock .terminal-strip .strip-button:not(.back)").click(), true`);
+  await page.evaluate(`document.querySelector(".terminal-dock .terminal-strip button.add").click(), true`);
+  await waitFor(page, "el menu de terminal nueva", `!!document.querySelector(".context-menu button")`);
+  await page.evaluate(`document.querySelector(".context-menu button").click(), true`);
   await waitFor(page, `la sesion ${count}`, `${sessionCount} === ${count}`);
   await shellReady(page, `el shell de la sesion ${count}`);
 }

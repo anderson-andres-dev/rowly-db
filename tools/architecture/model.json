@@ -1313,6 +1313,8 @@
         "entry": [
           "app/src/lib/components/Terminal.svelte",
           "app/src/lib/components/TerminalSession.svelte",
+          "app/src/lib/components/NewTerminalButton.svelte",
+          "app/src/lib/components/StripTab.svelte",
           "app/src/lib/terminal.ts",
           "app/src-tauri/src/terminal.rs"
         ],
@@ -1409,7 +1411,9 @@
           "app/src/lib/data/",
           "app/src/lib/shellControls.ts",
           "app/src/lib/components/results/DataTrail.svelte",
-          "app/src/lib/components/AgentPicker.svelte",
+          "app/src/lib/components/AgentPanel.svelte",
+          "app/src/lib/components/AgentChooser.svelte",
+          "app/src/lib/stores/agentPanel.ts",
           "app/src/lib/components/AgentLogo.svelte",
           "app/src/lib/components/AgentWriteDialog.svelte",
           "app/src/lib/components/AgentRowsDialog.svelte",

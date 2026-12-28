@@ -2902,6 +2902,26 @@
       "durationMs": 2
     },
     {
+      "path": "app/src/lib/stores/agentPanel.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/stores/agentPanel.ts",
+      "property": "Lugar y tamaño del panel del agente",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "stores/agentPanel"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 5
+    },
+    {
       "path": "app/src/lib/stores/sidebarLayout.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/stores/sidebarLayout.ts",

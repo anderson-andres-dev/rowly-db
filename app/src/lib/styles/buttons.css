@@ -49,12 +49,12 @@ dialog [data-dialog-actions] button:focus {
 }
 
 .action-button.primary {
-  background: var(--action-primary);
-  color: var(--text-on-action);
+  background: var(--accent);
+  color: var(--text-on-accent);
 }
 
 .action-button.primary:not(:disabled):hover {
-  background: color-mix(in srgb, var(--action-primary) 88%, #fff);
+  background: var(--accent-hover);
 }
 
 .action-button.secondary {

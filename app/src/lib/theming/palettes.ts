@@ -36,6 +36,9 @@ export interface ShellPalette {
 	scrollbarThumb: string;
 	scrollbarThumbHover: string;
 	topbarBackground: string;
+	// Fondo entre las tarjetas del area de trabajo. Es `surface`, salvo en los
+	// temas donde coincide con surfaceContent y las tarjetas no se verian.
+	frame: string;
 }
 
 export interface EditorPalette {
@@ -154,7 +157,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.55)',
 				scrollbarThumb: 'rgba(150,160,163,0.35)',
 				scrollbarThumbHover: 'rgba(150,160,163,0.6)',
-				topbarBackground: 'rgba(27,30,31,0.78)'
+				topbarBackground: 'rgba(27,30,31,0.78)',
+				frame: '#1E2122'
 			},
 			editor: {
 				background: '#161819',
@@ -205,7 +209,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(8,33,38,0.28)',
 				scrollbarThumb: '#C9D8DB',
 				scrollbarThumbHover: '#A9BEC3',
-				topbarBackground: 'rgba(238,244,245,0.82)'
+				topbarBackground: 'rgba(238,244,245,0.82)',
+				frame: '#EEF4F5'
 			},
 			editor: {
 				background: '#FFFFFF',
@@ -258,7 +263,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(139,142,148,0.65)',
 				scrollbarThumbHover: '#9FA2A8',
-				topbarBackground: 'rgba(25,26,28,0.72)'
+				topbarBackground: 'rgba(25,26,28,0.72)',
+				frame: '#26282C'
 			},
 			editor: {
 				background: '#191A1C',
@@ -304,7 +310,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.28)',
 				scrollbarThumb: '#C9CCD6',
 				scrollbarThumbHover: '#A8ADBD',
-				topbarBackground: 'rgba(247,248,250,0.8)'
+				topbarBackground: 'rgba(247,248,250,0.8)',
+				frame: '#F7F8FA'
 			},
 			editor: {
 				background: '#FFFFFF',
@@ -352,7 +359,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(51,53,54,0.65)',
 				scrollbarThumbHover: '#8C8C8C',
-				topbarBackground: 'rgba(25,26,27,0.72)'
+				topbarBackground: 'rgba(25,26,27,0.72)',
+				frame: '#242628'
 			},
 			editor: {
 				background: '#121314',
@@ -398,7 +406,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.28)',
 				scrollbarThumb: '#CCCCCC',
 				scrollbarThumbHover: '#AFAFAF',
-				topbarBackground: 'rgba(248,248,248,0.8)'
+				topbarBackground: 'rgba(248,248,248,0.8)',
+				frame: '#F8F8F8'
 			},
 			editor: {
 				background: '#FFFFFF',
@@ -447,7 +456,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(78,86,102,0.6)',
 				scrollbarThumbHover: '#5A6375',
-				topbarBackground: 'rgba(33,37,43,0.72)'
+				topbarBackground: 'rgba(33,37,43,0.72)',
+				frame: '#21252B'
 			},
 			editor: {
 				background: '#282C34',
@@ -500,7 +510,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.55)',
 				scrollbarThumb: 'rgba(98,114,164,0.45)',
 				scrollbarThumbHover: '#6272A4',
-				topbarBackground: 'rgba(33,34,44,0.72)'
+				topbarBackground: 'rgba(33,34,44,0.72)',
+				frame: '#21222C'
 			},
 			editor: {
 				background: '#282A36',
@@ -553,7 +564,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(20,24,31,0.55)',
 				scrollbarThumb: 'rgba(76,86,106,0.75)',
 				scrollbarThumbHover: '#616E88',
-				topbarBackground: 'rgba(46,52,64,0.72)'
+				topbarBackground: 'rgba(46,52,64,0.72)',
+				frame: '#3B4252'
 			},
 			editor: {
 				background: '#2E3440',
@@ -606,7 +618,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(102,92,84,0.7)',
 				scrollbarThumbHover: '#7C6F64',
-				topbarBackground: 'rgba(40,40,40,0.72)'
+				topbarBackground: 'rgba(40,40,40,0.72)',
+				frame: '#32302F'
 			},
 			editor: {
 				background: '#282828',
@@ -656,7 +669,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(40,40,40,0.28)',
 				scrollbarThumb: '#D5C4A1',
 				scrollbarThumbHover: '#BDAE93',
-				topbarBackground: 'rgba(242,229,188,0.8)'
+				topbarBackground: 'rgba(242,229,188,0.8)',
+				frame: '#F2E5BC'
 			},
 			editor: {
 				background: '#FBF1C7',
@@ -709,7 +723,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,16,21,0.6)',
 				scrollbarThumb: 'rgba(88,110,117,0.6)',
 				scrollbarThumbHover: '#657B83',
-				topbarBackground: 'rgba(0,33,43,0.72)'
+				topbarBackground: 'rgba(0,33,43,0.72)',
+				frame: '#00212B'
 			},
 			editor: {
 				background: '#002B36',
@@ -759,7 +774,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,43,54,0.25)',
 				scrollbarThumb: '#D6CFBA',
 				scrollbarThumbHover: '#BCB39B',
-				topbarBackground: 'rgba(238,232,213,0.8)'
+				topbarBackground: 'rgba(238,232,213,0.8)',
+				frame: '#EEE8D5'
 			},
 			editor: {
 				background: '#FDF6E3',

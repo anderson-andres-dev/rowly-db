@@ -49,7 +49,7 @@ Rama `feat/area-de-trabajo`, sin push. Base de la comparación: `5bdf63c`.
 
 Hecho, pendiente de pulido:
 
-- Tarjetas redondeadas con 8 px de separación (`--frame-gap`, `--card-radius` en `tokens.css`).
+- Tarjetas redondeadas con 6 px de separación (`--frame-gap`, `--card-radius` en `tokens.css`).
 - Pestañas en píldora (`styles/tabs.css`). Se eliminó `TabOutline.svelte`, el estilo de carpeta.
 - Editor dividido: cada parte es una tarjeta (`MosaicArea.svelte`).
 - Barra de la cuadrícula con agregar, quitar, buscar, copiar y `···` con fijado persistente (`ResultActions.svelte`, `stores/gridSettings.ts`).
@@ -60,7 +60,7 @@ Falta:
 
 1. Menús de columna y de celda, tooltips y búsqueda dentro de la barra.
 2. Revisión de cambios sobre la misma cuadrícula y modal de confirmación. «Revisar» abre todavía la pantalla anterior.
-3. Panel del agente (derecha, abajo o izquierda), botón con icono de bot (aún dice «IA»), selector en cuadrícula, menú de agentes y uso.
+3. Uso del agente en su panel. El panel (derecha, abajo o izquierda), el botón bot, las fichas y la fila inferior única ya están hechos, igual que los colores, los cortes y las tarjetas.
 4. Agente sobre resultados de consultas, reescritura de `WHERE` y `ORDER BY` con «Restablecer», terminales bash, zsh y fish.
 
 ## Decisiones cerradas
