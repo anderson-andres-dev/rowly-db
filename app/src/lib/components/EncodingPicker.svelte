@@ -115,7 +115,7 @@
 
   .encoding:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   .encoding-menu {

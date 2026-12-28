@@ -157,11 +157,13 @@
 
 .result-tab:focus-visible,
 .result-tab:has(> .tab-select:focus-visible) {
-  border-color: var(--focus-ring);
-  box-shadow: 0 0 0 1px var(--focus-ring);
+  /* Un solo trazo y hacia dentro: sumado al borde, las esquinas no coinciden,
+     y por fuera lo recorta la fila que se desplaza. */
+  border-color: transparent;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
-.result-tab:focus-visible,
 .tab-select:focus-visible {
   outline: none;
 }

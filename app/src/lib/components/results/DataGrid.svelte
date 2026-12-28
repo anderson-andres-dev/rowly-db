@@ -1146,12 +1146,17 @@
     });
   });
 
-  // La celda activa: marca tambien su fila y su columna.
+  // La celda activa: marca tambien su fila.
   const cursor = $derived(
     selection && widthsLocked && selection.startRow < totalRows && selection.startCol < columns.length && !hiddenRows?.has(selection.startRow)
       ? { row: selection.startRow, col: selection.startCol }
       : null,
   );
+
+  // La cabecera y los numeros marcan todo lo que abarca la seleccion.
+  const spans = $derived(widthsLocked ? allSelections.map(normalized) : []);
+  const isColumnSelected = (col: number) => spans.some((span) => col >= span.minCol && col <= span.maxCol);
+  const isRowSelected = (row: number) => spans.some((span) => row >= span.minRow && row <= span.maxRow);
 
   // Dentro de lo elegido se conserva la seleccion: las opciones valen para toda.
   function openCellMenu(row: number, col: number, at: { x: number; y: number }) {
@@ -2614,6 +2619,7 @@
                   onclick={(event) => selectColumn(columnIndex, event)}
                   class:num={kinds[columnIndex] === "number"}
                   class:current={cursor?.col === columnIndex}
+                  class:selected={isColumnSelected(columnIndex)}
                   aria-sort={!sorted ? undefined : sorted.descending ? "descending" : "ascending"}
                 >
                   <span class="column-header-content">
@@ -2694,7 +2700,7 @@
                     class:deleted={edits.deleted.has(rowIndex)}
                     class:find-hidden={hiddenRows?.has(rowIndex)}
                     class:marked={markedRows?.has(rowIndex)}
-                    class:current={cursor?.row === rowIndex}
+                    class:selected={isRowSelected(rowIndex)}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
                     {@render rowLabel(rowIndex)}
@@ -2706,7 +2712,7 @@
           {#each edits.inserted as _, index (index)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="row-number inserted" class:current={cursor?.row === rows.length + index} onclick={(event) => selectRow(rows.length + index, event)}>
+            <div class="row-number inserted" class:selected={isRowSelected(rows.length + index)} onclick={(event) => selectRow(rows.length + index, event)}>
               {@render rowLabel(rows.length + index)}
             </div>
           {/each}
@@ -2817,6 +2823,8 @@
   .data-grid {
     outline: none;
     --row-height: 1.75rem;
+    /* La esquina de todo lo que enmarca celdas. */
+    --cell-radius: 3px;
     /* La cabecera: una banda de lado a lado, tambien donde no hay columnas. */
     --head: color-mix(in srgb, var(--text-primary) 7%, var(--surface-content));
     --edge-head: var(--head);
@@ -2983,6 +2991,7 @@
     box-sizing: border-box;
     background: color-mix(in srgb, var(--accent) 18%, transparent);
     border: 1px solid var(--accent);
+    border-radius: var(--cell-radius);
   }
 
   table {
@@ -3074,8 +3083,8 @@
     font-weight: var(--font-weight-heading);
   }
 
-  /* La columna y la fila de la celda activa. */
-  .column-header.current {
+  /* Las columnas y las filas de la seleccion. */
+  .column-header.selected {
     color: var(--text-primary);
     box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 55%, transparent);
   }
@@ -3088,7 +3097,7 @@
     pointer-events: none;
   }
 
-  .row-number.current {
+  .row-number.selected {
     color: var(--accent);
   }
 
@@ -3255,6 +3264,7 @@
   }
 
   .grid-body-table :global(td:focus-visible) {
+    border-radius: var(--cell-radius);
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
@@ -3295,6 +3305,7 @@
 
   .grid-body-table :global(td.find-current) {
     background: color-mix(in srgb, var(--warning) 55%, transparent);
+    border-radius: var(--cell-radius);
     box-shadow: inset 0 0 0 1px var(--warning);
     color: var(--text-primary);
   }
@@ -3348,6 +3359,7 @@
   /* El borde grueso se sigue viendo con la celda seleccionada. */
   .grid-body-table :global(td.cell-invalid) {
     background: color-mix(in srgb, var(--danger-solid) 24%, transparent);
+    border-radius: var(--cell-radius);
     box-shadow: inset 0 0 0 2px var(--danger-solid);
   }
 
@@ -3395,6 +3407,7 @@
      mouse. Cada uno se retira solo al terminar su animacion. */
   .grid-effect {
     position: absolute;
+    border-radius: var(--cell-radius);
     z-index: 2;
     pointer-events: none;
   }
@@ -3587,7 +3600,7 @@
     box-sizing: border-box;
     align-items: center;
     border: 2px solid var(--accent);
-    border-radius: 2px;
+    border-radius: var(--cell-radius);
     background: var(--surface-content);
     box-shadow: var(--shadow-elevated);
   }

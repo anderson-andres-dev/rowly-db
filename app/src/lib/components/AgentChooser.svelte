@@ -149,8 +149,9 @@
   }
 
   .ready .tile:focus-visible {
-    border-color: var(--focus-ring);
-    box-shadow: 0 0 0 1px var(--focus-ring);
+    border-color: transparent;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   .needs {

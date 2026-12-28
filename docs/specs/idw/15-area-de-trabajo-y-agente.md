@@ -36,7 +36,7 @@ La búsqueda se abre dentro de la barra, sin mover los datos, y resalta las coin
 
 ### Aspecto
 
-La tabla ocupa todo el ancho. La cabecera va sobre un tono propio, con un icono según el tipo de columna (clave, número, texto o fecha) y los números alineados a la derecha. La celda activa marca también su fila y su columna. Las barras de desplazamiento son finas, con los tokens `--scrollbar-thumb`.
+La tabla ocupa todo el ancho. La cabecera va sobre un tono propio, con un icono según el tipo de columna (clave, número, texto o fecha) y los números alineados a la derecha. La cabecera y los números de fila marcan todas las columnas y filas que abarca la selección; la fila de la celda activa lleva además un tono propio. Las barras de desplazamiento son finas, con los tokens `--scrollbar-thumb`.
 
 ### Menú de columna y tooltips
 

@@ -210,17 +210,27 @@ function createCmTheme(palette: EditorPalette, scheme: ColorScheme): Extension {
 				backgroundColor: 'transparent !important'
 			},
 			'.cm-activeStatement': {
-				width: 'max(calc(var(--cm-active-statement-width) + 0.5ch), calc(var(--cm-active-statement-measured, 0px) + 0.5ch))',
-				boxShadow: `inset 1px 0 ${palette.activeStatement}, inset -1px 0 ${palette.activeStatement}`
+				width: 'max(calc(var(--cm-active-statement-width) + 0.5ch), calc(var(--cm-active-statement-measured, 0px) + 0.5ch))'
 			},
-			'.cm-activeStatement.cm-activeStatementStart': {
-				boxShadow: `inset 1px 0 ${palette.activeStatement}, inset -1px 0 ${palette.activeStatement}, inset 0 1px ${palette.activeStatement}`
+			// El recuadro es un borde real por linea: con sombras, las esquinas
+			// redondeadas se adelgazan donde se juntan dos lados.
+			'.cm-activeStatement::before': {
+				content: '""',
+				position: 'absolute',
+				inset: '0',
+				border: `0 solid ${palette.activeStatement}`,
+				borderWidth: '0 1px',
+				pointerEvents: 'none'
 			},
-			'.cm-activeStatement.cm-activeStatementEnd': {
-				boxShadow: `inset 1px 0 ${palette.activeStatement}, inset -1px 0 ${palette.activeStatement}, inset 0 -1px ${palette.activeStatement}`
+			'.cm-activeStatementStart::before': {
+				borderTopWidth: '1px',
+				borderTopLeftRadius: '4px',
+				borderTopRightRadius: '4px'
 			},
-			'.cm-activeStatement.cm-activeStatementStart.cm-activeStatementEnd': {
-				boxShadow: `inset 1px 0 ${palette.activeStatement}, inset -1px 0 ${palette.activeStatement}, inset 0 1px ${palette.activeStatement}, inset 0 -1px ${palette.activeStatement}`
+			'.cm-activeStatementEnd::before': {
+				borderBottomWidth: '1px',
+				borderBottomLeftRadius: '4px',
+				borderBottomRightRadius: '4px'
 			},
 			// Marcador de la ultima ejecucion (editor/executionMarker.ts): la forma
 			// del icono sale de sqlEditorIcons.css, el color de la paleta.
