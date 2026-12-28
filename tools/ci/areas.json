@@ -50,6 +50,7 @@
         "tools/support/publish.mjs",
         "tools/support/vendor-support.py",
         "tools/test-dbs/README*.md",
+        "tools/dev-db/**",
         "app/README.md",
         "app/.gitignore",
         "app/.vscode/**",
