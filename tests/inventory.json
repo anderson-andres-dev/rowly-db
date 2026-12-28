@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 201,
-    "tests": 1972,
+    "files": 202,
+    "tests": 1974,
     "ignored": 42,
     "byDecision": {
-      "keep": 201,
+      "keep": 202,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 193,
+      "pr": 194,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2067,6 +2067,26 @@
         "vitest"
       ],
       "durationMs": 5
+    },
+    {
+      "path": "app/src/lib/releaseArt.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/releaseArt.ts",
+      "property": "Una version sin imagen tiene siempre el mismo paisaje, distinto al de otras, con la luna y el pajaro dentro del cuadro",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "releaseArt"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/reorder.dom.test.ts",

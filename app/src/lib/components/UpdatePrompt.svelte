@@ -8,6 +8,7 @@
     RotateCcw,
     X,
   } from "@lucide/svelte";
+  import ReleaseArt from "$lib/components/ReleaseArt.svelte";
   import HighlightPoints from "$lib/components/HighlightPoints.svelte";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { locale, t, type MessageKey } from "$lib/i18n";
@@ -112,7 +113,7 @@
 <dialog
   class="update-prompt"
   class:rich={!!highlight}
-  class:with-visual={!!highlight?.image}
+  class:with-visual={!!highlight}
   tabindex="-1"
   aria-labelledby="update-prompt-title"
   bind:this={dialog}
@@ -168,11 +169,14 @@
         {/if}
       </div>
 
-      {#if highlight.image}
-        <div class="visual">
-          <img src={highlight.image} alt={highlight.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""} />
-        </div>
-      {/if}
+      <div class="visual" class:drawn={!highlight.image}>
+        <ReleaseArt
+          version={release.version}
+          shape="tall"
+          image={highlight.image}
+          alt={highlight.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""}
+        />
+      </div>
     </div>
 
     <button class="ui-icon-button close" type="button" aria-label={$t("common.close")} disabled={busy} onclick={close}>
@@ -470,8 +474,18 @@
     background: color-mix(in srgb, var(--accent) 6%, var(--surface));
   }
 
-  .visual img {
+  /* El paisaje llega a los bordes; una imagen se ve entera. */
+  .visual.drawn {
+    padding: 0;
+    align-items: stretch;
+    overflow: hidden;
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+
+  .visual :global(img) {
     display: block;
+    width: auto;
+    height: auto;
     max-width: 100%;
     max-height: 24rem;
     border-radius: var(--radius-sm);
@@ -501,7 +515,7 @@
       border-bottom: 1px solid var(--border);
     }
 
-    .visual img {
+    .visual :global(img) {
       max-height: 11rem;
     }
   }

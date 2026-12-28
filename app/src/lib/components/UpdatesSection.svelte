@@ -6,6 +6,7 @@
   import { ArrowDownToLine, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
   import Loader from "$lib/components/Loader.svelte";
   import HighlightPoints from "$lib/components/HighlightPoints.svelte";
+  import ReleaseArt from "$lib/components/ReleaseArt.svelte";
   import RowlyMark from "$lib/components/RowlyMark.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
@@ -235,7 +236,7 @@
         onchange={(next) => (view = next)}
       />
     </div>
-    <div class="version-list" use:scrollFade>
+    <div class="version-list" class:story={view === "news"} use:scrollFade>
       {#if $releasesError}
         <p class="note failed" role="alert">
           <CircleAlert size={14} aria-hidden="true" />
@@ -251,19 +252,24 @@
           {@render releaseRow(release)}
         {/each}
       {:else if featured && highlight}
-        <article class="news" class:with-image={!!highlight.image}>
-          <div>
-            <h2>{localizedText(highlight.title, $locale)}</h2>
-            <HighlightPoints items={highlight.items} />
-          </div>
-          {#if highlight.image}
-            <img src={highlight.image} alt={highlight.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""} />
-          {/if}
+        <article class="news">
+          <h2>{localizedText(highlight.title, $locale)}</h2>
+          <HighlightPoints items={highlight.items} />
         </article>
       {:else if featured && highlight === undefined}
         <p class="note"><Loader size={16} label={$t("common.loading")} /></p>
-      {:else if featured && highlight === null}
+      {:else if featured}
         <p class="note plain">{featured.notes.trim() || $t("updates.noNotes")}</p>
+      {/if}
+      <!-- Siempre: la imagen de la version o el paisaje de Rowly. -->
+      {#if view === "news" && featured && highlight !== undefined}
+        <div class="art">
+          <ReleaseArt
+            version={featured.version}
+            image={highlight?.image}
+            alt={highlight?.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""}
+          />
+        </div>
       {/if}
     </div>
   </div>
@@ -321,14 +327,21 @@
     padding: var(--space-2);
   }
 
-  .news {
-    display: grid;
-    gap: var(--space-5);
-    padding: var(--space-3) var(--space-4) var(--space-4);
+  .story {
+    display: flex;
+    flex-direction: column;
   }
 
-  .news.with-image {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  .news {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+
+  /* Toma lo que deja el texto y nace del fondo del panel, sin caja. */
+  .art {
+    min-height: 9rem;
+    margin-top: var(--space-4);
+    flex: 1 0 0;
+    mask-image: linear-gradient(transparent, #000 2rem);
   }
 
   .news h2 {
@@ -337,12 +350,6 @@
     font-weight: 600;
     line-height: 1.25;
     text-wrap: balance;
-  }
-
-  .news img {
-    display: block;
-    width: 100%;
-    border-radius: var(--radius-sm);
   }
 
   .note.plain {

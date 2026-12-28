@@ -1507,6 +1507,8 @@
           "app/src/lib/components/FormatPreview.svelte",
           "app/src/lib/components/GridPreview.svelte",
           "app/src/lib/components/HighlightPoints.svelte",
+          "app/src/lib/components/ReleaseArt.svelte",
+          "app/src/lib/releaseArt.ts",
           "app/src/lib/stores/settingsPanel.ts",
           "app/src/lib/theming/",
           "app/src/lib/iconOptics.ts",
