@@ -10,7 +10,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { ChartBar, CircleCheck, FileCode, Plus, SquareTerminal, Table, TriangleAlert, Workflow, X } from "@lucide/svelte";
+  import { ChartBar, CircleCheck, FileCode, Plus, SquareTerminal, TriangleAlert, Workflow, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -34,7 +34,7 @@
   import AllTabsButton from "$lib/components/AllTabsButton.svelte";
   import StripTab from "$lib/components/StripTab.svelte";
   import { TERMINAL_KEY, type TerminalTab } from "$lib/terminal";
-  import { agentActivity, AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, sideFor } from "$lib/stores/agentPanel";
+  import { agentActivity, AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, agentQuestion, sideFor } from "$lib/stores/agentPanel";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
@@ -100,6 +100,7 @@
     queryConsoles,
     reorderQueryConsoles,
     setTableFilters,
+    tableOpened,
     type QueryConsole,
     type TableTab,
     updateQueryConsoleSql,
@@ -129,20 +130,26 @@
     pinnedIdOf,
     replaceTabKey,
     visibleTab,
+    type ResultTab,
   } from "$lib/workspace/resultTabs";
   import { filterColumns, oneQueryAtATime, tableSql } from "$lib/workspace/tableQueries";
   import { createExecutionFlow, formatMs as formatDuration } from "$lib/workspace/executionSession";
   import { createResultChanges } from "$lib/workspace/resultChanges";
+  import { tableInSight } from "$lib/stores/pinnedTables";
   import { createConsoleFiles } from "$lib/workspace/consoleFiles";
 
   const profileId = $derived($connection.profileId ?? "default");
   const consoles = $derived($queryConsoles.consoles.filter((item) => item.profileId === profileId));
   const activeId = $derived($queryConsoles.activeByProfile[profileId]);
-  // La consola elegida del grupo enfocado del editor: puede ser una tabla.
+  // La pestaña que recibe el teclado: una del editor o, abajo, una tabla.
   const activeConsole = $derived(consoles.find((item) => item.id === activeId));
-  // La consola SQL cuyo resultado se ve abajo: la activa si es SQL; con una
-  // tabla enfocada (sus datos se ven en su grupo del editor), la ultima SQL
-  // que tuvo el foco.
+  // Arriba, lo que se escribe o se lee (consolas, archivos y reportes); abajo,
+  // las filas: las tablas y las de datos son pestañas junto a los resultados.
+  const editorConsoles = $derived(consoles.filter((item) => !hasOwnGrid(item)));
+  const gridConsoles = $derived(consoles.filter(hasOwnGrid));
+  const activeGrid = $derived(activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : null);
+  // La consola SQL cuyo resultado se ve abajo: la activa si es SQL; si no, la
+  // ultima SQL que tuvo el foco.
   // Solo las de la conexion actual cuentan (consoles ya esta filtrada).
   let lastSqlConsole = $state<string | null>(null);
   $effect(() => {
@@ -152,8 +159,14 @@
   const resultConsole = $derived(
     activeConsole && isSqlConsole(activeConsole)
       ? activeConsole
-      : (consoles.find((item) => item.id === lastSqlConsole && isSqlConsole(item)) ?? consoles.find(isSqlConsole)),
+      : ([lastSqlConsole, $editorGroups[profileId]?.selected[$editorGroups[profileId]?.focus]]
+          .map((id) => consoles.find((item) => item.id === id && isSqlConsole(item)))
+          .find((item) => item) ?? consoles.find(isSqlConsole)),
   );
+  // De quien son las pestañas de abajo. Sin consola SQL, las tablas tienen
+  // las suyas.
+  const panelId = $derived(resultConsole?.id ?? (gridConsoles.length > 0 ? `tables:${profileId}` : null));
+
   // --- Pestañas de resultado ------------------------------------------
   // Cada pestaña tiene su propio estado (resultado, pagina, total, cambios,
   // historial) guardado bajo su clave: la consola para la pestaña normal,
@@ -168,6 +181,7 @@
 
   function tabExists(consoleId: string, tab: string): boolean {
     if (tab === OUTPUT_TAB) return true;
+    if (gridConsoles.some((item) => item.id === tab)) return true;
     if (tab === consoleId) return executionForConsole($queryConsoles, consoleId).result?.type === "resultSet";
     return ($pinnedResults[consoleId] ?? []).some((item) => resultKey(consoleId, item.id) === tab);
   }
@@ -180,14 +194,34 @@
       executionForConsole($queryConsoles, consoleId).result?.type === "resultSet",
     );
   }
-  const selectedTab = $derived(resultConsole ? shownTab(resultConsole.id) : OUTPUT_TAB);
+  const selectedTab = $derived(panelId ? shownTab(panelId) : OUTPUT_TAB);
 
   function selectTab(consoleId: string, tab: string) {
     selectedTabByConsole = { ...selectedTabByConsole, [consoleId]: tab };
   }
 
+  // Elegir una pestaña de abajo: una tabla pasa a ser la activa y, al dejarla,
+  // vuelve a serlo su consola.
+  function choosePanelTab(tab: string) {
+    if (!panelId) return;
+    selectTab(panelId, tab);
+    if (gridConsoles.some((item) => item.id === tab)) activateQueryConsole(profileId, tab);
+    else if (activeGrid && resultConsole) activateQueryConsole(profileId, resultConsole.id);
+  }
+
+  // Una tabla recien abierta, o activada desde otra parte, se pone delante.
+  $effect(() => {
+    $tableOpened;
+    const id = activeGrid;
+    if (!id || !panelId) return;
+    untrack(() => {
+      selectTab(panelId, id);
+      if (!typing()) terminalActive = false;
+    });
+  });
+
   // Clave cuyo estado se muestra (con la Salida elegida, la normal).
-  const viewKey = $derived(resultConsole ? (selectedTab === OUTPUT_TAB ? resultConsole.id : selectedTab) : "");
+  const viewKey = $derived(selectedTab === OUTPUT_TAB ? (panelId ?? "") : selectedTab);
   const activeProfile = $derived($connectionProfiles.find((profile) => profile.id === profileId));
   // Tabla principal (primer FROM) de la consulta que produjo el resultado
   // vigente — no la del texto actual del editor, que puede haber cambiado
@@ -224,14 +258,23 @@
   // Fijadas primero (en el orden en que se fijaron) y la normal al final,
   // salvo que el usuario las haya reordenado.
   const resultTabs = $derived.by(() => {
-    if (!resultConsole) return [];
-    const consoleId = resultConsole.id;
-    const tabs = pinnedTabs.map((item) => {
+    if (!panelId) return [];
+    const consoleId = panelId;
+    const tabs: ResultTab[] = pinnedTabs.map((item) => {
       const key = resultKey(consoleId, item.id);
       return { key, label: labelForKey(key) ?? $t("workspace.result"), pinned: item.pinned };
     });
     if (liveExecution.result?.type === "resultSet") {
       tabs.push({ key: consoleId, label: labelForKey(consoleId) ?? $t("workspace.result"), pinned: false });
+    }
+    for (const item of gridConsoles) {
+      tabs.push({
+        key: item.id,
+        label: consoleDisplayTitle(item.title, $t),
+        hint: item.table ? `${item.table.schema}.${item.table.name}` : undefined,
+        pinned: false,
+        busy: ($liveTabs[item.id]?.loading ?? false) || !!$surfaces[item.id]?.busy || !!$surfaces[item.id]?.pending,
+      });
     }
     return orderTabs(tabs, resultTabOrder[consoleId]);
   });
@@ -256,7 +299,10 @@
   const replaceableKeys = tabActions.replaceableKeys;
   const dropUnpinnedResults = tabActions.dropUnpinned;
   const forgetConsoleResults = tabActions.forgetConsole;
-  const closeResultTab = tabActions.close;
+  async function closeResultTab(key: string) {
+    if (gridConsoles.some((item) => item.id === key)) requestClose(key);
+    else await tabActions.close(key);
+  }
 
   // Para cada columna del resultado que coincide (por nombre) con una
   // columna del catalogo ya cargado, expone si es PK/FK y su comentario —
@@ -339,8 +385,7 @@
         shortcut: shortcutKeys("rename-query-console"),
         action: () => startRename(item.id, item.title),
       },
-      // Una pestaña de tabla no tiene nada que guardar.
-      ...(item.surface && item.surface !== "data"
+      ...(item.surface
         ? [
             {
               label: $t("common.save"),
@@ -349,8 +394,6 @@
               action: () => saveReport(item.id),
             },
           ]
-        : !isSqlConsole(item)
-        ? []
         : [
             {
               label: $t("common.save"),
@@ -365,7 +408,7 @@
             },
           ]),
       {
-        label: $t(item.surface ? "workspace.menu.closeReport" : item.table ? "workspace.menu.closeTable" : item.filePath ? "workspace.menu.closeFile" : "workspace.menu.closeConsole"),
+        label: $t(item.surface ? "workspace.menu.closeReport" : item.filePath ? "workspace.menu.closeFile" : "workspace.menu.closeConsole"),
         shortcut: shortcutKeys("close-query-console"),
         separatorBefore: true,
         action: () => requestClose(item.id),
@@ -457,7 +500,17 @@
 
   function requestClose(id: string) {
     tabMenu = null;
-    void files.requestClose(id);
+    // Al cerrar una tabla se vuelve a lo que muestra el editor, no a la
+    // pestaña vecina.
+    const above = editorLayout?.selected[editorLayout.focus] ?? resultConsole?.id;
+    if (id === activeGrid && above) activateQueryConsole(profileId, above);
+    const inResults = !!resultRegion?.contains(document.activeElement);
+    void files.requestClose(id).then(async () => {
+      await tick();
+      // El foco seguia en lo que se cerro: queda en lo que lo reemplaza.
+      if (!inResults || document.activeElement !== document.body || !resultRegion) return;
+      if (!focusIn(resultRegion, '[role="grid"]')) focusSelf(resultRegion);
+    });
   }
 
   // --- Terminal ------------------------------------------------------------
@@ -516,9 +569,9 @@
 
   // De una terminal a una pestaña del resultado, en la misma fila.
   function leaveTerminalTo(tab: string) {
-    if (!resultConsole) return;
+    if (!panelId) return;
     terminalActive = false;
-    selectTab(resultConsole.id, tab);
+    choosePanelTab(tab);
     const group = resultLayout?.member[tab];
     if (group) focusGroup(group);
     void tick().then(() => resultRegion?.querySelector<HTMLElement>('.pane-view [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
@@ -607,13 +660,18 @@
     saveAgentSize(agentSize + (event.key === grow ? 20 : -20));
   }
 
-  // La grilla que el usuario tiene delante: la de la pestaña del editor o, en
-  // una consola, el resultado elegido.
+  // La grilla que el usuario tiene delante; leyendo un reporte, ninguna.
   function gridInSight(): string | null {
-    if (!activeConsole) return null;
-    if (hasOwnGrid(activeConsole)) return activeConsole.id;
-    return isSqlConsole(activeConsole) && selectedTab !== OUTPUT_TAB ? selectedTab : null;
+    if (!activeConsole || (activeConsole.surface && !activeGrid)) return null;
+    return selectedTab === OUTPUT_TAB ? null : selectedTab;
   }
+
+  // Su tabla, para señalarla en el explorador.
+  $effect(() => {
+    const target = selectedTab === OUTPUT_TAB || terminalActive ? undefined : (consoles.find((item) => item.id === selectedTab)?.table ?? editStateFor($resultEdits, selectedTab).info?.target);
+    tableInSight.set(target ? { schema: target.schema, name: "table" in target ? target.table : target.name } : null);
+  });
+  onDestroy(() => tableInSight.set(null));
 
   const agentPrompts = createAgentPrompts();
   const agentPrompt = agentPrompts.current;
@@ -766,6 +824,15 @@
   function askAgent(about: string) {
     if (!insertForAgent(about)) void showAgent();
   }
+  // Tambien desde el explorador.
+  $effect(() => {
+    const about = $agentQuestion;
+    if (about === null) return;
+    untrack(() => {
+      agentQuestion.set(null);
+      askAgent(about);
+    });
+  });
 
   const authorNames = (key: string) => (row: number, col: number) => {
     const who = liveData.authorOf(key, row, col);
@@ -806,7 +873,7 @@
     registerTabCommands("global", {
       // Las del grupo enfocado, como en la fila del resultado.
       keys: () => (editorLayout ? groupTabs(editorLayout, editorLayout.focus, consoleIds) : consoleIds),
-      current: () => activeId,
+      current: () => editorLayout?.selected[editorLayout.focus] ?? activeId,
       select: (id) => activateQueryConsole(profileId, id),
       applies: () => $pendingClose === null,
     }),
@@ -860,8 +927,8 @@
   });
 
   // --- Pestañas de tabla ----------------------------------------------------
-  // Doble clic en una tabla del explorador: sus datos a pantalla completa
-  // (sin editor), con el constructor visual de filtros. Por dentro es una consulta
+  // Doble clic en una tabla del explorador: sus datos en el panel de abajo,
+  // con el constructor visual de filtros. Por dentro es una consulta
   // "SELECT * FROM tabla ..." en la pestaña, asi que tiene TODO lo del
   // resultado: editar, paginar, ordenar, buscar, exportar, fijar.
   let tableFilterError = $state<Record<string, string | null>>({});
@@ -889,11 +956,10 @@
   }
 
   // Al abrir (o volver a) una pestaña de tabla sin datos todavia, se carga:
-  // la elegida de cada grupo del editor (se ven todas a la vez).
+  // la elegida de cada grupo de abajo (se ven todas a la vez).
   $effect(() => {
-    const shown = new Set(Object.values(editorLayout?.selected ?? {}));
-    if (activeId) shown.add(activeId);
-    for (const item of consoles) {
+    const shown = new Set(Object.values(resultLayout?.selected ?? {}));
+    for (const item of gridConsoles) {
       if (!item.table || !shown.has(item.id) || tableLoadAttempted.has(item.id)) continue;
       const state = executionForConsole($queryConsoles, item.id);
       if (state.result !== null || state.isExecuting) continue;
@@ -929,13 +995,6 @@
 
   $effect(() => {
     const cleanupEditor = registerCommand("find", "editor", () => {
-      // Una tabla enfocada en su grupo: buscar en su grid.
-      if (activeConsole && hasOwnGrid(activeConsole)) {
-        const body = tableBodies[activeConsole.id];
-        if (!body) return false;
-        body.toggleFind();
-        return;
-      }
       if (!sqlEditor) return false;
       sqlEditor.toggleSearch();
     });
@@ -1011,16 +1070,14 @@
     reload: (key) => reloadResult(key).then(tick).then(() => showInserted(key)).then(focusSaved),
   });
 
-  // El panel que tiene la grilla de esa pestaña: el de su tabla, o el del
-  // grupo que la muestra bajo la consola.
+  // El panel que tiene la grilla de esa pestaña: el del grupo que la muestra.
   function paneOf(key: string) {
     return gridPane(key) ?? resultPane;
   }
 
   // Solo si esa grilla esta montada.
   function gridPane(key: string) {
-    if (tableBodies[key]) return tableBodies[key];
-    const group = resultLayout && leaves(resultLayout.tree).find((id) => resultLayout.selected[id] === key || (resultLayout.selected[id] === OUTPUT_TAB && resultConsole?.id === key));
+    const group = resultLayout && leaves(resultLayout.tree).find((id) => resultLayout.selected[id] === key || (resultLayout.selected[id] === OUTPUT_TAB && panelId === key));
     return group ? resultGroups[group] : undefined;
   }
 
@@ -1204,9 +1261,9 @@
     };
   });
 
-  // La tabla enfocada o la pestaña de resultado a la vista, como al paginar.
+  // La pestaña de abajo a la vista, como al paginar.
   function exportResults(): boolean {
-    const key = activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : resultConsole ? viewKey : null;
+    const key = panelId ? viewKey : null;
     if (key === null || executionForConsole($queryConsoles, key).result?.type !== "resultSet") return false;
     exportFor = key;
     return true;
@@ -1215,11 +1272,11 @@
   // Como Ctrl+Tab y Ctrl+1..9 con el foco en el resultado: las del grupo
   // enfocado.
   function showResultTab(to: { delta: 1 | -1 } | { index: number }): boolean {
-    if (!resultConsole || resultTabs.length === 0) return false;
+    if (!panelId || resultTabs.length === 0) return false;
     const keys = resultLayout ? groupTabs(resultLayout, resultLayout.focus, resultKeys) : resultKeys;
     const key = "delta" in to ? stepTab(keys, selectedTab, to.delta) : keys[to.index];
     if (!key) return false;
-    selectTab(resultConsole.id, key);
+    choosePanelTab(key);
     return true;
   }
 
@@ -1241,11 +1298,9 @@
     notifySuccess($t(one ? "workspace.notify.exportedOne" : "workspace.notify.exportedOther", params));
   }
 
-  // Alt+→ / Alt+←.
-  // Con una tabla enfocada, sus datos; si no, la pestaña elegida del
-  // resultado.
+  // Alt+→ / Alt+←: la pestaña elegida de abajo.
   function stepPage(direction: 1 | -1): boolean {
-    const key = activeConsole && hasOwnGrid(activeConsole) ? activeConsole.id : resultConsole ? viewKey : null;
+    const key = panelId ? viewKey : null;
     if (key === null) return false;
     const target = executionForConsole($queryConsoles, key);
     if (target.isExecuting) return false;
@@ -1287,7 +1342,7 @@
   // --- Grupos de consolas en el editor (workspace/tabGroups.ts) -------------
   // Como los grupos de VS Code y con el mismo sistema que el resultado: el
   // editor se parte en grupos (MosaicArea), cada uno con su fila de
-  // carpetas (las consolas, archivos y tablas que tiene) y debajo la elegida.
+  // carpetas (las consolas, archivos y reportes que tiene) y debajo la elegida.
   // La consola activa es la elegida del grupo enfocado. Una consola vive en
   // un solo grupo; las nuevas entran en el enfocado. Una pestaña de tabla
   // muestra sus datos en su grupo; abajo sigue el resultado de la ultima
@@ -1297,15 +1352,8 @@
   let editorGroupCount = 0;
   const editorLayout = $derived($editorGroups[profileId] ?? null);
   const editorGrouped = $derived(leaves(editorLayout?.tree ?? null).length > 1);
-  const consoleIds = $derived(consoles.map((item) => item.id));
+  const consoleIds = $derived(editorConsoles.map((item) => item.id));
   let editorMosaic = $state<ReturnType<typeof MosaicArea>>();
-  // Al cambiar de tabla, el panel del grupo se reutiliza: se guarda por grupo, y
-  // el de cada tabla es el del grupo que la muestra.
-  let tablePanes = $state<Record<string, ReturnType<typeof ResultPane> | undefined>>({});
-  const tableBodies = $derived(
-    Object.fromEntries(Object.entries(tablePanes).flatMap(([group, pane]) => (pane && editorLayout?.selected[group] ? [[editorLayout.selected[group], pane]] : []))),
-  );
-
   function consoleLabel(id: string): string {
     const item = consoles.find((candidate) => candidate.id === id);
     return item ? consoleDisplayTitle(item.title, $t) : "";
@@ -1321,7 +1369,9 @@
 
   $effect(() => {
     const ids = consoleIds;
-    const chosen = activeId ?? null;
+    // Con una tabla activa (abajo), el editor se queda como esta.
+    const below = activeGrid !== null;
+    const chosen = below ? null : (activeId ?? null);
     const profile = profileId;
     untrack(() => {
       const previous = get(editorGroups)[profile] ?? null;
@@ -1330,7 +1380,7 @@
       // grupo (o la de su hermano), salvo que la que eligio cerrar sea del mismo.
       const lost = previous && previous.selected[previous.focus] && !ids.includes(previous.selected[previous.focus]);
       const replacement = groups.selected[groups.focus];
-      if (lost && replacement && replacement !== chosen && (!chosen || groups.member[chosen] !== groups.focus)) {
+      if (!below && lost && replacement && replacement !== chosen && (!chosen || groups.member[chosen] !== groups.focus)) {
         setEditorGroups(profile, groups);
         activateQueryConsole(profile, replacement);
         return;
@@ -1354,6 +1404,11 @@
 
   // El foco del teclado, a lo que muestra la pestaña: su editor o su reporte.
   function focusTab(id: string) {
+    if (gridConsoles.some((item) => item.id === id)) {
+      const holder = resultLayout?.member[id];
+      if (holder) focusGroupContent(holder);
+      return;
+    }
     if (editors[id]) {
       editors[id]?.focus();
       return;
@@ -1434,12 +1489,12 @@
   let pickerOpen = $state(false);
   const pickerItems = $derived.by(() => {
     const shown = new Set(Object.values(editorLayout?.selected ?? {}));
-    return consoles
+    return editorConsoles
       .filter((item) => !shown.has(item.id))
       .map((item) => ({
         id: item.id,
         title: consoleDisplayTitle(item.title, $t),
-        icon: item.table || item.surface ? ("result" as const) : item.filePath ? ("file" as const) : ("console" as const),
+        icon: item.surface ? ("result" as const) : item.filePath ? ("file" as const) : ("console" as const),
       }));
   });
 
@@ -1499,16 +1554,18 @@
     }),
   );
   // Sin una consola a la vista, un reporte no tiene resultado debajo: se queda
-  // con todo el alto y, del panel, solo la fila de la terminal.
+  // con todo el alto y, del panel, solo su fila.
   const reading = $derived(
     !!activeConsole?.surface &&
+      activeGrid === null &&
       !terminalActive &&
+      !gridConsoles.some((item) => item.id === selectedTab) &&
       !Object.values(editorLayout?.selected ?? {}).some((id) => consoles.some((item) => item.id === id && isSqlConsole(item))),
   );
 
   // --- Resultado en grupos (workspace/tabGroups.ts) -------------------------
-  // El mismo sistema que el editor: el resultado de resultConsole se parte en
-  // grupos, cada uno con su fila de carpetas y la pestaña elegida debajo. La
+  // El mismo sistema que el editor: los resultados de resultConsole y las
+  // tablas abiertas se parten en grupos, cada uno con su fila de carpetas y la pestaña elegida debajo. La
   // elegida de la consola es la del grupo enfocado y ejecutar agrega el
   // resultado nuevo a ese grupo. La Salida no entra en el mosaico: es
   // siempre la primera del grupo de arriba a la izquierda. Vive en memoria,
@@ -1524,7 +1581,7 @@
   // Un panel por grupo; el del enfocado recibe buscar.
   let resultGroups = $state<Record<string, ReturnType<typeof ResultPane> | undefined>>({});
   const resultKeys = $derived([OUTPUT_TAB, ...resultTabs.map((tab) => tab.key)]);
-  const resultLayout = $derived(resultConsole ? (resultLayouts[resultConsole.id] ?? null) : null);
+  const resultLayout = $derived(panelId ? (resultLayouts[panelId] ?? null) : null);
   const resultGrouped = $derived(leaves(resultLayout?.tree ?? null).length > 1);
 
   function setLayout(consoleId: string, groups: TabGroups) {
@@ -1541,24 +1598,24 @@
 
   // Al aparecer o irse pestañas, y al elegir una.
   $effect(() => {
-    const item = resultConsole;
-    if (!item) return;
+    const id = panelId;
+    if (!id) return;
     const keys = resultKeys;
     const chosen = selectedTab;
     untrack(() => {
-      const previous = resultLayouts[item.id] ?? null;
+      const previous = resultLayouts[id] ?? null;
       let groups = normalizeGroups(previous ?? emptyGroups(FIRST_GROUP), keys, RESULT_PINNED);
       // La elegida que se fue: otra de su mismo grupo, no la que elija el
       // respaldo de la consola (podia saltar a otro grupo).
       const lost = previous && previous.selected[previous.focus] && !keys.includes(previous.selected[previous.focus]);
       const replacement = groups.selected[groups.focus];
       if (lost && replacement && replacement !== chosen) {
-        resultLayouts = { ...resultLayouts, [item.id]: groups };
-        selectTab(item.id, replacement);
+        resultLayouts = { ...resultLayouts, [id]: groups };
+        selectTab(id, replacement);
         return;
       }
       groups = choose(groups, chosen);
-      resultLayouts = { ...resultLayouts, [item.id]: groups };
+      resultLayouts = { ...resultLayouts, [id]: groups };
     });
   });
 
@@ -1577,11 +1634,10 @@
   }
 
   async function arrangeResults(groups: TabGroups) {
-    const item = resultConsole;
-    if (!item) return;
-    setLayout(item.id, groups);
-    const layout = resultLayouts[item.id];
-    selectTab(item.id, layout.selected[layout.focus]);
+    if (!panelId) return;
+    setLayout(panelId, groups);
+    const layout = resultLayouts[panelId];
+    choosePanelTab(layout.selected[layout.focus]);
     await tick();
     focusGroupContent(layout.focus);
   }
@@ -1591,7 +1647,7 @@
   let pendingDrag: { key: string; from: string } | null = null;
 
   function beginResultDrag(key: string, start: PointerEvent, source: HTMLElement, grab: { x: number; y: number }): boolean {
-    if (!resultConsole || !resultMosaicArea || !resultLayout) return false;
+    if (!resultMosaicArea || !resultLayout) return false;
     const from = resultLayout.member[key];
     const alone = groupTabs(resultLayout, from, resultKeys).length === 1;
     pendingDrag = { key, from };
@@ -1622,19 +1678,20 @@
   // Reordenar en la fila de un grupo: los indices son de sus pestañas de
   // resultado; el orden de la consola se reacomoda solo en esos lugares.
   function reorderGroupTabs(group: string, from: number, to: number) {
-    if (!resultConsole || !resultLayout) return;
+    if (!panelId || !resultLayout) return;
     const layout = resultLayout;
     const all = resultTabs.map((tab) => tab.key);
     const mine = all.filter((key) => layout.member[key] === group);
     const moved = moveItem(mine, from, to);
     let index = 0;
-    resultTabOrder = { ...resultTabOrder, [resultConsole.id]: all.map((key) => (layout.member[key] === group ? moved[index++] : key)) };
+    resultTabOrder = { ...resultTabOrder, [panelId]: all.map((key) => (layout.member[key] === group ? moved[index++] : key)) };
   }
 
   function focusGroup(group: string) {
-    if (!resultConsole || !resultLayout) return;
-    const key = resultLayout.selected[group];
-    if (key && key !== selectedTab) selectTab(resultConsole.id, key);
+    const key = resultLayout?.selected[group];
+    if (!key) return;
+    const active = gridConsoles.some((item) => item.id === key) ? key === activeId : activeGrid === null;
+    if (key !== selectedTab || !active) choosePanelTab(key);
   }
 
   // Ctrl+Alt+M con el foco en el resultado: una pestaña que no se ve pasa a
@@ -1670,7 +1727,7 @@
     const whenIdle = (run: () => boolean | void) => () => $pendingClose === null && run() !== false;
     return registerCommands("results", {
       "tile-console": whenIdle(() => {
-        if (!resultConsole || resultPickerItems.length === 0) return false;
+        if (resultPickerItems.length === 0) return false;
         resultPickerOpen = true;
       }),
       "untile-console": whenIdle(() => {
@@ -1760,22 +1817,26 @@
   />
 {/snippet}
 
+{#snippet emptyEditor()}
+  <div class="workspace-empty" in:fade={{ duration: 150 }}>
+    <SquareTerminal size={30} strokeWidth={1.25} class="workspace-empty-icon" aria-hidden="true" />
+    <div class="workspace-empty-actions">
+      <button type="button" onclick={() => createQueryConsole(profileId)}>
+        <span>{$t("workspace.newConsole")}</span>
+        <kbd>{shortcutKeys("new-query-console")}</kbd>
+      </button>
+      <button type="button" onclick={() => void files.open()}>
+        <span>{$t("workspace.openFile")}</span>
+        <kbd>{shortcutKeys("open-sql-file")}</kbd>
+      </button>
+    </div>
+  </div>
+{/snippet}
+
 <div class="workspace" data-agent-side={agentSide}>
   <div class="workspace-main">
   {#if !activeConsole && !terminalActive}
-    <div class="workspace-empty" in:fade={{ duration: 150 }}>
-      <SquareTerminal size={30} strokeWidth={1.25} class="workspace-empty-icon" aria-hidden="true" />
-      <div class="workspace-empty-actions">
-        <button type="button" onclick={() => createQueryConsole(profileId)}>
-          <span>{$t("workspace.newConsole")}</span>
-          <kbd>{shortcutKeys("new-query-console")}</kbd>
-        </button>
-        <button type="button" onclick={() => void files.open()}>
-          <span>{$t("workspace.openFile")}</span>
-          <kbd>{shortcutKeys("open-sql-file")}</kbd>
-        </button>
-      </div>
-    </div>
+    {@render emptyEditor()}
   {/if}
   <!-- Sin consola, el panel inferior existe solo si ya se abrio la terminal
        (para no perder sus sesiones), y se ve solo con ella activa. -->
@@ -1825,7 +1886,7 @@
       </MosaicArea>
       {#snippet consoleStrip(group: string)}
         {@const layout = editorLayout}
-        {@const mine = layout ? consoles.filter((item) => layout.member[item.id] === group) : consoles}
+        {@const mine = layout ? editorConsoles.filter((item) => layout.member[item.id] === group) : editorConsoles}
         {@const chosen = layout?.selected[group] ?? activeId}
         <!-- La fila de un grupo: carpetas como las del resultado (tabs.css),
              con lo propio de una consola: cambios sin guardar, renombrar, su
@@ -1884,12 +1945,8 @@
                       <Loader size={12} label={$t("report.querying")} />
                     {:else if item.surface === "report"}
                       <ChartBar size={12} aria-hidden="true" />
-                    {:else if item.surface === "data"}
-                      <Table size={12} aria-hidden="true" />
                     {:else if item.surface}
                       <Workflow size={12} aria-hidden="true" />
-                    {:else if item.table}
-                      <Table size={12} aria-hidden="true" />
                     {:else if item.filePath}
                       <FileCode size={12} aria-hidden="true" />
                     {:else}
@@ -1897,7 +1954,7 @@
                     {/if}
                     <span
                       class="console-tab-title"
-                      use:tooltip={item.table ? `${item.table.schema}.${item.table.name}` : (item.filePath ?? title)}>{title}</span
+                      use:tooltip={item.filePath ?? title}>{title}</span
                     >
                   </button>
                 {/if}
@@ -1932,99 +1989,17 @@
       {/snippet}
       {#snippet consoleBody(group: string)}
         {@const id = editorLayout?.selected[group] ?? activeId}
-        {@const item = consoles.find((candidate) => candidate.id === id)}
-        {#if item?.surface && item.surface !== "data"}
+        {@const item = editorConsoles.find((candidate) => candidate.id === id)}
+        {#if !item}
+          {@render emptyEditor()}
+        {:else if item.surface}
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
               <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
             {/key}
           {/if}
-        {:else if item && hasOwnGrid(item)}
-          <!-- Una tabla: sus datos en su grupo, con su constructor de
-               filtros; o una pestaña de datos, con sus pasos. Sus atajos del grid responden con el foco en el
-               editor (commandZone). -->
-          {@const view = executionForConsole($queryConsoles, item.id)}
-          {@const edit = editStateFor($resultEdits, item.id)}
-          {@const table = item.table}
-          {@const live = $liveTabs[item.id]}
-          <div class="table-host">
-            {#if live}{@render dataTrail(item.id, table?.name)}{/if}
-            <ResultPane
-              bind:this={tablePanes[group]}
-              isExecuting={view.isExecuting}
-              result={view.result}
-              resultSql={view.resultSql}
-              resultAt={view.resultAt}
-              sourceLabel={labelForKey(item.id)}
-              columnCatalogInfo={columnInfoFor(item.id)}
-              page={view.page}
-              totalRows={view.totalRows}
-              counting={view.counting}
-              nextPageShortcut={shortcutKeys("next-result-page")}
-              previousPageShortcut={shortcutKeys("previous-result-page")}
-              onnavigate={(offset, pageSize) => void navigatePage(item.id, offset, pageSize)}
-              sort={view.sort}
-              onsort={(column, additive, direction) => void sortResult(item.id, column, additive, direction)}
-              oncount={() => countTotalRows(item.id)}
-              editInfo={edit.info ?? null}
-              editBlockedReason={edit.blockedReason ?? null}
-              edits={edit.edits ?? EMPTY_EDITS}
-              onedits={(edits, at) => commitResultEdits(item.id, edits, at)}
-              lastEditStep={edit.history.at(-1) ?? null}
-              onundo={() => undoResultEdit(item.id)}
-              canRedo={edit.undone.length > 0}
-              onredo={() => redoResultEdit(item.id)}
-              onrestore={$restorable.has(item.id) ? () => void resultChanges.openRestore(item.id) : undefined}
-              onreload={() => void reloadResult(item.id)}
-              outputLog={$executionLog[item.id] ?? []}
-              consoleRunning={view.isExecuting}
-              oncancelquery={() => cancelExecution(item.id)}
-              cancellingQuery={$cancelling[item.id] === true}
-              tabs={[{ key: item.id, label: labelForKey(item.id) ?? consoleDisplayTitle(item.title, $t), pinned: false }]}
-              activeTab={item.id}
-              onexport={() => (exportFor = item.id)}
-              onpreview={() => void openChangesPreview(item.id)}
-              bind:review={() => reviews[item.id] ?? null, (view) => (reviews[item.id] = view)}
-              loadSql={() => resultChanges.statements(item.id)}
-              ondiscard={() => discardChanges(item.id)}
-              onsubmit={() => void submitChanges(item.id)}
-              onnotice={notifyError}
-              fileEncoding={fileEncoding(item)}
-              onencodingchange={null}
-              tableView
-              reading={(live?.reading ?? null) !== null}
-              loading={live?.loading ?? false}
-              onprevious={live && live.at > 0 ? { label: live.steps[live.at - 1].label, run: () => void goToStep(item.id, live.at - 1) } : null}
-              markedRows={live?.mark?.rows ?? null}
-              freshColumns={live?.change?.columns ?? null}
-              compare={!!live?.proposal}
-              authorOf={authorNames(item.id)}
-              onask={askAgent}
-              filters={table ? tableFiltersBar : undefined}
-              filterCount={table?.where ? table.conditions.filter((condition) => condition.column).length : 0}
-              filterError={!!tableFilterError[item.id]}
-              tabCommands={false}
-              commandZone="editor"
-              columnFilters={view.columnFilters}
-              onfilterchange={(filters) => void filterResult(item.id, filters)}
-              loadColumnValues={(column) => executions.columnValues(item.id, column)}
-            />
-            {#snippet tableFiltersBar()}
-              {#if $activeEngine && table}
-                <TableFilters
-                  filters={table}
-                  columns={filterColumns(table, $catalogTables, view.result)}
-                  engine={$activeEngine}
-                  error={tableFilterError[item.id] ?? null}
-                  busy={view.isExecuting}
-                  onapply={(filters) => applyTableFilters(item.id, filters)}
-                  onclose={() => tableBodies[item.id]?.closeFilters()}
-                />
-              {/if}
-            {/snippet}
-          </div>
-        {:else if item && !item.textPending}
+        {:else if !item.textPending}
           <!-- Una consola grande cuyo texto todavia se lee del disco (al
                arrancar) no monta el editor hasta tenerlo. -->
           <div class="editor-host">
@@ -2093,7 +2068,7 @@
     {/if}
     <div
       class="result-region"
-      class:card={!terminalActive && !(resultConsole && !reading && resultLayout)}
+      class:card={!terminalActive && !(!reading && resultLayout)}
       bind:this={resultRegion}
       tabindex="-1"
       use:focusZoneAction={{
@@ -2113,8 +2088,8 @@
         consoleRunning={liveExecution.isExecuting}
         terminal={TerminalDock ? terminalDock : undefined}
         {terminalActive}
-        tiles={resultConsole && !reading ? resultTiles : undefined}
-        terminals={resultConsole && !reading ? undefined : { tabs: terminalStrip, add: terminalAdd, keys: terminalTabs.map((tab) => tab.key), select: selectTerminal }}
+        tiles={panelId && !reading ? resultTiles : undefined}
+        terminals={panelId && !reading ? undefined : { tabs: reading ? readingStrip : terminalStrip, add: terminalAdd, keys: terminalTabs.map((tab) => tab.key), select: selectTerminal }}
       />
       {#snippet resultTiles()}
         {#if resultLayout}
@@ -2125,7 +2100,7 @@
             focused={layout.focus}
             minSize={{ row: 320, column: 150 }}
             label={(group) => resultLabel(layout.selected[group] ?? OUTPUT_TAB)}
-            onresize={(tree) => resultConsole && setLayout(resultConsole.id, { ...layout, tree })}
+            onresize={(tree) => panelId && setLayout(panelId, { ...layout, tree })}
             onarrange={dropTabInNewGroup}
             onmerge={(target) => dropTabInGroup(target)}
             onfocus={focusGroup}
@@ -2147,15 +2122,18 @@
         {/if}
       {/snippet}
       {#snippet resultGroup(group: string)}
-        {#if resultConsole && resultLayout}
-          {@const item = resultConsole}
+        {#if panelId && resultLayout}
           {@const layout = resultLayout}
-          {@const consoleId = item.id}
+          {@const consoleId = panelId}
           {@const tab = layout.selected[group] ?? OUTPUT_TAB}
           {@const key = tab === OUTPUT_TAB ? consoleId : tab}
           {@const view = executionForConsole($queryConsoles, key)}
           {@const edit = editStateFor($resultEdits, key)}
           {@const live = $liveTabs[key]}
+          <!-- Una tabla lleva su constructor de filtros; una de datos, sus
+               pasos. Cada una es su propia consola. -->
+          {@const own = gridConsoles.find((item) => item.id === key)}
+          {@const table = own?.table}
           <ResultPane
             bind:this={resultGroups[group]}
             isExecuting={view.isExecuting}
@@ -2183,16 +2161,14 @@
             onredo={() => redoResultEdit(key)}
             onrestore={$restorable.has(key) ? () => void resultChanges.openRestore(key) : undefined}
             onreload={() => void reloadResult(key)}
-            outputLog={$executionLog[consoleId] ?? []}
-            consoleRunning={liveExecution.isExecuting}
-            oncancelquery={() => cancelExecution(consoleId)}
-            cancellingQuery={$cancelling[consoleId] === true}
+            outputLog={$executionLog[own?.id ?? consoleId] ?? []}
+            consoleRunning={own ? view.isExecuting : liveExecution.isExecuting}
+            oncancelquery={() => cancelExecution(own?.id ?? consoleId)}
+            cancellingQuery={$cancelling[own?.id ?? consoleId] === true}
             tabs={resultTabs.filter((candidate) => layout.member[candidate.key] === group)}
-            showOutputTab={layout.member[OUTPUT_TAB] === group}
+            showOutputTab={!!resultConsole && layout.member[OUTPUT_TAB] === group}
             activeTab={tab}
-            onselecttab={(next) => {
-              selectTab(consoleId, next);
-            }}
+            onselecttab={choosePanelTab}
             onreordertabs={(from, to) => reorderGroupTabs(group, from, to)}
             onclosetab={(closing) => void closeResultTab(closing)}
             columnFilters={view.columnFilters}
@@ -2203,7 +2179,7 @@
             ondetach={beginResultDrag}
             onexport={() => (exportFor = key)}
             onpin={() => pinCurrentResult(consoleId)}
-            fileEncoding={group === layout.focus ? fileEncoding(item) : null}
+            fileEncoding={resultConsole && !own && group === layout.focus ? fileEncoding(resultConsole) : null}
             onencodingchange={(encoding) => setQueryConsoleEncoding(consoleId, encoding)}
             onunpin={() => unpinTab(key)}
             onrepin={() => {
@@ -2216,6 +2192,11 @@
             ondiscard={() => discardChanges(key)}
             onsubmit={() => void submitChanges(key)}
             onnotice={notifyError}
+            tableView={!!own}
+            filters={table ? tableFiltersBar : undefined}
+            filterCount={table?.where ? table.conditions.filter((condition) => condition.column).length : 0}
+            filterError={!!tableFilterError[key]}
+            onprevious={own && live && live.at > 0 ? { label: live.steps[live.at - 1].label, run: () => void goToStep(key, live.at - 1) } : null}
             trail={live && (live.steps.length > 0 || live.mark || live.proposal || live.reading !== null) ? resultTrail : undefined}
             reading={(live?.reading ?? null) !== null}
             loading={live?.loading ?? false}
@@ -2226,7 +2207,20 @@
             terminals={group === cornerGroup(layout.tree, "right") ? { tabs: terminalStrip, add: terminalAdd, keys: terminalTabs.map((tab) => tab.key), select: selectTerminal } : undefined}
             dimmed={resultGrouped && group !== layout.focus}
           />
-          {#snippet resultTrail()}{@render dataTrail(key, undefined)}{/snippet}
+          {#snippet resultTrail()}{@render dataTrail(key, table?.name)}{/snippet}
+          {#snippet tableFiltersBar()}
+            {#if $activeEngine && table}
+              <TableFilters
+                filters={table}
+                columns={filterColumns(table, $catalogTables, view.result)}
+                engine={$activeEngine}
+                error={tableFilterError[key] ?? null}
+                busy={view.isExecuting}
+                onapply={(filters) => applyTableFilters(key, filters)}
+                onclose={() => gridPane(key)?.closeFilters()}
+              />
+            {/if}
+          {/snippet}
         {/if}
       {/snippet}
       {#snippet terminalStrip()}
@@ -2234,13 +2228,20 @@
           <StripTab kind="terminal" label={tab.label} hint={tab.hint} onselect={() => selectTerminal(tab.key)} onclose={() => terminalView?.close(tab.key.slice(TERMINAL_KEY.length))} />
         {/each}
       {/snippet}
+      {#snippet readingStrip()}
+        {@render resultTabStrip()}
+        {@render terminalStrip()}
+      {/snippet}
       {#snippet terminalAdd()}
         <NewTerminalButton onnew={openSession} />
       {/snippet}
       {#snippet resultLead()}
-        <StripTab kind="output" label={$t("results.tab.output")} onselect={() => leaveTerminalTo(OUTPUT_TAB)} />
+        {#if resultConsole}<StripTab kind="output" label={$t("results.tab.output")} onselect={() => leaveTerminalTo(OUTPUT_TAB)} />{/if}
+        {@render resultTabStrip()}
+      {/snippet}
+      {#snippet resultTabStrip()}
         {#each resultTabs as tab (tab.key)}
-          <StripTab kind="result" label={tab.label} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
+          <StripTab kind="result" label={tab.label} hint={tab.hint} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
         {/each}
       {/snippet}
       {#snippet terminalDock()}
@@ -2253,8 +2254,8 @@
             onback={closeTerminal}
             backKeys={shortcutKeys("toggle-terminal")}
             start={terminalStart}
-            lead={resultConsole && (resultTabs.length > 0 || hasOutput) ? resultLead : undefined}
-            leadKeys={resultConsole && (resultTabs.length > 0 || hasOutput) ? [OUTPUT_TAB, ...resultTabs.map((tab) => tab.key)] : []}
+            lead={panelId && (resultTabs.length > 0 || hasOutput) ? resultLead : undefined}
+            leadKeys={panelId && (resultTabs.length > 0 || hasOutput) ? [...(resultConsole ? [OUTPUT_TAB] : []), ...resultTabs.map((tab) => tab.key)] : []}
             onlead={leaveTerminalTo}
             onsessions={(tabs) => (terminalTabs = tabs)}
           />
@@ -2610,15 +2611,8 @@
     font: inherit;
   }
 
-  /* Un grupo: su fila y debajo la consola (o la tabla) elegida. */
+  /* Un grupo: su fila y debajo la consola elegida. */
   .editor-group {
-    display: flex;
-    min-height: 0;
-    flex: 1;
-    flex-direction: column;
-  }
-
-  .table-host {
     display: flex;
     min-height: 0;
     flex: 1;

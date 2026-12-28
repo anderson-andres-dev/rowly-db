@@ -220,9 +220,11 @@
 
 /* Como las pestañas del navegador: en una fila angosta se encogen (el titulo
    se corta con ...) hasta un minimo, y recien ahi la fila se desplaza. */
+/* Cada una con su nombre legible: las que no caben se desplazan y estan todas
+   en la lista del final de la fila (AllTabsButton). */
 .result-tabs-scroll > .result-tab.closable {
-  flex: 0 1 auto;
-  min-width: 4.5rem;
+  flex: 0 0 auto;
+  max-width: 15rem;
 }
 
 .result-tabs-scroll > .result-tab.closable > .tab-select {

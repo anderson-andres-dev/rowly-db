@@ -118,7 +118,7 @@ Saved connections: the form, the landing page, the switcher, colours, environmen
 - Terms (es): conexión, conexiones, perfil, base de datos, servidor, contraseña, entorno, producción, color, grupo, probar conexión
 - Terms (en): connection, profile, database, host, password, environment, production, test connection
 - Files: `app/src/lib/components/ConnectionForm.svelte`, `app/src/lib/components/ConnectionLanding.svelte`, `app/src/lib/components/ConnectionSwitcher.svelte`, `app/src/lib/components/ConnectionAvatar.svelte`, `app/src/lib/components/DriverPicker.svelte`, `app/src/lib/components/DriverLogo.svelte`, `app/src/lib/components/GroupPicker.svelte`, `app/src/lib/components/EnvironmentBadge.svelte`, `app/src/lib/connections/`, `app/src/lib/stores/connectionProfiles.ts`, `app/src/lib/stores/connection.ts`, `app/src/lib/connectionColors.ts`, `app/src/lib/connectionWindow.ts`, `app/src/lib/credentials.ts`, `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`
-- Tests: `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`, `app/src/lib/connections/connectionErrors.test.ts`, `app/src/lib/connections/connectionIdentity.test.ts`, `app/src/lib/connections/connectionTest.test.ts`, `app/src/lib/connections/explorerTree.test.ts`, `app/src/lib/stores/connectionCatalog.test.ts`, `app/src/lib/stores/connectionProfiles.test.ts`
+- Tests: `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`, `app/src/lib/connections/connectionErrors.test.ts`, `app/src/lib/connections/connectionIdentity.test.ts`, `app/src/lib/connections/connectionTest.test.ts`, `app/src/lib/connections/explorerTree.test.ts`, `app/src/lib/connections/tableReferences.test.ts`, `app/src/lib/stores/connectionCatalog.test.ts`, `app/src/lib/stores/connectionProfiles.test.ts`
 - Related: [`explorer-tree`](#explorer-tree), [`engine-registration`](#engine-registration), [`driver-core`](#driver-core)
 - Docs: [docs/ARCHITECTURE.md#who-owns-each-piece-of-state](../../docs/ARCHITECTURE.md#who-owns-each-piece-of-state)
 
@@ -256,7 +256,7 @@ The database explorer: schemas, tables and views, the visible-schemas picker, pi
 - Domain: `frontend`
 - Terms (es): explorador, schemas, esquema, tablas, vistas, objetos, fijar, filtrar objetos, definición de tabla, selector de base
 - Terms (en): explorer, schema picker, tables, views, pin, filter objects, table definition
-- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/treeKeys.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
+- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/treeKeys.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
 - Tests: `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `app/src/lib/stores/pinnedTables.test.ts`, `app/src/lib/stores/sidebarLayout.test.ts`, `app/src/lib/treeKeys.dom.test.ts`, `crates/engine/src/catalog.rs`
 - Related: [`connection-profiles`](#connection-profiles), [`editor-completion`](#editor-completion), [`driver-core`](#driver-core)
 
@@ -485,7 +485,7 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Domain: `frontend`
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
-- Files: `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/contextMenu.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
+- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/contextMenu.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
 - Tests: `app/src/lib/dialogMotion.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 

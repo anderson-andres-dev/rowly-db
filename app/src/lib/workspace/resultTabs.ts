@@ -34,6 +34,10 @@ export interface ResultTab {
   key: string;
   label: string;
   pinned: boolean;
+  // El nombre completo, si la etiqueta lo acorta.
+  hint?: string;
+  // El agente trabaja en ella.
+  busy?: boolean;
 }
 
 // La pestaña que se ve: la elegida si sigue existiendo; si no, la normal

@@ -616,6 +616,7 @@
         },
         "entry": [
           "app/src/lib/components/SchemaTree.svelte",
+          "app/src/lib/components/TableCard.svelte",
           "app/src/lib/components/TableDefinitionModal.svelte",
           "app/src/lib/tableDefinition.ts",
           "app/src/lib/treeKeys.ts",

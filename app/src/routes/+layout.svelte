@@ -6,7 +6,7 @@
   import { focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
   import { registerCommands, runCommand } from "$lib/workspace/commands";
   import { AGENT_NAMES } from "$lib/agent/bridge";
-  import { agentActivity, agentPanelOpen } from "$lib/stores/agentPanel";
+  import { agentActivity, agentPanelOpen, agentQuestion } from "$lib/stores/agentPanel";
   import { installKeybindings } from "$lib/keybindings";
   import { installNumpadFix } from "$lib/numpadKeys";
   import type { Snippet } from "svelte";
@@ -21,6 +21,7 @@
   import "$lib/styles/print.css";
   import "$lib/styles/tooltip.css";
   import {
+    activeEngine,
     connection,
     connectToProfile,
     databaseExplorer,
@@ -66,7 +67,7 @@
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { flushConsolePersistence, flushConsoleTexts, openTableConsole } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, updateQueryConsoleSql } from "$lib/stores/queryConsoles";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
   import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
@@ -255,6 +256,11 @@
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: "nearest" });
     return true;
+  }
+
+  function queryTable(schema: string, name: string) {
+    const quote = (text: string) => $activeEngine?.identifier(text) ?? text;
+    updateQueryConsoleSql(createQueryConsole(profileId), `SELECT *\nFROM ${quote(schema)}.${quote(name)};`);
   }
 
   function toggleSidebar(): boolean {
@@ -551,6 +557,8 @@
           onopenfile={() => void openSqlFileWithDialog(profileId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
           onopentable={(schema, name) => openTableConsole(profileId, schema, name)}
+          onquerytable={queryTable}
+          onask={(about) => agentQuestion.set(about)}
           onschemaschange={(schemas) => void setVisibleSchemas(schemas).catch(() => {})}
           ondatabasechange={activeProfile && !activeProfile.database.trim() ? handleDatabaseChange : undefined}
         />

@@ -59,6 +59,9 @@ export const agentPanelOpen = writable(false);
 // boton aunque el panel este oculto.
 export const agentActivity = writable<{ agent: AgentKind | null; working: boolean; review: boolean }>({ agent: null, working: false, review: false });
 
+// Lo que se le quiere preguntar desde fuera del area de trabajo (el explorador).
+export const agentQuestion = writable<string | null>(null);
+
 if (browser) {
   agentPlacement.subscribe((placement) => {
     try {

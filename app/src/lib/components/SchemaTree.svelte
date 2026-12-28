@@ -2,6 +2,7 @@
   import { tooltip } from "$lib/tooltip";
   import { treeKeys } from "$lib/treeKeys";
   import {
+    Bot,
     CalendarClock,
     Check,
     ChevronDown,
@@ -10,6 +11,7 @@
     ChevronsUpDown,
     CircleCheck,
     Columns2,
+    Copy,
     Database,
     Eye,
     Folder,
@@ -28,6 +30,7 @@
     Search,
     SquareCode,
     SquareFunction,
+    SquareTerminal,
     Table,
     TriangleAlert,
     X,
@@ -37,7 +40,10 @@
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
   import type { DatabaseExplorer } from "$lib/types";
-  import { pinnedTables, togglePinnedTable } from "$lib/stores/pinnedTables";
+  import { writeClipboard } from "$lib/clipboard";
+  import { tableReferences } from "$lib/connections/tableReferences";
+  import TableCard from "$lib/components/TableCard.svelte";
+  import { pinnedTables, tableInSight, togglePinnedTable } from "$lib/stores/pinnedTables";
 
   let {
     explorer,
@@ -51,6 +57,8 @@
     onopenfile,
     onopenfolder,
     onopentable = () => {},
+    onquerytable = () => {},
+    onask,
     onschemaschange,
     ondatabasechange,
   }: {
@@ -70,6 +78,10 @@
     onopenfolder: () => void;
     // Doble clic en una tabla o vista: abrir sus datos en una pestaña.
     onopentable?: (schema: string, name: string) => void;
+    // Una consola nueva con su SELECT escrito.
+    onquerytable?: (schema: string, name: string) => void;
+    // Deja escrito al agente de que tabla se habla.
+    onask?: (about: string) => void;
     // Schemas extra a mostrar (el por defecto se incluye siempre).
     onschemaschange: (schemas: string[]) => void;
     // Pasar a otra base (#105): solo en un perfil sin base fija, en un motor
@@ -222,6 +234,71 @@
       togglePin(node);
     }
   }
+
+  // --- Menu y ficha de una tabla --------------------------------------------
+  let tableMenu = $state<{ x: number; y: number; node: ExplorerNode; row: HTMLElement } | null>(null);
+  const tableItems = $derived.by(() => {
+    if (!tableMenu?.node.relation) return [];
+    const { node } = tableMenu;
+    const { schema, name } = node.relation!;
+    return [
+      { label: $t("explorer.menu.open"), icon: Table, shortcut: "Ctrl+Enter", action: () => onopentable(schema, name) },
+      { label: $t("explorer.menu.console"), icon: SquareTerminal, action: () => onquerytable(schema, name) },
+      { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
+      { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(node) },
+      ...(onask ? [{ label: $t("grid.cell.ask"), icon: Bot, separatorBefore: true, action: () => onask($t("explorer.menu.about", { table: `${schema}.${name}` })) }] : []),
+    ];
+  });
+
+  function openTableMenu(event: MouseEvent, node: ExplorerNode) {
+    if (!node.relation) return;
+    event.preventDefault();
+    event.stopPropagation();
+    window.dispatchEvent(new Event("khipu:context-menu"));
+    hideCard();
+    const row = event.currentTarget as HTMLElement;
+    row.focus({ preventScroll: true });
+    const box = row.getBoundingClientRect();
+    // Con la tecla de menu no hay puntero: sale bajo la fila.
+    const pointed = event.clientX > 0 && event.clientY >= box.top && event.clientY <= box.bottom;
+    tableMenu = { x: pointed ? event.clientX : box.left + 24, y: pointed ? event.clientY : box.bottom, node, row };
+  }
+
+  function closeTableMenu() {
+    const row = tableMenu?.row;
+    tableMenu = null;
+    if (row?.isConnected) row.focus({ preventScroll: true });
+  }
+
+  // Con la fila desplegada ya se ven sus columnas.
+  const CARD_DELAY_MS = 600;
+  let card = $state<{ node: ExplorerNode; row: HTMLElement } | null>(null);
+  let cardTimer: ReturnType<typeof setTimeout> | undefined;
+  const cardTable = $derived.by(() => {
+    const relation = card?.node.relation;
+    return relation ? explorer?.schemas.find(({ schema }) => schema === relation.schema)?.tables.find(({ name }) => name === relation.name) : undefined;
+  });
+
+  function hideCard() {
+    clearTimeout(cardTimer);
+    card = null;
+  }
+
+  function cardFor(event: PointerEvent, node: ExplorerNode) {
+    if (!node.relation || isOpen(node) || tableMenu) return;
+    const row = event.currentTarget as HTMLElement;
+    clearTimeout(cardTimer);
+    // Con una a la vista, la siguiente no espera.
+    cardTimer = setTimeout(() => (card = { node, row }), card ? 120 : CARD_DELAY_MS);
+  }
+
+  function leaveCard() {
+    clearTimeout(cardTimer);
+    if (card) cardTimer = setTimeout(hideCard, 100);
+  }
+  $effect(() => () => clearTimeout(cardTimer));
+
+  const inSight = (node: ExplorerNode) => !!node.relation && $tableInSight?.schema === node.relation.schema && $tableInSight.name === node.relation.name;
   const visibleSchemas = $derived(new Set(explorer?.schemas.map((objects) => objects.schema) ?? []));
 
   function isOpen(node: ExplorerNode): boolean {
@@ -320,6 +397,21 @@
   />
 {/if}
 
+{#if tableMenu?.node.relation}
+  {@const { x, y, node } = tableMenu}
+  <ContextMenu
+    {x}
+    {y}
+    head={{ title: node.label, detail: node.relation?.schema }}
+    items={tableItems}
+    onclose={closeTableMenu}
+  />
+{/if}
+
+{#if card && cardTable && explorer}
+  <TableCard table={cardTable} references={tableReferences(cardTable, explorer.schemas)} anchor={card.row} />
+{/if}
+
 {#snippet chevron(open: boolean)}
   <ChevronRight size={14} class={open ? "chevron open" : "chevron"} aria-hidden="true" />
 {/snippet}
@@ -329,15 +421,25 @@
   {@const hasChildren = !!node.children && node.children.length > 0}
   {@const open = hasChildren && isOpen(node)}
   <li role="treeitem" aria-expanded={hasChildren ? open : undefined} aria-selected="false">
-    <div class="row-wrap" class:relation={!!node.relation}>
+    <div class="row-wrap" class:relation={!!node.relation} class:in-sight={inSight(node)}>
     {#if hasChildren}
       <button
         type="button"
         class="row"
         style:--depth={depth}
-        use:tooltip={{ label: node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
-        onclick={() => toggle(node.key, open)}
-        onkeydown={(event) => onRowKeydown(event, node)}
+        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
+        aria-current={inSight(node) ? "true" : undefined}
+        onclick={() => {
+          hideCard();
+          toggle(node.key, open);
+        }}
+        onpointerenter={(event) => cardFor(event, node)}
+        onpointerleave={leaveCard}
+        oncontextmenu={(event) => openTableMenu(event, node)}
+        onkeydown={(event) => {
+          hideCard();
+          onRowKeydown(event, node);
+        }}
         ondblclick={() => {
           if (!node.relation) return;
           // El doble clic ya alterno dos veces (abrio y cerro): se deja como
@@ -353,7 +455,7 @@
       <div
         class="row leaf"
         style:--depth={depth}
-        use:tooltip={{ label: node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
+        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
         ondblclick={() => node.relation && onopentable(node.relation.schema, node.relation.name)}
       >
         {@render nodeContent(node, Icon)}
@@ -468,7 +570,10 @@
     {/if}
   </div>
 
-  <nav class="tree-scroll" aria-label={$t("explorer.tree.label")} use:scrollFade onscroll={closePicker}>
+  <nav class="tree-scroll" aria-label={$t("explorer.tree.label")} use:scrollFade onscroll={() => {
+    closePicker();
+    hideCard();
+  }}>
     <ul class="tree" role="tree" use:treeKeys>
       <li role="treeitem" aria-expanded={isConnectionOpen()} aria-selected="false">
         <div class="connection-row">
@@ -480,7 +585,10 @@
             onclick={() => toggle(CONNECTION_KEY, isConnectionOpen())}
           >
             {@render chevron(isConnectionOpen())}
-            <Database size={14} class="node-icon icon-connection" aria-hidden="true" />
+            <span class="engine">
+              <Database size={14} class="node-icon icon-connection" aria-hidden="true" />
+              {#if explorer}<span class="connected" role="img" aria-label={$t("explorer.connected")}></span>{/if}
+            </span>
             <!-- Con el selector de base, la pildora ya nombra la base y el host queda
                  en el tooltip de la fila: el panel angosto no alcanza para los tres. -->
             {#if !canSwitchDatabase}
@@ -849,6 +957,34 @@
 
   .row:hover {
     background: var(--surface-hover);
+  }
+
+  /* La tabla cuyas filas estan a la vista. */
+  .in-sight > .row {
+    background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  }
+
+  .in-sight > .row :global(.icon-table),
+  .in-sight > .row :global(.icon-view),
+  .in-sight > .row :global(.icon-materializedView) {
+    color: var(--accent);
+  }
+
+  .engine {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .connected {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 6px;
+    height: 6px;
+    border: 1.5px solid var(--surface-content);
+    border-radius: 50%;
+    background: var(--success);
   }
 
   /* Seleccion de arbol clasico (treeKeys.ts): la fila con el foco lleva la

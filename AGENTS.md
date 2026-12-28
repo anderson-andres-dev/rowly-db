@@ -84,7 +84,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `i18n` — Interface languages → `app/src/lib/i18n/`
 - `updates` — Updates and release highlights → `app/src/lib/components/UpdatePrompt.svelte`
 - `support-packs` — Version support packs → `app/src/lib/stores/supportPackages.ts`
-- `ui-components` — Shared UI pieces → `app/src/lib/components/Button.svelte`
+- `ui-components` — Shared UI pieces → `app/src/lib/components/AllTabsButton.svelte`
 - `app-shell` — The app shell → `app/src-tauri/src/lib.rs`
 - `engine-registration` — How an engine is registered and described → `app/src-tauri/src/drivers.rs`
 - `engine-core` — The engine core → `crates/engine/src/lib.rs`

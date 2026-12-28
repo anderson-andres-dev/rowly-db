@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 194,
-    "tests": 1949,
+    "files": 195,
+    "tests": 1952,
     "ignored": 42,
     "byDecision": {
-      "keep": 194,
+      "keep": 195,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 186,
+      "pr": 187,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -483,7 +483,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 13,
+      "tests": 14,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -833,6 +833,27 @@
         "vitest"
       ],
       "durationMs": 18
+    },
+    {
+      "path": "app/src/lib/connections/tableReferences.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/connections/tableReferences.ts",
+      "property": "La ficha de una tabla dice a cuales apunta y cuales la usan, sin confundir schemas",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "connections/tableReferences",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 5
     },
     {
       "path": "app/src/lib/data/liveData.test.ts",

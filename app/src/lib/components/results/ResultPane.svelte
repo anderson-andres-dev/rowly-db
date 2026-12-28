@@ -8,6 +8,7 @@
   import type { SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
+  import type { ResultTab } from "$lib/workspace/resultTabs";
   import AllTabsButton from "$lib/components/AllTabsButton.svelte";
   import { tabScroll } from "$lib/tabScroll";
   import {
@@ -151,7 +152,6 @@
     tabCommands = true,
     terminals,
     dimmed = false,
-    commandZone = "results",
     columnFilters = new Map(),
     onfilterchange = () => {},
     loadColumnValues,
@@ -222,7 +222,7 @@
     // completo en Workspace; este panel muestra la elegida con TODAS sus
     // funciones: fijar es solo para que la proxima ejecucion no la
     // reemplace.
-    tabs?: { key: string; label: string; pinned: boolean }[];
+    tabs?: ResultTab[];
     // "output" o la clave de la pestaña de resultado elegida.
     activeTab?: string;
     onselecttab?: (tab: string) => void;
@@ -239,10 +239,9 @@
     filters?: Snippet;
     // Los pasos y la propuesta del agente, bajo la fila de pestañas.
     trail?: Snippet;
-    // Pestaña de tabla (abierta desde el explorador): una sola vista, sin la
-    // fila de pestañas del resultado (la pestaña de afuera ya la nombra y los
-    // errores del filtro salen junto al filtro) y con los filtros en
-    // su propia fila bajo la barra de herramientas.
+    // La pestaña elegida es una tabla (abierta desde el explorador) o una de
+    // datos: no se fija, los errores del filtro salen junto al filtro y los
+    // filtros van en su propia fila bajo la barra de herramientas.
     tableView?: boolean;
     // Vista de tabla: condiciones aplicadas (burbuja del boton de filtro) y
     // si el ultimo filtro fallo (el boton se marca y la barra se abre).
@@ -268,9 +267,6 @@
     terminals?: { tabs: Snippet; add: Snippet; keys: string[]; select: (key: string) => void };
     // Un grupo sin el foco: su carpeta elegida en gris, no en acento.
     dimmed?: boolean;
-    // Donde responden los atajos del grid: una tabla abierta en un grupo del
-    // editor esta en la zona "editor".
-    commandZone?: "results" | "editor";
     // Los filtros del embudo de las columnas, del estado de la pestaña
     // (stores/queryConsoles: se conservan al ir a otra y volver). Con
     // `page.filtered` ya los aplico la base; si no, se filtra lo cargado.
@@ -310,7 +306,7 @@
       shownContent = content;
       if (changed) void tick().then(() => {
         if (paneRoot && shownTab === tab && shownContent === content) {
-          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.table-bar, .grid-region, .output-region, .centered)"));
+          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.grid-region, .output-region, .centered)"));
         }
       });
     });
@@ -323,7 +319,7 @@
   const hasResultTab = $derived(tabs.length > 0);
   const showingResult = $derived(activeResultTab !== null && result?.type === "resultSet");
   // La pestaña marcada: ninguna del resultado con la Terminal activa.
-  const showingOutput = $derived(!showingResult && !terminalActive);
+  const showingOutput = $derived(!showingResult && !(tableView && activeResultTab) && !terminalActive);
   const selectedKey = $derived(terminalActive ? null : activeResultTab?.key);
   const hasActivity = $derived(consoleRunning || isExecuting || tabs.length > 0 || outputLog.length > 0);
 
@@ -932,7 +928,7 @@
   }
 
   $effect(() =>
-    registerCommands(commandZone, {
+    registerCommands("results", {
       "add-result-row": inGrid(addNewRow),
       "delete-result-rows": inGrid(deleteSelectedRows),
       "revert-result-changes": inGrid(undoOrRestore),
@@ -949,8 +945,7 @@
   // Ctrl+Tab y Ctrl+1..9 en el panel: Salida y los resultados, en el orden
   // de la fila, y detras las terminales.
   let tabStrip = $state<HTMLElement>();
-  const showsResultTabs = $derived(!tableView && hasActivity);
-  const stripKeys = $derived(showsResultTabs ? [...(showOutputTab ? ["output"] : []), ...tabs.map((tab) => tab.key)] : []);
+  const stripKeys = $derived(hasActivity ? [...(showOutputTab ? ["output"] : []), ...tabs.map((tab) => tab.key)] : []);
   const rowKeys = $derived([...stripKeys, ...(terminals?.keys ?? [])]);
 
   $effect(() => {
@@ -1012,17 +1007,17 @@
 
 <div class="result-pane" bind:this={paneRoot}>
   <!-- Una sola fila: las pestañas a la izquierda y las acciones del resultado
-       a la derecha. Una tabla no tiene pestañas y lleva solo sus acciones. -->
-  {#if !tiles && (!tableView || terminal)}
+       a la derecha. -->
+  {#if !tiles}
     <div
       class="result-tabs tab-strip"
       class:dimmed
       bind:this={tabStrip}
       use:settleTransitions
     >
-      {#if showsResultTabs || terminals}
+      {#if hasActivity || terminals}
       <div class="strip-tabs" role="tablist" aria-label={$t("results.tabs")}>
-      {#if showsResultTabs && showOutputTab}
+      {#if hasActivity && showOutputTab}
       <button
         type="button"
         role="tab"
@@ -1045,7 +1040,7 @@
           detach: ondetach ? (item, event, grab) => !!item.dataset.resultKey && ondetach(item.dataset.resultKey, event, item, grab) : undefined,
         }}
       >
-      {#if showsResultTabs}{#each tabs as tab (tab.key)}
+      {#if hasActivity}{#each tabs as tab (tab.key)}
         <div
           class="result-tab closable"
           class:active={selectedKey === tab.key}
@@ -1058,13 +1053,15 @@
             aria-selected={selectedKey === tab.key}
             onclick={() => onselecttab(tab.key)}
           >
-            {#if tab.pinned && selectedKey !== tab.key}
+            {#if tab.busy && selectedKey !== tab.key}
+              <Loader size={12} label={$t("report.querying")} />
+            {:else if tab.pinned && selectedKey !== tab.key}
               <Pin size={12} aria-hidden="true" />
             {:else}
               <Table size={12} aria-hidden="true" />
             {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
-            <span use:tooltip={tab.label}>{tab.label}</span>
+            <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>
           </button>
           {#if selectedKey === tab.key && !tableView && !isExecuting}
             <button
@@ -1102,7 +1099,6 @@
   {:else}
   {#if hasActivity}
     {#if showingResult}
-      {#if tableView}<div class="table-bar">{@render toolbar()}</div>{/if}
       {#if filters && !reviewing && (!tableView || filtersOpen)}{@render filters()}{/if}
       {@render trail?.()}
       {#if filterPopover && result?.type === "resultSet"}
@@ -1230,7 +1226,7 @@
       <!-- Barra fija al pie: estadisticas a la izquierda y la paginacion
            centrada en el panel (grid de tres columnas: el centro no se
            corre aunque cambie el ancho del texto de los costados). -->
-      <div class="status-bar">
+      <div class="status-bar" class:reviewing>
         <!-- Segun el ancho de la barra (@container, abajo): las columnas y el
              tiempo se van cayendo; las filas quedan siempre. -->
         {#if reviewing}
@@ -1463,25 +1459,6 @@
   }
 
   /* Una tabla: sus acciones solas, a la izquierda como en un editor. */
-  .table-bar {
-    display: flex;
-    flex-shrink: 0;
-    min-height: var(--card-header);
-    align-items: center;
-    padding: 0 var(--space-2);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .table-bar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .table-bar .result-toolbar {
-    margin-left: 0;
-    padding-left: 0;
-  }
-
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
   .result-tabs:not([data-settled]) .result-tab {
     transition: none;
@@ -1585,6 +1562,12 @@
   /* Siempre en la tercera columna, aunque no haya paginacion en el centro.
      Ocupa su columna y nada mas: lo que no cabe se recorta, nunca se monta
      sobre la paginacion. */
+  /* Sin paginacion que centrar, todo el ancho es de los cambios. */
+  .status-bar.reviewing {
+    grid-template-columns: auto 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+
   .status-right {
     display: flex;
     grid-column: 3;

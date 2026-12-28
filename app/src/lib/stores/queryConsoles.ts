@@ -50,7 +50,7 @@ export function isSqlConsole(item: QueryConsole): boolean {
   return !item.table && !item.surface;
 }
 
-// Con su propia grilla en el editor: una tabla o una pestaña de datos.
+// Con su propia grilla, en el panel de abajo: una tabla o una pestaña de datos.
 export function hasOwnGrid(item: Pick<QueryConsole, "table" | "surface">): boolean {
   return !!item.table || item.surface === "data";
 }
@@ -731,6 +731,9 @@ export function setQueryConsoleEncoding(id: string, encoding: TextEncoding): voi
   }));
 }
 
+// Cada vez que se pide abrir una tabla, aunque ya fuera la activa.
+export const tableOpened = writable<{ id: string } | null>(null);
+
 // Doble clic en una tabla del explorador: la abre en su pestaña (o activa la
 // que ya estaba abierta para esa tabla en esta conexion).
 export function openTableConsole(profileId: string, schema: string, name: string): string {
@@ -740,6 +743,7 @@ export function openTableConsole(profileId: string, schema: string, name: string
   );
   if (existing) {
     activateQueryConsole(profileId, existing.id);
+    tableOpened.set({ id: existing.id });
     return existing.id;
   }
   const item: QueryConsole = {
@@ -756,6 +760,7 @@ export function openTableConsole(profileId: string, schema: string, name: string
     consoles: [...state.consoles, item],
     activeByProfile: { ...state.activeByProfile, [profileId]: item.id },
   });
+  tableOpened.set({ id: item.id });
   return item.id;
 }
 
