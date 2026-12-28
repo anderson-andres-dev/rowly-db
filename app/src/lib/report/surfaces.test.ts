@@ -67,6 +67,21 @@ describe("crear", () => {
   });
 });
 
+describe("dibujar una pieza de otra forma", () => {
+  it("no consulta, conserva los datos y se puede deshacer", async () => {
+    const { create, surfaces, read, now } = setup();
+    await create();
+    const [reads, before] = [read.mock.calls.length, now()];
+    surfaces.redraw("s1", { id: "rank", type: "chart", kind: "donut", label: "Clientes", dataset: "clients", fields: { category: "name", value: "total" } });
+    expect(now().definition.nodes.map((node) => node.type)).toEqual(["metric", "lineChart", "chart"]);
+    expect(now().revision).toBe(before.revision + 1);
+    expect(now().data).toBe(before.data);
+    expect(read).toHaveBeenCalledTimes(reads);
+    surfaces.undo("s1");
+    expect(now().definition).toEqual(before.definition);
+  });
+});
+
 describe("la conclusion", () => {
   const concluded = (surfaces: ReturnType<typeof setup>["surfaces"]) => surfaces.create(readDefinition("report", { ...reportContent(), finding: "Ana paga casi todo." }, STANDARD_LEXICAL));
 

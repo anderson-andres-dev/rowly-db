@@ -59,7 +59,7 @@ Reports and explanations the AI agent creates: validated definition, datasets re
 - Terms (es): reporte, informe, explicación, gráfico, dibujo, reportes guardados, exportar HTML, imprimir, dataset, tendencia, ranking
 - Terms (en): report, explanation, chart, drawing, saved reports, export HTML, print, dataset, trend, ranking, ECharts
 - Files: `app/src/lib/report/`, `app/src/lib/components/report/`, `app/src-tauri/src/services/report_query.rs`, `app/src-tauri/src/services/report_schema.json`, `app/src-tauri/src/commands/report.rs`, `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/commands/artifacts.rs`
-- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
+- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/swap.test.ts`, `app/src/lib/report/validate.test.ts`
 - Related: [`ai-agent`](#ai-agent), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 

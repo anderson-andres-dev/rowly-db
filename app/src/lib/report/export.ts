@@ -64,7 +64,8 @@ export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `
 const image = (svg: string, alt: string, width: number) =>
   `<img alt="${escapeHtml(alt)}" style="max-width:${width}px" src="data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, "%27")}">`;
 
-const label = (text: string) => `<h2>${escapeHtml(text)}</h2>`;
+const label = (text: string) => `<h2 class="small">${escapeHtml(text)}</h2>`;
+const heading = (text: string, caption?: string) => `<h2>${escapeHtml(text)}</h2>${caption ? `<p class="caption">${escapeHtml(caption)}</p>` : ""}`;
 const width = (share: number) => `style="width:${(Math.max(0, Math.min(1, share)) * 100).toFixed(1)}%"`;
 
 function metric(node: MetricNode, surface: Surface, { t, locale }: ExportContext): string {
@@ -91,7 +92,7 @@ function figures(node: FiguresNode, surface: Surface, { t, locale }: ExportConte
       `${change === null ? "" : `<dd class="change">${escapeHtml(change.text)}</dd>`}</div>`
     );
   });
-  return `<dl class="figures">${items.join("")}</dl>`;
+  return `<dl class="figures" style="--columns:${Math.min(4, items.length)}">${items.join("")}</dl>`;
 }
 
 // Con el mes anterior escrito: en papel la marca no tiene ayuda al pasar.
@@ -204,7 +205,7 @@ function piece(node: SurfaceNode, surface: Surface, context: ExportContext, span
     case "stackedBar":
     case "lineChart":
       return (
-        label(labelUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit)) +
+        heading(labelUnit(rowsLabel(node.label, surface.data[node.dataset], t, locale), node.unit), node.caption) +
         (node.type === "chart"
           ? chartPiece(node, surface, context, span)
           : node.type === "lineChart"
@@ -243,17 +244,22 @@ const STYLE = `
 .page *{box-sizing:border-box}
 .page h1,.page h2,.page p,.page dl,.page dd,.page ol,.page ul{margin:0;padding:0;list-style:none}
 .page h1{font-size:22px;font-weight:600;overflow-wrap:anywhere}
-.page h2{margin-bottom:8px;color:${shell.textSecondary};font-size:12px;font-weight:400}
+.page h2{margin-bottom:12px;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.page h2.small{margin-bottom:4px;color:${shell.textSecondary};font-size:12px;font-weight:400}
+.page .caption{margin:-10px 0 12px;color:${shell.textSecondary};font-size:13px}
 .page header{margin-bottom:28px}
 .page header p,.note,footer{color:${shell.textSecondary};font-size:12px}
 .page header p{margin-top:4px}
+.page header .subtitle{font-size:14px}
+.page .notes{margin-bottom:12px;color:${shell.textSecondary};font-size:12px}
 .page section{margin-bottom:28px;break-inside:avoid}
 .lead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 56px}
 .hero{font-size:44px;font-weight:600;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
 .delta{color:${shell.success};font-size:12px;font-weight:600}
 .delta.down{color:${shell.danger}}
 .delta.same{color:inherit}
-.figures{display:flex;flex-wrap:wrap;gap:16px 40px}
+.lead section:has(.figures){flex:1 1 340px}
+.figures{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:16px 24px}
 .figures dt{color:${shell.textSecondary};font-size:12px}
 .finding{margin-top:12px!important;color:${shell.textPrimary}!important;font-size:16px!important;font-weight:500;line-height:1.5}
 .figures dd{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -281,15 +287,15 @@ const STYLE = `
 .query dd{font-family:ui-monospace,'JetBrains Mono',Consolas,monospace;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
 .s-kw{color:${editor.keyword}}.s-str{color:${editor.string}}.s-num{color:${editor.number}}.s-com{color:${editor.comment}}
 .note{margin-top:16px!important;text-align:center}
-@media (max-width:640px){.grid{display:block}.page{padding:24px 16px}}
+@media (max-width:640px){.figures{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{display:block}.page{padding:24px 16px}}
 @media print{.page summary{list-style:none}.page{max-width:none;padding:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 `;
 
 export function reportPage(surface: Surface, context: ExportContext): Page {
   const { definition } = surface;
   const { t, locale } = context;
-  const section = (node: SurfaceNode, span = 12) =>
-    `<section${span === 12 ? "" : ` style="grid-column:span ${span}"`}>${piece(node, surface, context, span)}${provenance(node, surface, t)}</section>`;
+  const section = (node: SurfaceNode, span?: number) =>
+    `<section${span === undefined ? "" : ` style="grid-column:span ${span}"`}>${piece(node, surface, context, span)}${provenance(node, surface, t)}</section>`;
   let body = "";
   if (isEmpty(surface)) body = `<p>${escapeHtml((definition.kind === "report" && definition.empty) || t("report.empty"))}</p>`;
   else if (definition.kind === "explanation") body = definition.nodes.map((node) => section(node)).join("");
@@ -301,8 +307,9 @@ export function reportPage(surface: Surface, context: ExportContext): Page {
   }
   const finding = isEmpty(surface) ? null : findingOf(surface);
   const since = finding?.since ? `${t("report.since", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(finding.since) })} ` : "";
-  const notes = definition.kind === "report" && definition.notes ? `<p>${escapeHtml(definition.notes)}</p>` : "";
-  const said = (finding ? `<p class="finding">${escapeHtml(since + finding.text)}</p>` : "") + notes;
+  const notes = definition.kind === "report" && definition.notes ? `<p class="notes">${escapeHtml(definition.notes)}</p>` : "";
+  const subtitle = definition.kind === "report" && definition.subtitle ? `<p class="subtitle">${escapeHtml(definition.subtitle)}</p>` : "";
+  const said = finding ? `<p class="finding">${escapeHtml(since + finding.text)}</p>` : "";
   // Fuera de la app el año no se sobreentiende.
   const chosen = (definition.kind === "report" ? definition.parameters : []).flatMap((item) => {
     const value = surface.values[item.id];
@@ -314,8 +321,8 @@ export function reportPage(surface: Surface, context: ExportContext): Page {
     title: definition.title,
     style: STYLE,
     body:
-      `<div class="page"><header><h1>${escapeHtml(definition.title)}</h1>${chosen.length > 0 ? `<p>${escapeHtml(chosen.join(", "))}</p>` : ""}${said}</header>` +
-      `<main>${body}</main><footer>${escapeHtml(facts.join(", "))}</footer></div>`,
+      `<div class="page"><header><h1>${escapeHtml(definition.title)}</h1>${subtitle}${chosen.length > 0 ? `<p>${escapeHtml(chosen.join(", "))}</p>` : ""}${said}</header>` +
+      `<main>${body}</main>${notes}<footer>${escapeHtml(facts.join(", "))}</footer></div>`,
   };
 }
 

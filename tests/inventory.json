@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 196,
-    "tests": 1959,
+    "files": 197,
+    "tests": 1964,
     "ignored": 42,
     "byDecision": {
-      "keep": 195,
+      "keep": 196,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 187,
+      "pr": 188,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2274,6 +2274,32 @@
         "fixtures",
         "sqlStatements",
         "surfaces",
+        "validate"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/report/swap.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/report/swap.ts",
+      "property": "Una pieza solo se puede redibujar con graficos que sus datos admiten, y siempre queda un reporte valido",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "charts/base",
+        "charts/samples",
+        "fixtures",
+        "schema",
+        "sqlStatements",
+        "swap",
         "validate"
       ],
       "external": [

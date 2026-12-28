@@ -2,8 +2,9 @@
   import { tick } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { Check, Code, Download, Inbox, RefreshCw, Save, Square, Undo2, WifiOff } from "@lucide/svelte";
+  import { Bot, ChartColumn, Check, Code, Download, Inbox, RefreshCw, Save, Square, Undo2, WifiOff } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import type { ContextMenuItem } from "$lib/contextMenu";
   import Loader from "$lib/components/Loader.svelte";
   import Select from "$lib/components/Select.svelte";
   import Categories from "./Categories.svelte";
@@ -20,21 +21,22 @@
   import { monthName, monthsBetween, shiftMonth } from "$lib/report/periods";
   import { logPrint, saveHtml } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
+  import { formOf, formsFor, redrawn } from "$lib/report/swap";
   import { reportTones } from "$lib/report/tones";
   import { tryFormatSqlBlock } from "$lib/editor/formatter";
   import type { SqlProfile } from "$lib/engines";
   import { registerSurfaceControls } from "$lib/report/surfaceControls";
-  import { datasetsOf, type Parameter, type SurfaceNode } from "$lib/report/schema";
+  import { datasetsOf, type Parameter, type ReportNode, type SurfaceNode } from "$lib/report/schema";
   import { comparing, findingOf, isEmpty, isSaved, monthParameter, previousOf, type Surface, type Values } from "$lib/report/surfaces";
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { tooltip } from "$lib/tooltip";
-  import { iconMarkup } from "./icons";
+  import { FORM_ICONS, iconMarkup } from "./icons";
 
   // Un reporte o una explicacion del agente en su pestaña. Rowly coloca las
   // piezas: la cifra protagonista y las menores arriba y lo demas en la
   // reticula de report/layout.
-  let { surface, saveKeys, connection, profile, onsave, onrefer, onexplain, onopensql }: {
+  let { surface, saveKeys, connection, profile, onsave, onrefer, onask, onexplain, onopensql }: {
     surface: Surface;
     // El atajo de guardar y el nombre de la conexion, para rotularlos.
     saveKeys: string;
@@ -45,6 +47,8 @@
     // Deja escrito en la terminal del agente lo que se señala, en lugar de lo
     // señalado antes y sin enviarlo; vacio, lo retira.
     onrefer: (text: string) => void;
+    // Lo mismo, y va a la conversacion; sin agente abierto pide elegir uno.
+    onask: (text: string) => void;
     // Deja un texto cualquiera, y sin agente abierto pide elegir uno.
     onexplain: (text: string) => void;
     onopensql: (sql: string) => void;
@@ -213,6 +217,51 @@
     return $t(!filter ? "report.askAbout" : values[filter.id] === name ? "report.unfilter" : "report.filterBy", { name });
   };
 
+  const askText = (node: SurfaceNode) => $t("report.askPiece", { label: node.label });
+  function ask(node: SurfaceNode) {
+    surfaces.select(surface.id, node.id);
+    referred = null;
+    onask(askText(node));
+  }
+
+  // --- Acciones de una pieza -------------------------------------------------
+  // Sin envolver: la pieza elegida pasa tal cual a la definicion.
+  let pieceMenu = $state.raw<{ x: number; y: number; align: "start" | "end"; node: ReportNode; from: HTMLElement | null; whole: boolean } | null>(null);
+  const formsOf = (node: ReportNode) => ("dataset" in node ? formsFor(node, surface.data[node.dataset]) : []);
+  const pieceItems = $derived.by<ContextMenuItem[]>(() => {
+    if (!pieceMenu) return [];
+    const { node, whole } = pieceMenu;
+    const current = formOf(node);
+    const forms = formsOf(node).map((form, index) => ({
+      label: $t(`charts.kind.${form}`),
+      icon: FORM_ICONS[form] ?? ChartColumn,
+      checked: form === current,
+      disabled: surface.busy !== null,
+      separatorBefore: whole && index === 0,
+      action: () => {
+        if (form !== current) surfaces.redraw(surface.id, redrawn(node, form));
+      },
+    }));
+    return whole ? [{ label: $t("grid.cell.ask"), icon: Bot, action: () => ask(node) }, ...forms] : forms;
+  });
+
+  function openForms(event: MouseEvent, node: ReportNode) {
+    const from = event.currentTarget as HTMLElement;
+    const box = from.getBoundingClientRect();
+    pieceMenu = { x: box.right, y: box.bottom + 4, align: "end", node, from, whole: false };
+  }
+
+  function openPiece(event: MouseEvent, node: SurfaceNode) {
+    if (!report) return;
+    event.preventDefault();
+    event.stopPropagation();
+    window.dispatchEvent(new Event("khipu:context-menu"));
+    pieceMenu = { x: event.clientX, y: event.clientY, align: "start", node: node as ReportNode, from: event.currentTarget as HTMLElement, whole: true };
+  }
+
+  // Las notas, una por renglon.
+  const notes = $derived(report?.notes ? report.notes.split(/(?<=[.;])\s+(?=\p{Lu})/u) : []);
+
   function release() {
     surfaces.select(surface.id, null);
     onrefer("");
@@ -329,12 +378,34 @@
     aria-busy={working.has(node.id)}
     aria-current={surface.selected === node.id ? "true" : undefined}
     onclick={(event) => onpick(event, node)}
+    oncontextmenu={(event) => openPiece(event, node)}
     onkeydown={(event) => {
       if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
       select(node);
     }}
   >
+    {#if report}
+      {@const number = node.type === "metric" || node.type === "figures"}
+      <div class="head" class:floating={number}>
+        {#if !number}
+          <div class="heading">
+            <h3>{"dataset" in node ? labelUnit(partLabel(node.label, node.dataset), "unit" in node ? node.unit : undefined) : node.label}</h3>
+            {#if "caption" in node && node.caption}<p>{node.caption}</p>{/if}
+          </div>
+        {/if}
+        <div class="tools">
+          {#if formsOf(node as ReportNode).length > 0}
+            <button type="button" class="ui-icon-button" aria-haspopup="menu" aria-expanded={pieceMenu?.whole === false && pieceMenu.node.id === node.id} aria-label={$t("report.redraw")} use:tooltip={$t("report.redraw")} onclick={(event) => openForms(event, node as ReportNode)}>
+              <ChartColumn size={15} aria-hidden="true" />
+            </button>
+          {/if}
+          <button type="button" class="ui-icon-button" aria-label={$t("grid.cell.ask")} use:tooltip={$t("grid.cell.ask")} onclick={() => ask(node)}>
+            <Bot size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    {/if}
     <div class="body">
       {#if node.type === "metric" || node.type === "figures"}
         <Metric
@@ -349,7 +420,6 @@
         <Categories
           {node}
           data={surface.data[node.dataset]}
-          label={labelUnit(partLabel(node.label, node.dataset), node.unit)}
           ondatum={(name) => pickDatum(node, name)}
           chosen={chosenIn(node)}
           hint={hintFor}
@@ -460,6 +530,7 @@
               {/each}
             </div>
           {/if}
+        </div>
           <span class="actions">
             <button
               type="button"
@@ -507,18 +578,17 @@
               <Download size={15} aria-hidden="true" />
             </button>
           </span>
-        </div>
       </header>
 
-      {#if report && (finding || report.notes)}
+      {#if report && (finding || report.subtitle)}
         <div class="said">
+          {#if report.subtitle}<p>{report.subtitle}</p>{/if}
           {#if finding}
             <p class="finding">
               {#if finding.since}<span>{$t("report.since", { date: new Intl.DateTimeFormat($locale, { dateStyle: "medium" }).format(finding.since) })}</span>{/if}
               {finding.text}
             </p>
           {/if}
-          {#if report.notes}<p>{report.notes}</p>{/if}
         </div>
       {/if}
 
@@ -551,7 +621,7 @@
             {#if lead.length > 0}
               <div class="lead">
                 {#each lead as node, index (node.id)}
-                  <div class="cell" animate:flip={{ duration: motion }} in:fade={{ duration: motion }}>{@render piece(node, index)}</div>
+                  <div class="cell" class:wide={node.type === "figures"} animate:flip={{ duration: motion }} in:fade={{ duration: motion }}>{@render piece(node, index)}</div>
                 {/each}
               </div>
             {/if}
@@ -569,6 +639,12 @@
                   </div>
                 {/each}
               </div>
+            {/if}
+            {#if notes.length > 0}
+              <footer>
+                <h3>{$t("report.notes")}</h3>
+                {#each notes as note, index (index)}<p>{note}</p>{/each}
+              </footer>
             {/if}
           {:else if shownNode}
             <div class="over">
@@ -615,6 +691,20 @@
   />
 {/if}
 
+{#if pieceMenu}
+  <ContextMenu
+    align={pieceMenu.align}
+    x={pieceMenu.x}
+    y={pieceMenu.y}
+    items={pieceItems}
+    onclose={() => {
+      const from = pieceMenu?.from;
+      pieceMenu = null;
+      from?.focus({ preventScroll: true });
+    }}
+  />
+{/if}
+
 <style>
   .report-surface {
     --report-soft: cubic-bezier(0.23, 1, 0.32, 1);
@@ -632,7 +722,7 @@
   /* Cabecera y cuerpo comparten ancho y margen. El margen lateral es mayor que
      el relleno de una pieza: su halo no toca el borde. */
   .column {
-    --report-section: calc(var(--space-6) * 2 + var(--space-2));
+    --report-section: calc(var(--space-6) * 2);
     --report-gutter: calc(var(--space-6) * 2);
 
     position: relative;
@@ -646,7 +736,6 @@
     padding: var(--space-6) clamp(var(--space-6), 6cqi, 48px) var(--report-gutter);
   }
 
-  header,
   .title,
   .controls,
   .compare,
@@ -660,17 +749,18 @@
     position: sticky;
     z-index: 3;
     top: 0;
+    display: grid;
+    grid-template: "title controls actions" auto / minmax(0, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
     margin-top: calc(var(--space-3) * -1);
-    padding-block: var(--space-3);
+    padding-block: var(--space-3) var(--space-2);
     background: var(--surface-content);
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-3) var(--space-6);
-    /* Compacta, con aire debajo sin llegar al de una seccion. */
-    margin-bottom: calc((var(--space-4) + var(--space-3)) * -1);
+    margin-bottom: calc(var(--report-section) * -1);
   }
 
   .title {
+    grid-area: title;
     min-width: 0;
     gap: var(--space-2);
   }
@@ -678,40 +768,49 @@
   h2 {
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: 1.25rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 1.375rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
   }
 
-  /* La respuesta y lo que hay que saber para leerla, bajo el titulo. */
+  h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  /* De que trata y, si se pidio un juicio, la respuesta. */
   .said {
-    max-width: 76ch;
-    margin-top: calc(var(--space-6) * -1);
+    display: grid;
+    max-width: 64ch;
+    gap: var(--space-3);
+    margin-bottom: calc(var(--space-4) * -1);
   }
 
   .said p {
     margin: 0;
     color: var(--text-secondary);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     line-height: 1.5;
     overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
 
   .said .finding {
-    margin-bottom: var(--space-1);
     color: var(--text-primary);
     font-size: 1rem;
-    font-weight: 500;
   }
 
   .finding span {
     color: var(--text-secondary);
-    font-weight: 400;
   }
 
   .controls {
-    flex: 1 1 auto;
-    justify-content: flex-end;
+    grid-area: controls;
+    min-width: 0;
     flex-wrap: wrap;
     gap: var(--space-2);
   }
@@ -724,9 +823,28 @@
   }
 
   .actions {
+    grid-area: actions;
     gap: 2px;
-    margin-left: auto;
-    padding-left: var(--space-2);
+  }
+
+  /* Lo que hay que saber para no leerlo mal, al final y pequeño. */
+  footer {
+    display: grid;
+    max-width: 76ch;
+    gap: 2px;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  footer h3 {
+    color: var(--text-primary);
+    font-size: 0.75rem;
+  }
+
+  footer p {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   .saved {
@@ -825,6 +943,58 @@
     font-size: 0.75rem;
   }
 
+  .head {
+    display: flex;
+    min-height: 1.75rem;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .heading {
+    min-width: 0;
+    padding-top: 3px;
+  }
+
+  .heading p {
+    margin: 2px 0 0;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .head.floating {
+    position: absolute;
+    z-index: 1;
+    top: var(--space-1);
+    right: var(--space-1);
+    min-height: 0;
+    margin: 0;
+  }
+
+  /* Aparecen si el puntero se queda en la pieza, no al cruzarla. */
+  .tools {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .piece:hover .tools {
+    opacity: 1;
+    transition-delay: 90ms;
+  }
+
+  .piece.selected .tools,
+  .piece:focus-visible .tools,
+  .tools:focus-within,
+  .tools:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+
   .content,
   .pieces {
     display: flex;
@@ -859,6 +1029,10 @@
     min-width: 0;
   }
 
+  .cell.wide {
+    flex: 1 1 340px;
+  }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -868,6 +1042,26 @@
 
   .grid .cell {
     grid-column: span var(--span);
+  }
+
+  /* El titulo y sus acciones arriba; los filtros, en su propia fila. */
+  @container (max-width: 700px) {
+    header {
+      grid-template: "title actions" auto "controls controls" auto / minmax(0, 1fr) auto;
+    }
+
+    /* Con el titulo largo no se apretan: bajan enteras. */
+    .actions {
+      align-self: start;
+    }
+
+    .controls:empty {
+      display: none;
+    }
+
+    .lead {
+      row-gap: var(--space-6);
+    }
   }
 
   @container (max-width: 760px) {
@@ -1000,10 +1194,6 @@
     justify-content: center;
   }
 
-  .drawn :global(.report-label) {
-    display: none;
-  }
-
   .provenance {
     color: var(--text-secondary);
     font-size: 0.75rem;
@@ -1036,7 +1226,8 @@
     .piece,
     .body,
     .pieces,
-    .explained {
+    .explained,
+    .tools {
       transition: none;
     }
 

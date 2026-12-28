@@ -4,9 +4,10 @@
     "additionalProperties": false,
     "required": ["title", "datasets", "nodes"],
     "properties": {
-      "title": { "type": "string", "maxLength": 60, "description": "Two or three words, in the user's language." },
-      "finding": { "type": "string", "maxLength": 220, "description": "The answer, in one plain sentence with its figure, shown under the title. Only what you have read in the data: omit it if you have not. Rowly DB hides it when the user looks at another month or filter." },
-      "notes": { "type": "string", "maxLength": 280, "description": "What the reader must know so as not to misread it: what is counted or left out, incomplete periods, merged or missing values. Shown small under the title and exported." },
+      "title": { "type": "string", "maxLength": 60, "description": "Two to four words, in the user's language." },
+      "subtitle": { "type": "string", "maxLength": 90, "description": "What the report covers, in one short natural phrase under the title: \"What we invoiced and what moved through the bank\". True for any month or filter: no figures, dates or conclusions." },
+      "finding": { "type": "string", "maxLength": 220, "description": "Omit it unless the user asked for a judgement or the data hides something they would miss. At most 120 characters: one sentence a person would say, with what the pieces do not already show. Never repeat a figure that is on screen. Only what you have read in the data. Rowly DB hides it when the user looks at another month or filter." },
+      "notes": { "type": "string", "maxLength": 280, "description": "Only what would make someone misread a figure: what is left out, an incomplete period. At most 160 characters, one or two short sentences. Shown small at the foot. Do not define what a label already says." },
       "written": {
         "type": "object",
         "additionalProperties": false,
@@ -70,7 +71,8 @@
     "properties": {
       "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$" },
       "type": { "enum": ["metric", "figures", "chart", "barList", "stackedBar", "lineChart", "drawing"] },
-      "label": { "type": "string", "maxLength": 40, "description": "What it measures, one or two words." },
+      "label": { "type": "string", "maxLength": 40, "description": "Title of the section, two to five words: what the reader finds there. Not the kind of chart." },
+      "caption": { "type": "string", "maxLength": 90, "description": "Subtitle of the section, one short natural phrase. Only when the title leaves a doubt (what is grouped, in what order, against what). True for any month or filter: no figures or conclusions. Never rephrase the title." },
       "dataset": { "type": "string", "maxLength": 30 },
       "value": { "type": "string", "maxLength": 128, "description": "Numeric column." },
       "aggregate": { "enum": ["sum", "average", "count", "max", "min"], "description": "metric: how to reduce the rows of the dataset. Default sum. count ignores value." },
@@ -147,6 +149,7 @@
     "properties": {
       "op": { "enum": ["setTitle", "setText", "setCompare", "setParameters", "putNode", "removeNode", "putDataset", "removeDataset", "putParameter", "removeParameter"] },
       "title": { "type": "string", "maxLength": 60, "description": "setTitle" },
+      "subtitle": { "type": "string", "maxLength": 90, "description": "setText: as in create_report; empty removes it." },
       "finding": { "type": "string", "maxLength": 220, "description": "setText: as in create_report; empty removes it." },
       "notes": { "type": "string", "maxLength": 280, "description": "setText: as in create_report; empty removes them." },
       "compare": { "type": "boolean", "description": "setCompare" },

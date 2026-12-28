@@ -15,6 +15,7 @@ import {
   type MonthParameter,
   type ParameterValue,
   type ReportDefinition,
+  type ReportNode,
   type SurfaceDefinition,
 } from "./schema";
 import { cleanTitle, Invalid, usedNames } from "./validate";
@@ -569,6 +570,19 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
   }
 
+  // El usuario dibuja una pieza de otra forma: los datos son los que hay.
+  function redraw(id: string, node: ReportNode) {
+    const surface = find(id);
+    if (!surface || surface.busy || surface.definition.kind !== "report") return;
+    const { definition } = applyOperations(surface.definition, [{ op: "putNode", node }], surface.lexical);
+    change(id, {
+      definition,
+      revision: surface.revision + 1,
+      past: [...surface.past, contentOf(surface)].slice(-MAX_HISTORY),
+      future: [],
+    });
+  }
+
   // El usuario le cambia el nombre: es un cambio como otro.
   function rename(id: string, title: string) {
     const surface = find(id);
@@ -649,6 +663,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     redo: (id: string) => travel(id, "future", "past"),
     select: (id: string, node: string | null) => change(id, { selected: node }),
     rename,
+    redraw,
     setSaved,
     settled: (id: string) => change(id, { fresh: false }),
   };

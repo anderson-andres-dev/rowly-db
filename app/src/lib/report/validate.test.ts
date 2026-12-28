@@ -4,7 +4,7 @@ import { reportContent } from "./fixtures";
 import { applyOperations } from "./patch";
 import schemas from "../../../src-tauri/src/services/report_schema.json";
 import { IDEA_ICONS } from "./schema";
-import { Invalid, readDefinition, usedNames } from "./validate";
+import { Invalid, readDefinition, usedNames, validateDefinition } from "./validate";
 
 vi.mock("./drawing", () => ({ checkDrawing: (svg: string) => (svg.includes("script") ? ["<script> is not allowed."] : []) }));
 
@@ -136,4 +136,12 @@ describe("cambios sobre una revision", () => {
 
 it("los nombres se leen fuera de textos, comentarios y tipos", () => {
   expect([...usedNames("SELECT ':a', x::date, \":b\" -- :c\n FROM t /* :d */ WHERE x = :e AND y > :f_to AND z = a[1:n]", STANDARD_LEXICAL)]).toEqual(["e", "f_to"]);
+});
+
+it("un texto largo del agente se rechaza; uno guardado antes se sigue leyendo", () => {
+  const long = "x".repeat(200);
+  expect(() => readDefinition("report", { ...reportContent(), notes: long }, STANDARD_LEXICAL)).toThrow(/definition\.notes: over 160/);
+  const base = readDefinition("report", { ...reportContent(), subtitle: "Lo cobrado por cliente" }, STANDARD_LEXICAL);
+  expect(() => applyOperations(base, [{ op: "setText", finding: long }], STANDARD_LEXICAL)).toThrow(/finding: over 120/);
+  expect(() => validateDefinition({ ...base, notes: long } as typeof base, STANDARD_LEXICAL)).not.toThrow();
 });

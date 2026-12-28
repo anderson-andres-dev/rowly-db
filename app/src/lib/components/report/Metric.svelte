@@ -88,21 +88,29 @@
   .figures {
     display: grid;
     /* Las filas comparten columnas: las cifras quedan una bajo otra. */
-    grid-template-columns: repeat(var(--columns), minmax(max-content, 160px));
-    gap: var(--space-6) 40px;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: var(--space-6);
   }
 
   .figures b {
     display: block;
-    font-size: 1.75rem;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.375rem, 3.4cqi, 2rem);
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     line-height: 1.2;
   }
 
-  @container (max-width: 760px) {
+  /* De cuatro a dos, sin pasar por tres y una. */
+  @container (max-width: 680px) {
     .figures {
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      grid-template-columns: repeat(min(2, var(--columns)), minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 280px) {
+    .figures {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

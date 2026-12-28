@@ -1,12 +1,12 @@
 // Los cambios que pide el agente sobre una revision, por id y todos o ninguno.
 import type { DatasetDefinition, Parameter, ParameterValue, ReportDefinition, SurfaceDefinition, SurfaceNode } from "./schema";
 import type { SqlLexical } from "$lib/sqlStatements";
-import { Invalid, assertShape, validateDefinition } from "./validate";
+import { Invalid, assertShape, assertTexts, validateDefinition } from "./validate";
 import { isMonth } from "./periods";
 
 export type Operation =
   | { op: "setTitle"; title: string }
-  | { op: "setText"; finding?: string; notes?: string }
+  | { op: "setText"; subtitle?: string; finding?: string; notes?: string }
   | { op: "setCompare"; compare: boolean }
   | { op: "setParameters"; values: Record<string, ParameterValue> }
   | { op: "putNode"; node: SurfaceNode; after?: string }
@@ -16,7 +16,7 @@ export type Operation =
 
 const NEEDS: Record<Operation["op"], [string[], string[]]> = {
   setTitle: [["title"], []],
-  setText: [[], ["finding", "notes"]],
+  setText: [[], ["subtitle", "finding", "notes"]],
   setCompare: [["compare"], []],
   setParameters: [["values"], []],
   putNode: [["node"], ["after"]],
@@ -85,6 +85,7 @@ export function applyOperations(current: SurfaceDefinition, input: unknown[], le
         break;
       case "setText": {
         const { op, ...texts } = operation;
+        assertTexts(texts, path);
         next = { ...report(op), ...texts };
         concluded ||= texts.finding !== undefined;
         break;

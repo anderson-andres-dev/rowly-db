@@ -820,6 +820,12 @@
     if (agentView?.insert(text, true) && text) void showAgent();
   }
 
+  // El boton de una pieza: lo mismo, pero sin conversacion se elige con quien.
+  function askAboutPiece(text: string) {
+    agentView?.insert(text, true);
+    void showAgent();
+  }
+
   // «Preguntar a la IA» deja escrito de que se habla; sin conversacion abierta,
   // se elige con quien.
   function askAgent(about: string) {
@@ -1997,7 +2003,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
             {/key}
           {/if}
         {:else if !item.textPending}
@@ -2745,9 +2751,32 @@
     display: none;
   }
 
+  /* Plegado es el pie de la tarjeta de arriba: mismo fondo, sin hueco y con
+     una linea fina. Sube por detras de ella para llenar sus esquinas. */
+  .reading .editor-pane {
+    z-index: 1;
+  }
+
   .reading .result-region {
+    position: relative;
     flex: none;
-    height: var(--card-header);
+    height: calc(var(--card-header) + var(--card-radius));
+    box-sizing: border-box;
+    margin-top: calc(var(--card-radius) * -1);
+    padding-top: var(--card-radius);
+    border-radius: 0 0 var(--card-radius) var(--card-radius);
+    background: var(--surface-content);
+  }
+
+  .reading .result-region::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: var(--card-radius);
+    right: var(--space-4);
+    left: var(--space-4);
+    height: 1px;
+    background: var(--grid-line);
   }
 
   .reading .result-region :global(.pane-view) {

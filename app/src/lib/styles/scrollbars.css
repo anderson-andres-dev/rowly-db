@@ -110,7 +110,9 @@
   content: "";
   position: absolute;
   border-radius: 1px;
-  background: var(--divider);
+  /* Se desvanece hacia los extremos: un corte recto no calza con las esquinas
+     redondas de los paneles. */
+  background: linear-gradient(var(--divider-axis, to right), transparent, var(--divider) min(20%, 72px), var(--divider) calc(100% - min(20%, 72px)), transparent);
   opacity: 0;
   transition: opacity 160ms ease;
 }
@@ -132,6 +134,7 @@
 }
 
 .panel-divider[aria-orientation="vertical"]::after {
+  --divider-axis: to bottom;
   inset: var(--card-radius) calc(50% - 1px);
 }
 
