@@ -78,6 +78,8 @@ pub fn run() {
             commands::connection::disconnect,
             commands::console::close_console_session,
             commands::console::console_in_transaction,
+            commands::spaces::list_spaces,
+            commands::spaces::save_space,
             commands::query::execute_query,
             commands::query::cancel_query,
             commands::query::classify_statements,

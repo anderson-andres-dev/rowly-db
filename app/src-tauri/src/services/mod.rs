@@ -16,4 +16,5 @@ pub(crate) mod export;
 pub(crate) mod query_execution;
 pub(crate) mod report_query;
 pub(crate) mod result_editing;
+pub(crate) mod spaces;
 pub(crate) mod sql_files;

@@ -1,0 +1,24 @@
+//! Los espacios de trabajo guardados (services/spaces.rs).
+
+use crate::services::spaces::{self, Space};
+use khipu_driver_core::Message;
+use std::path::PathBuf;
+use tauri::Manager;
+
+fn spaces_dir(app: &tauri::AppHandle) -> Result<PathBuf, Message> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| Message::from(error.to_string()))?;
+    Ok(base.join("spaces"))
+}
+
+#[tauri::command]
+pub async fn list_spaces(app: tauri::AppHandle) -> Result<Vec<Space>, Message> {
+    spaces::list(&spaces_dir(&app)?).await
+}
+
+#[tauri::command]
+pub async fn save_space(app: tauri::AppHandle, space: Space) -> Result<(), Message> {
+    spaces::save(&spaces_dir(&app)?, &space).await
+}

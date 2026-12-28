@@ -1,7 +1,7 @@
 <script lang="ts">
   import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { tooltip } from "$lib/tooltip";
-  import { onMount, onDestroy, tick } from "svelte";
+  import { onMount, onDestroy, tick, untrack } from "svelte";
   import { onePerFrame } from "$lib/onePerFrame";
   import { focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
   import { registerCommands, runCommand } from "$lib/workspace/commands";
@@ -40,6 +40,7 @@
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
+  import { followSpace } from "$lib/stores/spaces";
   import { shortcuts } from "$lib/stores/shortcuts";
   import {
     DEFAULT_SIDEBAR_WIDTH,
@@ -138,6 +139,12 @@
 
   // --- Panel de archivos (parte inferior del sidebar) -------------------
   const profileId = $derived($connection.profileId ?? "default");
+  // Sus conexiones se restauran y se guardan mientras la ventana este abierta.
+  const openSpace = $derived($connection.connected ? $connection.profileId : null);
+  $effect(() => {
+    const id = openSpace;
+    if (id) return untrack(() => followSpace(id));
+  });
   const sqlFolder = $derived($sqlFolders.folderByProfile[profileId] ?? null);
   let sidebarContent = $state<HTMLElement>();
   // Alto en vivo mientras se arrastra el divisor; null fuera del arrastre.

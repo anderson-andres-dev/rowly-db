@@ -10,3 +10,4 @@ pub mod files;
 pub mod query;
 pub mod report;
 pub mod results;
+pub mod spaces;

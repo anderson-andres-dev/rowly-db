@@ -418,6 +418,22 @@
       "durationMs": 0
     },
     {
+      "path": "app/src-tauri/src/services/spaces.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/spaces.rs",
+      "property": "Un corte o un archivo daniado no pierden el espacio guardado",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "app/src-tauri/src/services/sql_files.rs",
       "domain": "desktop",
       "owner": "app/src-tauri/src/services/sql_files.rs",
@@ -3135,6 +3151,26 @@
         "vitest"
       ],
       "durationMs": 5
+    },
+    {
+      "path": "app/src/lib/stores/spaces.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/stores/spaces.ts",
+      "property": "Las conexiones del espacio se restauran y cerrar la ventana no las borra",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "queryHistory"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/stores/updates.test.ts",

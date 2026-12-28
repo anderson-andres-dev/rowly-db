@@ -12,7 +12,9 @@ Rama `feat/area-de-trabajo`, sin pull request. El destino es `develop`.
 | Menú de la aplicación | Implementado |
 | Fase 1, destino explícito | Implementada |
 | Fase 2, varias conexiones y sesión por consola | Implementada, pendiente de aceptación |
-| Fases 3 y 4 | Siguientes |
+| Fase 3, datos de los espacios | Implementados |
+| Fase 3, interfaz | Siguiente |
+| Fase 4 | Pendiente |
 
 ## Fase 1
 
@@ -26,12 +28,20 @@ Comprobado en la aplicación con PostgreSQL y dos bases con la misma tabla: tras
 
 ## Fase 2
 
-- Una ventana tiene una conexión propia y las añadidas (`state::WindowConnections`). Las añadidas no se guardan entre arranques, salvo las que una consola recuerda, que aparecen sin conectar.
+- Una ventana tiene una conexión propia y las añadidas (`state::WindowConnections`). Las añadidas se guardan en el espacio y reaparecen sin conectar.
 - Cada consola tiene su sesión SQL, que se abre al ejecutar y se suelta al cerrarla o cambiarla de conexión.
 - La conexión propia de la ventana no se puede quitar del espacio. El agente trabaja solo con ella.
 - Las notas de la versión deben decir que las consolas ya no comparten sesión: variables, tablas temporales y transacciones son de cada una.
 
 Comprobado en la aplicación con PostgreSQL y MariaDB con la misma tabla: consultas, edición en la cuadrícula, borrado, pestañas de tabla, transacción abierta, desconectar y quitar. `each_console_has_its_own_session` cubre las sesiones en los tres motores.
+
+## Fase 3
+
+- Un archivo por espacio en `spaces/` de los datos de la aplicación (`services/spaces.rs`), con escritura atómica. Uno dañado se aparta, no se pisa.
+- El espacio de un perfil lleva su mismo id (`stores/spaces.ts`). Consolas, mosaico y carpeta no se reescriben, así que volver a la versión anterior no pierde datos y no hace falta copiarlos antes.
+- Los fijados siguen siendo por conexión.
+- La carpeta sigue en `sqlFolders`, con el id del espacio; el archivo del espacio no la repite.
+- Falta la interfaz: pantalla de inicio, «Nuevo espacio», «Abrir carpeta», nombre en la barra, «Abrir reciente», «Cerrar espacio» y una ventana por espacio. Un espacio con id propio exige separar en `Workspace` el id del espacio de la conexión de la ventana, y crear entonces los de los perfiles que ya tienen datos.
 
 ## Pendiente
 

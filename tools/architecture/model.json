@@ -859,6 +859,9 @@
           "app/src/lib/stores/executionLog.ts",
           "app/src-tauri/src/commands/query.rs",
           "app/src-tauri/src/commands/console.rs",
+          "app/src/lib/stores/spaces.ts",
+          "app/src-tauri/src/commands/spaces.rs",
+          "app/src-tauri/src/services/spaces.rs",
           "app/src-tauri/src/services/query_execution.rs",
           "crates/driver-core/src/query_cancel.rs"
         ],
