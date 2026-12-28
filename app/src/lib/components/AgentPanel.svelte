@@ -216,9 +216,9 @@
   <header>
     {#if chosen}
       <button type="button" class="name" aria-haspopup="menu" aria-expanded={menu?.kind === "agents"} aria-label={$t("agent.choose")} onclick={(event) => openMenu("agents", event)}>
-        <AgentLogo agent={chosen} size={15} />
+        <AgentLogo agent={chosen} size={16} />
         <span>{AGENT_NAMES[chosen]}</span>
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
     {:else}
       <h2>{$t("agent.choose")}</h2>
@@ -226,10 +226,10 @@
     <div class="actions">
       {#if current?.usage}<AgentUsage agent={current.agent} usage={current.usage} />{/if}
       <button type="button" class="ui-icon-button" aria-haspopup="menu" aria-expanded={menu?.kind === "options"} aria-label={$t("agent.options")} use:tooltip={$t("agent.options")} onclick={(event) => openMenu("options", event)}>
-        <Ellipsis size={15} aria-hidden="true" />
+        <Ellipsis size={16} aria-hidden="true" />
       </button>
       <button type="button" class="ui-icon-button" aria-label={$t("agent.hide")} use:tooltip={$t("agent.hide")} onclick={onhide}>
-        <Minus size={15} aria-hidden="true" />
+        <Minus size={16} aria-hidden="true" />
       </button>
     </div>
   </header>
@@ -277,7 +277,7 @@
           {#if sessions.find((session) => session.agent === agent)?.usage?.model}<span class="ui-menu-hint">{sessions.find((session) => session.agent === agent)?.usage?.model}</span>{/if}
           <span class="end">
             {#if agent !== chosen && sessions.some((session) => session.agent === agent && isWorking(session))}<span class="dot" aria-label={$t("agent.working", { agent: AGENT_NAMES[agent] })}></span>{/if}
-            {#if agent === chosen}<Check size={13} aria-hidden="true" />
+            {#if agent === chosen}<Check size={14} aria-hidden="true" />
             {:else if state && state !== "ready"}{$t(`agent.state.${state}`)}{/if}
           </span>
         </button>

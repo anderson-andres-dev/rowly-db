@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tick } from "svelte";
   import { TriangleAlert } from "@lucide/svelte";
   import { highlightSql } from "$lib/editor/highlight";
@@ -61,7 +62,7 @@
   onclose={() => (answer === "confirm" ? onconfirm() : oncancel())}
 >
   <header class="review-heading">
-    <span class="review-heading-icon" aria-hidden="true"><TriangleAlert size={16} strokeWidth={2.25} /></span>
+    <span class="review-heading-icon" aria-hidden="true"><TriangleAlert size={16} strokeWidth={ICON_STROKE_STRONG} /></span>
     <div class="review-heading-content">
       <h2 id="execution-guard-title">{$t("workspace.guard.title")}</h2>
       <p class="review-heading-summary" id="execution-guard-summary">

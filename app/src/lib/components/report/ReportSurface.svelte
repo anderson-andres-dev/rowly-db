@@ -398,7 +398,7 @@
         <div class="tools">
           {#if formsOf(node as ReportNode).length > 0}
             <button type="button" class="ui-icon-button" aria-haspopup="menu" aria-expanded={pieceMenu?.whole === false && pieceMenu.node.id === node.id} aria-label={$t("report.redraw")} use:tooltip={$t("report.redraw")} onclick={(event) => openForms(event, node as ReportNode)}>
-              <ChartColumn size={15} aria-hidden="true" />
+              <ChartColumn size={16} aria-hidden="true" />
             </button>
           {/if}
           <button type="button" class="ui-icon-button" aria-label={$t("grid.cell.ask")} use:tooltip={$t("grid.cell.ask")} onclick={() => ask(node)}>
@@ -483,7 +483,7 @@
               aria-label={`${notice.text}. ${$t("report.retry")}`}
               onclick={() => surfaces.retry(surface.id)}
             >
-              {#if notice.kind === "offline"}<WifiOff size={13} aria-hidden="true" />{:else}<RefreshCw size={13} aria-hidden="true" />{/if}
+              {#if notice.kind === "offline"}<WifiOff size={14} aria-hidden="true" />{:else}<RefreshCw size={14} aria-hidden="true" />{/if}
               {notice.text}
             </button>
           {/if}
@@ -542,7 +542,7 @@
               use:tooltip={loading ? { label: $t("report.stop"), shortcut: "Esc" } : { label: $t("report.undo"), shortcut: "Ctrl+Z" }}
               onclick={() => (loading ? surfaces.cancel(surface.id) : surfaces.undo(surface.id))}
             >
-              {#if loading}<Square size={15} aria-hidden="true" />{:else}<Undo2 size={15} aria-hidden="true" />{/if}
+              {#if loading}<Square size={16} aria-hidden="true" />{:else}<Undo2 size={16} aria-hidden="true" />{/if}
             </button>
             {#if report}
               <button
@@ -553,7 +553,7 @@
                 use:tooltip={$t("report.sql")}
                 onclick={() => (sqlOpen = !sqlOpen)}
               >
-                <Code size={15} aria-hidden="true" />
+                <Code size={16} aria-hidden="true" />
               </button>
             {/if}
             <button
@@ -565,7 +565,7 @@
               use:tooltip={saved ? null : { label: $t("common.save"), shortcut: saveKeys }}
               onclick={() => saved || onsave()}
             >
-              {#if saved}<Check size={15} aria-hidden="true" />{$t("report.saved")}{:else}<Save size={15} aria-hidden="true" />{/if}
+              {#if saved}<Check size={16} aria-hidden="true" />{$t("report.saved")}{:else}<Save size={16} aria-hidden="true" />{/if}
             </button>
             <button
               type="button"
@@ -577,7 +577,7 @@
               use:tooltip={$t("report.export")}
               onclick={openExport}
             >
-              <Download size={15} aria-hidden="true" />
+              <Download size={16} aria-hidden="true" />
             </button>
           </span>
       </header>
@@ -611,7 +611,7 @@
         <div class="pieces" class:dimmed={pageWorking}>
           {#if empty}
             <div class="void" role="status">
-              <Inbox size={56} strokeWidth={1.2} aria-hidden="true" />
+              <Inbox size={56} strokeWidth={2} aria-hidden="true" />
               <span>{report?.empty || $t("report.empty")}</span>
               {#if fallback}
                 <button type="button" class="action-button secondary" onclick={() => void surfaces.setValues(surface.id, { values: fallback })}>
@@ -771,7 +771,7 @@
     margin: 0;
     overflow-wrap: anywhere;
     font-size: 1.375rem;
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.25;
   }

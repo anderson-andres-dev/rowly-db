@@ -176,7 +176,7 @@
     <div class="ui-menu menu" class:up class:align-right={alignRight}>
       {#if searchable}
         <label class="ui-menu-head">
-          <Search size={13} aria-hidden="true" />
+          <Search size={14} aria-hidden="true" />
           <input
             bind:this={searchInput}
             bind:value={query}
@@ -204,7 +204,7 @@
           onclick={() => choose(option)}
         >
           <span class="ui-menu-label">{option.label}</span>
-          <span class="ui-menu-check">{#if option.value === value}<Check size={13} aria-hidden="true" />{/if}</span>
+          <span class="ui-menu-check">{#if option.value === value}<Check size={14} aria-hidden="true" />{/if}</span>
         </button>
       {/each}
       </div>

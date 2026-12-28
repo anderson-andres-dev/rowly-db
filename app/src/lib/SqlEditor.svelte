@@ -267,9 +267,6 @@
   const SCROLLBAR = 10;
   let scrollbarWidth = $state(0);
   let scrollbarHeight = $state(0);
-  // El fondo del editor (cambia con el tema): el contador lo toma para leerse
-  // sobre una linea larga.
-  let editorBackground = $state("");
 
   function shortcutKeys(id: string): string {
     return $shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "";
@@ -291,7 +288,6 @@
     const { scrollHeight, clientHeight, scrollWidth, clientWidth } = current.scrollDOM;
     scrollbarWidth = scrollHeight > clientHeight + 1 ? SCROLLBAR : 0;
     scrollbarHeight = scrollWidth > clientWidth + 1 ? SCROLLBAR : 0;
-    editorBackground = getComputedStyle(current.dom).backgroundColor;
   });
 
   function executionStatus(part: ExecutionPart) {
@@ -607,7 +603,7 @@
     class:clean={diagnosticCount === 0}
     style:bottom={`${scrollbarHeight + 6}px`}
     style:right={`${scrollbarWidth + 10}px`}
-    style:--problems-background={editorBackground || undefined}
+    style:--problems-background={$editorPalette.background}
   >
     {#if serverContext}
       {@const support = serverContext.support}
@@ -728,7 +724,7 @@
     gap: 2px;
     padding: 1px 2px 1px 6px;
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--problems-background, var(--surface-content)) 88%, transparent);
+    background: color-mix(in srgb, var(--problems-background) 88%, transparent);
     color: var(--danger);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;

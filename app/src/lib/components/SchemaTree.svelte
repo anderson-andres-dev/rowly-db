@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { treeKeys } from "$lib/treeKeys";
@@ -523,7 +524,7 @@
         disabled={refreshing}
         onclick={onrefresh}
       >
-        <RefreshCw size={13} aria-hidden="true" />
+        <RefreshCw size={14} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -538,7 +539,7 @@
   </header>
 
   <div class="filter">
-    <Search size={13} class="filter-icon" aria-hidden="true" />
+    <Search size={14} class="filter-icon" aria-hidden="true" />
     <input
       type="text"
       placeholder={$t("explorer.filter.placeholder")}
@@ -662,7 +663,7 @@
         >
           <span class="ui-menu-label">{database}</span>
           <span class="ui-menu-check">
-            {#if database === explorer.database}<Check size={13} aria-hidden="true" />{/if}
+            {#if database === explorer.database}<Check size={14} aria-hidden="true" />{/if}
           </span>
         </button>
       {/each}
@@ -680,7 +681,7 @@
         >
           <span class="ui-checkbox-box">
             {#if visibleSchemas.has(schema)}
-              <Check size={10} strokeWidth={3} aria-hidden="true" />
+              <Check size={10} strokeWidth={ICON_STROKE_STRONG} aria-hidden="true" />
             {/if}
           </span>
           <span class="ui-menu-label">{schema}</span>

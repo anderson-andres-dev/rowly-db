@@ -137,7 +137,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="row" onkeydown={onKeydown}>
         {#if index === 0}
-          <span class="lead" aria-hidden="true"><Filter size={13} /></span>
+          <span class="lead" aria-hidden="true"><Filter size={14} /></span>
         {:else}
           <div class="join">
             <Select

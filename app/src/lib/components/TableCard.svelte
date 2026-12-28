@@ -54,9 +54,9 @@
   <ul>
     {#each shown as column (column.name)}
       <li>
-        {#if column.isPrimaryKey}<Key size={13} class="primary" aria-hidden="true" />
-        {:else if foreign.has(column.name)}<Key size={13} class="foreign" aria-hidden="true" />
-        {:else}<Columns2 size={13} aria-hidden="true" />{/if}
+        {#if column.isPrimaryKey}<Key size={14} class="primary" aria-hidden="true" />
+        {:else if foreign.has(column.name)}<Key size={14} class="foreign" aria-hidden="true" />
+        {:else}<Columns2 size={14} aria-hidden="true" />{/if}
         <span>{column.name}</span>
         <code>{column.dataType}</code>
       </li>

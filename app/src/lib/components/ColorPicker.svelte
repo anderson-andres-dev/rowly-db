@@ -54,7 +54,7 @@
       <span class="dot" style:--dot={value}></span>
     {/if}
     <span>{$t("connections.color.button")}</span>
-    <ChevronDown size={13} aria-hidden="true" />
+    <ChevronDown size={14} aria-hidden="true" />
   </button>
 
   {#if open}
@@ -62,7 +62,7 @@
       <button type="button" class="ui-menu-item" role="menuitemradio" aria-checked={!value} onclick={() => choose(undefined)}>
         <Ban size={14} aria-hidden="true" />
         <span class="ui-menu-label">{$t("connections.color.none")}</span>
-        <span class="ui-menu-check">{#if !value}<Check size={13} aria-hidden="true" />{/if}</span>
+        <span class="ui-menu-check">{#if !value}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
       <div class="ui-menu-separator" role="separator"></div>
       {#each CONNECTION_COLORS as option (option.value)}
@@ -75,7 +75,7 @@
         >
           <span class="dot" style:--dot={option.value}></span>
           <span class="ui-menu-label">{$t(option.labelKey)}</span>
-          <span class="ui-menu-check">{#if value === option.value}<Check size={13} aria-hidden="true" />{/if}</span>
+          <span class="ui-menu-check">{#if value === option.value}<Check size={14} aria-hidden="true" />{/if}</span>
         </button>
       {/each}
       <div class="ui-menu-separator" role="separator"></div>
@@ -92,7 +92,7 @@
           <Pipette size={14} aria-hidden="true" />
         {/if}
         <span class="ui-menu-label">{$t("connections.color.customOption")}</span>
-        <span class="ui-menu-check">{#if custom}<Check size={13} aria-hidden="true" />{/if}</span>
+        <span class="ui-menu-check">{#if custom}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
     </div>
   {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tick } from "svelte";
   import { TriangleAlert } from "@lucide/svelte";
   import { t } from "$lib/i18n";
@@ -74,7 +75,7 @@
 >
   <div class="alert-body">
     <span class="alert-icon" aria-hidden="true">
-      <TriangleAlert size={16} strokeWidth={2.25} />
+      <TriangleAlert size={16} strokeWidth={ICON_STROKE_STRONG} />
     </span>
     <div class="alert-text">
       <h2 id="confirm-dialog-title">{title}</h2>

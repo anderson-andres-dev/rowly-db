@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tick } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import {
@@ -180,9 +181,9 @@
   {:else}
     <span class="hero" class:ready={install?.phase === "done"} aria-hidden="true">
       {#if install?.phase === "done"}
-        <CircleCheck size={22} strokeWidth={2} />
+        <CircleCheck size={22} strokeWidth={ICON_STROKE_STRONG} />
       {:else}
-        <ArrowDownToLine size={22} strokeWidth={2} />
+        <ArrowDownToLine size={22} strokeWidth={ICON_STROKE_STRONG} />
       {/if}
     </span>
 

@@ -109,7 +109,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="query-history ui-menu" bind:this={root} onkeydown={onKeydown} onfocusout={onFocusOut}>
   <label class="ui-menu-head">
-    <Search size={13} aria-hidden="true" />
+    <Search size={14} aria-hidden="true" />
     <input
       type="search"
       bind:value={query}

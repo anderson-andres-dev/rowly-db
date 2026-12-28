@@ -273,7 +273,7 @@
             tabindex={activeSection === section.id ? 0 : -1}
             onclick={() => showSettingsSection(section.id)}
           >
-            <Icon size={15} aria-hidden="true" />
+            <Icon size={16} aria-hidden="true" />
             {$t(`settings.nav.${section.id}`)}
             {#if section.id === "updates" && $newerRelease}
               <span class="nav-dot" use:tooltip={$t("settings.nav.updatesAvailable")}>
@@ -474,7 +474,7 @@
               }}
             />
             <label class="ui-field">
-              <Search size={13} aria-hidden="true" />
+              <Search size={14} aria-hidden="true" />
               <input type="search" bind:value={shortcutQuery} placeholder={$t("settings.shortcuts.search")} />
             </label>
             {#if anyCustomShortcut}

@@ -26,7 +26,7 @@ export const FORM_ICONS: Partial<Record<Form, typeof User>> = {
 // El mismo dibujo como texto, para exportarlo.
 export function iconMarkup(name: IdeaIcon): string {
   const target = document.createElement("div");
-  const icon = mount(ICONS[name], { target, props: { size: 40, strokeWidth: 1.6 } });
+  const icon = mount(ICONS[name], { target, props: { size: 40, strokeWidth: 2, absoluteStrokeWidth: true } });
   flushSync();
   const markup = target.querySelector("svg")?.outerHTML ?? "";
   void unmount(icon);

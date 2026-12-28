@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { tick, untrack } from "svelte";
   import { Variable } from "@lucide/svelte";
@@ -145,7 +146,7 @@
 >
   <div class="alert-body">
     <span class="alert-icon" aria-hidden="true">
-      <Variable size={16} strokeWidth={2.25} />
+      <Variable size={16} strokeWidth={ICON_STROKE_STRONG} />
     </span>
     <div class="alert-text">
       <h2 id="parameters-dialog-title">{$t("workspace.parameters.title")}</h2>

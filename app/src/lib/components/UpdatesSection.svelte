@@ -113,7 +113,7 @@
     <div class="release-action">
       {#if state?.phase === "downloading"}
         <span class="progress-text">
-          <LoaderCircle size={13} class="spin" aria-hidden="true" />
+          <LoaderCircle size={14} class="spin" aria-hidden="true" />
           {$t("updates.progress.downloading", {
             version: `v${release.version}`,
             percent: progressPercent(state.downloaded, state.total),
@@ -121,7 +121,7 @@
         </span>
       {:else if state?.phase === "installing"}
         <span class="progress-text">
-          <LoaderCircle size={13} class="spin" aria-hidden="true" />
+          <LoaderCircle size={14} class="spin" aria-hidden="true" />
           {$t("updates.progress.installing", { version: `v${release.version}` })}
         </span>
       {:else if state?.phase === "done" || release.relation === "current"}
@@ -137,10 +137,10 @@
             onclick={() => choose(release)}
           >
             {#if release.relation === "newer"}
-              <ArrowDownToLine size={13} aria-hidden="true" />
+              <ArrowDownToLine size={14} aria-hidden="true" />
               {release.tag === $newerRelease?.tag ? $t("updates.action.update") : $t("updates.action.install")}
             {:else}
-              <Undo2 size={13} aria-hidden="true" />
+              <Undo2 size={14} aria-hidden="true" />
               {$t("updates.action.rollback")}
             {/if}
           </button>
@@ -178,17 +178,17 @@
         <span class="summary-version">Rowly DB {$updateContext?.currentVersion ?? "…"}</span>
         {#if pendingRestart}
           <span class="set-desc status ready">
-            <CircleCheck size={13} aria-hidden="true" />
+            <CircleCheck size={14} aria-hidden="true" />
             {$t("updates.done", { version: `v${pendingRestart.version}` })}
           </span>
         {:else if $releases && !$releasesError && $newerRelease}
           <span class="available">
-            <ArrowDownToLine size={13} aria-hidden="true" />
+            <ArrowDownToLine size={14} aria-hidden="true" />
             {$t("updates.newerAvailable", { version: `v${$newerRelease.version}` })}
           </span>
         {:else if $releases && !$releasesError && $releases.length > 0}
           <span class="set-desc status">
-            <CircleCheck size={13} aria-hidden="true" />
+            <CircleCheck size={14} aria-hidden="true" />
             {$t("updates.upToDate")}
           </span>
         {/if}
@@ -196,7 +196,7 @@
       <div class="summary-actions">
         {#if pendingRestart}
           <button class="action-button primary small" type="button" onclick={restartApp}>
-            <RotateCcw size={13} aria-hidden="true" />
+            <RotateCcw size={14} aria-hidden="true" />
             {$t("updates.restart")}
           </button>
         {:else}
@@ -213,7 +213,7 @@
           </button>
           {#if newest}
             <button class="action-button primary small" type="button" disabled={busy} onclick={() => choose(newest)}>
-              <ArrowDownToLine size={13} aria-hidden="true" />
+              <ArrowDownToLine size={14} aria-hidden="true" />
               {$t("updates.action.update")}
             </button>
           {/if}

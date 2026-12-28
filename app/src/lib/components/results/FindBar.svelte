@@ -107,7 +107,7 @@
       use:tooltip={$t("results.find.filterRows")}
       onclick={() => (filterRows = !filterRows)}
     >
-      <ListFilter size={13} aria-hidden="true" />
+      <ListFilter size={14} aria-hidden="true" />
     </button>
   </div>
   <div class="nav">

@@ -64,6 +64,8 @@
   } from "@lucide/svelte";
   import SettingsPanel from "$lib/components/SettingsPanel.svelte";
   import ShortcutSheet from "$lib/components/ShortcutSheet.svelte";
+  import { setLucideProps } from "@lucide/svelte";
+  import { ICON_STROKE } from "$lib/iconStroke";
   import RowlyMark from "$lib/components/RowlyMark.svelte";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
@@ -117,6 +119,9 @@
     activeProfile ? `${$databaseExplorer?.database || activeProfile.database || activeProfile.name}@${activeProfile.host}` : "",
   );
   let { children }: { children: Snippet } = $props();
+
+  // El trazo de todos los iconos, en px de pantalla (iconOptics.ts).
+  setLucideProps({ strokeWidth: ICON_STROKE, absoluteStrokeWidth: true });
 
   // --- Panel de archivos (parte inferior del sidebar) -------------------
   const profileId = $derived($connection.profileId ?? "default");
@@ -509,7 +514,7 @@
         aria-label={$t("shell.minimize")}
         onclick={() => appWindow.minimize()}
       >
-        <Minus size={15} aria-hidden="true" />
+        <Minus size={16} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -526,7 +531,7 @@
         aria-label={$t("common.close")}
         onclick={() => appWindow.close()}
       >
-        <X size={15} aria-hidden="true" />
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   </header>
@@ -704,7 +709,7 @@
     align-items: baseline;
     gap: 5px;
     font-size: 0.9375rem;
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.015em;
   }
 
@@ -894,6 +899,7 @@
     margin-left: var(--frame-gap);
     overflow: hidden;
     flex-direction: column;
+    --surface-content: var(--surface-side);
     border-radius: var(--card-radius);
   }
 

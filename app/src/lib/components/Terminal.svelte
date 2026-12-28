@@ -304,7 +304,7 @@
           {#if !lead}
             <button type="button" class="ui-icon-button hide" aria-label={$t("workspace.terminal.hide")}
               use:tooltip={{ label: $t("workspace.terminal.hide"), shortcut: backKeys }} onclick={onback}>
-              <Minus size={15} aria-hidden="true" />
+              <Minus size={16} aria-hidden="true" />
             </button>
           {/if}
         </div>

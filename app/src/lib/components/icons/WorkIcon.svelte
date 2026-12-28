@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { ICON_STROKE } from "$lib/iconStroke";
+
   // Los iconos de lo que se abre en el area de trabajo. Cada uno tiene su
   // silueta: una consola es la base con su "ejecutar"; un archivo, la hoja;
   // una terminal, la ventana con el cursor. El detalle (.mark) lleva acento.
-  let { kind, size = 15, class: className = "" }: {
+  let { kind, size = 16, class: className = "" }: {
     kind: "console" | "file" | "terminal" | "output" | "table";
     size?: number;
     class?: string;
@@ -16,7 +18,7 @@
   viewBox="0 0 16 16"
   fill="none"
   stroke="currentColor"
-  stroke-width="1.2"
+  stroke-width={(ICON_STROKE * 16) / size}
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"

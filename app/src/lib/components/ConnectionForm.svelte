@@ -417,9 +417,9 @@
           onclick={() => copy(connectionUrl, "url")}
         >
           {#if copied === "url"}
-            <Check size={13} aria-hidden="true" />
+            <Check size={14} aria-hidden="true" />
           {:else}
-            <Copy size={13} aria-hidden="true" />
+            <Copy size={14} aria-hidden="true" />
           {/if}
         </button>
       </div>
@@ -588,7 +588,7 @@
                 onclick={() => (sslExpanded = !sslExpanded)}
               >
                 {$t(`connections.form.tls.${tlsMode}`)}
-                <ChevronDown size={13} class="ssl-chevron" aria-hidden="true" />
+                <ChevronDown size={14} class="ssl-chevron" aria-hidden="true" />
               </button>
             {:else}
               <span class="ssl-off">{$t("connections.form.tls.disabled")}</span>
@@ -716,9 +716,9 @@
                 onclick={() => testSummary && copy(summaryText(testSummary), "test")}
               >
                 {#if copied === "test"}
-                  <Check size={13} aria-hidden="true" /> {$t("connections.form.copied")}
+                  <Check size={14} aria-hidden="true" /> {$t("connections.form.copied")}
                 {:else}
-                  <Copy size={13} aria-hidden="true" /> {$t("connections.form.copy")}
+                  <Copy size={14} aria-hidden="true" /> {$t("connections.form.copy")}
                 {/if}
               </button>
             </div>
@@ -727,7 +727,7 @@
                 <dt>{line.label}</dt>
                 <dd class:line-warning={line.warning}>
                   {#if line.warning}
-                    <TriangleAlert size={13} aria-hidden="true" />
+                    <TriangleAlert size={14} aria-hidden="true" />
                   {/if}
                   {line.value}
                 </dd>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tooltip } from "$lib/tooltip";
   import { ENVIRONMENT_ICONS } from "$lib/connections/environmentIcons";
   import { t } from "$lib/i18n";
@@ -18,7 +19,7 @@
   aria-label={$t(`connections.environment.${environment}`)}
   role="img"
 >
-  <Icon size={12} strokeWidth={2.25} aria-hidden="true" />
+  <Icon size={12} strokeWidth={ICON_STROKE_STRONG} aria-hidden="true" />
 </span>
 
 <style>

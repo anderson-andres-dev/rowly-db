@@ -166,7 +166,7 @@
           </button>
         {/if}
         <button type="button" class="icon" aria-label={$t("data.unmark")} use:tooltip={$t("data.unmark")} onclick={onunmark}>
-          <X size={13} aria-hidden="true" />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
     {/if}

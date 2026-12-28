@@ -104,7 +104,7 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => void copyDetail()}
         >
-          {#if copied}<Check size={13} aria-hidden="true" />{:else}<Copy size={13} aria-hidden="true" />{/if}
+          {#if copied}<Check size={14} aria-hidden="true" />{:else}<Copy size={14} aria-hidden="true" />{/if}
         </button>
       </div>
       <code>{diagnostic.message}</code>

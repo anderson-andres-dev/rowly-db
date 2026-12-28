@@ -106,7 +106,7 @@
       onedit(profile);
     }}
   >
-    <Pencil size={13} aria-hidden="true" />
+    <Pencil size={14} aria-hidden="true" />
   </button>
   <button
     class="corner-button danger"
@@ -119,7 +119,7 @@
       ondelete(profile);
     }}
   >
-    <Trash2 size={13} aria-hidden="true" />
+    <Trash2 size={14} aria-hidden="true" />
   </button>
 {/snippet}
 
@@ -149,7 +149,7 @@
               use:tooltip={$t("connections.landing.cards")}
               onclick={() => setView("cards")}
             >
-              <LayoutGrid size={15} aria-hidden="true" />
+              <LayoutGrid size={16} aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -158,11 +158,11 @@
               use:tooltip={$t("connections.landing.list")}
               onclick={() => setView("list")}
             >
-              <List size={15} aria-hidden="true" />
+              <List size={16} aria-hidden="true" />
             </button>
           </div>
           <Button type="button" variant="primary" onclick={onnewconnection}>
-            <span class="new-label"><Plus size={15} aria-hidden="true" /> {$t("connections.landing.new")}</span>
+            <span class="new-label"><Plus size={16} aria-hidden="true" /> {$t("connections.landing.new")}</span>
           </Button>
         </div>
       </header>
@@ -214,7 +214,7 @@
                   </button>
                   <div class="card-corner">
                     {#if connectingId === profile.id}
-                      <LoaderCircle size={15} class="spin" aria-label={$t("connections.connecting")} />
+                      <LoaderCircle size={16} class="spin" aria-label={$t("connections.connecting")} />
                     {:else}
                       {@render cornerActions(profile)}
                     {/if}
@@ -250,7 +250,7 @@
                       {/if}
                     </span>
                     <span class="row-driver">
-                      <DriverLogo driver={profile.driver} size={13} />
+                      <DriverLogo driver={profile.driver} size={14} />
                       {driver.name}
                     </span>
                     <span class="row-database">{profile.database || $t("connections.form.databaseAll")}</span>
@@ -258,7 +258,7 @@
                   </button>
                   <div class="row-corner">
                     {#if connectingId === profile.id}
-                      <LoaderCircle size={15} class="spin" aria-label={$t("connections.connecting")} />
+                      <LoaderCircle size={16} class="spin" aria-label={$t("connections.connecting")} />
                     {:else}
                       {@render cornerActions(profile)}
                     {/if}

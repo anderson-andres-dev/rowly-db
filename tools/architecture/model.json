@@ -1510,6 +1510,7 @@
           "app/src/lib/stores/settingsPanel.ts",
           "app/src/lib/theming/",
           "app/src/lib/iconOptics.ts",
+          "app/src/lib/iconStroke.ts",
           "app/src/lib/motion.ts",
           "app/src/lib/onePerFrame.ts",
           "app/src/lib/scrollbars.ts",

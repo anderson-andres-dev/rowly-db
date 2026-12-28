@@ -40,7 +40,7 @@
     background: var(--avatar-color);
     color: var(--avatar-text);
     font-size: calc(var(--avatar-size) * 0.36);
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.02em;
     line-height: 1;
   }

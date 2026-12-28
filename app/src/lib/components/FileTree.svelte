@@ -303,7 +303,7 @@
     {/if}
   {:else if listing?.status === "error"}
     <li class="row message error" style:--depth={depth} use:tooltip={listing.message}>
-      <TriangleAlert size={13} aria-hidden="true" />
+      <TriangleAlert size={14} aria-hidden="true" />
       <span class="label">{$t("workspace.files.readError")}</span>
     </li>
   {/if}
@@ -330,10 +330,10 @@
         aria-label={$t("workspace.files.newFile")}
         onclick={() => void startCreate(folder)}
       >
-        <FilePlus size={13} aria-hidden="true" />
+        <FilePlus size={14} aria-hidden="true" />
       </button>
       <button type="button" class="action" use:tooltip={$t("workspace.files.refresh")} aria-label={$t("workspace.files.refreshAria")} onclick={refreshAll}>
-        <RefreshCw size={13} aria-hidden="true" />
+        <RefreshCw size={14} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -342,7 +342,7 @@
         aria-label={$t("workspace.files.closeFolder")}
         onclick={() => closeSqlFolder(profileId)}
       >
-        <X size={13} aria-hidden="true" />
+        <X size={14} aria-hidden="true" />
       </button>
     </div>
   </header>

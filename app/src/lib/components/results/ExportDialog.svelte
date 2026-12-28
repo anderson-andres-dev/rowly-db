@@ -199,7 +199,7 @@
         <div class="path">
           <input aria-label={$t("results.export.target")} bind:value={path} spellcheck="false" />
           <button type="button" class="icon-button" use:tooltip={$t("results.export.chooseFile")} aria-label={$t("results.export.chooseFile")} onclick={() => void chooseFile()}>
-            <FolderOpen size={15} aria-hidden="true" />
+            <FolderOpen size={16} aria-hidden="true" />
           </button>
         </div>
         <p class="hint">{$t("results.export.allRows")}</p>

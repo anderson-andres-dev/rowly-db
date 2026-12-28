@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { onMount, tick, untrack } from "svelte";
   import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownWideNarrow, ArrowDownZA, ArrowUpNarrowWide, Check, ClockArrowDown, ClockArrowUp, Minus, Search } from "@lucide/svelte";
@@ -220,7 +221,7 @@
   onkeydown={onKeydown}
 >
   <div class="ui-menu-head">
-    <Icon size={13} aria-hidden="true" />
+    <Icon size={14} aria-hidden="true" />
     <strong>{column}</strong>
     <span class="type" use:tooltip={{ label: type, whenCut: true }}>{type}</span>
     {#if onsort}
@@ -233,7 +234,7 @@
             use:tooltip={{ label, placement: "above" }}
             onclick={() => onsort(direction)}
           >
-            <SortIcon size={15} aria-hidden="true" />
+            <SortIcon size={16} aria-hidden="true" />
           </button>
         {/each}
       </div>
@@ -243,14 +244,14 @@
   <div class="find">
     <button type="button" class="ui-checkbox" role="checkbox" aria-checked={allState} aria-label={$t(searching ? "grid.filter.selectFound" : "grid.selectAll")} use:tooltip={{ label: $t(searching ? "grid.filter.selectFound" : "grid.selectAll"), placement: "above" }} disabled={visible.length === 0} onclick={toggleAll}>
       <span class="ui-checkbox-box" aria-hidden="true">
-        {#if allState === "true"}<Check size={10} strokeWidth={3} />{:else if allState === "mixed"}<Minus
+        {#if allState === "true"}<Check size={10} strokeWidth={ICON_STROKE_STRONG} />{:else if allState === "mixed"}<Minus
             size={10}
-            strokeWidth={3}
+            strokeWidth={ICON_STROKE_STRONG}
           />{/if}
       </span>
     </button>
     <label>
-    <Search size={13} aria-hidden="true" />
+    <Search size={14} aria-hidden="true" />
     <input
       class="ui-menu-input"
       bind:this={searchInput}
@@ -273,7 +274,7 @@
       <div class="row" class:zero={item.count === 0} class:checked style={`--share:${uneven ? Math.round((item.count / most) * 100) : 0}%`}>
         <button type="button" class="ui-checkbox" role="checkbox" aria-checked={checked} onclick={() => toggle(item.key)}>
           <span class="ui-checkbox-box" aria-hidden="true">
-            {#if checked}<Check size={10} strokeWidth={3} />{/if}
+            {#if checked}<Check size={10} strokeWidth={ICON_STROKE_STRONG} />{/if}
           </span>
           <span class="value" class:special={item.value === null || item.value === ""} use:tooltip={{ label: label(item.value), whenCut: true, placement: "beside" }}
             >{before}{#if hit}<mark>{hit}</mark>{/if}{after}</span

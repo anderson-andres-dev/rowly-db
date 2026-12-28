@@ -103,7 +103,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="tile-picker ui-menu" bind:this={root} onkeydown={onKeydown} onfocusout={onFocusOut}>
   <label class="ui-menu-head">
-    <Search size={13} aria-hidden="true" />
+    <Search size={14} aria-hidden="true" />
     <input
       type="search"
       bind:value={query}
@@ -137,7 +137,7 @@
         onclick={(event) => pick(id, event.shiftKey ? "bottom" : "right", event.ctrlKey)}
       >
         {#if !item}
-          <Plus size={13} aria-hidden="true" />
+          <Plus size={14} aria-hidden="true" />
           <span class="title">{newLabel}</span>
         {:else}
           {#if item.icon === "file"}
@@ -145,7 +145,7 @@
           {:else if item.icon === "result"}
             <WorkIcon kind="table" />
           {:else if item.icon === "pinned"}
-            <Pin size={13} aria-hidden="true" />
+            <Pin size={14} aria-hidden="true" />
           {:else}
             <WorkIcon kind={item.icon === "output" ? "output" : "console"} />
           {/if}

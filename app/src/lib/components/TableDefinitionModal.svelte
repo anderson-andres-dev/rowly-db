@@ -141,10 +141,10 @@
       use:tooltip={$t(copied ? "workspace.definition.copied" : "workspace.definition.copy")}
       onclick={() => void copyDdl()}
     >
-      {#if copied}<Check size={15} aria-hidden="true" />{:else}<Copy size={15} aria-hidden="true" />{/if}
+      {#if copied}<Check size={16} aria-hidden="true" />{:else}<Copy size={16} aria-hidden="true" />{/if}
     </button>
     <button type="button" class="dialog-close" aria-label={$t("common.close")} onclick={() => dialogEl?.close()}>
-      <X size={15} aria-hidden="true" />
+      <X size={16} aria-hidden="true" />
     </button>
   </div>
   <dl class="meta">

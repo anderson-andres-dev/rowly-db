@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tick } from "svelte";
   import { FilePenLine, Pencil, Plus, Trash2 } from "@lucide/svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
@@ -144,7 +145,7 @@
   onkeydowncapture={onKeydownCapture}
 >
   <header class="review-heading">
-    <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} strokeWidth={2.25} /></span>
+    <span class="review-heading-icon" aria-hidden="true"><FilePenLine size={16} strokeWidth={ICON_STROKE_STRONG} /></span>
     <div class="review-heading-content">
       <h2 id="changes-preview-title">{restore ? $t("results.restoreTitle") : proposal && !proposal.shared ? $t("agent.proposal.title", { agent: AGENT_NAMES[proposal.agent] }) : $t(total === 1 ? "results.changes.applyOne" : "results.changes.applyOther", { count: $numberFormat.format(total) })}</h2>
       <p class="review-place">

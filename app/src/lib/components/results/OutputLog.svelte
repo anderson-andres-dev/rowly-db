@@ -153,9 +153,9 @@
       >
         <!-- Solo el icono; cuantas lineas lo dice el tooltip. -->
         {#if copied}
-          <Check size={13} aria-hidden="true" />
+          <Check size={14} aria-hidden="true" />
         {:else}
-          <Copy size={13} aria-hidden="true" />
+          <Copy size={14} aria-hidden="true" />
         {/if}
       </button>
       <button
@@ -167,7 +167,7 @@
         use:tooltip={$t("results.output.copyMenu")}
         onclick={toggleMenu}
       >
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       {#if menuOpen}
         <div class="ui-menu copy-menu" role="menu" aria-label={$t("results.output.copyMenu")}>
@@ -180,7 +180,7 @@
               onclick={() => choose(choice)}
             >
               <span class="ui-menu-label">{choice === "all" ? $t("results.output.allLines") : $t("results.output.lines", { count: choice })}</span>
-              <span class="ui-menu-check">{#if amount === choice}<Check size={13} aria-hidden="true" />{/if}</span>
+              <span class="ui-menu-check">{#if amount === choice}<Check size={14} aria-hidden="true" />{/if}</span>
             </button>
           {/each}
           <div class="ui-menu-separator" role="separator"></div>
@@ -201,7 +201,7 @@
               bind:value={custom}
             />
             {#if parseCustomAmount(custom) !== null}<kbd class="ui-menu-hint">Enter</kbd>{/if}
-            <span class="ui-menu-check">{#if typeof amount === "number" && !COPY_CHOICES.includes(amount)}<Check size={13} aria-hidden="true" />{/if}</span>
+            <span class="ui-menu-check">{#if typeof amount === "number" && !COPY_CHOICES.includes(amount)}<Check size={14} aria-hidden="true" />{/if}</span>
           </form>
         </div>
       {/if}

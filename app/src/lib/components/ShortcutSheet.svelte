@@ -69,7 +69,7 @@
   onfocusout={onFocusOut}
 >
   <label class="ui-menu-head">
-    <Search size={13} aria-hidden="true" />
+    <Search size={14} aria-hidden="true" />
     <input type="search" bind:value={query} placeholder={$t("settings.shortcuts.search")} use:focusOnMount />
   </label>
 

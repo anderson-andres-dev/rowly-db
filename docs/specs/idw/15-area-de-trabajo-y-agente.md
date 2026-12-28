@@ -118,7 +118,9 @@ En `floating.js` de la maqueta. Los tooltips llevan solo nombre, atajo y, en un 
 
 El formulario de conexión encabeza con las iniciales, el color, el motor, el entorno y la dirección, actualizados al editar. Todos los campos van en un solo panel. El entorno se muestra en toda la aplicación como un icono con su nombre en el tooltip.
 
-En el tema Rowly, los neutros comparten un matiz y suben de claridad en pasos regulares; los estados y la sintaxis comparten claridad y saturación. `--accent` se reserva para iconos, bordes y texto, y `--accent-solid` para los rellenos con texto encima. Los modales usan `--surface-modal`.
+En el tema Rowly, los neutros comparten un matiz y suben de claridad en pasos regulares; los estados y la sintaxis comparten claridad y saturación. `--accent` se reserva para iconos, bordes y texto, y `--accent-solid` para los rellenos con texto encima. Los modales usan `--surface-modal`. En claro, la escala va del marco gris a los paneles laterales (`--surface-side`), al editor y los resultados, y a los menús y modales, que son lo más claro.
+
+Los iconos tienen un trazo de 1,25 px a cualquier tamaño, y de 1,65 px en marcas pequeñas y avisos (`iconStroke.ts`). Miden 12 px como indicador, 14 px junto a texto y 16 px solos.
 
 La pantalla de conexiones es un único panel sobre el marco. Ajustes y el formulario de conexión se construyen como el área de trabajo: un marco (`.ui-frame`) y paneles sólidos (`.ui-panel`, `.set-group`) con `--frame-gap` y `--card-radius`. En Ajustes, un panel de cada sección toma el alto restante: filas de ejemplo y el texto que copiarían en General, una muestra lisa por tema en Tema, vista previa del formato en Editor SQL y novedades de la versión en Actualizaciones, donde la lista de versiones es una segunda vista. La opción elegida de un control segmentado usa `--control-selected`. El alias de tabla es «Nunca» de fábrica. Atajos muestra un grupo a la vez en dos columnas; la búsqueda abarca todos los grupos.
 

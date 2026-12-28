@@ -103,7 +103,7 @@
   {#if head}
     {@const Icon = head.icon}
     <div class="ui-menu-head">
-      {#if Icon}<Icon size={13} aria-hidden="true" />{/if}
+      {#if Icon}<Icon size={14} aria-hidden="true" />{/if}
       <strong>{head.title}</strong>
       {#if head.detail}<span class:code={head.code}>{head.detail}</span>{/if}
     </div>
@@ -122,7 +122,7 @@
       {#if Icon}<Icon size={14} aria-hidden="true" />{/if}
       <span class="ui-menu-label">{item.label}</span>
       {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
-      {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={13} aria-hidden="true" />{/if}</span>{/if}
+      {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>
   {/each}
 </div>

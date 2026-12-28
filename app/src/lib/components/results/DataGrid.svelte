@@ -2514,7 +2514,7 @@
         onrevertrow(row);
       }}
     >
-      <Undo2 size={13} aria-hidden="true" />
+      <Undo2 size={14} aria-hidden="true" />
     </button>
   {:else}
     {rowOffset + row + 1}
@@ -2665,7 +2665,7 @@
                       {#if filteredColumns?.has(columnIndex)}
                         <Filter size={11} aria-hidden="true" />
                       {:else}
-                        <ChevronDown size={13} aria-hidden="true" />
+                        <ChevronDown size={14} aria-hidden="true" />
                       {/if}
                     </button>{/if}
                   </span>
@@ -3148,7 +3148,7 @@
 
   .sort-priority {
     font-size: 0.625rem;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }

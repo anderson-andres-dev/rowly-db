@@ -3,7 +3,8 @@
   import { ChevronDown } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { opticalIconSize, TOOLBAR_ICON_STROKE } from "$lib/iconOptics";
+  import { opticalIconSize } from "$lib/iconOptics";
+  import { ICON_STROKE } from "$lib/iconStroke";
 
   // Boton de icono de las barras del resultado, con el tooltip de la app
   // (etiqueta + atajo, lib/tooltip.ts).
@@ -68,7 +69,7 @@
 >
   <Icon
     size={size ?? opticalIconSize(Icon as Component<never>)}
-    strokeWidth={TOOLBAR_ICON_STROKE}
+    strokeWidth={ICON_STROKE}
     absoluteStrokeWidth
     aria-hidden="true"
   />
@@ -174,7 +175,7 @@
     box-shadow: 0 0 0 1.5px var(--surface);
     color: var(--text-on-accent);
     font-size: 8.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 13px;
     text-align: center;

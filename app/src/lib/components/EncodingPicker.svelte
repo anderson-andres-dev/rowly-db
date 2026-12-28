@@ -84,7 +84,7 @@
         onclick={() => choose(item.value)}
       >
         <span class="ui-menu-label">{item.label}</span>
-        <span class="ui-menu-check">{#if item.value === value}<Check size={13} aria-hidden="true" />{/if}</span>
+        <span class="ui-menu-check">{#if item.value === value}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
     {/each}
   </div>

@@ -27,15 +27,15 @@
   color-scheme: light dark;
 
   /* Paleta cruda (Rowly oscuro) — fuente real, ver comentario arriba */
-  --palette-surface: #192223;
-  --palette-surface-elevated: #232E2F;
-  --palette-surface-hover: #202A2B;
+  --palette-surface: #1A2222;
+  --palette-surface-elevated: #252F2F;
+  --palette-surface-hover: #212A2B;
   --palette-surface-content: #121819;
-  --palette-border: #2D393B;
-  --palette-grid-line: #263031;
-  --palette-control-border: #4D5B5D;
-  --palette-text-primary: #DFE6E7;
-  --palette-text-secondary: #98A6A8;
+  --palette-border: #303C3C;
+  --palette-grid-line: #273030;
+  --palette-control-border: #505E5F;
+  --palette-text-primary: #DDE5E5;
+  --palette-text-secondary: #9AA8A8;
   --palette-text-on-accent: #FFFFFF;
   --palette-accent: #2EB8AA;
   --palette-accent-hover: #49C5B6;
@@ -47,14 +47,14 @@
   --palette-success: #77CD97;
   --palette-warning: #E6B96B;
   --palette-key-primary: #E6B96B;
-  --palette-control-disabled: #394547;
+  --palette-control-disabled: #3C4848;
   --palette-focus-ring: #49C5B6;
   --palette-shadow: 0 10px 32px rgba(0,0,0,0.5);
   --palette-scrim: rgba(0,0,0,0.55);
   --palette-scrollbar-thumb: rgba(150,160,163,0.35);
   --palette-scrollbar-thumb-hover: rgba(150,160,163,0.6);
-  --palette-topbar-background: rgba(25,34,35,0.78);
-  --palette-frame: #192223;
+  --palette-topbar-background: rgba(26,34,34,0.78);
+  --palette-frame: #1A2222;
 
   /* Color semántico — alias estable sobre --palette-* */
   --surface: var(--palette-surface);
@@ -93,6 +93,9 @@
   --card-header: 2.5rem;
   /* Fondo de los modales: el del marco en oscuro, blanco en claro. */
   --surface-modal: var(--frame);
+  /* Explorador y archivos: en claro, entre el marco y el editor, para que lo
+     principal sea lo mas luminoso. */
+  --surface-side: var(--surface-content);
 
   /* Espaciado — base 4px */
   --space-1: 4px;
@@ -135,39 +138,40 @@
  */
 @media (prefers-color-scheme: light) {
   :root {
-    --palette-surface: #ECF4F6;
-    --palette-surface-elevated: #FFFFFF;
-    --palette-surface-hover: #E3EEEF;
-    --palette-surface-content: #FFFFFF;
-    --palette-border: #D6E2E4;
-    --palette-grid-line: #E6EFF0;
-    --palette-control-border: #B3C7CA;
-    --palette-text-primary: #102D30;
-    --palette-text-secondary: #54696C;
+    --palette-surface: #DAE1E3;
+    --palette-surface-elevated: #FBFCFC;
+    --palette-surface-hover: #DDE4E7;
+    --palette-surface-content: #F1F4F6;
+    --palette-border: #C5CED1;
+    --palette-grid-line: #DBE1E3;
+    --palette-control-border: #9EAAAF;
+    --palette-text-primary: #1C2A2F;
+    --palette-text-secondary: #4C595E;
     --palette-text-on-accent: #FFFFFF;
-    --palette-accent: #0B8281;
-    --palette-accent-hover: #0A7070;
-    --palette-accent-solid: #0B8281;
-    --palette-accent-solid-hover: #0A7070;
-    --palette-danger: #B8373E;
+    --palette-accent: #076F6C;
+    --palette-accent-hover: #065F5D;
+    --palette-accent-solid: #076F6C;
+    --palette-accent-solid-hover: #065F5D;
+    --palette-danger: #B13038;
     --palette-danger-solid: #B8373E;
-    --palette-danger-solid-hover: #C64449;
-    --palette-success: #2E8658;
-    --palette-warning: #A37324;
-    --palette-key-primary: #AE7B28;
-    --palette-control-disabled: #B3C7CA;
-    --palette-focus-ring: #0E9594;
+    --palette-danger-solid-hover: #A82C34;
+    --palette-success: #23784D;
+    --palette-warning: #95651C;
+    --palette-key-primary: #9D6D1C;
+    --palette-control-disabled: #ACB6BA;
+    --palette-focus-ring: #0A8681;
     --palette-shadow: 0 10px 30px rgba(11,45,51,0.10);
     --palette-scrim: rgba(8,33,38,0.28);
-    --palette-scrollbar-thumb: #C9D8DB;
-    --palette-scrollbar-thumb-hover: #A9BEC3;
-    --palette-topbar-background: rgba(236,244,246,0.82);
-    --palette-frame: #ECF4F6;
+    --palette-scrollbar-thumb: #B1BDC1;
+    --palette-scrollbar-thumb-hover: #929EA2;
+    --palette-topbar-background: rgba(218,225,227,0.82);
+    --palette-frame: #D7DEE0;
   }
 }
 
 :root[data-scheme="light"] {
   --surface-modal: var(--surface-elevated);
+  --surface-side: color-mix(in srgb, var(--frame) 45%, var(--surface-content));
 }
 
 @media (prefers-reduced-motion: reduce) {

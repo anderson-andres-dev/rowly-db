@@ -151,7 +151,7 @@
     use:tooltip={{ label, shortcut }}
     onclick={action}
   >
-    <Icon size={15} aria-hidden="true" />
+    <Icon size={16} aria-hidden="true" />
   </button>
 {/snippet}
 
@@ -171,7 +171,7 @@
     use:tooltip={menuOpen ? null : { label: $t("results.pager.changeSize") }}
   >
     <span class="range">{format(start)}-{format(end)}</span>
-    <ChevronDown size={13} aria-hidden="true" />
+    <ChevronDown size={14} aria-hidden="true" />
   </button>
 
   <span class="of">{$t("results.pager.of")}</span>
@@ -187,7 +187,7 @@
       use:tooltip={{ label: $t("results.pager.countHint") }}
     >
       {#if counting}
-        <LoaderCircle size={13} class="spin" aria-label={$t("results.pager.counting")} />
+        <LoaderCircle size={14} class="spin" aria-label={$t("results.pager.counting")} />
       {:else}
         {format(end)}+
       {/if}
@@ -225,7 +225,7 @@
         >
           <span class="ui-menu-label">{all ? $t("results.pager.all") : format(size)}</span>
           {#if all}<span class="ui-menu-hint">{$t("results.pager.upTo", { count: format(size) })}</span>{/if}
-          <span class="ui-menu-check">{#if page.pageSize === size}<Check size={13} aria-hidden="true" />{/if}</span>
+          <span class="ui-menu-check">{#if page.pageSize === size}<Check size={14} aria-hidden="true" />{/if}</span>
         </button>
         <button
           type="button"
@@ -236,7 +236,7 @@
           use:tooltip={$t(isDefault ? "results.pager.default" : "results.pager.setDefault")}
           onclick={() => defaultPageSize.set(size)}
         >
-          <Pin size={13} aria-hidden="true" />
+          <Pin size={14} aria-hidden="true" />
         </button>
       </div>
     {/each}

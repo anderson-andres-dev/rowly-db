@@ -107,9 +107,9 @@
   >
     {#if value}
       <span class="pill-label">{value}</span>
-      <ChevronDown size={13} class="pill-chevron" aria-hidden="true" />
+      <ChevronDown size={14} class="pill-chevron" aria-hidden="true" />
     {:else}
-      <Plus size={13} aria-hidden="true" />
+      <Plus size={14} aria-hidden="true" />
       <span>{$t("connections.group.add")}</span>
     {/if}
   </button>
@@ -117,7 +117,7 @@
   {#if open}
     <div class="ui-menu menu">
       <div class="ui-menu-head">
-      <Search size={13} aria-hidden="true" />
+      <Search size={14} aria-hidden="true" />
       <input
         bind:this={input}
         bind:value={query}
@@ -156,7 +156,7 @@
               {:else}
                 <span class="ui-menu-label">{option.group}</span>
                 <span class="ui-menu-check">
-                  {#if option.group === value}<Check size={13} aria-hidden="true" />{/if}
+                  {#if option.group === value}<Check size={14} aria-hidden="true" />{/if}
                 </span>
               {/if}
             </button>
