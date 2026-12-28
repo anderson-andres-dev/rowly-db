@@ -82,6 +82,9 @@
 
   /* Superficies del area de trabajo: tarjetas sobre el marco */
   --frame-gap: 6px;
+  /* La accion primaria: el acento oscurecido, con texto claro en todos los temas. */
+  --action-primary: color-mix(in srgb, var(--accent) 60%, #000);
+  --text-on-action: #f0fbf9;
   --card-radius: 10px;
 
   /* Espaciado — base 4px */

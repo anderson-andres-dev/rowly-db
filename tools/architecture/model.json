@@ -971,6 +971,7 @@
           ]
         },
         "entry": [
+          "app/src/lib/components/results/ResultActions.svelte",
           "app/src/lib/components/results/DataGrid.svelte",
           "app/src/lib/components/results/FindBar.svelte",
           "app/src/lib/components/results/ToolbarButton.svelte",

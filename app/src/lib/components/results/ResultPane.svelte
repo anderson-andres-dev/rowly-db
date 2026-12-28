@@ -10,6 +10,7 @@
   import { settleTransitions } from "$lib/settleTransitions";
   import { tabScroll } from "$lib/tabScroll";
   import {
+    Copy,
     ArrowUpFromLine,
     Eye,
     Minus,
@@ -44,6 +45,7 @@
   import DataGrid from "$lib/components/results/DataGrid.svelte";
   import ResultPager from "$lib/components/results/ResultPager.svelte";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
+  import ResultActions, { type ResultAction } from "$lib/components/results/ResultActions.svelte";
   import {
     EMPTY_EDITS,
     addRow,
@@ -712,6 +714,50 @@
     formatMenuOpen = false;
   }
 
+  // Las acciones de la barra, en su orden. Una pestaña fijada es de solo
+  // lectura: lo que edita queda deshabilitado.
+  const actions = $derived.by((): ResultAction[] => {
+    const list: ResultAction[] = [
+      { id: "reload", icon: RotateCw, label: $t("results.rerun"), disabled: isExecuting, run: onreload },
+      { id: "add", icon: Plus, label: $t("results.addRow"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
+      {
+        id: "delete", icon: Minus, label: $t("results.deleteRows"), shortcut: shortcutKeys("delete-result-rows"),
+        disabled: !editable || gridSelection === null,
+        disabledReason: readOnlyReason ?? (gridSelection === null ? $t("results.actions.noRow") : null),
+        run: fromToolbar(deleteSelectedRows),
+      },
+      {
+        id: "undo", icon: Undo2, label: $t(canRevert || !onrestore ? "results.undo" : "results.undoSaved"), shortcut: shortcutKeys("revert-result-changes"),
+        disabled: (!canRevert && !(onrestore && pending === 0)) || isExecuting,
+        // Deshacer lo ya guardado no tiene lugar en el pie: se ve aca.
+        forced: !canRevert && pending === 0 && onrestore !== undefined,
+        run: fromToolbar(undoOrRestore),
+      },
+      { id: "redo", icon: Redo2, label: $t("shortcuts.redo-result-changes.label"), shortcut: shortcutKeys("redo-result-changes"), disabled: !canRedo || isExecuting, run: fromToolbar(() => void redoChanges()) },
+      { id: "preview", icon: Eye, label: pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending }), disabled: pending === 0 || isExecuting, run: () => onpreview?.() },
+      { id: "apply", icon: ArrowUpFromLine, label: $t("results.applyUnreviewed"), shortcut: shortcutKeys("submit-result-changes"), tone: "submit", disabled: pending === 0 || isExecuting, run: () => onsubmit?.() },
+    ];
+    // Una tabla no se fija: se vuelve a abrir desde el explorador.
+    if (!tableView) {
+      if (activeResultTab?.pinned) list.push({ id: "pin", icon: PinOff, label: $t("results.unpin"), run: () => onunpin?.() });
+      else if (activeResultTab && activeResultTab.key.includes("#pin")) list.push({ id: "pin", icon: Pin, label: $t("results.pin"), run: () => onrepin?.() });
+      else list.push({ id: "pin", icon: Pin, label: $t("results.pin"), disabled: isExecuting, run: () => onpin?.() });
+    }
+    if (tableView && filters) {
+      list.push({
+        id: "filter", icon: Filter, label: $t("results.filters.toggle"), badge: filterCount,
+        tone: filterError ? "danger" : filterCount > 0 || filtersOpen ? "active" : "default",
+        forced: !!filterError || filterCount > 0 || filtersOpen,
+        run: toggleFilters,
+      });
+    }
+    list.push(
+      { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind },
+      { id: "export", icon: FileOutput, label: $t("results.export.title"), disabled: isExecuting, run: () => onexport?.() },
+    );
+    return list;
+  });
+
   // Comandos del grid (lib/workspace/commands.ts): solo con el foco en el grid y no
   // mientras se edita una celda (su input tiene sus propias teclas), asi un
   // atajo no actua sobre las filas desde la barra de filtros o de busqueda.
@@ -898,111 +944,23 @@
         <!-- Misma barra para una pestaña fijada: lo que edita queda
              deshabilitado (es solo lectura) y el alfiler pasa a "Desfijar". -->
         <div class="toolbar-group">
-          <ToolbarButton
-            icon={RotateCw}
-            label={$t("results.rerun")}
-            disabled={isExecuting}
-            onclick={onreload}
-          />
+          <ResultActions {actions} />
         </div>
         <div class="toolbar-group">
-          <ToolbarButton
-            icon={Plus}
-            label={$t("results.addRow")}
-            shortcut={shortcutKeys("add-result-row")}
-            disabled={!editable}
-            disabledReason={readOnlyReason}
-            onclick={addNewRow}
-          />
-          <ToolbarButton
-            icon={Minus}
-            label={$t("results.deleteRows")}
-            shortcut={shortcutKeys("delete-result-rows")}
-            disabled={!editable || gridSelection === null}
-            disabledReason={readOnlyReason}
-            onclick={fromToolbar(deleteSelectedRows)}
-          />
-          <ToolbarButton
-            icon={Undo2}
-            label={$t(canRevert || !onrestore ? "results.undo" : "results.undoSaved")}
-            shortcut={shortcutKeys("revert-result-changes")}
-            disabled={(!canRevert && !(onrestore && pending === 0)) || isExecuting}
-            onclick={fromToolbar(undoOrRestore)}
-          />
-          <ToolbarButton
-            icon={Redo2}
-            label={$t("shortcuts.redo-result-changes.label")}
-            shortcut={shortcutKeys("redo-result-changes")}
-            disabled={!canRedo || isExecuting}
-            onclick={fromToolbar(() => void redoChanges())}
-          />
-        </div>
-        <div class="toolbar-group">
-          <ToolbarButton
-            icon={Eye}
-            label={pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending })}
-            badge={pending}
-            disabled={pending === 0 || isExecuting}
-            onclick={onpreview}
-          />
-          <ToolbarButton
-            icon={ArrowUpFromLine}
-            label={$t("results.applyUnreviewed")}
-            shortcut={shortcutKeys("submit-result-changes")}
-            tone="submit"
-            disabled={pending === 0 || isExecuting}
-            onclick={onsubmit}
-          />
-        </div>
-        <div class="toolbar-group">
-          {#if tableView}
-            <!-- Una tabla no se fija: se vuelve a abrir desde el explorador. -->
-          {:else if activeResultTab?.pinned}
-            <ToolbarButton icon={PinOff} label={$t("results.unpin")} onclick={onunpin} />
-          {:else if activeResultTab && activeResultTab.key.includes("#pin")}
-            <!-- Desfijada pero todavia abierta: se puede volver a fijar. -->
-            <ToolbarButton icon={Pin} label={$t("results.pin")} onclick={onrepin} />
-          {:else}
-            <ToolbarButton icon={Pin} label={$t("results.pin")} disabled={isExecuting} onclick={onpin} />
-          {/if}
-          {#if tableView && filters}
-            <ToolbarButton
-              icon={Filter}
-              label={$t("results.filters.toggle")}
-              badge={filterCount}
-              tone={filterError ? "danger" : filterCount > 0 || filtersOpen ? "active" : "default"}
-              onclick={toggleFilters}
-            />
-          {/if}
-          <ToolbarButton
-            icon={Search}
-            label={$t("results.find.label")}
-            shortcut="Ctrl+F"
-            onclick={openFind}
-          />
-        </div>
-        <!-- A la derecha, juntos: con que formato copia Ctrl+C varias celdas
-             y exportar (misma familia: sacar datos del resultado). -->
-        <div class="toolbar-group end">
         <button
           type="button"
           class="format-button"
           class:open={formatMenuOpen}
           aria-haspopup="menu"
           aria-expanded={formatMenuOpen}
-          use:tooltip={$t("results.copyFormat.title")}
+          use:tooltip={$t("results.actions.copyAs")}
           bind:this={formatButton}
           onclick={toggleFormatMenu}
         >
+          <Copy size={14} aria-hidden="true" />
           <span>{formatLabel}</span>
           <ChevronDown size={13} aria-hidden="true" />
         </button>
-          <ToolbarButton
-            icon={FileOutput}
-            label={$t("results.export.title")}
-            disabled={isExecuting}
-            onclick={onexport}
-          />
         </div>
       </div>
       {#if filters && (!tableView || filtersOpen)}{@render filters()}{/if}
@@ -1227,6 +1185,32 @@
             <span class="selection-summary medium-only">{cells}{#if sum !== null}{", Σ "}{sum}{/if}</span>
             <span class="selection-summary narrow-only">{sum !== null ? `Σ ${sum}` : cells}</span>
           {/if}
+          {#if pending > 0 || canRevert || canRedo}
+            <div class="changes">
+              {#if pending > 0}
+                <span class="count">{$t(pending === 1 ? "results.changes.one" : "results.changes.other", { count: pending })}</span>
+              {/if}
+              <ToolbarButton
+                icon={Undo2}
+                label={$t("results.undo")}
+                shortcut={shortcutKeys("revert-result-changes")}
+                disabled={!canRevert || isExecuting}
+                onclick={fromToolbar(undoOrRestore)}
+              />
+              <ToolbarButton
+                icon={Redo2}
+                label={$t("shortcuts.redo-result-changes.label")}
+                shortcut={shortcutKeys("redo-result-changes")}
+                disabled={!canRedo || isExecuting}
+                onclick={fromToolbar(() => void redoChanges())}
+              />
+              {#if pending > 0}
+                <button type="button" class="review" disabled={isExecuting} onclick={onpreview}>
+                  {$t("results.actions.review")}
+                </button>
+              {/if}
+            </div>
+          {/if}
           {#if fileEncoding}
             <EncodingPicker value={fileEncoding} onchange={onencodingchange} />
           {/if}
@@ -1437,10 +1421,6 @@
     gap: 2px;
   }
 
-  .toolbar-group.end {
-    margin-left: auto;
-  }
-
 
 
   /* Scroll nativo sin barra; el desvanecido (tabScroll) indica que hay mas.
@@ -1601,6 +1581,37 @@
     gap: var(--space-3);
     min-width: 0;
     overflow: hidden;
+  }
+
+  .changes {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .changes .count {
+    margin-right: var(--space-2);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .review {
+    height: 1.625rem;
+    margin-left: var(--space-2);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--action-primary);
+    color: var(--text-on-action);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .review:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 
   .status-right :global(.encoding) {
