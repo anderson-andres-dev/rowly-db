@@ -55,6 +55,10 @@ The **E2E** workflow builds the app and drives it on Linux/WebKitGTK against dis
 
 New code goes in its domain folder ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#rules-for-the-app)): `workspace/`, `editor/`, `results/` or `connections/` in the frontend; `commands/` adapts and `services/` does the work in the backend. Its test lives next to it. A new backend command is registered in `lib.rs` and added, with its single owner module, to `app/src/lib/backend.test.ts`.
 
+## A database to try the app
+
+`docker compose -f tools/dev-db/docker-compose.yml up -d` starts a fictional shop in PostgreSQL and MariaDB. See [tools/dev-db](tools/dev-db/README.md).
+
 ## Tests against a real database
 
 `cargo test --workspace` needs no database. Tests that do are marked `#[ignore]` and run against the servers of `tools/test-dbs` (MySQL, MariaDB and PostgreSQL with the Sakila / Pagila sample databases), one container per exact release, pinned by digest in `tools/test-dbs/lines.json`:

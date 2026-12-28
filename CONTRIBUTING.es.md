@@ -55,6 +55,10 @@ El workflow **E2E** compila la app y la maneja en Linux/WebKitGTK contra un MySQ
 
 El código nuevo va en la carpeta de su dominio ([docs/ARCHITECTURE.es.md](docs/ARCHITECTURE.es.md#reglas-de-la-app)): `workspace/`, `editor/`, `results/` o `connections/` en el frontend; `commands/` adapta y `services/` hace en el backend. Su test va junto al código. Un comando nuevo del backend se registra en `lib.rs` y entra con su único módulo dueño en `app/src/lib/backend.test.ts`.
 
+## Una base para probar la app
+
+`docker compose -f tools/dev-db/docker-compose.yml up -d` levanta una tienda ficticia en PostgreSQL y MariaDB. Ver [tools/dev-db](tools/dev-db/README.es.md).
+
 ## Pruebas contra una base real
 
 `cargo test --workspace` no necesita ninguna base de datos. Las pruebas que sí la necesitan están marcadas con `#[ignore]` y corren contra los servidores de `tools/test-dbs` (MySQL, MariaDB y PostgreSQL con las bases de ejemplo Sakila / Pagila), un contenedor por versión exacta, fijado por digest en `tools/test-dbs/lines.json`:
