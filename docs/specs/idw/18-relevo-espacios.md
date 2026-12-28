@@ -36,7 +36,7 @@ Comprobado en la aplicación con PostgreSQL y MariaDB con la misma tabla: consul
 ## Pendiente
 
 - Pruebas de extremo a extremo: no se han ejecutado en esta rama.
-- Fase 2 en la aplicación, sin probar: exportar, el agente, la terminal de base de datos y dos ventanas.
+- Fase 2 en la aplicación, sin probar: el agente con un CLI real. Sus filtros por conexión tienen pruebas unitarias.
 - Desde el menú no se han probado los diálogos de archivo y carpeta, Guardar, el agente, Dividir editor ni el enlace para informar de un problema.
 - Permiso de uso de los logos de los agentes.
 

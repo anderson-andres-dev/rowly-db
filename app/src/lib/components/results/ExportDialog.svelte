@@ -1,7 +1,7 @@
 <script lang="ts">
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { invoke } from "$lib/backend";
   import { downloadDir, join } from "@tauri-apps/api/path";
   import { save } from "@tauri-apps/plugin-dialog";
@@ -77,7 +77,10 @@
   // Al cambiar de formato, la extension del archivo acompaña.
   $effect(() => {
     const extension = EXTENSIONS[format];
-    if (path) path = path.replace(/\.[^./\\]+$/, "") + `.${extension}`;
+    // Solo el formato: si siguiera a `path`, cada tecla añadiria la extension.
+    untrack(() => {
+      if (path) path = path.replace(/\.[^./\\]+$/, "") + `.${extension}`;
+    });
   });
 
   $effect(() => {

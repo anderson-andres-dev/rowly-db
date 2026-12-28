@@ -2460,7 +2460,7 @@
       {/snippet}
       {#snippet resultTabStrip()}
         {#each resultTabs as tab (tab.key)}
-          <StripTab kind="result" label={tab.label} hint={tab.hint} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
+          <StripTab kind="result" label={tab.label} hint={tab.hint} engine={tab.engine} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
         {/each}
       {/snippet}
       {#snippet terminalDock()}

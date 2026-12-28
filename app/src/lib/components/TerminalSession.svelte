@@ -6,7 +6,9 @@
   import { onePerFrame } from "$lib/onePerFrame";
   import { editorPalette } from "$lib/theming/theme";
   import { sqlFolders } from "$lib/stores/sqlFolders";
-  import { databaseClientTarget, targetProfileId } from "$lib/stores/connection";
+  import { connectionIdOf, connectToProfile, databaseClientTarget, targetProfileId } from "$lib/stores/connection";
+  import { connectionProfiles } from "$lib/stores/connectionProfiles";
+  import { t } from "$lib/i18n";
   import type { EditorPalette } from "$lib/theming/palettes";
   import { backendText } from "$lib/backend";
   import { startAgentSession, type AgentConnection } from "$lib/agent/bridge";
@@ -197,6 +199,19 @@
     };
   }
 
+  // La conexion de la consola activa puede no estar abierta todavia.
+  async function clientTarget(id: string) {
+    const profile = get(connectionProfiles).find((item) => item.id === id);
+    if (profile && connectionIdOf(id) === null) {
+      const result = await connectToProfile(profile);
+      if (!result.ok) {
+        const key = result.reason === "no-password" ? "connections.target.noPassword" : "connections.target.failed";
+        throw new Error(get(t)(key, { name: profile.name }));
+      }
+    }
+    return databaseClientTarget(id);
+  }
+
   onMount(async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
       import("@xterm/xterm"),
@@ -227,7 +242,7 @@
         // Sin la contraseña de la base: el agente solo llega a sus herramientas.
         info = (await startAgentSession(task.agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
       } else {
-        const client = task.kind === "database" ? await databaseClientTarget(get(targetProfileId) ?? profileId) : null;
+        const client = task.kind === "database" ? await clientTarget(get(targetProfileId) ?? profileId) : null;
         const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
         info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null, shell: task.kind === "shell" ? task.shell : null });
       }
