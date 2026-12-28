@@ -6,6 +6,7 @@
 //! el servidor MCP de su sesion (docs/ARCHITECTURE.md, "The agent").
 
 use crate::services::agent_bridge::Access;
+use crate::services::agent_usage;
 use crate::terminal::find_program;
 use portable_pty::CommandBuilder;
 use serde::{Deserialize, Serialize};
@@ -165,6 +166,17 @@ impl Agent {
     ) -> CommandBuilder {
         let mut command = CommandBuilder::new(program);
         command.args(self.arguments(access.port, codex));
+        if self == Agent::Claude
+            && let Some(usage) = std::env::current_exe()
+                .ok()
+                .and_then(|app| agent_usage::command(&app, access.port))
+        {
+            command.args([
+                "--settings".to_string(),
+                serde_json::json!({ "statusLine": { "type": "command", "command": usage } })
+                    .to_string(),
+            ]);
+        }
         crate::terminal::prepare(&mut command, Some(dir.display().to_string()));
         command.env("PATH", user_path());
         command.env(TOKEN_VAR, &access.token);

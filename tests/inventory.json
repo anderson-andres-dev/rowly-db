@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 191,
-    "tests": 1926,
+    "files": 192,
+    "tests": 1930,
     "ignored": 42,
     "byDecision": {
-      "keep": 191,
+      "keep": 192,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 183,
+      "pr": 184,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -207,7 +207,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 6,
+      "tests": 7,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -274,6 +274,22 @@
       "kind": "rust",
       "crate": "app/src-tauri",
       "tests": 4,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "app/src-tauri/src/services/agent_usage.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_usage.rs",
+      "property": "Del informe del CLI solo se leen modelo, contexto y limites; el comando de la barra de estado no sale de sus comillas",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 3,
       "ignored": 0,
       "environment": "none",
       "env": [],

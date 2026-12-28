@@ -42,6 +42,20 @@ export interface Reading {
   label: string;
 }
 
+// Un limite del plan: porcentaje usado y cuando se renueva (segundos Unix).
+export interface UsageLimit {
+  used: number;
+  resetsAt: number | null;
+}
+
+// Lo que informa el CLI (src-tauri/src/services/agent_usage.rs). Codex, nada.
+export interface AgentUsage {
+  model: string | null;
+  context: number | null;
+  session: UsageLimit | null;
+  week: UsageLimit | null;
+}
+
 type AgentEvent =
   | { type: "ready" }
   | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
@@ -49,6 +63,7 @@ type AgentEvent =
   | { type: "finished"; args: unknown }
   // Empezo a consultar para una grilla; null, ya termino.
   | { type: "reading"; reading: Reading | null }
+  | { type: "usage"; usage: AgentUsage }
   | { type: "cancelled"; id: number };
 
 // Lo que la ventana pone para atender al agente.
@@ -57,6 +72,7 @@ export interface AgentConnection {
   // La generacion de la conexion al contestar (ConnectionEngineContext).
   generation: () => number | null;
   onready?: () => void;
+  onusage?: (usage: AgentUsage) => void;
   // El usuario le escribe al agente.
   ontyping?: () => void;
   // Lo que devuelve se llama al terminar la consulta.
@@ -119,6 +135,7 @@ export async function startAgentSession(
 
   const events = new Channel<AgentEvent>((event) => {
     if (event.type === "ready") view.onready?.();
+    else if (event.type === "usage") view.onusage?.(event.usage);
     else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
     else if (event.type === "finished") {
       void view.handle("show_result", event.args, new AbortController().signal, agent).catch(() => {});

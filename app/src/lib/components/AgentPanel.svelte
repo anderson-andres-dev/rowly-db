@@ -2,10 +2,11 @@
   import { onDestroy, onMount, tick } from "svelte";
   import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, ShieldOff, X } from "@lucide/svelte";
   import AgentChooser from "$lib/components/AgentChooser.svelte";
-  import AgentLogo from "$lib/components/AgentLogo.svelte";
+  import AgentUsage from "$lib/components/AgentUsage.svelte";
+  import AgentLogo, { SOON_AGENTS } from "$lib/components/AgentLogo.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import TerminalSession from "$lib/components/TerminalSession.svelte";
-  import { AGENT_NAMES, agentRowAccess, agentStatus, revokeAgentRows, type AgentConnection, type AgentKind, type AgentState } from "$lib/agent/bridge";
+  import { AGENT_NAMES, agentRowAccess, agentStatus, revokeAgentRows, type AgentConnection, type AgentKind, type AgentState, type AgentUsage as Usage } from "$lib/agent/bridge";
   import type { SessionTask } from "$lib/agent/tasks";
   import { backendText } from "$lib/backend";
   import { t } from "$lib/i18n";
@@ -27,7 +28,7 @@
     onerror: (message: string) => void;
   } = $props();
 
-  type Session = { key: number; agent: AgentKind; task: Extract<SessionTask, { agent: AgentKind }>; asksFolder: boolean; since: number };
+  type Session = { key: number; agent: AgentKind; task: Extract<SessionTask, { agent: AgentKind }>; asksFolder: boolean; since: number; usage: Usage | null };
   const AGENTS: AgentKind[] = ["claude", "codex"];
   const SIDES: { side: AgentSide; icon: typeof PanelLeft }[] = [
     { side: "left", icon: PanelLeft },
@@ -55,7 +56,7 @@
   export function open(task: Session["task"]) {
     const { agent } = task;
     chosen = agent;
-    if (!sessions.some((session) => session.agent === agent)) sessions.push({ key: nextKey++, agent, task, asksFolder: false, since: 0 });
+    if (!sessions.some((session) => session.agent === agent)) sessions.push({ key: nextKey++, agent, task, asksFolder: false, since: 0, usage: null });
     void tick().then(focus);
   }
 
@@ -76,6 +77,7 @@
   function connectionOf(session: Session): AgentConnection {
     return {
       ...connection,
+      onusage: (usage) => (session.usage = usage),
       async handle(action, args, signal, agent) {
         if (action === "show_terminal" && !visible) {
           quiet = true;
@@ -126,7 +128,7 @@
   onMount(() => {
     const timer = setInterval(() => {
       const working = sessions.some(isWorking);
-      agentActivity.update((now) => (now.agent === chosen && now.working === working ? now : { agent: chosen, working }));
+      agentActivity.update((now) => (now.agent === chosen && now.working === working ? now : { ...now, agent: chosen, working }));
     }, 500);
     return () => clearInterval(timer);
   });
@@ -134,7 +136,7 @@
     const agent = chosen;
     agentActivity.update((now) => ({ ...now, agent }));
   });
-  onDestroy(() => agentActivity.set({ agent: null, working: false }));
+  onDestroy(() => agentActivity.update((now) => ({ ...now, agent: null, working: false })));
 
   // --- Menus ---------------------------------------------------------------
   let menu = $state<{ kind: "agents" | "options"; left: number; top: number } | null>(null);
@@ -222,6 +224,7 @@
       <h2>{$t("agent.choose")}</h2>
     {/if}
     <div class="actions">
+      {#if current?.usage}<AgentUsage agent={current.agent} usage={current.usage} />{/if}
       <button type="button" class="ui-icon-button" aria-haspopup="menu" aria-expanded={menu?.kind === "options"} aria-label={$t("agent.options")} use:tooltip={$t("agent.options")} onclick={(event) => openMenu("options", event)}>
         <Ellipsis size={15} aria-hidden="true" />
       </button>
@@ -271,12 +274,20 @@
         <button type="button" role="menuitemradio" aria-checked={agent === chosen} class="ui-menu-item" disabled={!state && agent !== chosen} onclick={() => pick(agent, state ?? "ready")}>
           <AgentLogo {agent} size={16} />
           <span>{AGENT_NAMES[agent]}</span>
+          {#if sessions.find((session) => session.agent === agent)?.usage?.model}<span class="model">{sessions.find((session) => session.agent === agent)?.usage?.model}</span>{/if}
           <span class="end">
+            {#if agent !== chosen && sessions.some((session) => session.agent === agent && isWorking(session))}<span class="dot" aria-label={$t("agent.working", { agent: AGENT_NAMES[agent] })}></span>{/if}
             {#if agent === chosen}<Check size={13} aria-hidden="true" />
             {:else if state && state !== "ready"}{$t(`agent.state.${state}`)}{/if}
           </span>
         </button>
       {/each}
+      <h3>{$t("agent.state.soon")}</h3>
+      <div class="soon">
+        {#each SOON_AGENTS as item (item.id)}
+          <span role="img" aria-label={item.name} use:tooltip={{ label: item.name, note: $t("agent.state.soon") }}><AgentLogo agent={item.id} size={16} /></span>
+        {/each}
+      </div>
     {:else}
       <div class="sides" role="group" aria-label={$t("agent.side")}>
         {#each SIDES as option (option.side)}
@@ -404,8 +415,43 @@
     min-width: 13rem;
   }
 
+  .model {
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  h3 {
+    margin: var(--space-1) 0 0;
+    padding: var(--space-2) var(--space-2) var(--space-1);
+    border-top: 1px solid var(--grid-line);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  /* Todavia no se pueden elegir. */
+  .soon {
+    display: flex;
+    justify-content: space-between;
+    padding: var(--space-1) var(--space-2) var(--space-2);
+    color: var(--text-secondary);
+  }
+
+  .soon span {
+    display: grid;
+    opacity: 0.6;
+  }
+
   .end {
     display: inline-flex;
+    align-items: center;
     margin-left: auto;
     padding-left: var(--space-4);
     color: var(--text-secondary);

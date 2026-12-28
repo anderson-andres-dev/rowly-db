@@ -33,7 +33,7 @@
   import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
   import StripTab from "$lib/components/StripTab.svelte";
   import { TERMINAL_KEY, type TerminalTab } from "$lib/terminal";
-  import { AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, sideFor } from "$lib/stores/agentPanel";
+  import { agentActivity, AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, sideFor } from "$lib/stores/agentPanel";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
@@ -629,6 +629,12 @@
     play: (key, played) => void tableBodies[key]?.play(played),
   });
   const liveTabs = liveData.tabs;
+  // El boton de la barra de titulo lo dice aunque el panel este oculto.
+  $effect(() => {
+    const review = Object.values($liveTabs).some((live) => live.proposal !== null);
+    agentActivity.update((now) => (now.review === review ? now : { ...now, review }));
+  });
+  onDestroy(() => agentActivity.update((now) => ({ ...now, review: false })));
   onDestroy(liveData.destroy);
 
   async function goToStep(id: string, index: number) {

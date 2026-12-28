@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { tooltip } from "$lib/tooltip";
   import { onMount, onDestroy, tick } from "svelte";
   import { onePerFrame } from "$lib/onePerFrame";
@@ -468,12 +469,12 @@
         class:active={$agentPanelOpen}
         type="button"
         use:tooltip={{ label: $t("agent.open"), shortcut: $shortcuts.find((item) => item.id === "open-agent")?.keys ?? "" }}
-        aria-label={$agentActivity.working && $agentActivity.agent ? $t("agent.working", { agent: AGENT_NAMES[$agentActivity.agent] }) : $t("agent.open")}
+        aria-label={$agentActivity.working && $agentActivity.agent ? $t("agent.working", { agent: AGENT_NAMES[$agentActivity.agent] }) : $agentActivity.review ? $t("agent.review") : $t("agent.open")}
         aria-pressed={$agentPanelOpen}
         onclick={() => ($agentPanelOpen ? agentPanelOpen.set(false) : runCommand("open-agent", null))}
       >
-        <Bot size={17} aria-hidden="true" />
-        {#if $agentActivity.working}<span class="agent-dot" aria-hidden="true"></span>{/if}
+        {#if $agentActivity.agent}<AgentLogo agent={$agentActivity.agent} size={16} />{:else}<Bot size={17} aria-hidden="true" />{/if}
+        {#if $agentActivity.working || $agentActivity.review}<span class="agent-dot" class:working={$agentActivity.working} aria-hidden="true"></span>{/if}
       </button>
     {/if}
     <button
@@ -1035,7 +1036,7 @@
     color: var(--text-primary);
   }
 
-  /* Trabajando, tambien con el panel oculto. */
+  /* Trabajando (late) o con cambios por revisar, tambien con el panel oculto. */
   .agent-dot {
     position: absolute;
     top: 4px;
@@ -1044,6 +1045,9 @@
     height: 6px;
     border-radius: 50%;
     background: var(--accent);
+  }
+
+  .agent-dot.working {
     animation: agent-pulse 1.4s ease-in-out infinite;
   }
 
@@ -1054,7 +1058,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .agent-dot {
+    .agent-dot.working {
       animation: none;
     }
   }

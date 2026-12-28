@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Download, LogIn, TriangleAlert } from "@lucide/svelte";
-  import AgentLogo, { type SoonAgent } from "$lib/components/AgentLogo.svelte";
+  import AgentLogo, { SOON_AGENTS } from "$lib/components/AgentLogo.svelte";
   import { AGENT_NAMES, agentStatus, type AgentKind, type AgentState } from "$lib/agent/bridge";
   import { backendText } from "$lib/backend";
   import { t, type MessageKey } from "$lib/i18n";
@@ -14,14 +14,6 @@
   } = $props();
 
   const AGENTS: AgentKind[] = ["claude", "codex"];
-  const SOON: { id: SoonAgent; name: string }[] = [
-    { id: "opencode", name: "OpenCode" },
-    { id: "gemini", name: "Gemini CLI" },
-    { id: "deepseek", name: "DeepSeek" },
-    { id: "kimi", name: "Kimi" },
-    { id: "qwen", name: "Qwen Code" },
-    { id: "copilot", name: "Copilot CLI" },
-  ];
   const MISSING: Record<Exclude<AgentState, "ready">, { text: MessageKey; icon: typeof LogIn }> = {
     signedOut: { text: "agent.state.signedOut", icon: LogIn },
     missing: { text: "agent.state.missing", icon: Download },
@@ -70,7 +62,7 @@
   </div>
   <h3>{$t("agent.state.soon")}</h3>
   <div class="soon">
-    {#each SOON as item (item.id)}
+    {#each SOON_AGENTS as item (item.id)}
       <button type="button" class="tile" disabled>
         <AgentLogo agent={item.id} size={24} />
         <span>{item.name}</span>

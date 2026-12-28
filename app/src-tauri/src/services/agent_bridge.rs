@@ -12,6 +12,7 @@
 use crate::services::agent_launch::Agent;
 use crate::services::agent_privacy::{Destination, RowConsent};
 use crate::services::agent_tools::{self, Tool};
+use crate::services::agent_usage::{self, Usage};
 use crate::state::AppState;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
@@ -66,6 +67,8 @@ pub(crate) enum AgentEvent {
     /// Empezo una lectura para la grilla (`tabId` y `label`), que la espera a
     /// la vista. `null` cuando termina, como sea que termine.
     Reading { reading: Value },
+    /// Lo que el CLI informa de su modelo, su contexto y su plan.
+    Usage { usage: Usage },
     /// La accion ya no espera respuesta: la cancelo el CLI o vencio.
     Cancelled { id: u64 },
 }
@@ -445,6 +448,7 @@ async fn serve(
     let mut keep = SessionConfig::default();
     keep.keep_alive = None;
     sessions.session_config = keep;
+    let reports = Arc::clone(&host);
     let service = StreamableHttpService::new(
         move || {
             Ok(AgentServer {
@@ -479,14 +483,32 @@ async fn serve(
         };
         let service = service.clone();
         let stop = stop.clone();
+        let reports = Arc::clone(&reports);
         tokio::spawn(async move {
             let _slot = slot;
             let handler = hyper::service::service_fn(move |request: http::Request<_>| {
                 let service = service.clone();
+                let reports = Arc::clone(&reports);
                 async move {
-                    use http_body_util::{BodyExt, Empty};
+                    use http_body_util::{BodyExt, Empty, Limited};
                     let refused = if !authorized(request.headers(), &expected) {
                         Some(http::StatusCode::UNAUTHORIZED)
+                    } else if request.uri().path() == agent_usage::PATH {
+                        let body = Limited::new(request.into_body(), agent_usage::MAX_BYTES);
+                        let usage = match body.collect().await {
+                            Ok(body) => Usage::read(&body.to_bytes()),
+                            Err(_) => None,
+                        };
+                        let known = usage
+                            .zip(reports.app().agents.sender(session))
+                            .is_some_and(|(usage, send)| send(AgentEvent::Usage { usage }));
+                        let mut response = http::Response::new(Empty::new().boxed_unsync());
+                        *response.status_mut() = if known {
+                            http::StatusCode::NO_CONTENT
+                        } else {
+                            http::StatusCode::BAD_REQUEST
+                        };
+                        return Ok(response);
                     } else if request.uri().path() != "/mcp" {
                         Some(http::StatusCode::NOT_FOUND)
                     } else {
@@ -597,13 +619,23 @@ pub(crate) mod tests {
 
     /// Un cliente MCP falso, sobre TCP: lo que hace un CLI, sin login ni red.
     async fn post(port: u16, token: Option<&str>, extra: &str, body: &Value) -> (u16, String) {
+        post_to("/mcp", port, token, extra, body).await
+    }
+
+    async fn post_to(
+        path: &str,
+        port: u16,
+        token: Option<&str>,
+        extra: &str,
+        body: &Value,
+    ) -> (u16, String) {
         let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap();
         let body = body.to_string();
         let auth = token.map_or(String::new(), |t| format!("Authorization: Bearer {t}\r\n"));
         let request = format!(
-            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}{extra}Content-Type: application/json\r\n\
+            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}{extra}Content-Type: application/json\r\n\
              Accept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
@@ -690,6 +722,21 @@ pub(crate) mod tests {
             403
         );
         assert!(!format!("{one:?}").contains(&one.token));
+    }
+
+    #[tokio::test]
+    async fn the_usage_reaches_its_window_only_with_the_capability() {
+        let host = Arc::new(TestHost::default());
+        let (one, mut events) = session(&host, "main").await;
+        let report = serde_json::json!({ "model": { "display_name": "Sonnet" } });
+        let path = agent_usage::PATH;
+        let sent = |token| post_to(path, one.port, token, "", &report);
+        assert_eq!(sent(Some("nope")).await.0, 401);
+        assert!(events.try_recv().is_err());
+        assert_eq!(sent(Some(&one.token)).await.0, 204);
+        let event = serde_json::to_value(events.try_recv().unwrap()).unwrap();
+        assert_eq!(event["type"], "usage");
+        assert_eq!(event["usage"]["model"], "Sonnet");
     }
 
     #[tokio::test]

@@ -1404,6 +1404,7 @@
         "entry": [
           "app/src-tauri/src/services/agent_bridge.rs",
           "app/src-tauri/src/services/agent_launch.rs",
+          "app/src-tauri/src/services/agent_usage.rs",
           "app/src-tauri/src/services/agent_tools.rs",
           "app/src-tauri/src/services/agent_query.rs",
           "app/src-tauri/src/services/agent_privacy.rs",
@@ -1414,6 +1415,7 @@
           "app/src/lib/shellControls.ts",
           "app/src/lib/components/results/DataTrail.svelte",
           "app/src/lib/components/AgentPanel.svelte",
+          "app/src/lib/components/AgentUsage.svelte",
           "app/src/lib/components/AgentChooser.svelte",
           "app/src/lib/stores/agentPanel.ts",
           "app/src/lib/components/AgentLogo.svelte",

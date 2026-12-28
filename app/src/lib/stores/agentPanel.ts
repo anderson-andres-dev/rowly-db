@@ -55,8 +55,9 @@ function load(): AgentPlacement {
 
 export const agentPlacement = writable<AgentPlacement>(load());
 export const agentPanelOpen = writable(false);
-// El agente a la vista y si trabaja: lo publica el panel, lo dice el boton.
-export const agentActivity = writable<{ agent: AgentKind | null; working: boolean }>({ agent: null, working: false });
+// El agente a la vista, si trabaja y si dejo cambios por revisar: lo dice el
+// boton aunque el panel este oculto.
+export const agentActivity = writable<{ agent: AgentKind | null; working: boolean; review: boolean }>({ agent: null, working: false, review: false });
 
 if (browser) {
   agentPlacement.subscribe((placement) => {

@@ -16,6 +16,11 @@ use state::AppState;
 use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
 
+/// `true` si el proceso era solo el mensajero del uso del agente.
+pub fn agent_usage_forwarded() -> bool {
+    services::agent_usage::forwarded()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let started = std::time::Instant::now();
