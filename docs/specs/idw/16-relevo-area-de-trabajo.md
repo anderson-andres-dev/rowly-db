@@ -12,6 +12,7 @@ Responder en español, con «tú».
 
 | Fuente | Contenido |
 |---|---|
+| `docs/specs/idw/16-relevo-mensajes.md` | Todos los mensajes del usuario, textuales y en orden. Leer completo. Sin versionar. |
 | `docs/specs/idw/15-area-de-trabajo-y-agente.md` | Especificación vigente. |
 | `docs/specs/idw/mockups/agente-panel/` | Maqueta interactiva aprobada. Se sirve con `python3 -I -m http.server 8813 --bind 127.0.0.1 --directory docs/specs/idw/mockups/agente-panel`. |
 | `.claude/skills/rowly-ui-discipline` | Reglas de interfaz. Cargar antes de diseñar. |
