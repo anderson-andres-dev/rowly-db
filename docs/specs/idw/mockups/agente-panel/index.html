@@ -395,10 +395,16 @@
   .modal .effect { gap:14px; }
   .modal .effect span { height:auto; padding:0; background:none; font-size:13px; }
   .modal .where .env { background:none; padding:0; font-size:13px; color:var(--muted); }
-  .agent .term.choose { display:flex; flex-direction:column; gap:4px; font-family:inherit; }
-  .agent-choice { justify-content:flex-start; gap:10px; height:36px; width:100%; max-width:320px; padding:0 10px; color:var(--text); }
-  .agent-choice svg { width:18px; height:18px; flex:none; }
-  .agent-choice em { margin-left:auto; font-style:normal; font-size:12px; color:var(--accent); }
+  .agent .term.choose { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows:104px; align-content:start; gap:8px; padding:4px 10px 10px; font-family:inherit; white-space:normal; }
+  .agent .agent-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; height:100%; width:100%; padding:8px; border-radius:10px; background:var(--strip); color:var(--text); }
+  .agent-tile:not([aria-disabled]):hover, .agent-tile:not([aria-disabled]):focus-visible { background:var(--elevated); box-shadow:inset 0 0 0 1px #2a6f6a; }
+  .agent-tile svg { width:28px; height:28px; flex:none; }
+  .agent-tile .mono { display:grid; place-items:center; width:28px; height:28px; border-radius:8px; background:var(--elevated); font-size:12px; font-weight:600; }
+  .agent-tile strong { font-size:12.5px; font-weight:600; white-space:nowrap; }
+  .agent-tile em { min-height:15px; font-style:normal; font-size:11.5px; color:var(--accent); }
+  .agent .agent-tile[aria-disabled] { cursor:default; background:none; box-shadow:inset 0 0 0 1px var(--line); color:var(--muted); }
+  .agent-tile[aria-disabled] em { color:var(--muted); }
+  .agent-tile[aria-disabled] .mono { opacity:.7; }
 </style>
 
 <div class="demo">
@@ -712,6 +718,8 @@ function pane(height) {
   else { const sh = S.shells.find((s) => s.id === S.tab); p.append(el(`<pre class="term">${sh?.label === "psql" ? "tienda=&gt; " : "[demo@rowly ~]$ "}<span class="caret"></span></pre>`)); }
   return p;
 }
+// Las marcas sin logo propio van con sus iniciales
+const AGENTS = [["Claude Code"], ["Codex"], ["OpenCode", "OC"], ["Gemini CLI", "Ge"], ["DeepSeek", "DS"], ["Kimi", "Ki"], ["Qwen Code", "Qw"], ["Copilot CLI", "Co"]];
 function agent(where, size) {
   const a = el(`<aside class="agent ${where}" style="${where === "bottom" ? "height" : "width"}:${size}px" aria-label="Agente"></aside>`);
   const head = el('<div class="ahead" aria-live="polite"></div>');
@@ -733,7 +741,13 @@ function agent(where, size) {
   }
   if (!S.name) {
     term.classList.add("choose");
-    for (const name of ["Claude Code", "Codex"]) term.append(ib(logo(name) + `<span>${name}</span>` + (name === "Codex" ? "<em>Iniciar sesión</em>" : ""), name, () => openAgent(name), "", "agent-choice"));
+    for (const [name, mono] of AGENTS) {
+      const soon = !mono ? "" : "Próximamente";
+      const note = soon || (name === "Codex" ? "Iniciar sesión" : "");
+      const mark = mono ? `<span class="mono">${mono}</span>` : logo(name);
+      term.append(ib(`${mark}<strong>${name}</strong><em>${note}</em>`, soon ? `${name}, próximamente` : name, soon ? null : () => openAgent(name), soon ? "disabled" : "", "agent-tile"));
+    }
+    term.querySelectorAll(".agent-tile").forEach((b) => delete b.dataset.tip);
   }
   a.append(head, term);
   return a;

@@ -70,7 +70,7 @@ Pendiente de decidir: en consultas con `JOIN` o subconsultas se propone filtrar 
 
 - Es un panel, no una pestaña, y no tapa la cuadrícula.
 - El botón de la barra de título y `Ctrl+Shift+A` lo muestran u ocultan. Sin agente elegido muestra un icono genérico; después, el logo del elegido.
-- Sin agente elegido, el panel lista los agentes disponibles, con «Iniciar sesión» donde falte.
+- Sin agente elegido, el panel muestra los agentes en una cuadrícula, con «Iniciar sesión» donde falte. Los aún no integrados (OpenCode, Gemini CLI, DeepSeek, Kimi, Qwen Code y Copilot CLI) aparecen deshabilitados con «Próximamente» y sus iniciales en lugar de logo.
 - Posiciones: derecha, abajo o izquierda. Valor inicial: derecha desde 1100 px de ancho de ventana y abajo por debajo. La elección del usuario prevalece y persiste.
 - El ancho se ajusta arrastrando el borde (300 a 560 px en la maqueta), también persistente.
 - Ocultar el panel no detiene al agente. El botón marca con un punto fijo que está trabajando o que hay cambios por revisar.
