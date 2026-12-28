@@ -110,7 +110,7 @@ fn target(state: &AppState, window: String, agent: Agent) -> Result<Target, Agen
         .connections
         .lock()
         .expect("connections mutex poisoned");
-    let active: &ActiveConnection = connections.get(&window).ok_or_else(no_connection)?;
+    let active: &ActiveConnection = connections.agent(&window).ok_or_else(no_connection)?;
     Ok(Target {
         agent,
         generation: active.context.generation,
@@ -539,14 +539,14 @@ impl Run<'_> {
             EffectRows::Count(sql) => sql,
         };
         let connector = {
-            let connections = self
+            let mut connections = self
                 .host
                 .app()
                 .connections
                 .lock()
                 .expect("connections mutex poisoned");
             let wanted = Wanted::Generation(self.target.generation);
-            let active = connection_of(&connections, &self.target.window, wanted).ok()?;
+            let active = connection_of(&mut connections, &self.target.window, wanted).ok()?;
             Arc::clone(&active.connector)
         };
         let result = isolated(
@@ -861,12 +861,26 @@ pub(crate) mod tests {
         async fn table_definition(&self, _: &str, _: &str) -> Result<String, DriverError> {
             unimplemented!()
         }
+        /// Solo las pruebas del usuario: el agente nunca usa una sesion.
         fn execute_query<'a>(
             &'a self,
-            _: &'a str,
-            _: QueryExecutionOptions,
+            sql: &'a str,
+            options: QueryExecutionOptions,
         ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
-            panic!("el agente no usa la sesion de la consola")
+            assert_ne!(
+                options.session, 0,
+                "el agente no usa la sesion de la consola"
+            );
+            self.0
+                .lock()
+                .unwrap()
+                .push((sql.to_string(), IsolatedAccess::ReadWrite));
+            Box::pin(async {
+                QueryExecutionResult::Command {
+                    affected_rows: 1,
+                    execution_time_ms: 0,
+                }
+            })
         }
         fn execute_isolated<'a>(
             &'a self,
@@ -927,7 +941,7 @@ pub(crate) mod tests {
         fn stream_query<'a>(
             &'a self,
             _: &'a str,
-            _: bool,
+            _: Option<u64>,
             _: &'a mut dyn RowSink,
         ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
             unimplemented!()
@@ -935,7 +949,14 @@ pub(crate) mod tests {
     }
 
     /// La ventana "main" queda en una conexion nueva a `shop`.
+    /// Deja la ventana solo con la conexion `generation` del perfil "p1".
     pub(crate) fn connect(state: &AppState, generation: u64) -> Ran {
+        state.connections.lock().unwrap().close_window("main");
+        add(state, generation, "p1")
+    }
+
+    /// Una conexion mas en la ventana.
+    pub(crate) fn add(state: &AppState, generation: u64, profile: &str) -> Ran {
         let ran = Ran::default();
         let server = ServerIdentity {
             engine: "postgres",
@@ -947,10 +968,11 @@ pub(crate) mod tests {
             connector: Arc::new(Fake(Arc::clone(&ran))),
             dialect: Dialect::Postgres,
             production: false,
-            destination: Destination::new(Some("p1".into()), "postgres", "db", 5432, "shop"),
+            destination: Destination::new(Some(profile.into()), "postgres", "db", 5432, "shop"),
             context: ConnectionEngineContext::new(generation, Dialect::Postgres, server, mode),
             pool_mode: mode,
-            console_epoch: 0,
+            sessions: Default::default(),
+            profile: Some(profile.into()),
             tls: TlsStatus::default(),
             default_schema: "shop".into(),
             available_schemas: Vec::new(),
@@ -963,7 +985,7 @@ pub(crate) mod tests {
             .connections
             .lock()
             .unwrap()
-            .insert("main".into(), connection);
+            .open("main", connection, false);
         ran
     }
 

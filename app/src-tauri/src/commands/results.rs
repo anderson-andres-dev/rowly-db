@@ -121,6 +121,8 @@ pub(crate) struct ExportRequest {
     /// El resultado no salio de la sesion de la consola (PageRequest).
     #[serde(default)]
     isolated: bool,
+    /// La consola del resultado: fuera de `isolated`, corre en su sesion.
+    console: String,
     format: export::ExportFormat,
     headers: bool,
     table_name: String,
@@ -138,6 +140,7 @@ pub async fn export_query_to_file(
         sql,
         sort,
         isolated,
+        console,
         format,
         headers,
         table_name,
@@ -145,35 +148,28 @@ pub async fn export_query_to_file(
     } = request;
     let sql = sql.trim().to_string();
     let path = export::validated_path(&path)?;
-    let (connector, export_sql, dialect) =
+    let (connector, export_sql, dialect, session) =
         with_connection(&window, &state, Wanted::Connection(connection), |active| {
             // El guard decide, con las opciones de la sesion (commands::query::read_only).
-            if !read_only(
-                &sql,
-                active.dialect,
-                active.production,
-                active.guard_options(),
-            )? {
+            let session = (!isolated).then(|| active.session(&console, &state.generations));
+            let options = active.guard_options(Some(&console));
+            if !read_only(&sql, active.dialect, active.production, options)? {
                 return Err(Message::key("export.readOnly"));
             }
             // El archivo sale en el mismo orden que el grid (orden de los
             // encabezados, aplicado en la base igual que al paginar).
-            let sorted = khipu_engine::pagination::sort_sql(
-                &sql,
-                active.dialect,
-                active.guard_options(),
-                &sort,
-            );
+            let sorted = khipu_engine::pagination::sort_sql(&sql, active.dialect, options, &sort);
             Ok((
                 Arc::clone(&active.connector),
                 sorted.unwrap_or_else(|| sql.clone()),
                 active.dialect,
+                session,
             ))
         })?;
     let start = std::time::Instant::now();
     let mut sink = export::FileSink::create(&path, format, headers, table_name, dialect)?;
     let rows = connector
-        .stream_query(&export_sql, isolated, &mut sink)
+        .stream_query(&export_sql, session, &mut sink)
         .await?;
     Ok(ExportSummary {
         rows,
@@ -205,7 +201,7 @@ mod tests {
             serde_json::json!({ "rows": 3, "path": "/tmp/x.csv", "elapsedMs": 12 })
         );
         let request: ExportRequest = serde_json::from_value(serde_json::json!({
-            "connection": 1, "sql": "SELECT 1", "format": "csv", "headers": true, "tableName": "t", "path": "/tmp/x.csv"
+            "connection": 1, "sql": "SELECT 1", "console": "c1", "format": "csv", "headers": true, "tableName": "t", "path": "/tmp/x.csv"
         }))
         .unwrap();
         assert!(request.headers && request.sort.is_empty());

@@ -69,6 +69,8 @@ const OWNERS: Record<string, string> = {
   close_terminal: "lib/terminal.ts",
   complete_agent_request: "lib/agent/bridge.ts",
   connect: "lib/stores/connection.ts",
+  close_console_session: "lib/queryExecution.ts",
+  console_in_transaction: "lib/queryExecution.ts",
   count_query_rows: "lib/queryExecution.ts",
   column_values: "lib/queryExecution.ts",
   rewrite_select: "lib/queryExecution.ts",

@@ -54,8 +54,9 @@ export interface ChangesView {
   text(key: MessageKey, params?: MessageParams): string;
   number(value: number): string;
   // Prefijo de las entradas "query" de la Salida.
-  schema(): string;
-  production(): boolean;
+  schema(connection: number | null): string;
+  // La conexion del resultado, no la de la consola.
+  production(connection: number | null): boolean;
   // El borrador lo propuso el agente: nunca se aplica sin ver antes el SQL.
   proposed?(key: string): boolean;
   // Aplicados: `affected` filas. Antes de vaciar el borrador.
@@ -281,7 +282,7 @@ export function createResultChanges(
     // aplicar desde el confirma.
     async submit(key, confirmed = false) {
       if (blockedByInvalidValues(consoleOfKey(key))) return;
-      if ((view.production() || view.proposed?.(key) || editState(key).edits.deleted.size > 0) && !confirmed) {
+      if ((view.production(executionForConsole(get(queryConsoles), key).connection) || view.proposed?.(key) || editState(key).edits.deleted.size > 0) && !confirmed) {
         if (!view.review?.(key)) await openPreview(key);
         return;
       }
@@ -298,7 +299,7 @@ export function createResultChanges(
       const started = performance.now();
       const logStatements = () => {
         for (const statement of statements) {
-          appendLog(consoleId, { kind: "query", schema: view.schema(), text: statement, at: startedAt });
+          appendLog(consoleId, { kind: "query", schema: view.schema(current.connection), text: statement, at: startedAt });
         }
       };
       try {

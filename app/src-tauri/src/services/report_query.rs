@@ -68,7 +68,7 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        connections.get(window).map(|active| {
+        connections.agent(window).map(|active| {
             (
                 active.dialect,
                 active.pool_options(),

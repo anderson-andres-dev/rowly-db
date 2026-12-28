@@ -88,7 +88,7 @@ function rowsOf(workspace: AgentWorkspace, key: string) {
   data.seen(key);
   const selected = data.selectedRows(key).length;
   const pending = data.pending(key);
-  const { result, columnFilters, sort } = executionForConsole(get(queryConsoles), key);
+  const { result, columnFilters, sort } = executionForConsole(get(queryConsoles), workspace.visible?.(key) === false ? "" : key);
   const name = (column: number) => (result?.type === "resultSet" ? result.columns[column]?.name : undefined);
   return {
     // Lo que el usuario filtro u ordeno con los encabezados: solo columnas.
@@ -109,7 +109,7 @@ function resultsOf(workspace: AgentWorkspace, consoleId: string) {
   const inSight = data.inSight();
   const keys = [consoleId, ...(get(pinnedResults)[consoleId] ?? []).map((item) => resultKey(consoleId, item.id))];
   const results = keys
-    .filter((key) => executionForConsole(get(queryConsoles), key).result?.type === "resultSet")
+    .filter((key) => workspace.visible?.(key) !== false && executionForConsole(get(queryConsoles), key).result?.type === "resultSet")
     .map((key) => ({ tabId: key, title: data.nameOf(key), ...rowsOf(workspace, key), ...(key === inSight ? { inSight: true } : {}) }));
   return results.length > 0 ? { results } : {};
 }

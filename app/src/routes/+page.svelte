@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { trashAllSaved } from "$lib/report/saved";
   import { connection, connectToProfile, deleteConnectionProfile, pendingEdit } from "$lib/stores/connection";
@@ -17,8 +17,6 @@
   import Workspace from "$lib/components/Workspace.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { t } from "$lib/i18n";
-  import { openNewWindow } from "$lib/connectionWindow";
-  import { notifyError } from "$lib/stores/notifications";
   import { registerCommand } from "$lib/workspace/commands";
 
   // "Nueva conexion" abre primero el modal de motores (DriverPicker) y al
@@ -38,14 +36,13 @@
     choosingDriver = true;
   }
 
-  // Con una conexion abierta va en otra ventana: conectar aqui reemplaza la de
-  // esta, y un fallo a medias dejaria sus consolas apuntando a otra base.
+  // Con un espacio abierto, la conexion nueva se suma a el.
   $effect(() =>
     registerCommand("new-connection", "global", () => {
-      if ($connection.connected) void openNewWindow({ creating: true }).catch(notifyError);
-      else if (!$connection.connecting) startConnection();
+      if (!$connection.connecting) startConnection();
     }),
   );
+  const connected = $derived($connection.connected);
 
   function selectDriver(driver: ConnectionDriver) {
     choosingDriver = false;
@@ -98,9 +95,11 @@
   // "vivos" ocultos detras del Workspace y reaparecen con datos viejos al
   // volver a la pantalla de conexiones.
   $effect(() => {
-    if (!$connection.connected) return;
-    choosingDriver = false;
-    closeForm();
+    if (!connected) return;
+    untrack(() => {
+      choosingDriver = false;
+      closeForm();
+    });
   });
 
   // Una ventana abierta desde "Abrir en una ventana nueva" del selector del
@@ -121,7 +120,7 @@
   $effect(() => {
     const pending = $pendingEdit;
     if (pending) {
-      openProfile(pending.profile, pending.error);
+      openProfile(pending.profile, pending.error, pending.intent);
       pendingEdit.set(null);
     }
   });
@@ -153,7 +152,7 @@
     />
   {/if}
 
-  {#if !$connection.connected && choosingDriver}
+  {#if choosingDriver}
     <DriverPicker onselect={selectDriver} oncancel={() => (choosingDriver = false)} />
   {/if}
 
@@ -163,7 +162,7 @@
     <UpdatePrompt release={$updatePrompt} />
   {/if}
 
-  {#if !$connection.connected && selectedDriver}
+  {#if selectedDriver}
     <ConnectionForm
       driver={selectedDriver}
       profile={activeProfile}

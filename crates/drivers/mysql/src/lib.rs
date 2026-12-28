@@ -5,10 +5,10 @@ mod version;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use khipu_driver_core::{
-    ConnectionConfig, ConnectionErrorKind, ConsoleConnection, DbConnector, DriverError,
-    IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult,
-    QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity, TlsMode, TlsStatus,
-    TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
+    ConnectionConfig, ConnectionErrorKind, ConsoleConnection, ConsoleSessions, DbConnector,
+    DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
+    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity, TlsMode,
+    TlsStatus, TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
@@ -22,7 +22,7 @@ pub struct MySqlConnector {
     pool: MySqlPool,
     /// Where the console runs (see `ConsoleConnection`): a connection taken
     /// out of the pool, so it opens with the same options and session.
-    console: ConsoleConnection<MySqlConnection>,
+    consoles: ConsoleSessions<MySqlConnection>,
     version: version::ServerVersion,
     /// What introspection reads, decided once on connect from the engine's
     /// active lines: a support pack installed later applies from the next
@@ -229,7 +229,7 @@ impl DbConnector for MySqlConnector {
         let version = version::ServerVersion::parse(&raw_version);
         Ok(Self {
             pool,
-            console: ConsoleConnection::default(),
+            consoles: ConsoleSessions::default(),
             capabilities: version.capabilities(),
             version,
             tls,
@@ -315,7 +315,7 @@ impl DbConnector for MySqlConnector {
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
-        isolated: bool,
+        session: Option<u64>,
         sink: &'a mut dyn RowSink,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
         Box::pin(async move {
@@ -324,17 +324,18 @@ impl DbConnector for MySqlConnector {
                 _ => Message::key("export.readFailed"),
             };
             // Propia, soltarla la cierra.
+            let owner = session.map(|id| self.consoles.session(id));
             let (mut own, mut console) = (None, None);
-            let conn: &mut MySqlConnection = if isolated {
+            let conn: &mut MySqlConnection = if let Some(owner) = &owner {
+                console
+                    .insert(self.open_console(owner).await.map_err(message)?)
+                    .connection()
+            } else {
                 let conn = own.insert(self.pool.acquire().await.map_err(message)?.detach());
                 Executor::execute(&mut *conn, RawStatement("START TRANSACTION READ ONLY"))
                     .await
                     .map_err(message)?;
                 conn
-            } else {
-                console
-                    .insert(self.open_console().await.map_err(message)?)
-                    .connection()
             };
             let describe = conn.describe(sql).await.map_err(message)?;
             if describe.columns().is_empty() {
@@ -487,8 +488,19 @@ impl DbConnector for MySqlConnector {
         })
     }
 
-    fn console_epoch(&self) -> u64 {
-        self.console.epoch()
+    fn console_epoch(&self, session: u64) -> u64 {
+        self.consoles.epoch(session)
+    }
+
+    fn close_console(&self, session: u64) {
+        self.consoles.close(session);
+    }
+
+    fn in_transaction<'a>(
+        &'a self,
+        session: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, DriverError>> + Send + 'a>> {
+        Box::pin(self.probe_transaction(session))
     }
 }
 
@@ -499,7 +511,8 @@ impl MySqlConnector {
         options: QueryExecutionOptions,
         cancel: Option<&QueryCancel>,
     ) -> QueryExecutionResult {
-        let mut console = match self.open_console().await {
+        let session = self.consoles.session(options.session);
+        let mut console = match self.open_console(&session).await {
             Ok(console) => console,
             Err(error) => return mysql_error_to_result(error),
         };
@@ -540,12 +553,42 @@ impl MySqlConnector {
         outcome.result
     }
 
-    async fn open_console(
+    async fn open_console<'a>(
         &self,
-    ) -> Result<khipu_driver_core::ConsoleGuard<'_, MySqlConnection>, sqlx::Error> {
-        self.console
+        session: &'a ConsoleConnection<MySqlConnection>,
+    ) -> Result<khipu_driver_core::ConsoleGuard<'a, MySqlConnection>, sqlx::Error> {
+        session
             .lock(async || Ok(self.pool.acquire().await?.detach()))
             .await
+    }
+
+    /// Sin una variable de servidor comun a MySQL y MariaDB: un `SAVEPOINT`
+    /// fuera de una transaccion no deja nada, asi que soltarlo falla (1305);
+    /// dentro de una, sigue ahi.
+    async fn probe_transaction(&self, session: u64) -> Result<bool, DriverError> {
+        let Some(session) = self.consoles.existing(session) else {
+            return Ok(false);
+        };
+        if session.epoch() % 2 == 0 {
+            return Ok(false);
+        }
+        let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
+        let mut console = self.open_console(&session).await.map_err(failed)?;
+        let conn = console.connection();
+        Executor::execute(&mut *conn, RawStatement("SAVEPOINT rowly_probe"))
+            .await
+            .map_err(failed)?;
+        match Executor::execute(&mut *conn, RawStatement("RELEASE SAVEPOINT rowly_probe")).await {
+            Ok(_) => Ok(true),
+            Err(sqlx::Error::Database(error))
+                if error
+                    .try_downcast_ref::<MySqlDatabaseError>()
+                    .is_some_and(|error| error.number() == 1305) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(failed(error)),
+        }
     }
 }
 

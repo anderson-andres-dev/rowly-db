@@ -11,8 +11,8 @@ Rama `feat/area-de-trabajo`, sin pull request. El destino es `develop`.
 | Rediseño del área de trabajo ([relevo anterior](16-relevo-area-de-trabajo.md)) | Implementado, pendiente de aceptación |
 | Menú de la aplicación | Implementado |
 | Fase 1, destino explícito | Implementada |
-| Fase 2, varias conexiones y sesión por consola | Siguiente |
-| Fases 3 y 4 | Pendientes |
+| Fase 2, varias conexiones y sesión por consola | Implementada, pendiente de aceptación |
+| Fases 3 y 4 | Siguientes |
 
 ## Fase 1
 
@@ -26,17 +26,17 @@ Comprobado en la aplicación con PostgreSQL y dos bases con la misma tabla: tras
 
 ## Fase 2
 
-1. `AppState::connections` pasa de una conexión por ventana a varias. La búsqueda por ventana e identificador ya está en `connection_of`. Siguen usando solo la ventana: `follow_console`, `database_explorer`, `set_visible_schemas` al terminar, `disconnect`, `connect` y el cierre de la ventana.
-2. La sesión SQL pasa de una por conector (`crates/driver-core/src/console.rs`) a una por consola, con su propio modo de sesión. Leer antes `SQL_ENGINE.md`, decisión D9.
-3. `stores/connection.ts` pasa de una conexión activa a la conexión de la consola activa.
-4. Explorador con varias raíces y selector de destino, según la maqueta `mockups/espacio-de-trabajo/`.
-5. El agente sigue con una sola conexión, indicada en su panel.
+- Una ventana tiene una conexión propia y las añadidas (`state::WindowConnections`). Las añadidas no se guardan entre arranques, salvo las que una consola recuerda, que aparecen sin conectar.
+- Cada consola tiene su sesión SQL, que se abre al ejecutar y se suelta al cerrarla o cambiarla de conexión.
+- La conexión propia de la ventana no se puede quitar del espacio. El agente trabaja solo con ella.
+- Las notas de la versión deben decir que las consolas ya no comparten sesión: variables, tablas temporales y transacciones son de cada una.
 
-Verificación requerida: dos servidores reales con tablas de igual nombre, sin que una operación llegue al otro.
+Comprobado en la aplicación con PostgreSQL y MariaDB con la misma tabla: consultas, edición en la cuadrícula, borrado, pestañas de tabla, transacción abierta, desconectar y quitar. `each_console_has_its_own_session` cubre las sesiones en los tres motores.
 
 ## Pendiente
 
 - Pruebas de extremo a extremo: no se han ejecutado en esta rama.
+- Fase 2 en la aplicación, sin probar: exportar, el agente, la terminal de base de datos y dos ventanas.
 - Desde el menú no se han probado los diálogos de archivo y carpeta, Guardar, el agente, Dividir editor ni el enlace para informar de un problema.
 - Permiso de uso de los logos de los agentes.
 

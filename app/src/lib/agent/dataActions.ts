@@ -16,10 +16,21 @@ export function dataActions(workspace: AgentWorkspace) {
     return workspace.data;
   }
 
+  // Una pestaña con filas de otra conexion no se resalta ni se edita desde aqui.
+  function own(tabId: string | null | undefined): void {
+    if (tabId && workspace.visible?.(tabId) === false) {
+      throw new AgentActionError("not_found", "No tab with that id is open. Read the context again.", true);
+    }
+  }
+
   return {
     // La pide Rust con lo que leyo (services/agent_query.rs).
-    show_data: (request: Parameters<Live["show"]>[0], _signal: AbortSignal, agent: AgentKind) => live().show(request, agent),
+    show_data(request: Parameters<Live["show"]>[0], _signal: AbortSignal, agent: AgentKind) {
+      own(request.tabId);
+      return live().show(request, agent);
+    },
     async mark_rows({ tabId, where, label }: { tabId: string; where?: string; label?: string }, signal: AbortSignal) {
+      own(tabId);
       if (!where?.trim()) {
         live().unmark(tabId);
         return { status: "cleared" };
@@ -33,6 +44,7 @@ export function dataActions(workspace: AgentWorkspace) {
       };
     },
     async propose_changes({ tabId, more, ...request }: { tabId: string; more?: boolean } & EditRequest, signal: AbortSignal, agent: AgentKind) {
+      own(tabId);
       const since = performance.now();
       const { changed, unchanged, pending, missing } = await live().propose(tabId, agent, request, signal);
       const drafted = {
@@ -64,11 +76,13 @@ export function dataActions(workspace: AgentWorkspace) {
     },
     async control_grid({ tabId, action, column }: { tabId: string; action: string; column?: string }) {
       live();
+      own(tabId);
       const failure = await workspace.data!.control(tabId, action, column);
       if (failure) throw new AgentActionError("not_available", failure, true);
       return { status: "done" };
     },
     discard_changes({ tabId }: { tabId: string }) {
+      own(tabId);
       live().withdraw(tabId);
       return { status: "discarded" };
     },

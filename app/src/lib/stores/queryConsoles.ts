@@ -14,6 +14,9 @@ export interface QueryConsole {
   id: string;
   profileId: string;
   title: string;
+  // La conexion (perfil) contra la que corre, si no es la de la ventana
+  // (`profileId`). Cambia solo con su selector.
+  target?: string;
   sql: string;
   // Ruta absoluta del .sql en disco si la pestaña es un archivo; null para
   // una consola. Consolas y archivos usan el mismo editor y se ejecutan
@@ -223,6 +226,7 @@ function parseConsole(value: unknown): QueryConsole | null {
   return {
     id: candidate.id,
     profileId: candidate.profileId,
+    ...(typeof candidate.target === "string" ? { target: candidate.target } : {}),
     title: legacyOrdinal ? consoleTitle(Number(legacyOrdinal)) : candidate.title,
     sql,
     filePath: typeof candidate.filePath === "string" ? candidate.filePath : null,
@@ -291,10 +295,72 @@ function nextConsoleOrdinal(state: QueryConsoleState, profileId: string): number
   return ordinal;
 }
 
-function appendConsole(state: QueryConsoleState, profileId: string): { state: QueryConsoleState; id: string } {
+// El destino de una consola: su conexion o la de la ventana.
+export function targetOf(item: Pick<QueryConsole, "profileId" | "target">): string {
+  return item.target ?? item.profileId;
+}
+
+function withTarget(profileId: string, target: string): { target?: string } {
+  return target === profileId ? {} : { target };
+}
+
+// Lo nuevo hereda la conexion de la consola activa.
+function activeTarget(state: QueryConsoleState, profileId: string): string {
+  const active = state.consoles.find((item) => item.id === state.activeByProfile[profileId]);
+  return active ? targetOf(active) : profileId;
+}
+
+// La ultima conexion de cada archivo, para volver a ella al abrirlo de nuevo.
+const FILE_TARGET_KEY = "khipu:file-target:v1";
+
+function fileTargets(): Record<string, string> {
+  if (!browser) return {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FILE_TARGET_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function rememberFileTarget(filePath: string, target: string): void {
+  if (!browser) return;
+  try {
+    localStorage.setItem(FILE_TARGET_KEY, JSON.stringify({ ...fileTargets(), [filePath]: target }));
+  } catch {
+    // Sin almacenamiento, el archivo toma la de la consola activa.
+  }
+}
+
+// El usuario elige la conexion de una consola: la confirmacion pendiente era
+// para la anterior y se descarta. Los resultados se quedan, con la suya.
+export function setQueryConsoleTarget(id: string, target: string): void {
+  queryConsoles.update((state) => {
+    const item = state.consoles.find((candidate) => candidate.id === id);
+    if (!item || targetOf(item) === target) return state;
+    if (item.filePath) rememberFileTarget(item.filePath, target);
+    const { target: _previous, ...rest } = item;
+    const next = {
+      ...state,
+      consoles: state.consoles.map((candidate) =>
+        candidate.id === id ? { ...rest, ...withTarget(item.profileId, target) } : candidate,
+      ),
+    };
+    return executionForConsole(next, id).pendingConfirmation
+      ? withExecution(next, id, { pendingConfirmation: null })
+      : next;
+  });
+}
+
+function appendConsole(
+  state: QueryConsoleState,
+  profileId: string,
+  target = activeTarget(state, profileId),
+): { state: QueryConsoleState; id: string } {
   const item: QueryConsole = {
     id: createId(),
     profileId,
+    ...withTarget(profileId, target),
     title: consoleTitle(nextConsoleOrdinal(state, profileId)),
     sql: "",
     filePath: null,
@@ -686,8 +752,8 @@ export function ensureQueryConsole(profileId: string): string {
   return created.id;
 }
 
-export function createQueryConsole(profileId: string): string {
-  const created = appendConsole(get(queryConsoles), profileId);
+export function createQueryConsole(profileId: string, target?: string): string {
+  const created = appendConsole(get(queryConsoles), profileId, target);
   queryConsoles.set(created.state);
   return created.id;
 }
@@ -743,11 +809,11 @@ export function setQueryConsoleEncoding(id: string, encoding: TextEncoding): voi
 export const tableOpened = writable<{ id: string } | null>(null);
 
 // Doble clic en una tabla del explorador: la abre en su pestaña (o activa la
-// que ya estaba abierta para esa tabla en esta conexion).
-export function openTableConsole(profileId: string, schema: string, name: string): string {
+// que ya estaba abierta para esa tabla en la conexion de esa raiz).
+export function openTableConsole(profileId: string, schema: string, name: string, target = profileId): string {
   const state = get(queryConsoles);
   const existing = state.consoles.find(
-    (item) => item.profileId === profileId && item.table?.schema === schema && item.table.name === name,
+    (item) => item.profileId === profileId && targetOf(item) === target && item.table?.schema === schema && item.table.name === name,
   );
   if (existing) {
     activateQueryConsole(profileId, existing.id);
@@ -757,6 +823,7 @@ export function openTableConsole(profileId: string, schema: string, name: string
   const item: QueryConsole = {
     id: createId(),
     profileId,
+    ...withTarget(profileId, target),
     title: name,
     sql: "",
     filePath: null,
@@ -819,6 +886,8 @@ export function fileNameFromPath(path: string): string {
 // si el usuario siguio tecleando mientras se guardaba). Una consola pasa a
 // ser un archivo y toma el nombre de este.
 export function markQueryConsoleSaved(id: string, filePath: string, sql: string, encoding: TextEncoding): void {
+  const saved = get(queryConsoles).consoles.find((item) => item.id === id);
+  if (saved) rememberFileTarget(filePath, targetOf(saved));
   queryConsoles.update((state) => ({
     ...state,
     consoles: state.consoles.map((item) =>
@@ -867,6 +936,7 @@ export function openSqlFileConsole(
   const item: QueryConsole = {
     id: createId(),
     profileId,
+    ...withTarget(profileId, fileTargets()[filePath] ?? activeTarget(state, profileId)),
     title: fileNameFromPath(filePath),
     sql: contents,
     filePath,
@@ -947,7 +1017,13 @@ export function closeQueryConsole(profileId: string, id: string, returnTo?: stri
 // cuando el perfil se elimina.
 export function forgetProfileConsoles(profileId: string): void {
   queryConsoles.update((state) => {
-    const removed = new Set(state.consoles.filter((item) => item.profileId === profileId).map((item) => item.id));
+    // Sus consolas y, en otros espacios, sus tablas. Las consolas de otro
+    // espacio que la usaban conservan el destino: no pasan solas a otra base.
+    const removed = new Set(
+      state.consoles
+        .filter((item) => item.profileId === profileId || (item.table && targetOf(item) === profileId))
+        .map((item) => item.id),
+    );
     const executionByConsole = Object.fromEntries(
       Object.entries(state.executionByConsole).filter(([key]) => !removed.has(key)),
     );

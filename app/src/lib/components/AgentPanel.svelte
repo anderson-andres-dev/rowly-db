@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { connectionId } from "$lib/stores/connection";
+  import { homeConnectionId as connectionId, homeProfile, spaceConnections } from "$lib/stores/connection";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
   import { onDestroy, onMount, tick } from "svelte";
   import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, ShieldOff, X } from "@lucide/svelte";
   import AgentChooser from "$lib/components/AgentChooser.svelte";
@@ -224,6 +225,13 @@
     {:else}
       <h2>{$t("agent.choose")}</h2>
     {/if}
+    {#if $spaceConnections.length > 1 && $homeProfile}
+      <!-- Trabaja con una sola: se dice cual. -->
+      <span class="bound" use:tooltip={$t("connections.target.agent", { name: $homeProfile.name })}>
+        <DriverLogo driver={$homeProfile.driver} size={11} />
+        <span>{$homeProfile.name}</span>
+      </span>
+    {/if}
     <div class="actions">
       {#if current?.usage}<AgentUsage agent={current.agent} usage={current.usage} />{/if}
       <button type="button" class="ui-icon-button" aria-haspopup="menu" aria-expanded={menu?.kind === "options"} aria-label={$t("agent.options")} use:tooltip={$t("agent.options")} onclick={(event) => openMenu("options", event)}>
@@ -331,6 +339,21 @@
 {/if}
 
 <style>
+  .bound {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .bound span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .agent-panel {
     display: flex;
     height: 100%;

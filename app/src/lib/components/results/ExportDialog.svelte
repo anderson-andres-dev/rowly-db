@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { activeEngine } from "$lib/stores/connection";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
@@ -24,7 +23,9 @@
   }
 
   let {
+    quoteString,
     connection,
+    console: consoleId,
     source,
     sql,
     sort = [],
@@ -38,6 +39,9 @@
     oncopied,
     onclose,
   }: {
+    quoteString?: (value: string) => string;
+    // La consola de la que sale: exporta en su sesion.
+    console: string;
     // La que dio el resultado.
     connection: number | null;
     source: string;
@@ -100,7 +104,7 @@
           columns.map((column) => ({ name: column.name, type: column.type })),
           toValues(rows.slice(0, PREVIEW_ROWS)),
           // La vista previa nunca cae en "una sola celda => valor puro".
-          { format, headers, tableName, quoteString: $activeEngine?.quoteString },
+          { format, headers, tableName, quoteString },
         ),
   );
 
@@ -130,7 +134,7 @@
     error = null;
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
-        request: { connection, sql, sort, isolated, format, headers, tableName, path },
+        request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path },
       });
       onexported(summary);
       dialog?.close();
@@ -145,7 +149,7 @@
     const text = serializeSelection(
       columns.map((column) => ({ name: column.name, type: column.type })),
       toValues(rows),
-      { format, headers, tableName, quoteString: $activeEngine?.quoteString },
+      { format, headers, tableName, quoteString },
     );
     if (await writeClipboardText(text)) {
       oncopied(rows.length);

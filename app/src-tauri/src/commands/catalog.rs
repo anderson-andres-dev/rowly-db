@@ -1,9 +1,7 @@
 //! El catalogo de la conexion: tablas para completar, el explorador, los
 //! schemas visibles y la definicion de una tabla.
 
-use crate::state::{
-    ActiveConnection, AppState, DatabaseExplorer, Wanted, connection_of, with_connection,
-};
+use crate::state::{AppState, DatabaseExplorer, Wanted, connection_of, with_connection};
 use khipu_driver_core::{Message, SchemaObjects};
 use khipu_engine::catalog::CatalogTable;
 use std::collections::BTreeMap;
@@ -21,19 +19,18 @@ pub fn list_tables(
     })
 }
 
-/// La conexion que tiene la ventana: de aqui sale la identidad que llevan los
-/// demas pedidos (`context.connection`).
+/// El explorador de `connection`, con la identidad que llevan los demas
+/// pedidos (`context.connection`).
 #[tauri::command]
 pub fn database_explorer(
+    connection: Option<u64>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Option<DatabaseExplorer> {
-    state
-        .connections
-        .lock()
-        .expect("connections mutex poisoned")
-        .get(window.label())
-        .map(ActiveConnection::explorer)
+    with_connection(&window, &state, Wanted::Connection(connection), |active| {
+        Ok(active.explorer())
+    })
+    .ok()
 }
 
 pub(crate) fn schemas_to_load(
@@ -60,11 +57,11 @@ pub async fn set_visible_schemas(
     state: tauri::State<'_, AppState>,
 ) -> Result<DatabaseExplorer, Message> {
     let (connector, generation, mut wanted, mut to_load, default_schema) = {
-        let guard = state
+        let mut guard = state
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        let active = connection_of(&guard, window.label(), Wanted::Connection(connection))?;
+        let active = connection_of(&mut guard, window.label(), Wanted::Connection(connection))?;
 
         let mut wanted: Vec<String> = names
             .into_iter()
@@ -112,9 +109,10 @@ pub async fn set_visible_schemas(
         .connections
         .lock()
         .expect("connections mutex poisoned");
+    // Si mientras tanto se cerro o se cambio de base, no hay donde ponerlo.
     let active = guard
-        .get_mut(window.label())
-        .ok_or_else(|| Message::key("noActiveConnection"))?;
+        .running_on(window.label(), &connector)
+        .ok_or_else(|| Message::key("connectionChanged"))?;
     // Si mientras se introspectaba se conecto a otra base (otra generacion,
     // aunque sea el mismo perfil), lo cargado es de la conexion anterior y no
     // se mezcla con la nueva.

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
+  import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
   import { fade } from "svelte/transition";
@@ -98,6 +101,8 @@
     resultSql = null,
     resultAt = null,
     sourceLabel = null,
+    quoteString,
+    from,
     columnCatalogInfo = null,
     page = null,
     totalRows = null,
@@ -169,6 +174,9 @@
     resultSql?: string | null;
     resultAt?: number | null;
     sourceLabel?: string | null;
+    quoteString?: (value: string) => string;
+    // La conexion que dio las filas, cuando hay mas de una abierta.
+    from?: ConnectionProfile;
     columnCatalogInfo?: Map<string, ColumnCatalogInfo> | null;
     page?: ResultPage | null;
     totalRows?: number | null;
@@ -1074,6 +1082,11 @@
             {:else}
               <WorkIcon kind="table" />
             {/if}
+            {#if tab.engine}
+              <span class="tab-engine" style:--identity={tab.engine.color} use:tooltip={tab.engine.name}>
+                <DriverLogo driver={tab.engine.driver} size={11} />
+              </span>
+            {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
             <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>
           </button>
@@ -1181,6 +1194,7 @@
         {/if}
         {#if result}
           <DataGrid
+            {quoteString}
             bind:this={grid}
             columns={result.columns}
             rows={result.rows}
@@ -1331,6 +1345,13 @@
                 </button>
               {/if}
             </div>
+          {/if}
+          {#if from && !reviewing}
+            <span class="from" style:--identity={from.color} use:tooltip={$t("connections.target.result", { name: from.name })}>
+              <span class="from-engine"><DriverLogo driver={from.driver} size={10} /></span>
+              <span class="from-name">{from.name}</span>
+              {#if from.environment === "production"}<EnvironmentBadge environment="production" />{/if}
+            </span>
           {/if}
           {#if fileEncoding && !reviewing}
             <EncodingPicker value={fileEncoding} onchange={onencodingchange} />
@@ -1631,6 +1652,31 @@
   .review:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  .from {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .from-engine {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 0.9375rem;
+    height: 0.9375rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--identity, var(--text-secondary)) 26%, transparent);
+  }
+
+  .from-name {
+    overflow: hidden;
+    max-width: 9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .status-right :global(.encoding) {

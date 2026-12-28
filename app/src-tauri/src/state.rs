@@ -1,4 +1,5 @@
-//! El estado que comparten los comandos: una conexion activa por ventana,
+//! El estado que comparten los comandos: las conexiones abiertas de cada
+//! ventana, cada una con la sesion de cada consola que ejecuto en ella y
 //! con su catalogo compartido (`Arc<SchemaCatalog>`, armado una vez cada vez
 //! que cambian los schemas) y las consultas en curso que se pueden cancelar.
 
@@ -6,8 +7,8 @@ use crate::engine_context::{ConnectionEngineContext, SessionMode};
 use crate::services::agent_privacy::Destination;
 use crate::services::catalog;
 use khipu_driver_core::{
-    DbConnector, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult, SchemaObjects,
-    TlsStatus,
+    DbConnector, IsolatedAccess, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult,
+    SchemaObjects, TlsStatus,
 };
 use khipu_engine::Dialect;
 use khipu_engine::catalog::SchemaCatalog;
@@ -35,9 +36,11 @@ pub(crate) struct ActiveConnection {
     /// del grid se aplican ahi, en su propia transaccion, y sus literales se
     /// escriben con este modo, no con el de la consola.
     pub(crate) pool_mode: SessionMode,
-    /// `DbConnector::console_epoch` la ultima vez que se leyo el modo de la
-    /// consola: si cambio, la sesion se perdio y se abrio otra.
-    pub(crate) console_epoch: u64,
+    /// Las sesiones de consola abiertas en esta conexion, por consola.
+    pub(crate) sessions: HashMap<String, ConsoleSession>,
+    /// El perfil guardado, si lo hay: una ventana tiene una conexion por
+    /// perfil.
+    pub(crate) profile: Option<String>,
     pub(crate) tls: TlsStatus,
     pub(crate) default_schema: String,
     pub(crate) available_schemas: Vec<String>,
@@ -60,14 +63,31 @@ pub(crate) struct ActiveConnection {
 pub(crate) async fn read_session_mode(
     connector: &dyn DbConnector,
     dialect: Dialect,
+    session: Option<u64>,
 ) -> Option<SessionMode> {
     let Some(query) = dialect.definition().sql_mode_query else {
         return Some(SessionMode::default());
     };
-    match connector
-        .execute_query(query, QueryExecutionOptions::rows(1))
-        .await
-    {
+    let options = QueryExecutionOptions::rows(1);
+    let result = match session {
+        Some(session) => {
+            connector
+                .execute_query(query, options.in_session(session))
+                .await
+        }
+        // Al conectar: en una conexion propia, sin abrir ninguna sesion.
+        None => {
+            connector
+                .execute_isolated(
+                    query,
+                    IsolatedAccess::ReadOnly,
+                    options,
+                    &QueryCancel::default(),
+                )
+                .await
+        }
+    };
+    match result {
         QueryExecutionResult::ResultSet { rows, .. } => Some(SessionMode {
             no_backslash_escapes: rows
                 .first()
@@ -104,90 +124,78 @@ pub(crate) struct ConsoleChange {
 }
 
 /// Despues de una sentencia de la consola: si pudo cambiar el modo, o si la
-/// conexion de la consola cambio, se vuelve a leer el modo del servidor. Un
-/// modo distinto es una generacion nueva: el guard, el analisis y el editor
-/// dejan de usar el anterior.
+/// conexion de su sesion cambio, se vuelve a leer el modo del servidor. Un
+/// modo distinto da a esa consola otra generacion; las demas siguen igual.
 pub(crate) async fn follow_console(
     window: &str,
     state: &AppState,
     connector: &Arc<dyn DbConnector>,
     dialect: Dialect,
     sql: &str,
+    console: &str,
 ) -> ConsoleChange {
-    let known_epoch = {
-        let guard = state
-            .connections
-            .lock()
-            .expect("connections mutex poisoned");
-        match guard.get(window) {
-            Some(active) if Arc::ptr_eq(&active.connector, connector) => active.console_epoch,
-            _ => return ConsoleChange::default(),
-        }
+    let session = state
+        .connections
+        .lock()
+        .expect("connections mutex poisoned")
+        .running_on(window, connector)
+        .and_then(|active| active.sessions.get(console).copied());
+    let Some(session) = session else {
+        return ConsoleChange::default();
     };
-    if connector.console_epoch() == known_epoch && !may_change_session_mode(sql, dialect) {
+    if connector.console_epoch(session.id) == session.epoch
+        && !may_change_session_mode(sql, dialect)
+    {
         return ConsoleChange::default();
     }
-    let mode = read_session_mode(&**connector, dialect).await;
-    let epoch = connector.console_epoch();
+    let mode = read_session_mode(&**connector, dialect, Some(session.id)).await;
+    let epoch = connector.console_epoch(session.id);
 
     let mut guard = state
         .connections
         .lock()
         .expect("connections mutex poisoned");
-    let Some(active) = guard
-        .get_mut(window)
-        .filter(|active| Arc::ptr_eq(&active.connector, connector))
+    let Some(active) = guard.running_on(window, connector) else {
+        return ConsoleChange::default();
+    };
+    let Some(current) = active
+        .sessions
+        .get_mut(console)
+        .filter(|current| current.id == session.id)
     else {
         return ConsoleChange::default();
     };
-    record_console(
-        &mut active.context,
-        &mut active.console_epoch,
-        epoch,
-        mode,
-        &state.generations,
-    )
+    let (changed, reset) = record_console(current, epoch, mode, &state.generations);
+    ConsoleChange {
+        context: changed.then(|| active.context_of(console)),
+        reset,
+    }
 }
 
-/// Lo que se leyo de la consola (`epoch` y el modo, si se pudo) sobre lo que
-/// se sabia de ella.
+/// Lo que se leyo de la sesion (`epoch` y el modo, si se pudo) sobre lo que
+/// se sabia de ella: si el modo cambio y si la sesion se perdio.
 fn record_console(
-    context: &mut ConnectionEngineContext,
-    known_epoch: &mut u64,
+    session: &mut ConsoleSession,
     epoch: u64,
     mode: Option<SessionMode>,
     generations: &AtomicU64,
-) -> ConsoleChange {
-    let reset = khipu_driver_core::session_lost(*known_epoch, epoch);
-    *known_epoch = epoch;
-    let context = match mode {
-        Some(mode) if mode != context.session_mode => {
-            context.session_mode = mode;
-            context.generation = generations.fetch_add(1, Ordering::Relaxed) + 1;
-            Some(context.clone())
+) -> (bool, bool) {
+    let reset = khipu_driver_core::session_lost(session.epoch, epoch);
+    session.epoch = epoch;
+    let changed = match mode {
+        Some(mode) if mode != session.mode => {
+            session.mode = mode;
+            session.generation = generations.fetch_add(1, Ordering::Relaxed) + 1;
+            true
         }
-        _ => None,
+        _ => false,
     };
-    ConsoleChange { context, reset }
+    (changed, reset)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khipu_driver_core::ServerIdentity;
-
-    fn context() -> ConnectionEngineContext {
-        ConnectionEngineContext::new(
-            1,
-            Dialect::MySql,
-            ServerIdentity {
-                engine: "mysql",
-                version: vec![8, 4, 11],
-                label: "MySQL 8.4.11".into(),
-            },
-            SessionMode::default(),
-        )
-    }
 
     #[test]
     fn only_statements_that_can_change_the_mode_read_it_again() {
@@ -210,109 +218,122 @@ mod tests {
     }
 
     /// Recargar llega a la misma base y sus resultados siguen valiendo; otra
-    /// base del mismo servidor es otra conexion.
+    /// base del mismo servidor es otra conexion. Lo demas de la ventana no se
+    /// toca.
     #[test]
     fn reloading_keeps_the_connection_and_another_database_is_another() {
         let state = AppState::default();
         let reconnect = |generation, database: &str| {
             crate::services::agent_query::tests::connect(&state, generation);
             let mut connections = state.connections.lock().unwrap();
-            let mut next = connections.remove("main").unwrap();
+            let next = connections.of_window("main").next().unwrap();
             next.database = Some(database.into());
-            if let Some(previous) = connections.get("previous") {
-                next.continue_from(previous);
-            }
-            let identity = (next.context.connection, next.context.generation);
-            connections.insert("previous".into(), next);
-            identity
+            let template = next.context.clone();
+            let mut opened = ActiveConnection {
+                connector: Arc::clone(&next.connector),
+                dialect: next.dialect,
+                production: next.production,
+                destination: next.destination.clone(),
+                context: template,
+                pool_mode: next.pool_mode,
+                sessions: Default::default(),
+                profile: next.profile.clone(),
+                tls: TlsStatus::default(),
+                default_schema: next.default_schema.clone(),
+                available_schemas: Vec::new(),
+                database: next.database.clone(),
+                available_databases: Vec::new(),
+                schemas: BTreeMap::new(),
+                catalog: build_catalog(&BTreeMap::new()),
+            };
+            opened.context.connection = generation;
+            connections.open("previous", opened, false);
+            let opened = connections.of_window("previous").next().unwrap();
+            (opened.context.connection, opened.context.generation)
         };
         assert_eq!(reconnect(1, "shop"), (1, 1));
         assert_eq!(reconnect(2, "shop"), (1, 2));
         assert_eq!(reconnect(3, "billing"), (3, 3));
         assert_eq!(reconnect(4, "shop"), (4, 4));
 
-        let connections = state.connections.lock().unwrap();
-        let find = |wanted| connection_of(&connections, "previous", wanted).err();
-        assert_eq!(find(Wanted::Connection(Some(4))), None);
+        let mut connections = state.connections.lock().unwrap();
+        let mut find = |window, wanted| {
+            connection_of(&mut connections, window, wanted).map(|active| active.context.connection)
+        };
+        assert_eq!(find("previous", Wanted::Connection(Some(4))), Ok(4));
         assert_eq!(
-            find(Wanted::Connection(Some(1))),
-            Some(Unavailable::Changed)
+            find("previous", Wanted::Connection(Some(1))),
+            Err(Unavailable::Changed)
         );
         assert_eq!(
-            find(Wanted::Connection(None)),
-            Some(Unavailable::NotConnected)
+            find("previous", Wanted::Connection(None)),
+            Err(Unavailable::NotConnected)
         );
-        assert_eq!(find(Wanted::Generation(3)), Some(Unavailable::Changed));
         assert_eq!(
-            connection_of(&connections, "otra", Wanted::Connection(Some(4))).err(),
-            Some(Unavailable::NotConnected)
+            find("previous", Wanted::Generation(3)),
+            Err(Unavailable::Changed)
+        );
+        assert_eq!(
+            find("otra", Wanted::Connection(Some(4))),
+            Err(Unavailable::NotConnected)
         );
     }
 
+    /// El agente es del perfil con que se abrio la ventana: cerrarlo no lo
+    /// pasa a otra conexion.
     #[test]
-    fn a_new_mode_is_a_new_generation_and_a_new_connection_is_a_reset() {
-        let generations = AtomicU64::new(1);
-        let mut context = context();
-        // Al conectar sin leer el modo (PostgreSQL), la consola aun no existe.
-        let mut known_epoch = 0;
+    fn the_agent_never_moves_to_another_connection() {
+        use crate::services::agent_query::tests::{add, connect};
+        let state = AppState::default();
+        connect(&state, 1);
+        add(&state, 2, "p2");
+        let mut connections = state.connections.lock().unwrap();
+        let agent = |connections: &Connections| {
+            connections
+                .agent("main")
+                .map(|active| active.context.connection)
+        };
+        assert_eq!(agent(&connections), Some(1));
+        connections.close("main", 1);
+        assert_eq!(agent(&connections), None);
+    }
 
-        // La primera sentencia la abre: no se perdio ninguna sesion.
-        let change = record_console(
-            &mut context,
-            &mut known_epoch,
-            1,
-            Some(SessionMode::default()),
-            &generations,
-        );
-        assert!(change.context.is_none() && !change.reset);
-        assert_eq!(known_epoch, 1);
+    /// Un `SET` de una consola no cambia como se lee lo de otra.
+    #[test]
+    fn a_new_mode_belongs_to_one_console_and_a_new_connection_is_a_reset() {
+        let state = AppState::default();
+        crate::services::agent_query::tests::connect(&state, 1);
+        let mut connections = state.connections.lock().unwrap();
+        let active = connections.of_window("main").next().unwrap();
+        let generations = AtomicU64::new(1);
+        active.session("a", &generations);
+        active.session("b", &generations);
         let no_backslash = SessionMode {
             no_backslash_escapes: true,
         };
+        let mut record = |console: &str, epoch, mode| {
+            let session = active.sessions.get_mut(console).unwrap();
+            record_console(session, epoch, mode, &generations)
+        };
 
-        // El mismo modo en la misma conexion: nada cambia.
-        let change = record_console(
-            &mut context,
-            &mut known_epoch,
-            1,
-            Some(SessionMode::default()),
-            &generations,
-        );
-        assert!(change.context.is_none() && !change.reset);
-        assert_eq!(context.generation, 1);
-
-        // SET sql_mode: otra generacion, con el modo nuevo.
-        let change = record_console(
-            &mut context,
-            &mut known_epoch,
-            1,
-            Some(no_backslash),
-            &generations,
-        );
-        let changed = change.context.expect("contexto nuevo");
-        assert_eq!(changed.generation, 2);
-        assert!(changed.session_mode.no_backslash_escapes);
-        assert!(!change.reset);
-        assert!(!context.is_current(1, 0));
-
+        // La primera sentencia la abre: no se perdio ninguna sesion.
+        assert_eq!(record("a", 1, Some(SessionMode::default())), (false, false));
+        // SET sql_mode: otra generacion, solo para esa consola.
+        assert_eq!(record("a", 1, Some(no_backslash)), (true, false));
         // La conexion se perdio y se abrio otra, con el modo del servidor.
-        let change = record_console(
-            &mut context,
-            &mut known_epoch,
-            3,
-            Some(SessionMode::default()),
-            &generations,
-        );
-        assert!(change.reset);
-        assert_eq!(change.context.map(|context| context.generation), Some(3));
-
-        // Es otra generacion de la misma conexion.
-        assert_eq!(context.connection, 1);
-
+        assert_eq!(record("a", 3, Some(SessionMode::default())), (true, true));
         // No se pudo leer el modo: se conserva el conocido.
-        let change = record_console(&mut context, &mut known_epoch, 4, None, &generations);
-        assert!(change.reset && change.context.is_none());
-        assert_eq!(context.generation, 3);
+        assert_eq!(record("a", 5, None), (false, true));
+        assert_eq!(record("a", 5, Some(no_backslash)), (true, false));
+
+        assert!(active.guard_options(Some("a")).no_backslash_escapes);
+        assert!(!active.guard_options(Some("b")).no_backslash_escapes);
+        assert!(!active.guard_options(None).no_backslash_escapes);
+        let context = active.context_of("a");
+        assert_ne!(context.generation, active.context.generation);
+        assert_eq!(context.connection, 1);
+        assert_eq!(active.mode_at(context.generation), Some(no_backslash));
+        assert_eq!(active.context_of("b").generation, 1);
     }
 }
 
@@ -342,10 +363,71 @@ impl ActiveConnection {
         self.dialect.backslash_escapes() && !self.pool_mode.no_backslash_escapes
     }
 
-    pub(crate) fn guard_options(&self) -> GuardOptions {
-        GuardOptions {
-            no_backslash_escapes: self.context.session_mode.no_backslash_escapes,
+    /// La sesion de `console`, que se crea con el modo del servidor. El
+    /// conector la abre al ejecutar la primera sentencia.
+    pub(crate) fn session(&mut self, console: &str, ids: &AtomicU64) -> u64 {
+        let (mode, generation) = (self.pool_mode, self.context.generation);
+        self.sessions
+            .entry(console.to_string())
+            .or_insert_with(|| ConsoleSession {
+                id: ids.fetch_add(1, Ordering::Relaxed) + 1,
+                epoch: 0,
+                mode,
+                generation,
+            })
+            .id
+    }
+
+    /// Suelta la sesion de `console`; el servidor revierte lo que quedara.
+    pub(crate) fn close_session(&mut self, console: &str) {
+        if let Some(session) = self.sessions.remove(console) {
+            self.connector.close_console(session.id);
         }
+    }
+
+    fn mode_of(&self, console: Option<&str>) -> SessionMode {
+        console
+            .and_then(|console| self.sessions.get(console))
+            .map_or(self.pool_mode, |session| session.mode)
+    }
+
+    /// Las opciones del guard para lo que corre en la sesion de `console`.
+    pub(crate) fn guard_options(&self, console: Option<&str>) -> GuardOptions {
+        GuardOptions {
+            no_backslash_escapes: self.mode_of(console).no_backslash_escapes,
+        }
+    }
+
+    /// El contexto tal como lo ve `console`: con el modo de su sesion.
+    pub(crate) fn context_of(&self, console: &str) -> ConnectionEngineContext {
+        let mut context = self.context.clone();
+        if let Some(session) = self.sessions.get(console) {
+            context.session_mode = session.mode;
+            context.generation = session.generation;
+        }
+        context
+    }
+
+    /// El contexto de la generacion pedida, si es de esta conexion.
+    pub(crate) fn context_at(&self, generation: u64) -> Option<ConnectionEngineContext> {
+        self.mode_at(generation).map(|mode| {
+            let mut context = self.context.clone();
+            context.generation = generation;
+            context.session_mode = mode;
+            context
+        })
+    }
+
+    /// El modo de la generacion pedida: la de la conexion o la de una de sus
+    /// sesiones; `None` si no es de esta conexion.
+    pub(crate) fn mode_at(&self, generation: u64) -> Option<SessionMode> {
+        if self.context.generation == generation {
+            return Some(self.context.session_mode);
+        }
+        self.sessions
+            .values()
+            .find(|session| session.generation == generation)
+            .map(|session| session.mode)
     }
 
     /// Las de una conexion nueva del pool, que no hereda los `SET` de la
@@ -404,14 +486,104 @@ pub(crate) struct DatabaseExplorer {
     schemas: Vec<SchemaObjects>,
 }
 
-/// One active connection per window, keyed by the window label: each window
-/// ("main", or a "connection-*" one opened from the connection switcher)
-/// works against its own database, so connecting in one never replaces the
-/// connection another window is using. A window's entry is dropped when the
-/// window is destroyed (see `run`).
+/// La sesion de una consola en una conexion.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ConsoleSession {
+    /// Con que la conoce el conector.
+    pub(crate) id: u64,
+    /// `DbConnector::console_epoch` la ultima vez que se leyo su modo: si
+    /// cambio, la sesion se perdio y se abrio otra.
+    pub(crate) epoch: u64,
+    pub(crate) mode: SessionMode,
+    /// La de la conexion, hasta que un `SET` cambia el modo.
+    pub(crate) generation: u64,
+}
+
+#[derive(Default)]
+struct WindowConnections {
+    /// El perfil con el que se abrio la ventana: el del agente. No pasa a otro
+    /// mientras queden conexiones, para que no actue en otra base sin que se
+    /// note.
+    home: Option<String>,
+    open: Vec<ActiveConnection>,
+}
+
+/// The connections open in each window, keyed by the window label. Each one
+/// is a root of the explorer and the target of some consoles; connecting a
+/// profile that is already open replaces only that one. A window's entry is
+/// dropped when the window is destroyed (see `run`).
+#[derive(Default)]
+pub(crate) struct Connections(HashMap<String, WindowConnections>);
+
+impl Connections {
+    /// Abre `connection` en `window`. `fresh`: la ventana empieza de cero,
+    /// como al conectar desde la pantalla de conexiones.
+    pub(crate) fn open(&mut self, window: &str, mut connection: ActiveConnection, fresh: bool) {
+        if fresh {
+            self.0.remove(window);
+        }
+        let entry = self.0.entry(window.to_string()).or_default();
+        if entry.open.is_empty() {
+            entry.home.clone_from(&connection.profile);
+        }
+        match entry
+            .open
+            .iter_mut()
+            .find(|previous| previous.profile == connection.profile)
+        {
+            Some(previous) => {
+                connection.continue_from(previous);
+                *previous = connection;
+            }
+            None => entry.open.push(connection),
+        }
+    }
+
+    pub(crate) fn close(&mut self, window: &str, connection: u64) {
+        if let Some(entry) = self.0.get_mut(window) {
+            entry
+                .open
+                .retain(|active| active.context.connection != connection);
+        }
+    }
+
+    pub(crate) fn close_window(&mut self, window: &str) {
+        self.0.remove(window);
+    }
+
+    pub(crate) fn of_window(
+        &mut self,
+        window: &str,
+    ) -> impl Iterator<Item = &mut ActiveConnection> {
+        self.0
+            .get_mut(window)
+            .into_iter()
+            .flat_map(|entry| entry.open.iter_mut())
+    }
+
+    /// La conexion de `window` que usa `connector`.
+    pub(crate) fn running_on(
+        &mut self,
+        window: &str,
+        connector: &Arc<dyn DbConnector>,
+    ) -> Option<&mut ActiveConnection> {
+        self.of_window(window)
+            .find(|active| Arc::ptr_eq(&active.connector, connector))
+    }
+
+    /// La del agente y los reportes: la del perfil de la ventana.
+    pub(crate) fn agent(&self, window: &str) -> Option<&ActiveConnection> {
+        let entry = self.0.get(window)?;
+        entry
+            .open
+            .iter()
+            .find(|active| active.profile == entry.home)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct AppState {
-    pub(crate) connections: Mutex<HashMap<String, ActiveConnection>>,
+    pub(crate) connections: Mutex<Connections>,
     /// The last generation given to a connection (`ConnectionEngineContext`),
     /// across every window: a reconnection never reuses one.
     pub(crate) generations: AtomicU64,
@@ -507,17 +679,22 @@ impl From<Unavailable> for Message {
 
 /// El unico camino a la conexion de una ventana: la pedida, o ninguna.
 pub(crate) fn connection_of<'a>(
-    connections: &'a HashMap<String, ActiveConnection>,
+    connections: &'a mut Connections,
     window: &str,
     wanted: Wanted,
-) -> Result<&'a ActiveConnection, Unavailable> {
-    let active = connections.get(window).ok_or(Unavailable::NotConnected)?;
-    let same = match wanted {
-        Wanted::Connection(None) => return Err(Unavailable::NotConnected),
-        Wanted::Connection(Some(connection)) => active.context.connection == connection,
-        Wanted::Generation(generation) => active.context.generation == generation,
-    };
-    same.then_some(active).ok_or(Unavailable::Changed)
+) -> Result<&'a mut ActiveConnection, Unavailable> {
+    if wanted == Wanted::Connection(None) {
+        return Err(Unavailable::NotConnected);
+    }
+    let mut open = connections.of_window(window).peekable();
+    if open.peek().is_none() {
+        return Err(Unavailable::NotConnected);
+    }
+    open.find(|active| match wanted {
+        Wanted::Connection(connection) => Some(active.context.connection) == connection,
+        Wanted::Generation(generation) => active.mode_at(generation).is_some(),
+    })
+    .ok_or(Unavailable::Changed)
 }
 
 /// Runs `f` against the wanted connection while holding the lock. Only
@@ -527,11 +704,11 @@ pub(crate) fn with_connection<T>(
     window: &tauri::Window,
     state: &tauri::State<'_, AppState>,
     wanted: Wanted,
-    f: impl FnOnce(&ActiveConnection) -> Result<T, Message>,
+    f: impl FnOnce(&mut ActiveConnection) -> Result<T, Message>,
 ) -> Result<T, Message> {
-    let guard = state
+    let mut guard = state
         .connections
         .lock()
         .expect("connections mutex poisoned");
-    f(connection_of(&guard, window.label(), wanted)?)
+    f(connection_of(&mut guard, window.label(), wanted)?)
 }

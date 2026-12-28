@@ -6,7 +6,7 @@
   import { selectAll } from "@codemirror/commands";
   import { EditorState } from "@codemirror/state";
   import { sql } from "@codemirror/lang-sql";
-  import { activeEngine } from "$lib/stores/connection";
+  import { engineOf, openConnection, profileOfConnection, spaceConnections } from "$lib/stores/connection";
   import { standardSql } from "$lib/engines";
   import { dialectFor } from "$lib/editor/completionSource";
   import { Check, Copy, X } from "@lucide/svelte";
@@ -57,6 +57,12 @@
 
   // Lo que se ve (y se copia): con "Alineacion en columnas" (Ajustes >
   // Editor), nombre, tipo y restricciones de cada columna en columnas.
+  // El de la conexion de la que se pidio la definicion.
+  function engine() {
+    const profileId = profileOfConnection(get(spaceConnections), connection);
+    return engineOf((profileId ? openConnection(profileId)?.explorer : null) ?? null) ?? standardSql;
+  }
+
   const shownDdl = $derived.by(() => {
     const clean = cleanDdl(ddl);
     return $editorSettings.formatterAlignColumns ? alignColumnDefinitions(clean) : clean;
@@ -80,7 +86,7 @@
         EditorState.readOnly.of(true),
         drawSelection(),
         keymap.of([{ key: "Mod-a", run: selectAll }]),
-        sql({ dialect: dialectFor(get(activeEngine) ?? standardSql) }),
+        sql({ dialect: dialectFor(engine()) }),
         buildCmTheme(get(editorPalette), get(effectiveScheme)),
       ],
     });

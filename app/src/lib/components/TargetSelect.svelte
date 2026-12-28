@@ -1,0 +1,164 @@
+<script lang="ts">
+  import { ChevronDown, Plus } from "@lucide/svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
+  import { NEUTRAL_IDENTITY_COLOR } from "$lib/connectionColors";
+  import { ENVIRONMENT_ICONS } from "$lib/connections/environmentIcons";
+  import type { ContextMenuItem } from "$lib/contextMenu";
+  import { t } from "$lib/i18n";
+  import { spaceConnections } from "$lib/stores/connection";
+  import { connectionProfiles } from "$lib/stores/connectionProfiles";
+  import { notifyError } from "$lib/stores/notifications";
+  import { targetOf, type QueryConsole } from "$lib/stores/queryConsoles";
+  import { shortcuts } from "$lib/stores/shortcuts";
+  import { tooltip } from "$lib/tooltip";
+  import { registerCommand, runCommand } from "$lib/workspace/commands";
+  import { changeTarget } from "$lib/workspace/consoleTarget";
+
+  // Contra que conexion corre la consola, junto a su fila de pestañas. Con una
+  // sola que no es de produccion no se muestra; el atajo abre igual la lista.
+  let { console: item, active }: { console: QueryConsole; active: boolean } = $props();
+
+  const target = $derived(targetOf(item));
+  const profile = $derived($connectionProfiles.find((candidate) => candidate.id === target));
+  const production = $derived(profile?.environment === "production");
+  const inSpace = $derived($spaceConnections.some(({ profileId }) => profileId === target));
+  const visible = $derived($spaceConnections.length > 1 || production || !inSpace);
+  const keys = $derived($shortcuts.find((shortcut) => shortcut.id === "switch-connection")?.keys ?? "");
+
+  let anchor = $state<HTMLElement>();
+  let menu = $state<{ x: number; y: number } | null>(null);
+
+  function open() {
+    if (!anchor) return;
+    window.dispatchEvent(new Event("khipu:context-menu"));
+    const box = anchor.getBoundingClientRect();
+    menu = { x: box.right, y: box.bottom + 4 };
+  }
+
+  function close() {
+    menu = null;
+    anchor?.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  async function choose(next: string) {
+    if (next === target) return;
+    const blocked = await changeTarget(item.id, next);
+    if (blocked) notifyError($t(`connections.target.${blocked}`));
+  }
+
+  const items = $derived.by((): ContextMenuItem[] => [
+    ...$spaceConnections.flatMap(({ profileId }) => {
+      const option = $connectionProfiles.find((candidate) => candidate.id === profileId);
+      if (!option) return [];
+      return [
+        {
+          label: option.name,
+          icon: option.environment === "production" ? ENVIRONMENT_ICONS.production : undefined,
+          checked: profileId === target,
+          action: () => void choose(profileId),
+        },
+      ];
+    }),
+    { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: true, action: () => void runCommand("new-connection", null) },
+  ]);
+
+  $effect(() => {
+    if (!active) return;
+    return registerCommand("switch-connection", "global", () => {
+      if (document.querySelector("dialog[open]")) return false;
+      open();
+    });
+  });
+</script>
+
+<span class="target-anchor" bind:this={anchor}>
+  {#if visible}
+    <button
+      type="button"
+      class="target-select"
+      class:production
+      style:--identity={profile?.color ?? NEUTRAL_IDENTITY_COLOR}
+      aria-haspopup="menu"
+      aria-expanded={menu !== null}
+      use:tooltip={{ label: $t("connections.target.label"), shortcut: keys }}
+      onclick={(event) => {
+        event.stopPropagation();
+        if (menu) close();
+        else open();
+      }}
+    >
+      {#if profile}
+        <span class="target-engine"><DriverLogo driver={profile.driver} size={11} /></span>
+        <span class="target-name">{profile.name}</span>
+        {#if production}<EnvironmentBadge environment="production" />{/if}
+      {:else}
+        <span class="target-name">{$t("connections.target.none")}</span>
+      {/if}
+      <ChevronDown size={12} aria-hidden="true" />
+    </button>
+  {/if}
+</span>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} align="end" label={$t("connections.target.label")} {items} onclose={close} />
+{/if}
+
+<style>
+  .target-anchor {
+    display: inline-flex;
+    flex-shrink: 0;
+    min-width: 1px;
+    margin-left: auto;
+  }
+
+  .target-select {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 14rem;
+    height: 1.75rem;
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) ease;
+  }
+
+  .target-select:hover,
+  .target-select[aria-expanded="true"] {
+    background: var(--surface-hover);
+  }
+
+  .target-select.production {
+    background: color-mix(in srgb, var(--danger) 16%, transparent);
+    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+
+  .target-select:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .target-engine {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--identity) 26%, transparent);
+  }
+
+  .target-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

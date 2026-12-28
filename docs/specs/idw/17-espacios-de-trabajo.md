@@ -1,6 +1,6 @@
 # Espacios de trabajo
 
-**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y la fase 1; pendientes las fases 2 a 4. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
+**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y las fases 1 y 2; pendientes las fases 3 y 4. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/espacio-de-trabajo/index.html), con datos de ejemplo.
 
@@ -88,7 +88,7 @@ El menú se integra en la barra de título existente, seguido del nombre del esp
 
 Cada entrada invoca un comando de `app/src/lib/workspace/commands.ts` y muestra su atajo vigente, incluido el personalizado. El menú no implementa acciones propias; su contenido está en `app/src/lib/workspace/appMenu.ts`. Una entrada que no aplica se muestra apagada. `F10` lo abre y se recorre con flechas, Entrar y Escape; al cerrarse, el foco vuelve a su origen.
 
-«Buscar», «Deshacer» y «Rehacer» actúan donde estaba el foco. «Guardar» guarda la consola aunque el foco estuviera en el resultado: aplicar cambios a la base queda en su propio botón. «Nueva conexión» abre otra ventana si ya hay una conexión abierta, hasta la fase 2.
+«Buscar», «Deshacer» y «Rehacer» actúan donde estaba el foco. «Guardar» guarda la consola aunque el foco estuviera en el resultado: aplicar cambios a la base queda en su propio botón. «Nueva conexión» añade la conexión al espacio de la ventana.
 
 Con los espacios se añaden «Nuevo espacio», «Abrir reciente», «Conexión de la consola» y «Cerrar espacio», que sustituye a «Cerrar conexión».
 

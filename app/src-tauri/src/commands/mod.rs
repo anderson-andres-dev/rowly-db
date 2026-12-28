@@ -5,6 +5,7 @@ pub mod agent;
 pub mod artifacts;
 pub mod catalog;
 pub mod connection;
+pub mod console;
 pub mod files;
 pub mod query;
 pub mod report;

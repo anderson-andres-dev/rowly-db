@@ -34,7 +34,7 @@ function fakeBackend() {
       pending.get(executionId)!(done);
     },
     backend: {
-      execute: (_connection: number | null, sql: string, confirmed: unknown, _page: unknown, executionId: string) => {
+      execute: (_connection: number | null, _console: string, sql: string, confirmed: unknown, _page: unknown, executionId: string) => {
         calls.push({ sql, confirmed, executionId });
         return new Promise<ExecuteQueryResponse>((resolve) => pending.set(executionId, resolve));
       },
@@ -170,6 +170,8 @@ function flowFixture(
   const view: ExecutionView = {
     profileId: () => `profile-${consoleId}`,
     connection: () => connection,
+    ensureConnected: async () => true,
+    isOpen: (id) => id === connection,
     schema: () => "core",
     lexical: () => STANDARD_LEXICAL,
     text: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key),
@@ -190,7 +192,7 @@ function flowFixture(
     notifyError: (error) => errors.push(error),
   };
   const backend: ExecutionBackend = {
-    execute: async (connection, sql, confirmed, page) => {
+    execute: async (connection, _console, sql, confirmed, page) => {
       sentTo.push(connection);
       executed.push({ sql, confirmed });
       pages.push(page);
@@ -200,11 +202,11 @@ function flowFixture(
     cancel: async () => {},
     newId: () => crypto.randomUUID(),
   };
-  const classify = async (_connection: number | null, statements: string[]) => options.classify ?? statements.map(() => ({}));
-  const count = async (to: number | null, sql: string, filters?: ColumnFilterRequest[]) => (
+  const classify = async (_connection: number | null, _console: string, statements: string[]) => options.classify ?? statements.map(() => ({}));
+  const count = async (to: number | null, _console: string, sql: string, filters?: ColumnFilterRequest[]) => (
     sentTo.push(to), (options.count ?? (async () => 0))(sql, filters)
   );
-  const values = async (to: number | null, sql: string, filters: ColumnFilterRequest[], column: ColumnFilterRequest) => (
+  const values = async (to: number | null, _console: string, sql: string, filters: ColumnFilterRequest[], column: ColumnFilterRequest) => (
     sentTo.push(to), (options.values ?? (async () => ({ values: [], truncated: false })))(sql, filters, column)
   );
   const flow = createExecutionFlow(view, createExecutionSession(backend), classify, count, values);

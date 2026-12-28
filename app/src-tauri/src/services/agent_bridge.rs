@@ -296,7 +296,7 @@ pub(crate) fn generation(app: &AppState, window: &str) -> Option<u64> {
     app.connections
         .lock()
         .expect("connections mutex poisoned")
-        .get(window)
+        .agent(window)
         .map(|active| active.context.generation)
 }
 

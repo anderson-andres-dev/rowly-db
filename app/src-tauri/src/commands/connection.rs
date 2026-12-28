@@ -2,14 +2,19 @@
 
 use crate::engine_context::ConnectionEngineContext;
 use crate::services::agent_privacy::Destination;
-use crate::state::{
-    ActiveConnection, AppState, Wanted, build_catalog, connection_of, read_session_mode,
-};
+use crate::state::{ActiveConnection, AppState, build_catalog, read_session_mode};
 use crate::{credentials, drivers};
 use khipu_driver_core::{ConnectionConfig, ConnectionErrorKind, DriverError, Message};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Connected {
+    connection: u64,
+    table_count: usize,
+}
+
 /// Why connecting (or testing a connection) failed: the cause, which the
 /// frontend explains in the app's language, and the raw detail to copy.
 #[derive(Debug, Serialize)]
@@ -38,9 +43,11 @@ pub async fn connect(
     config: ConnectionConfig,
     production: Option<bool>,
     profile_id: Option<String>,
+    // La ventana empieza de cero: se conecto desde la pantalla de conexiones.
+    fresh: Option<bool>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
-) -> Result<usize, ConnectFailure> {
+) -> Result<Connected, ConnectFailure> {
     // Las lineas activas no cambian mientras se conecta: las capacidades que
     // fija el driver y la linea del contexto salen de la misma revision.
     let activation = crate::support::ACTIVATION.read().await;
@@ -49,11 +56,11 @@ pub async fn connect(
     let mut schemas = BTreeMap::new();
     schemas.insert(connected.default_schema.clone(), connected.default_objects);
     let catalog = build_catalog(&schemas);
-    // El modo de la consola, que al conectar es tambien el del pool.
-    let session_mode = read_session_mode(&*connected.connector, kind.dialect())
+    // El modo del pool, con el que empieza cada sesion de consola.
+    let session_mode = read_session_mode(&*connected.connector, kind.dialect(), None)
         .await
         .unwrap_or_default();
-    let console_epoch = connected.connector.console_epoch();
+    let profile = profile_id.clone();
     let destination = Destination::new(
         profile_id,
         connected.server.engine,
@@ -66,14 +73,15 @@ pub async fn connect(
         ConnectionEngineContext::new(generation, kind.dialect(), connected.server, session_mode);
     drop(activation);
 
-    let mut connection = ActiveConnection {
+    let connection = ActiveConnection {
         connector: connected.connector,
         dialect: kind.dialect(),
         production: production.unwrap_or(false),
         destination,
         context,
         pool_mode: session_mode,
-        console_epoch,
+        sessions: Default::default(),
+        profile: profile.clone(),
         tls: connected.tls,
         default_schema: connected.default_schema,
         available_schemas: connected.available_schemas,
@@ -86,27 +94,32 @@ pub async fn connect(
         .connections
         .lock()
         .expect("connections mutex poisoned");
-    if let Some(previous) = connections.get(window.label()) {
-        connection.continue_from(previous);
-    }
-    connections.insert(window.label().to_string(), connection);
+    connections.open(window.label(), connection, fresh.unwrap_or(false));
+    let opened = connections
+        .of_window(window.label())
+        .find(|active| active.profile == profile)
+        .map(|active| active.context.connection)
+        .expect("the connection just opened");
 
-    Ok(table_count)
+    Ok(Connected {
+        connection: opened,
+        table_count,
+    })
 }
 
-/// Suelta `connection`; si la ventana ya esta en otra, no la toca.
+/// Cierra `connection`; las demas de la ventana siguen.
 #[tauri::command]
 pub fn disconnect(
     connection: Option<u64>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) {
-    let mut connections = state
-        .connections
-        .lock()
-        .expect("connections mutex poisoned");
-    if connection_of(&connections, window.label(), Wanted::Connection(connection)).is_ok() {
-        connections.remove(window.label());
+    if let Some(connection) = connection {
+        state
+            .connections
+            .lock()
+            .expect("connections mutex poisoned")
+            .close(window.label(), connection);
     }
 }
 

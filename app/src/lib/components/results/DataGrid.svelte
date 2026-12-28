@@ -8,7 +8,6 @@
   import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
   import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { gridSettings } from "$lib/stores/gridSettings";
-  import { activeEngine } from "$lib/stores/connection";
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
   import { settleTransitions } from "$lib/settleTransitions";
@@ -81,6 +80,7 @@
     filterText = () => null,
     authorOf = () => null,
     oncellmenu,
+    quoteString,
   }: {
     columns: QueryColumn[];
     rows: QueryRow[];
@@ -145,6 +145,8 @@
     // Sin menu de columna: esas filas no se filtran ni se ordenan.
     plainHeader?: boolean;
     oncellmenu?: (cell: GridCell, at: { x: number; y: number }) => void;
+    // El del motor que dio estas filas, para copiarlas como SQL.
+    quoteString?: (value: string) => string;
   } = $props();
 
   // --- Posicion visible de cada fila ------------------------------------
@@ -819,7 +821,7 @@
       format,
       headers: copyHeaders,
       tableName: copyTableName || $t("grid.defaultTableName"),
-      quoteString: $activeEngine?.quoteString,
+      quoteString,
     });
     rememberCopy(text, values);
     if (await writeClipboardText(text)) for (const range of ranges) addEffect(range, "copy");

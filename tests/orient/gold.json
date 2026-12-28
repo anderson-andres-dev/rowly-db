@@ -1221,7 +1221,7 @@
       "task": "Mostrar el icono de entorno también para Local y en el menú del selector de conexión.",
       "files": [
         "app/src/lib/components/ConnectionLanding.svelte",
-        "app/src/lib/components/ConnectionSwitcher.svelte"
+        "app/src/lib/components/TargetSelect.svelte"
       ],
       "tests": []
     },

@@ -41,6 +41,8 @@ export interface AgentWorkspace {
   // El dibujo de los graficos, que se descarga la primera vez.
   loadCharts(): Promise<unknown>;
   // Las filas de las grillas: pasos, resaltado y cambios propuestos.
+  // Falso: esa pestaña es de otra conexion y no se toca.
+  visible?(key: string): boolean;
   data?: LiveData & {
     // La grilla que el usuario tiene delante, y el nombre de cualquiera.
     inSight(): string | null;

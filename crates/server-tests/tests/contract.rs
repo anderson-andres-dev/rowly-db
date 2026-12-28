@@ -173,7 +173,7 @@ async fn truncating_leaves_the_next_queries_complete() {
             &[900, 1_000_000]
         };
         for &pending in few_and_many {
-            let epoch = connector.console_epoch();
+            let epoch = connector.console_epoch(0);
             let truncated = connector
                 .execute_query(&series(pending), QueryExecutionOptions::rows(2))
                 .await;
@@ -206,7 +206,7 @@ async fn truncating_leaves_the_next_queries_complete() {
             // pendientes de las que se descargan: se cerro y se abrio otra.
             let expected = epoch.max(1) + if pending > 100_000 { 2 } else { 0 };
             assert_eq!(
-                connector.console_epoch(),
+                connector.console_epoch(0),
                 expected,
                 "{engine:?} tras truncar {pending}"
             );
@@ -303,7 +303,7 @@ async fn the_console_keeps_its_session_between_statements() {
             )
         };
         ok(engine, connector.as_ref(), set).await;
-        let epoch = connector.console_epoch();
+        let epoch = connector.console_epoch(0);
         ok(
             engine,
             connector.as_ref(),
@@ -356,7 +356,63 @@ async fn the_console_keeps_its_session_between_statements() {
                 "{engine:?}: {mode:?}"
             );
         }
-        assert_eq!(connector.console_epoch(), epoch, "{engine:?}");
+        assert_eq!(connector.console_epoch(0), epoch, "{engine:?}");
+    }
+}
+
+/// Cada consola tiene su sesion: lo que una deja abierto no lo ve otra,
+/// `in_transaction` lo dice solo de la suya y cerrarla revierte.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn each_console_has_its_own_session() {
+    const FIRST: QueryExecutionOptions = OPTIONS.in_session(1);
+    const SECOND: QueryExecutionOptions = OPTIONS.in_session(2);
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let table = format!("{}.rowly_sessions", engine.scope());
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("DROP TABLE IF EXISTS {table}"),
+        )
+        .await;
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("CREATE TABLE {table} (id INT)"),
+        )
+        .await;
+        let open = |session| connector.in_transaction(session);
+        let count = format!("SELECT COUNT(*) FROM {table}");
+
+        assert!(!open(1).await.expect("sin abrir"), "{engine:?}");
+        for sql in [
+            "BEGIN".to_string(),
+            format!("INSERT INTO {table} VALUES (1)"),
+        ] {
+            let result = connector.execute_query(&sql, FIRST).await;
+            assert!(
+                !is_error(&result),
+                "{engine:?}: {sql}: {}",
+                error_text(&result)
+            );
+        }
+        assert!(open(1).await.expect("la primera"), "{engine:?}");
+        assert!(!open(2).await.expect("la segunda"), "{engine:?}");
+        let other = rows(engine, connector.execute_query(&count, SECOND).await);
+        assert_eq!(
+            other[0][0].as_deref(),
+            Some("0"),
+            "{engine:?}: otra consola"
+        );
+        assert!(!open(2).await.expect("tras leer"), "{engine:?}");
+
+        connector.close_console(1);
+        assert!(!open(1).await.expect("cerrada"), "{engine:?}");
+        let after = rows(engine, connector.execute_query(&count, FIRST).await);
+        assert_eq!(after[0][0].as_deref(), Some("0"), "{engine:?}: ROLLBACK");
+        // Sin transacciones colgadas que bloqueen el DROP.
+        ok(engine, connector.as_ref(), &format!("DROP TABLE {table}")).await;
     }
 }
 
@@ -1090,14 +1146,14 @@ async fn the_first_statement_after_connecting_loses_no_session() {
         if let Some(query) = engine.dialect().definition().sql_mode_query {
             ok(engine, connector.as_ref(), query).await;
         }
-        let known = connector.console_epoch();
+        let known = connector.console_epoch(0);
         ok(engine, connector.as_ref(), "SELECT 1").await;
         assert!(
-            !khipu_driver_core::session_lost(known, connector.console_epoch()),
+            !khipu_driver_core::session_lost(known, connector.console_epoch(0)),
             "{engine:?}: la primera sentencia aviso una sesion perdida ({known} -> {})",
-            connector.console_epoch()
+            connector.console_epoch(0)
         );
-        assert_eq!(connector.console_epoch(), 1, "{engine:?}");
+        assert_eq!(connector.console_epoch(0), 1, "{engine:?}");
     }
 }
 
@@ -1120,7 +1176,7 @@ async fn cancelling_a_query_keeps_the_session_and_its_transaction() {
         ] {
             ok(engine, connector.as_ref(), statement).await;
         }
-        let epoch = connector.console_epoch();
+        let epoch = connector.console_epoch(0);
         let cancel = khipu_driver_core::QueryCancel::default();
         let started = std::time::Instant::now();
         let (_, cancelled) = tokio::join!(
@@ -1136,7 +1192,7 @@ async fn cancelling_a_query_keeps_the_session_and_its_transaction() {
             "{engine:?}: no se cancelo"
         );
         assert_eq!(
-            connector.console_epoch(),
+            connector.console_epoch(0),
             epoch,
             "{engine:?}: cancelar cambio de sesion"
         );

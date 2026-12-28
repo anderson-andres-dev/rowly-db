@@ -201,6 +201,8 @@ impl Approval {
 pub(crate) enum Origin<'a> {
     /// El usuario, desde la app.
     Manual {
+        /// La consola que la ejecuta: corre en su sesion.
+        console: String,
         /// La conexion de la consola o la que dio el resultado: con otra no
         /// corre.
         connection: Option<u64>,
@@ -248,8 +250,8 @@ pub(crate) async fn execute(
         return ExecuteQueryResponse::completed(failure(Message::key("query.empty"), None));
     }
 
-    let (connector, dialect, production, guard_options, generation) = {
-        let guard = state
+    let (connector, dialect, production, guard_options, generation, session) = {
+        let mut guard = state
             .connections
             .lock()
             .expect("connections mutex poisoned");
@@ -258,28 +260,35 @@ pub(crate) async fn execute(
             Origin::Read { wanted, .. } => wanted,
             Origin::Agent { generation, .. } => Wanted::Generation(generation),
         };
-        let active = match connection_of(&guard, window, wanted) {
+        let active = match connection_of(&mut guard, window, wanted) {
             Ok(active) => active,
             Err(reason) => {
                 let code = (reason == Unavailable::Changed).then_some(CONNECTION_CHANGED);
                 return ExecuteQueryResponse::completed(failure(reason, code));
             }
         };
+        // Lo que el usuario ejecuta corre en la sesion de su consola; lo demas,
+        // en una conexion nueva, con el modo del pool.
+        let (options, session) = match &origin {
+            Origin::Manual { console, .. } => (
+                active.guard_options(Some(console)),
+                active.session(console, &state.generations),
+            ),
+            Origin::Agent { .. } | Origin::Read { .. } => (active.pool_options(), 0),
+        };
         (
             Arc::clone(&active.connector),
             active.dialect,
             active.production,
-            match origin {
-                Origin::Manual { .. } => active.guard_options(),
-                // Corre en una conexion nueva, con el modo del pool.
-                Origin::Agent { .. } | Origin::Read { .. } => active.pool_options(),
-            },
+            options,
             active.context.generation,
+            session,
         )
     };
 
     let run = match origin {
         Origin::Manual {
+            console,
             connection: _,
             confirmed,
             execution_id,
@@ -304,7 +313,10 @@ pub(crate) async fn execute(
                     ));
                 }
             }
-            Run::Console { execution_id }
+            Run::Console {
+                console,
+                execution_id,
+            }
         }
         Origin::Read {
             wanted: _,
@@ -416,7 +428,7 @@ pub(crate) async fn execute(
     // Con id, `cancel_query` la encuentra mientras corre.
     let query = Arc::new(QueryCancel::default());
     let _running = match &run {
-        Run::Console { execution_id } | Run::Isolated { execution_id, .. } => {
+        Run::Console { execution_id, .. } | Run::Isolated { execution_id, .. } => {
             execution_id.as_ref().map(|id| {
                 let running = Running {
                     window: window.into(),
@@ -428,8 +440,8 @@ pub(crate) async fn execute(
         }
     };
     let result = match &run {
-        Run::Console { execution_id } => {
-            let options = QueryExecutionOptions::rows(page_size);
+        Run::Console { execution_id, .. } => {
+            let options = QueryExecutionOptions::rows(page_size).in_session(session);
             if execution_id.is_some() {
                 connector
                     .execute_query_cancellable(final_sql, options, &query)
@@ -447,6 +459,7 @@ pub(crate) async fn execute(
             let options = QueryExecutionOptions {
                 max_rows: page_size.min(limits.rows.max_rows),
                 max_bytes: limits.rows.max_bytes,
+                session: 0,
             };
             let never = CancellationToken::new();
             let cancel = cancel.unwrap_or(&never);
@@ -512,7 +525,9 @@ pub(crate) async fn execute(
     });
     // Lo aislado no toca la sesion de la consola.
     let change = match run {
-        Run::Console { .. } => follow_console(window, state, &connector, dialect, sql).await,
+        Run::Console { console, .. } => {
+            follow_console(window, state, &connector, dialect, sql, &console).await
+        }
         Run::Isolated { .. } => ConsoleChange::default(),
     };
     ExecuteQueryResponse::Completed {
@@ -526,6 +541,7 @@ pub(crate) async fn execute(
 /// Donde corre, una vez decidido que puede.
 enum Run<'a> {
     Console {
+        console: String,
         execution_id: Option<String>,
     },
     Isolated {
@@ -579,7 +595,7 @@ pub(crate) async fn isolated(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::agent_query::tests::connect;
+    use crate::services::agent_query::tests::{Ran, add, connect};
 
     /// La forma que lee el frontend (queryExecution.ts): no cambia al mover
     /// los comandos de sitio.
@@ -688,6 +704,7 @@ mod tests {
 
     fn manual(connection: Option<u64>, confirmed: Option<DestructiveStatement>) -> Origin<'static> {
         Origin::Manual {
+            console: "c1".into(),
             connection,
             confirmed,
             execution_id: None,
@@ -744,6 +761,36 @@ mod tests {
         assert_eq!(ran.lock().unwrap().len(), 1);
     }
 
+    /// Dos conexiones abiertas en la misma ventana: cada sentencia llega solo a
+    /// la suya, y cerrar una no toca la otra.
+    #[tokio::test]
+    async fn each_statement_reaches_only_its_own_connection() {
+        const DELETE: &str = "DELETE FROM customers WHERE id = 1";
+        let state = AppState::default();
+        let development = connect(&state, 1);
+        let production = add(&state, 2, "p2");
+        for (connection, sql) in [(1, "SELECT 'a'"), (2, "SELECT 'b'"), (1, DELETE)] {
+            let response = execute(&state, "main", sql, None, manual(Some(connection), None)).await;
+            assert_eq!(refused(&response), None, "{sql}");
+        }
+        let sql = |ran: &Ran| {
+            ran.lock()
+                .unwrap()
+                .iter()
+                .map(|(sql, _)| sql.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(sql(&development), ["SELECT 'a' LIMIT 501", DELETE]);
+        assert_eq!(sql(&production), ["SELECT 'b' LIMIT 501"]);
+
+        state.connections.lock().unwrap().close("main", 2);
+        let response = execute(&state, "main", "SELECT 2", None, manual(Some(2), None)).await;
+        assert_eq!(refused(&response), Some("query.connectionChanged"));
+        let response = execute(&state, "main", "SELECT 1", None, manual(Some(1), None)).await;
+        assert_eq!(refused(&response), None);
+        assert_eq!(sql(&production), ["SELECT 'b' LIMIT 501"]);
+    }
+
     /// Cancelar llega al servidor donde corre, aunque la ventana ya este en
     /// otro, y solo desde su ventana.
     #[tokio::test]
@@ -757,7 +804,7 @@ mod tests {
         };
         let connector_now = || {
             let connections = state.connections.lock().unwrap();
-            Arc::clone(&connections["main"].connector)
+            Arc::clone(&connections.agent("main").unwrap().connector)
         };
         let started_on = connector_now();
         let run = execute(&state, "main", "SELECT 'lenta'", None, origin);

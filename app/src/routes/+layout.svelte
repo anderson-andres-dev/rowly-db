@@ -23,16 +23,22 @@
   import "$lib/styles/scrollbars.css";
   import { installScrollbars } from "$lib/scrollbars";
   import {
-    activeEngine,
+    activeProfile,
+    addConnection,
     connection,
     connectToProfile,
-    databaseExplorer,
-    explorerLoading,
+    disconnect,
+    engineOf,
+    openConnection,
     pendingEdit,
+    removeConnection,
     reset,
     setVisibleSchemas,
+    spaceConnections,
     switchDatabase,
+    targetProfileId,
   } from "$lib/stores/connection";
+  import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
   import {
@@ -68,18 +74,17 @@
   import { ICON_STROKE } from "$lib/iconStroke";
   import RowlyMark from "$lib/components/RowlyMark.svelte";
   import AppMenu from "$lib/components/AppMenu.svelte";
-  import { openNewWindow } from "$lib/connectionWindow";
+  import { openConnectionWindow, openNewWindow } from "$lib/connectionWindow";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, updateQueryConsoleSql } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql } from "$lib/stores/queryConsoles";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
   import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
   import { notifyError } from "$lib/stores/notifications";
-  import ConnectionSwitcher from "$lib/components/ConnectionSwitcher.svelte";
 
   let cleanupThemeEffects: (() => void) | undefined;
   let cleanupLocaleEffects: (() => void) | undefined;
@@ -116,10 +121,15 @@
   let dragWidth = $state<number | null>(null);
   const liveSidebarWidth = $derived(dragWidth ?? $sidebarWidth);
   const toggleSidebarKeys = $derived($shortcuts.find((shortcut) => shortcut.id === "toggle-sidebar")?.keys ?? "");
-  const activeProfile = $derived($connectionProfiles.find((profile) => profile.id === $connection.profileId));
-  // Misma convencion "schema@host" que dataSourceLabel en Workspace.svelte.
-  const connectionLabel = $derived(
-    activeProfile ? `${$databaseExplorer?.database || activeProfile.database || activeProfile.name}@${activeProfile.host}` : "",
+  // Las raices del explorador, en el orden en que entraron al espacio.
+  const roots = $derived(
+    $spaceConnections.flatMap(({ profileId, explorer, connecting, loading }) => {
+      const profile = $connectionProfiles.find((candidate) => candidate.id === profileId);
+      return profile ? [{ profile, explorer, connecting, loading }] : [];
+    }),
+  );
+  const otherProfiles = $derived(
+    $connectionProfiles.filter((profile) => !$spaceConnections.some((item) => item.profileId === profile.id)),
   );
   let { children }: { children: Snippet } = $props();
 
@@ -226,32 +236,47 @@
     return () => void unlisten.then((stop) => stop());
   });
 
-  // "Recargar tablas" es, en la practica, volver a conectar al mismo
-  // perfil activo: connect reemplaza la conexion de la ventana y vuelve a
-  // introspectar, que es exactamente lo que un refresh necesita.
+  const shownProfileId = $derived($targetProfileId ?? profileId);
+  const profileOf = (id: string) => $connectionProfiles.find((candidate) => candidate.id === id);
+
+  async function connectProfile(id: string, database?: string) {
+    const profile = profileOf(id);
+    if (!profile) return;
+    const result = database === undefined ? await connectToProfile(profile) : await switchDatabase(profile, database);
+    if (!result.ok) pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
+  }
+
+  // "Recargar tablas" es, en la practica, volver a conectar al mismo perfil:
+  // connect reemplaza su conexion y vuelve a introspectar.
   async function handleRefreshTables() {
-    const profile = activeProfile;
-    if (!profile || refreshingTables) return;
-
+    if (refreshingTables) return;
     refreshingTables = true;
-    const result = await connectToProfile(profile);
+    await connectProfile(shownProfileId);
     refreshingTables = false;
-
-    if (!result.ok) {
-      pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
-    }
   }
 
   // Otra base en el explorador (#105), para un perfil sin base fija.
-  async function handleDatabaseChange(database: string) {
-    const profile = activeProfile;
-    if (!profile || refreshingTables) return;
+  async function handleDatabaseChange(id: string, database: string) {
+    if (refreshingTables) return;
     refreshingTables = true;
-    const result = await switchDatabase(profile, database);
+    await connectProfile(id, database);
     refreshingTables = false;
-    if (!result.ok) {
-      pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
-    }
+  }
+
+  function addToSpace(id: string) {
+    addConnection(id);
+    void connectProfile(id);
+  }
+
+  // Desconectar o quitar avisa antes de revertir una transaccion abierta.
+  let leaving = $state<{ id: string; name: string; remove: boolean; rollback: boolean } | null>(null);
+
+  async function askLeave(id: string, remove: boolean) {
+    const consoles = $queryConsoles.consoles.filter((item) => item.profileId === profileId && targetOf(item) === id);
+    const open = await Promise.all(consoles.map((item) => consoleInTransaction(item.id)));
+    const rollback = open.includes(true);
+    if (!rollback && !(remove && consoles.length > 0)) return remove ? removeConnection(id) : disconnect(id);
+    leaving = { id, name: profileOf(id)?.name ?? "", remove, rollback };
   }
 
   // Buscar con el sidebar como zona activa (foco o ultimo clic, nunca el
@@ -288,9 +313,10 @@
     return true;
   }
 
-  function queryTable(schema: string, name: string) {
-    const quote = (text: string) => $activeEngine?.identifier(text) ?? text;
-    updateQueryConsoleSql(createQueryConsole(profileId), `SELECT *\nFROM ${quote(schema)}.${quote(name)};`);
+  function queryTable(target: string, schema: string, name: string) {
+    const engine = engineOf(openConnection(target)?.explorer ?? null);
+    const quote = (text: string) => engine?.identifier(text) ?? text;
+    updateQueryConsoleSql(createQueryConsole(profileId, target), `SELECT *\nFROM ${quote(schema)}.${quote(name)};`);
   }
 
   function toggleSidebar(): boolean {
@@ -376,7 +402,7 @@
 
   // El selector se abre como con un clic; elegir sigue siendo del usuario.
   function openPicker(kind: "schemas" | "databases"): boolean {
-    const button = sidebar?.querySelector<HTMLButtonElement>(`[data-picker="${kind}"]`);
+    const button = sidebar?.querySelector<HTMLButtonElement>(`[data-profile="${shownProfileId}"] [data-picker="${kind}"]`);
     if (!button) return false;
     button.focus({ preventScroll: true });
     if (button.getAttribute("aria-expanded") !== "true") button.click();
@@ -419,7 +445,7 @@
     };
     cleanupShellControls = registerShellControls({
       refreshExplorer: () => {
-        if (!activeProfile || refreshingTables) return false;
+        if (!$activeProfile || refreshingTables) return false;
         void handleRefreshTables();
         return true;
       },
@@ -452,9 +478,9 @@
 <div
   class="shell"
   class:with-sidebar={$connection.connected}
-  class:tinted={$connection.connected ? !!activeProfile?.color : true}
+  class:tinted={$connection.connected ? !!$activeProfile?.color : true}
   class:resizing-sidebar={dragWidth !== null}
-  style:--identity={$connection.connected ? activeProfile?.color : "var(--accent)"}
+  style:--identity={$connection.connected ? $activeProfile?.color : "var(--accent)"}
 >
   <!-- El color de la conexion activa tiñe la barra con un degradado que
        nace a la izquierda y se desvanece, como la fila de la vista de lista
@@ -498,11 +524,6 @@
         >
           <ArrowLeft size={16} aria-hidden="true" />
         </button>
-        <ConnectionSwitcher
-          profiles={$connectionProfiles}
-          activeProfileId={$connection.profileId}
-          disabled={$connection.connecting}
-        />
       </div>
     {/if}
     <div class="drag-region" data-tauri-drag-region></div>
@@ -583,21 +604,34 @@
       >
         <div class="schema-pane" use:focusZoneAction={{ zone: "explorer", focusDefault: focusFirstTable }}>
         <SchemaTree
-          explorer={$databaseExplorer}
-          {connectionLabel}
-          {profileId}
+          {roots}
+          home={profileId}
+          target={shownProfileId}
+          others={otherProfiles}
           refreshing={refreshingTables}
-          loadingSchemas={$explorerLoading}
           hideShortcut={toggleSidebarKeys}
           onrefresh={handleRefreshTables}
           onhide={() => ($sidebarCollapsed = true)}
           onopenfile={() => void openSqlFileWithDialog(profileId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
-          onopentable={(schema, name) => openTableConsole(profileId, schema, name)}
+          onopentable={(target, schema, name) => openTableConsole(profileId, schema, name, target)}
           onquerytable={queryTable}
           onask={(about) => agentQuestion.set(about)}
-          onschemaschange={(schemas) => void setVisibleSchemas(schemas).catch(() => {})}
-          ondatabasechange={activeProfile && !activeProfile.database.trim() ? handleDatabaseChange : undefined}
+          onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
+          ondatabasechange={handleDatabaseChange}
+          onconnect={(id) => void connectProfile(id)}
+          ondisconnect={(id) => void askLeave(id, false)}
+          onremove={(id) => void askLeave(id, true)}
+          onedit={(id) => {
+            const profile = profileOf(id);
+            if (profile) pendingEdit.set({ profile, error: null, intent: "edit" });
+          }}
+          onopenwindow={(id) => {
+            const profile = profileOf(id);
+            if (profile) void openConnectionWindow(profile).catch(notifyError);
+          }}
+          onadd={addToSpace}
+          onnew={() => void runCommand("new-connection", null)}
         />
         <SavedReports {profileId} />
         </div>
@@ -660,6 +694,25 @@
   {/if}
   {#if $settingsPanel.open}
     <SettingsPanel />
+  {/if}
+  {#if leaving}
+    {@const prompt = leaving}
+    <ConfirmDialog
+      tone="warning"
+      title={prompt.rollback && !prompt.remove
+        ? $t("connections.disconnect.title", { name: prompt.name })
+        : $t("connections.remove.title", { name: prompt.name })}
+      message={prompt.rollback ? $t("connections.disconnect.message") : $t("connections.remove.message")}
+      confirmLabel={prompt.rollback ? $t("connections.disconnect.confirm") : $t("connections.remove.confirm")}
+      onconfirm={() => {
+        // Se lee antes de cerrar: prompt sigue a leaving y quedaria en null.
+        const { id, remove } = prompt;
+        leaving = null;
+        if (remove) removeConnection(id);
+        else disconnect(id);
+      }}
+      oncancel={() => (leaving = null)}
+    />
   {/if}
   {#if $exitRequest}
     <ConfirmDialog

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { get } from "svelte/store";
   import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
   import { engineFor } from "$lib/engines";
@@ -285,6 +286,9 @@
     attempted = true;
     persistenceError = null;
     testPopoverOpen = false;
+    // Con un espacio abierto, el formulario lo cierra el mismo: no cambia la
+    // pantalla que lo haria.
+    const adding = get(connection).connected;
     const tableCount = await connect(driverDefinition.id, config, environment === "production", profileId);
     if (tableCount === null) return;
 
@@ -307,6 +311,7 @@
         caCertificatePath: config.caCertificatePath,
       });
       completeConnection(tableCount, profileId);
+      if (adding) onclose();
     } catch (error) {
       persistenceError = String(error);
     } finally {

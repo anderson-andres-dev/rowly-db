@@ -12,7 +12,7 @@ import { shellControls } from "$lib/shellControls";
 import { openSettings } from "$lib/stores/settingsPanel";
 import { checkForUpdates } from "$lib/stores/updates";
 import { backendText } from "$lib/backend";
-import { activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { homeExplorer, homeProfile } from "$lib/stores/connection";
 import { notifyError } from "$lib/stores/notifications";
 import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
 import {
@@ -24,6 +24,7 @@ import {
   isSqlConsole,
   openTableConsole,
   queryConsoles,
+  targetOf,
   updateQueryConsoleSql,
 } from "$lib/stores/queryConsoles";
 import type { QueryExecutionResult } from "$lib/types";
@@ -48,10 +49,14 @@ export function createAgentWorkspace(options: {
   pendingChanges: (key: string) => number;
   prompts: AgentPrompts;
   data?: AgentWorkspace["data"];
+  // La pestaña o el resultado son de la conexion de la ventana.
+  visible?: (key: string) => boolean;
   view?: ViewPort;
 }): AgentWorkspace {
   const { profileId } = options;
-  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId());
+  // Solo las de la conexion de la ventana: las que apuntan a otra no existen
+  // para el agente.
+  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId() && targetOf(item) === profileId());
   const activeTab = () => get(queryConsoles).activeByProfile[profileId()] ?? null;
   // La pestaña de resultado que el agente viene usando.
   let resultTab: string | null = null;
@@ -60,7 +65,7 @@ export function createAgentWorkspace(options: {
   function resultConsole(): string {
     const consoles = tabs().filter(isSqlConsole);
     const active = activeTab();
-    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId());
+    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId(), profileId());
   }
 
   // Una sola que se va reemplazando, sin tocar las del usuario. Otra si fijo
@@ -123,15 +128,15 @@ export function createAgentWorkspace(options: {
 
   return {
     app,
-    explorer: () => get(databaseExplorer),
-    profile: () => get(activeProfile),
+    explorer: () => get(homeExplorer),
+    profile: () => get(homeProfile),
     tabs,
     activeTab,
     title: (tab) => consoleDisplayTitle(tab.title),
     sql: (id) => currentQueryConsole(id)?.sql ?? "",
     openTable: (schema, table) => openTableConsole(profileId(), schema, table),
     createConsole(sql) {
-      const id = createQueryConsole(profileId());
+      const id = createQueryConsole(profileId(), profileId());
       if (sql) updateQueryConsoleSql(id, sql);
       return id;
     },
@@ -155,6 +160,7 @@ export function createAgentWorkspace(options: {
     shareRows: options.prompts.shareRows,
     surfaces,
     data: options.data,
+    visible: options.visible,
     loadCharts: () => import("$lib/report/chart"),
   };
 }

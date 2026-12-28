@@ -1,5 +1,5 @@
-import { derived, get, writable } from "svelte/store";
-import { engineForContext } from "$lib/engines";
+import { derived, get, writable, type Readable } from "svelte/store";
+import { engineForContext, type SqlProfile } from "$lib/engines";
 import { backendText, invoke } from "$lib/backend";
 import { browser } from "$app/environment";
 import type {
@@ -20,13 +20,19 @@ import { forgetProfileConsoles } from "./queryConsoles";
 import { closeSqlFolder } from "./sqlFolders";
 import { forgetPinnedTables } from "./pinnedTables";
 
+// La ventana trabaja con varias conexiones a la vez. Cada una es una raiz del
+// explorador (`spaceConnections`) y el destino de algunas consolas; lo que
+// muestran el editor y los menus es la de la consola a la vista
+// (`targetProfileId`). El agente y los reportes usan siempre la primera, con
+// la que se abrio la ventana (`homeExplorer`).
+
 export interface ConnectionState {
-  // true = el ultimo connect() cargo un catalogo con exito. El backend
-  // mantiene vivo ese pool (ActiveConnection en src-tauri/src/state.rs) para
-  // execute_query y el explorador hasta el proximo connect().
+  // true = hay un espacio de trabajo abierto en la ventana.
   connected: boolean;
+  // El intento de conexion del formulario, con su error.
   connecting: boolean;
   tableCount: number | null;
+  // El perfil con el que se abrio la ventana.
   profileId: string | null;
   error: ConnectionFailure | null;
 }
@@ -41,41 +47,142 @@ const initialState: ConnectionState = {
 
 export const connection = writable<ConnectionState>(initialState);
 
-// Perfil de la conexion activa de esta ventana (null sin conexion).
-export const activeProfile = derived(
-  [connection, connectionProfiles],
-  ([$connection, $profiles]) =>
-    ($connection.connected && $profiles.find((profile) => profile.id === $connection.profileId)) || null,
+export interface OpenConnection {
+  profileId: string;
+  // null = sin conectar. El backend mantiene vivo el pool mientras no.
+  explorer: DatabaseExplorer | null;
+  // Las tablas de su catalogo, para completar en el editor.
+  tables: CatalogTable[];
+  connecting: boolean;
+  // true mientras set_visible_schemas introspecta schemas recien elegidos.
+  loading: boolean;
+  // El contexto de las consolas cuya sesion cambio de modo (SET sql_mode).
+  sessions: Record<string, ConnectionEngineContext>;
+}
+
+export const spaceConnections = writable<OpenConnection[]>([]);
+
+// La conexion de la consola a la vista; null = la de la ventana.
+export const targetProfileId = writable<string | null>(null);
+
+const NO_TABLES: CatalogTable[] = [];
+
+function closed(profileId: string): OpenConnection {
+  return { profileId, explorer: null, tables: [], connecting: false, loading: false, sessions: {} };
+}
+
+export function openConnection(profileId: string): OpenConnection | undefined {
+  return get(spaceConnections).find((item) => item.profileId === profileId);
+}
+
+function patch(profileId: string, change: (item: OpenConnection) => Partial<OpenConnection>): void {
+  spaceConnections.update((items) =>
+    items.map((item) => (item.profileId === profileId ? { ...item, ...change(item) } : item)),
+  );
+}
+
+// Una raiz sin conectar (al añadirla, o al abrirla desde una consola).
+export function addConnection(profileId: string): void {
+  if (!openConnection(profileId)) spaceConnections.update((items) => [...items, closed(profileId)]);
+}
+
+export function connectionIdOf(profileId: string): number | null {
+  return openConnection(profileId)?.explorer?.context.connection ?? null;
+}
+
+// El perfil de una conexion abierta: la de un resultado sigue siendo alcanzable
+// mientras siga abierta.
+export function profileOfConnection(items: OpenConnection[], id: number | null): string | null {
+  if (id === null) return null;
+  return items.find((item) => item.explorer?.context.connection === id)?.profileId ?? null;
+}
+
+// El explorador tal como lo ve una consola: con el modo de su sesion. El mismo
+// par devuelve el mismo objeto, para no rehacer el autocompletado sin motivo.
+const sessionViews = new WeakMap<DatabaseExplorer, WeakMap<ConnectionEngineContext, DatabaseExplorer>>();
+
+export function explorerFor(item: OpenConnection | undefined, consoleId?: string | null): DatabaseExplorer | null {
+  const explorer = item?.explorer ?? null;
+  const context = consoleId ? item?.sessions[consoleId] : undefined;
+  if (!explorer || !context) return explorer;
+  let views = sessionViews.get(explorer);
+  if (!views) sessionViews.set(explorer, (views = new WeakMap()));
+  let view = views.get(context);
+  if (!view) views.set(context, (view = { ...explorer, context }));
+  return view;
+}
+
+const engines = new WeakMap<ConnectionEngineContext, SqlProfile>();
+
+// El perfil del motor con su modo de sesion (lib/engines, engineForContext).
+export function engineOf(explorer: DatabaseExplorer | null): SqlProfile | null {
+  if (!explorer) return null;
+  let engine = engines.get(explorer.context);
+  if (!engine) engines.set(explorer.context, (engine = engineForContext(explorer.context)));
+  return engine;
+}
+
+// Solo avisa cuando el valor es otro: cambiar el estado de otra conexion no
+// rehace el autocompletado de esta.
+function distinct<T>(source: Readable<T>): Readable<T> {
+  let last: T;
+  return derived(source, (value, set) => {
+    if (value === last) return;
+    last = value;
+    set(value);
+  }, undefined as T);
+}
+
+const target = derived([spaceConnections, targetProfileId, connection], ([$items, $target, $connection]) =>
+  $items.find((item) => item.profileId === ($target ?? $connection.profileId)),
+);
+const home = derived([spaceConnections, connection], ([$items, $connection]) =>
+  $items.find((item) => item.profileId === $connection.profileId),
 );
 
+function profileOf(source: Readable<OpenConnection | undefined>): Readable<ConnectionProfile | null> {
+  return distinct(
+    derived([source, connection, connectionProfiles], ([$item, $connection, $profiles]) =>
+      ($connection.connected && $profiles.find((profile) => profile.id === ($item?.profileId ?? $connection.profileId))) || null,
+    ),
+  );
+}
 
-// La conexion activa es de produccion: el backend ya pide confirmar cada
-// escritura; la interfaz lo hace visible y confirma tambien los cambios del
-// grid antes de aplicarlos.
+// --- La conexion de la consola a la vista ----------------------------------
+export const activeProfile = profileOf(target);
+// Produccion: el backend ya pide confirmar cada escritura; la interfaz lo hace
+// visible y confirma tambien los cambios del grid antes de aplicarlos.
 export const isProduction = derived(activeProfile, ($profile) => $profile?.environment === "production");
-
-// Tablas del catalogo cargado por el ultimo connect() exitoso. Se usa tanto
-// para el arbol de tablas del sidebar (SchemaTree.svelte) como para el
-// autocompletado del editor (SqlEditor.svelte via editor/completionSource.ts) - no hay
-// comando de Tauri aparte para sugerencias, el catalogo ya viaja completo.
-export const catalogTables = writable<CatalogTable[]>([]);
-
-// Todo lo que muestra el arbol del sidebar (SchemaTree.svelte): schemas
-// visibles con sus tablas, vistas, rutinas, etc. null = sin conexion.
-export const databaseExplorer = writable<DatabaseExplorer | null>(null);
-// La conexion de esta ventana: con ella se pide todo lo nuevo. Lo que ya tiene
-// un resultado lleva la que lo dio (QueryExecutionState.connection).
-export const connectionId = derived(databaseExplorer, ($explorer) => $explorer?.context.connection ?? null);
-// El perfil del motor de la conexion activa, con su modo de sesion
-// (lib/engines, engineForContext): lo que dice el backend al conectar. null
-// sin conexion.
-export const activeEngine = derived([connection, databaseExplorer], ([$connection, $explorer]) =>
-  $connection.connected && $explorer ? engineForContext($explorer.context) : null,
+export const databaseExplorer = distinct(derived(target, ($item) => $item?.explorer ?? null));
+// Tablas del catalogo: el autocompletado y el arbol usan el mismo.
+export const catalogTables = distinct(derived(target, ($item) => $item?.tables ?? NO_TABLES));
+export const explorerLoading = distinct(derived(target, ($item) => $item?.loading ?? false));
+// Con ella se pide todo lo nuevo. Lo que ya tiene un resultado lleva la que lo
+// dio (QueryExecutionState.connection).
+export const connectionId = distinct(derived(databaseExplorer, ($explorer) => $explorer?.context.connection ?? null));
+export const activeEngine = distinct(
+  derived([connection, databaseExplorer], ([$connection, $explorer]) =>
+    $connection.connected ? engineOf($explorer) : null,
+  ),
 );
 
-// true mientras set_visible_schemas introspecta schemas recien elegidos.
-export const explorerLoading = writable(false);
-let connectionGeneration = 0;
+// --- La del agente y los reportes ------------------------------------------
+export const homeProfile = profileOf(home);
+export const homeExplorer = distinct(derived(home, ($item) => $item?.explorer ?? null));
+export const homeTables = distinct(derived(home, ($item) => $item?.tables ?? NO_TABLES));
+export const homeConnectionId = distinct(derived(homeExplorer, ($explorer) => $explorer?.context.connection ?? null));
+export const homeEngine = distinct(derived(homeExplorer, ($explorer) => engineOf($explorer)));
+
+// Una por perfil: un intento nuevo, o cerrarla, deja sin efecto lo anterior.
+const attempts = new Map<string, number>();
+
+function nextAttempt(profileId: string): number {
+  const next = (attempts.get(profileId) ?? 0) + 1;
+  attempts.set(profileId, next);
+  return next;
+}
+
+const isCurrent = (profileId: string, attempt: number) => (attempts.get(profileId) ?? 0) === attempt;
 
 // Schemas extra elegidos en el selector, por perfil, para volver a
 // mostrarlos al reconectar. El schema por defecto no se guarda: el backend
@@ -153,66 +260,73 @@ function withTranslatedWarnings(explorer: DatabaseExplorer): DatabaseExplorer {
   };
 }
 
-// Una sentencia de la consola cambio el modo de la sesion (SET sql_mode): el
-// backend manda el contexto con otra generacion. Si mientras tanto se
-// reconecto, el de la conexion nueva es mas reciente y se queda.
-export function applySessionContext(context: ConnectionEngineContext): void {
-  databaseExplorer.update((explorer) =>
-    explorer && explorer.context.connection === context.connection && explorer.context.generation < context.generation
-      ? { ...explorer, context }
-      : explorer,
+// Una sentencia de `consoleId` cambio el modo de su sesion (SET sql_mode): el
+// backend manda el contexto con otra generacion. Vale solo para esa consola, y
+// una respuesta atrasada no pisa una mas nueva.
+export function applySessionContext(consoleId: string, context: ConnectionEngineContext): void {
+  spaceConnections.update((items) =>
+    items.map((item) => {
+      if (item.explorer?.context.connection !== context.connection) return item;
+      const known = item.sessions[consoleId] ?? item.explorer.context;
+      return known.generation < context.generation
+        ? { ...item, sessions: { ...item.sessions, [consoleId]: context } }
+        : item;
+    }),
   );
+}
+
+// La consola solto su sesion (se cerro o cambio de conexion): su modo ya no vale.
+export function forgetSessionContext(consoleId: string): void {
+  spaceConnections.update((items) =>
+    items.map((item) => {
+      if (!item.sessions[consoleId]) return item;
+      const { [consoleId]: _gone, ...sessions } = item.sessions;
+      return { ...item, sessions };
+    }),
+  );
+}
+
+async function reload(profileId: string, names: string[], refresh: boolean): Promise<DatabaseExplorer | null> {
+  const connectionOf = connectionIdOf(profileId);
+  if (connectionOf === null) return null;
+  const attempt = attempts.get(profileId) ?? 0;
+  patch(profileId, () => ({ loading: true }));
+  try {
+    const explorer = withTranslatedWarnings(
+      await invoke<DatabaseExplorer>("set_visible_schemas", { connection: connectionOf, names, refresh }),
+    );
+    if (!isCurrent(profileId, attempt)) return null;
+    const tables = await invoke<CatalogTable[]>("list_tables", { connection: connectionOf });
+    if (!isCurrent(profileId, attempt)) return null;
+    patch(profileId, () => ({ explorer, tables }));
+    return explorer;
+  } finally {
+    if (isCurrent(profileId, attempt)) patch(profileId, () => ({ loading: false }));
+  }
+}
+
+function shownProfileId(): string | null {
+  return get(targetProfileId) ?? get(connection).profileId;
 }
 
 // Pide al backend que muestre exactamente `schemas` (mas el por defecto) y
 // refresca el arbol y el autocompletado, que tambien ve los schemas nuevos.
-export async function setVisibleSchemas(schemas: string[]): Promise<void> {
-  const profileId = get(connection).profileId;
-  const generation = connectionGeneration;
-  const connectionOf = get(connectionId);
-  explorerLoading.set(true);
-  try {
-    const explorer = withTranslatedWarnings(
-      await invoke<DatabaseExplorer>("set_visible_schemas", { connection: connectionOf, names: schemas, refresh: false }),
-    );
-    if (generation !== connectionGeneration) return;
-    const tables = await invoke<CatalogTable[]>("list_tables", { connection: connectionOf });
-    if (generation !== connectionGeneration || profileId !== get(connection).profileId) return;
-    databaseExplorer.set(explorer);
-    catalogTables.set(tables);
-    if (profileId) {
-      saveVisibleSchemas(
-        visibleSchemasKey(profileId),
-        explorer.schemas.map((objects) => objects.schema).filter((name) => name !== explorer.defaultSchema),
-      );
-    }
-  } finally {
-    explorerLoading.set(false);
-  }
+export async function setVisibleSchemas(schemas: string[], profileId = shownProfileId()): Promise<void> {
+  if (!profileId) return;
+  const explorer = await reload(profileId, schemas, false);
+  if (!explorer) return;
+  saveVisibleSchemas(
+    visibleSchemasKey(profileId),
+    explorer.schemas.map((objects) => objects.schema).filter((name) => name !== explorer.defaultSchema),
+  );
 }
 
 // Despues de un DDL, vuelve a introspectar los schemas visibles sobre el
-// mismo pool. Actualiza juntas las dos fuentes que usa el editor.
-export async function refreshCatalog(): Promise<void> {
-  const current = get(databaseExplorer);
-  if (!current) return;
-  const generation = connectionGeneration;
-  const profileId = get(connection).profileId;
-  const names = current.schemas.map((objects) => objects.schema);
-  explorerLoading.set(true);
-  try {
-    const { connection: connectionOf } = current.context;
-    const explorer = withTranslatedWarnings(
-      await invoke<DatabaseExplorer>("set_visible_schemas", { connection: connectionOf, names, refresh: true }),
-    );
-    if (generation !== connectionGeneration) return;
-    const tables = await invoke<CatalogTable[]>("list_tables", { connection: connectionOf });
-    if (generation !== connectionGeneration || profileId !== get(connection).profileId) return;
-    databaseExplorer.set(explorer);
-    catalogTables.set(tables);
-  } finally {
-    if (generation === connectionGeneration) explorerLoading.set(false);
-  }
+// mismo pool.
+export async function refreshCatalog(profileId = shownProfileId()): Promise<void> {
+  if (!profileId) return;
+  const current = openConnection(profileId)?.explorer;
+  if (current) await reload(profileId, current.schemas.map((objects) => objects.schema), true);
 }
 
 export interface ConnectionConfig {
@@ -225,29 +339,44 @@ export interface ConnectionConfig {
   caCertificatePath?: string;
 }
 
-// `kind`: el motor tal cual (el backend decide que driver le habla).
+// `kind`: el motor tal cual (el backend decide que driver le habla). Con un
+// espacio abierto se suma a sus conexiones; sin el, la ventana empieza de cero.
 export async function connect(
   kind: ConnectionDriver,
   config: ConnectionConfig,
   production = false,
   profileId: string | null = null,
 ): Promise<number | null> {
-  connectionGeneration += 1;
-  explorerLoading.set(false);
+  const key = profileId ?? "default";
+  const attempt = nextAttempt(key);
   connection.update((state) => ({ ...state, connecting: true, error: null }));
+  patch(key, () => ({ connecting: true, loading: false }));
 
   try {
-    const tableCount = await invoke<number>("connect", { kind, config, production, profileId });
-    const explorer = await invoke<DatabaseExplorer | null>("database_explorer");
-    catalogTables.set(await invoke<CatalogTable[]>("list_tables", { connection: explorer?.context.connection ?? null }));
-    databaseExplorer.set(explorer && withTranslatedWarnings(explorer));
-    return tableCount;
+    const opened = await invoke<{ connection: number; tableCount: number }>("connect", {
+      kind,
+      config,
+      production,
+      profileId,
+      fresh: !get(connection).connected,
+    });
+    const explorer = await invoke<DatabaseExplorer | null>("database_explorer", { connection: opened.connection });
+    const tables = await invoke<CatalogTable[]>("list_tables", { connection: opened.connection });
+    if (!isCurrent(key, attempt)) return null;
+    const next: OpenConnection = {
+      ...closed(key),
+      explorer: explorer && withTranslatedWarnings(explorer),
+      tables,
+    };
+    spaceConnections.update((items) =>
+      items.some((item) => item.profileId === key)
+        ? items.map((item) => (item.profileId === key ? next : item))
+        : [...items, next],
+    );
+    return opened.tableCount;
   } catch (e) {
-    connection.update((state) => ({
-      ...state,
-      connected: false,
-      error: toConnectionFailure(e),
-    }));
+    connection.update((state) => ({ ...state, error: toConnectionFailure(e) }));
+    patch(key, () => ({ connecting: false }));
     return null;
   } finally {
     connection.update((state) => ({ ...state, connecting: false }));
@@ -255,13 +384,11 @@ export async function connect(
 }
 
 export function completeConnection(tableCount: number, profileId: string): void {
-  connection.update((state) => ({
-    ...state,
-    connected: true,
-    tableCount,
-    profileId,
-    error: null,
-  }));
+  if (!get(connection).connected) {
+    spaceConnections.update((items) => items.filter((item) => item.profileId === profileId));
+    targetProfileId.set(null);
+    connection.update((state) => ({ ...state, connected: true, tableCount, profileId, error: null }));
+  }
   saveLastProfileId(profileId);
 }
 
@@ -294,10 +421,23 @@ type ConnectResult =
   | { ok: false; reason: "no-password" }
   | { ok: false; reason: "connect-failed"; error: ConnectionFailure };
 
+// Dos pedidos a la misma vez (desplegar la raiz y ejecutar en ella) comparten
+// el intento.
+const connecting = new Map<string, Promise<ConnectResult>>();
+
 // Orquesta el flujo completo de conectar a un perfil guardado (carga de
-// contrasena + connect() + completeConnection()) para que la tarjeta de la
-// landing y el selector del topbar compartan exactamente la misma logica.
-export async function connectToProfile(profile: ConnectionProfile): Promise<ConnectResult> {
+// contrasena + connect() + completeConnection()) para la pantalla de
+// conexiones, el explorador y las consolas.
+export function connectToProfile(profile: ConnectionProfile): Promise<ConnectResult> {
+  let attempt = connecting.get(profile.id);
+  if (!attempt) {
+    attempt = openProfile(profile).finally(() => connecting.delete(profile.id));
+    connecting.set(profile.id, attempt);
+  }
+  return attempt;
+}
+
+async function openProfile(profile: ConnectionProfile): Promise<ConnectResult> {
   let password: string | null;
   try {
     password = await loadConnectionPassword(profile.id, profile.passwordPolicy);
@@ -326,18 +466,16 @@ export async function connectToProfile(profile: ConnectionProfile): Promise<Conn
   // el arbol ya muestra el schema por defecto mientras tanto.
   const savedSchemas = loadVisibleSchemaSelections()[visibleSchemasKey(profile.id)];
   if (Array.isArray(savedSchemas) && savedSchemas.length > 0) {
-    void setVisibleSchemas(savedSchemas).catch(() => {
+    void setVisibleSchemas(savedSchemas, profile.id).catch(() => {
       // Si fallan (p.ej. se borraron del servidor), queda el por defecto.
     });
   }
   return { ok: true };
 }
 
-// Puente para que el selector de conexiones del topbar (+layout.svelte) le
-// pida a +page.svelte que abra el modal de edicion con contexto cuando un
-// cambio de conexion falla, sin acoplar el layout al estado local de la
-// pagina.
-export const pendingEdit = writable<{ profile: ConnectionProfile; error: ConnectionFailure | null } | null>(
+// Puente para que el espacio de trabajo le pida a +page.svelte que abra el
+// modal de edicion con contexto cuando una conexion falla.
+export const pendingEdit = writable<{ profile: ConnectionProfile; error: ConnectionFailure | null; intent?: "edit" } | null>(
   null,
 );
 
@@ -350,26 +488,32 @@ export async function testConnection(
   return await invoke<TestConnectionReport>("test_connection", { kind, config });
 }
 
-// Volver a la lista de conexiones: el frontend queda sin conexion y el
-// backend suelta la suya (disconnect): su pool y su catalogo no siguen vivos
-// hasta cerrar la ventana. Una consulta que todavia corre conserva su
-// conector y termina igual. Reconectar es volver a llamar a connect().
-export function reset(): void {
-  void releaseBackendConnection(get(connectionId));
-  connectionGeneration += 1;
-  explorerLoading.set(false);
-  connection.set(initialState);
-  catalogTables.set([]);
-  databaseExplorer.set(null);
+// El backend suelta el pool y el catalogo. Una consulta que todavia corre
+// conserva su conector y termina igual. Las demas conexiones siguen.
+export function disconnect(profileId: string): void {
+  const released = connectionIdOf(profileId);
+  nextAttempt(profileId);
+  patch(profileId, () => closed(profileId));
+  if (released !== null) void releaseBackendConnection(released);
 }
 
-// Elimina un perfil y todo lo que la app guarda asociado a el. La contraseña
-// va primero: si el keyring falla, el perfil se conserva para no dejar una
-// contraseña huerfana imposible de borrar desde la interfaz. Los archivos
-// .sql de la carpeta vinculada no se tocan, solo se olvida el vinculo.
+// Quitarla del espacio: ni el perfil ni su contraseña se tocan.
+export function removeConnection(profileId: string): void {
+  disconnect(profileId);
+  spaceConnections.update((items) => items.filter((item) => item.profileId !== profileId));
+}
+
+// Volver a la lista de conexiones: se sueltan todas.
+export function reset(): void {
+  for (const item of get(spaceConnections)) disconnect(item.profileId);
+  spaceConnections.set([]);
+  targetProfileId.set(null);
+  connection.set(initialState);
+}
+
 // Si no habia conexion, disconnect no hace nada; si falla, no hay nada que
 // mostrar: la ventana ya no la usa.
-async function releaseBackendConnection(released: number | null): Promise<void> {
+async function releaseBackendConnection(released: number): Promise<void> {
   try {
     await invoke("disconnect", { connection: released });
   } catch {
@@ -377,9 +521,9 @@ async function releaseBackendConnection(released: number | null): Promise<void> 
   }
 }
 
-// La conexion del perfil activo para el cliente de una terminal conectada
-// (#107): la base en que esta el explorador (o la del perfil) y la
-// contraseña, si el perfil la guarda.
+// La conexion de un perfil para el cliente de una terminal conectada (#107):
+// la base en que esta el explorador (o la del perfil) y la contraseña, si el
+// perfil la guarda.
 export async function databaseClientTarget(profileId: string): Promise<ClientTarget> {
   const profile = get(connectionProfiles).find((candidate) => candidate.id === profileId);
   if (!profile) throw new Error(`perfil ${profileId} desconocido`);
@@ -390,11 +534,11 @@ export async function databaseClientTarget(profileId: string): Promise<ClientTar
     password = null;
   }
   return {
-    connection: get(connectionId),
+    connection: connectionIdOf(profileId),
     host: profile.host,
     port: profile.port,
     username: profile.username,
-    database: get(databaseExplorer)?.database ?? profileDatabase(profile),
+    database: openConnection(profileId)?.explorer?.database ?? profileDatabase(profile),
     password,
   };
 }

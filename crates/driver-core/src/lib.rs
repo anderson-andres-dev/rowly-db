@@ -10,7 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub use connection_error::{ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind};
-pub use console::{ConsoleConnection, ConsoleGuard, session_lost};
+pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, session_lost};
 pub use message::Message;
 pub use query_cancel::QueryCancel;
 
@@ -335,6 +335,9 @@ pub struct QueryExecutionOptions {
     /// Bytes of cell text that fit: a row that would cross it is not kept,
     /// even the first one (same `truncated: true`).
     pub max_bytes: usize,
+    /// La sesion de consola donde corre (`execute_query`). `execute_isolated`
+    /// no la usa.
+    pub session: u64,
 }
 
 impl QueryExecutionOptions {
@@ -342,7 +345,13 @@ impl QueryExecutionOptions {
         Self {
             max_rows,
             max_bytes: usize::MAX,
+            session: 0,
         }
+    }
+
+    pub const fn in_session(mut self, session: u64) -> Self {
+        self.session = session;
+        self
     }
 
     /// Whether a row of `row` bytes fits after `rows` rows of `bytes`.
@@ -542,11 +551,26 @@ pub trait DbConnector: Send + Sync {
         cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>>;
 
-    /// Rises each time the console connection (`ConsoleConnection`) opens or
-    /// closes: `execute_query`, `stream_query` and what they leave in the
-    /// session run on it. A driver without one stays at 0.
-    fn console_epoch(&self) -> u64 {
+    /// Rises each time the connection of console session `session`
+    /// (`ConsoleSessions`) opens or closes: `execute_query`, `stream_query` and
+    /// what they leave in the session run on it. A driver without one stays
+    /// at 0.
+    fn console_epoch(&self, _session: u64) -> u64 {
         0
+    }
+
+    /// Closes console session `session`; the server rolls back what it had
+    /// open. The next statement with that number starts clean.
+    fn close_console(&self, _session: u64) {}
+
+    /// Whether console session `session` is inside a transaction. Asked to
+    /// the server on that session, so it waits for what is running there. A
+    /// session never opened is not.
+    fn in_transaction<'a>(
+        &'a self,
+        _session: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, DriverError>> + Send + 'a>> {
+        Box::pin(async { Ok(false) })
     }
 
     /// Asks the server to interrupt the query `cancel` tracks, from another
@@ -571,12 +595,12 @@ pub trait DbConnector: Send + Sync {
     /// Returns the number of rows streamed. Errors (SQL, or the sink failing
     /// to write) come back as a readable message.
     ///
-    /// `isolated`: on a connection of its own and read-only, like
-    /// `execute_isolated`, instead of the console session.
+    /// `session`: the console session it runs on; `None`, on a connection of
+    /// its own and read-only, like `execute_isolated`.
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
-        isolated: bool,
+        session: Option<u64>,
         sink: &'a mut dyn RowSink,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>>;
 }

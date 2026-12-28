@@ -56,7 +56,7 @@ pub fn run() {
                     .connections
                     .lock()
                     .expect("connections mutex poisoned")
-                    .remove(window.label());
+                    .close_window(window.label());
                 state.agents.close_window(window.label());
                 // Esperar a sus shells puede tardar: fuera del hilo de
                 // la interfaz.
@@ -76,6 +76,8 @@ pub fn run() {
             commands::catalog::set_visible_schemas,
             commands::connection::connect,
             commands::connection::disconnect,
+            commands::console::close_console_session,
+            commands::console::console_in_transaction,
             commands::query::execute_query,
             commands::query::cancel_query,
             commands::query::classify_statements,

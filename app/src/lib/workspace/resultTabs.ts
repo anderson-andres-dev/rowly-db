@@ -8,6 +8,7 @@
 // "<consola>#pin<n>" (resultKey de stores/pinnedResults). "output" es la
 // Salida, que siempre existe.
 
+import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 import { get } from "svelte/store";
 import {
   addPinnedTab,
@@ -38,6 +39,8 @@ export interface ResultTab {
   hint?: string;
   // El agente trabaja en ella.
   busy?: boolean;
+  // La conexion de sus filas, solo cuando el espacio tiene varias.
+  engine?: Pick<ConnectionProfile, "driver" | "color" | "name">;
 }
 
 // La pestaña que se ve: la elegida si sigue existiendo; si no, la normal

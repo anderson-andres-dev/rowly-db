@@ -563,7 +563,8 @@
         "entry": [
           "app/src/lib/components/ConnectionForm.svelte",
           "app/src/lib/components/ConnectionLanding.svelte",
-          "app/src/lib/components/ConnectionSwitcher.svelte",
+          "app/src/lib/components/TargetSelect.svelte",
+          "app/src/lib/workspace/consoleTarget.ts",
           "app/src/lib/components/ConnectionAvatar.svelte",
           "app/src/lib/components/DriverPicker.svelte",
           "app/src/lib/components/DriverLogo.svelte",
@@ -857,6 +858,7 @@
           "app/src/lib/editor/statementIndex.ts",
           "app/src/lib/stores/executionLog.ts",
           "app/src-tauri/src/commands/query.rs",
+          "app/src-tauri/src/commands/console.rs",
           "app/src-tauri/src/services/query_execution.rs",
           "crates/driver-core/src/query_cancel.rs"
         ],

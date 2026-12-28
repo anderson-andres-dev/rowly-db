@@ -36,7 +36,7 @@
   import { scrollPastEnd } from "@codemirror/view";
   import { EditorSelection } from "@codemirror/state";
   import { editorPalette, effectiveScheme } from "$lib/theming/theme";
-  import { activeEngine, catalogTables, databaseExplorer } from "$lib/stores/connection";
+  import { engineOf } from "$lib/stores/connection";
   import {
     buildSqlSchema,
     dialectFor,
@@ -62,7 +62,7 @@
     type ExecutionPart,
   } from "$lib/editor/executionMarker";
   import { rewriteAt, statementRewrite, writeStatement as writeRewritten } from "$lib/editor/statementRewrite";
-  import type { QueryExecutionResult } from "$lib/types";
+  import type { CatalogTable, DatabaseExplorer, QueryExecutionResult } from "$lib/types";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { writeClipboard as copyToClipboard } from "$lib/clipboard";
@@ -80,6 +80,8 @@
     result = null,
     onopentabledefinition,
     onreset,
+    explorer = null,
+    tables: catalog = [],
   }: {
     value?: string;
     onchange?: (sql: string) => void;
@@ -90,6 +92,9 @@
     // Volver a la sentencia que habia antes de filtrar u ordenar: `base` es la
     // consulta de la cuadricula.
     onreset?: (base: string, original: string) => void;
+    // La conexion de ESTA consola: su catalogo, motor y modo de sesion.
+    explorer?: DatabaseExplorer | null;
+    tables?: CatalogTable[];
   } = $props();
 
   let container: HTMLDivElement;
@@ -264,7 +269,7 @@
   // La version del servidor y su estado, como los dio el backend al conectar
   // (ConnectionEngineContext). Sin soporte del fabricante: una etiqueta junto
   // a la version, sin mas.
-  const serverContext = $derived($databaseExplorer?.context ?? null);
+  const serverContext = $derived(explorer?.context ?? null);
   // Lo que ocupa una barra encima del contenido (scrollbars.css).
   const SCROLLBAR = 10;
   let scrollbarWidth = $state(0);
@@ -551,32 +556,32 @@
   // Reconfigura schema/dialecto/FK cuando cambia el catalogo o la conexion
   // activa (ver arriba para el resto de la reconfiguracion, atada al texto).
   $effect(() => {
-    const tables = $catalogTables;
+    const tables = catalog;
     // El schema de la conexion (search_path en Postgres, la base elegida en
     // MySQL): sus tablas van sin prefijo.
-    const defaultSchema = $databaseExplorer?.defaultSchema;
+    const defaultSchema = explorer?.defaultSchema;
 
     // El motor y el modo de la conexion, como los dio el backend.
-    const nextEngine = $activeEngine ?? standardSql;
+    const nextEngine = engineOf(explorer) ?? standardSql;
     sqlSchema = buildSqlSchema(tables, {
       defaultSchema, engine: nextEngine,
-      explorerSchemas: $databaseExplorer?.schemas ?? [],
-      availableSchemas: $databaseExplorer?.availableSchemas ?? [],
+      explorerSchemas: explorer?.schemas ?? [],
+      availableSchemas: explorer?.availableSchemas ?? [],
     });
     // Otro motor: el indice de sentencias vuelve a cortar con sus reglas.
     if (view && nextEngine.lexical !== engine.lexical) {
       view.dispatch({ effects: configuration.lexical(nextEngine) });
     }
     engine = nextEngine;
-    catalogCompletions = buildCatalogCompletions($databaseExplorer?.schemas ?? [], engine, defaultSchema);
+    catalogCompletions = buildCatalogCompletions(explorer?.schemas ?? [], engine, defaultSchema);
     sqlDialect = dialectFor(engine);
     // Las rutinas (y el motor) de los hints de parametros.
-    routineIndex = buildRoutineIndex($databaseExplorer?.schemas ?? [], defaultSchema);
+    routineIndex = buildRoutineIndex(explorer?.schemas ?? [], defaultSchema);
     view?.dispatch({ effects: configuration.hints() });
     reconfigureCompletion();
     // Otro catalogo o dialecto: los nombres se vuelven a revisar (el efecto
     // tambien corre con otros cambios de la conexion; ahi no hace falta).
-    analysis.setContext($databaseExplorer?.context ?? null, engine);
+    analysis.setContext(explorer?.context ?? null, engine);
   });
 
   onDestroy(() => {

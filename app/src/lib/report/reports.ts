@@ -2,7 +2,7 @@
 import { get } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
 import { cancelQuery } from "$lib/queryExecution";
-import { activeEngine, activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { homeEngine, homeExplorer, homeProfile } from "$lib/stores/connection";
 import { closeQueryConsole, openSurfaceConsole, queryConsoles, renameQueryConsole } from "$lib/stores/queryConsoles";
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { QueryColumn } from "$lib/types";
@@ -41,13 +41,13 @@ let returnTo: string | undefined;
 
 export const surfaces = createSurfaces({
   connect() {
-    const source = get(databaseExplorer)?.context.generation ?? null;
+    const source = get(homeExplorer)?.context.generation ?? null;
     return { source, read: readFrom(source) };
   },
-  lexical: () => get(activeEngine)?.lexical ?? STANDARD_LEXICAL,
+  lexical: () => get(homeEngine)?.lexical ?? STANDARD_LEXICAL,
 }, {
   open(definition) {
-    const profileId = get(activeProfile)!.id;
+    const profileId = get(homeProfile)!.id;
     returnTo = get(queryConsoles).activeByProfile[profileId];
     return openSurfaceConsole(profileId, definition.title, definition.kind, !typing());
   },

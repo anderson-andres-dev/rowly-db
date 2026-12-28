@@ -113,7 +113,7 @@ export const COMMAND_POLICIES: Record<string, CommandPolicy> = {
   replace: direct("Open find and replace in the editor", { zone: "editor", needs: "console" }),
   "shortcut-sheet": direct("Show or hide the keyboard shortcut list"),
   "open-settings": direct("Open the settings window"),
-  "switch-connection": asks("Open the connection list to pick another one"),
+  "switch-connection": asks("Pick the connection the console runs against"),
   "new-query-console": direct("Create an empty SQL console", { keepFocus: true, needs: "connection" }),
   "rename-query-console": asks("Start renaming the current tab", "tab"),
   "save-query-console": direct("Save the current report. A console without a file asks where", { keepFocus: true, needs: "tab" }),

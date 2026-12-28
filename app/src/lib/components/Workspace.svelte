@@ -9,7 +9,7 @@
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { glide, prefersReducedMotion, tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { ChartBar, CircleCheck, Plus, TriangleAlert, Workflow, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
@@ -21,7 +21,27 @@
   import TableDefinitionModal from "$lib/components/TableDefinitionModal.svelte";
   import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
   import type { ContextMenuItem } from "$lib/contextMenu";
-  import { activeEngine, catalogTables, connection, connectionId, databaseExplorer, isProduction, refreshCatalog } from "$lib/stores/connection";
+  import {
+    addConnection,
+    connectToProfile,
+    connection,
+    connectionIdOf,
+    databaseExplorer,
+    engineOf,
+    explorerFor,
+    homeConnectionId,
+    homeEngine,
+    homeExplorer,
+    homeProfile,
+    profileOfConnection,
+    refreshCatalog,
+    spaceConnections,
+    targetProfileId,
+  } from "$lib/stores/connection";
+  import { releaseSession } from "$lib/workspace/consoleTarget";
+  import { consoleInTransaction } from "$lib/queryExecution";
+  import TargetSelect from "$lib/components/TargetSelect.svelte";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
   import { readsAny, writtenTables } from "$lib/workspace/staleResults";
@@ -99,6 +119,7 @@
     isSqlConsole,
     openSurfaceConsole,
     queryConsoles,
+    targetOf,
     reorderQueryConsoles,
     setTableFilters,
     tableOpened,
@@ -164,6 +185,47 @@
           .map((id) => consoles.find((item) => item.id === id && isSqlConsole(item)))
           .find((item) => item) ?? consoles.find(isSqlConsole)),
   );
+  // --- Conexiones -----------------------------------------------------------
+  // `profileId` es el espacio de la ventana. Cada consola tiene su destino, y
+  // cada operacion toma el motor, el catalogo y el entorno de SU conexion.
+  const profileFor = (id: string | null) => (id === null ? undefined : $connectionProfiles.find((item) => item.id === id));
+  const openFor = (id: string | null) => $spaceConnections.find((item) => item.profileId === id);
+  function targetOfKey(key: string): string {
+    const item = consoles.find((candidate) => candidate.id === consoleOfKey(key));
+    return item ? targetOf(item) : profileId;
+  }
+  const explorerOfKey = (key: string) => explorerFor(openFor(targetOfKey(key)), consoleOfKey(key));
+  // La conexion que dio un resultado, aunque su consola ya apunte a otra.
+  const profileOfResult = (from: number | null) => profileOfConnection($spaceConnections, from) ?? null;
+  const resultOrigin = (key: string) => executionForConsole($queryConsoles, key).connection;
+  function engineOfResult(key: string) {
+    const from = profileOfResult(resultOrigin(key));
+    return engineOf(from ? explorerFor(openFor(from), consoleOfKey(key)) : explorerOfKey(key));
+  }
+  const tablesOfResult = (key: string) => openFor(profileOfResult(resultOrigin(key)) ?? targetOfKey(key))?.tables ?? [];
+  const isProductionProfile = (id: string | null) => profileFor(id)?.environment === "production";
+  // Menus, editor y explorador hablan de la conexion de la consola activa.
+  $effect(() => {
+    const item = activeConsole && isSqlConsole(activeConsole) ? activeConsole : activeConsole?.table ? activeConsole : resultConsole;
+    targetProfileId.set(item ? targetOf(item) : null);
+  });
+  onDestroy(() => targetProfileId.set(null));
+  // Las conexiones que sus consolas recuerdan salen en el explorador, sin
+  // conectar hasta que se use alguna.
+  onMount(() => {
+    for (const item of get(queryConsoles).consoles) {
+      if (item.profileId === profileId && profileFor(targetOf(item))) addConnection(targetOf(item));
+    }
+  });
+  // Con varias, cada pestaña dice de cual es. Cuentan las del espacio y las
+  // que alguna consola o tabla aun usa, aunque se haya quitado.
+  const many = $derived(
+    new Set([
+      ...$spaceConnections.map((item) => item.profileId),
+      ...$queryConsoles.consoles.filter((item) => item.profileId === profileId).map(targetOf),
+    ]).size > 1,
+  );
+
   // De quien son las pestañas de abajo. Sin consola SQL, las tablas tienen
   // las suyas.
   const panelId = $derived(resultConsole?.id ?? (gridConsoles.length > 0 ? `tables:${profileId}` : null));
@@ -223,7 +285,9 @@
 
   // Clave cuyo estado se muestra (con la Salida elegida, la normal).
   const viewKey = $derived(selectedTab === OUTPUT_TAB ? (panelId ?? "") : selectedTab);
-  const activeProfile = $derived($connectionProfiles.find((profile) => profile.id === profileId));
+  const resultProfile = (key: string) => profileFor(profileOfResult(resultOrigin(key)) ?? targetOfKey(key));
+  // Con varias conexiones, dos pestañas pueden llamarse igual: llevan su marca.
+  const tabEngine = (key: string) => (many ? (resultProfile(key) ?? undefined) : undefined);
   // Tabla principal (primer FROM) de la consulta que produjo el resultado
   // vigente — no la del texto actual del editor, que puede haber cambiado
   // desde la ejecucion. Solo resuelve el caso simple (sin JOIN); con varias
@@ -242,12 +306,13 @@
   // 1"), "Resultado".
   function labelForKey(key: string): string | null {
     const sql = executionForConsole($queryConsoles, key).resultSql;
-    if (!sql || !activeProfile) return null;
+    const profile = resultProfile(key);
+    if (!sql || !profile) return null;
     const target = editStateFor($resultEdits, key).info?.target;
     if (target) return `${target.schema}.${target.table}`;
     const from = firstFromTable(sql);
     if (!from) return $t("workspace.result");
-    return `${from.schema ?? (activeProfile.database || activeProfile.name)}.${from.table}`;
+    return `${from.schema ?? (profile.database || profile.name)}.${from.table}`;
   }
 
 
@@ -263,10 +328,10 @@
     const consoleId = panelId;
     const tabs: ResultTab[] = pinnedTabs.map((item) => {
       const key = resultKey(consoleId, item.id);
-      return { key, label: labelForKey(key) ?? $t("workspace.result"), pinned: item.pinned };
+      return { key, label: labelForKey(key) ?? $t("workspace.result"), pinned: item.pinned, engine: tabEngine(key) };
     });
     if (liveExecution.result?.type === "resultSet") {
-      tabs.push({ key: consoleId, label: labelForKey(consoleId) ?? $t("workspace.result"), pinned: false });
+      tabs.push({ key: consoleId, label: labelForKey(consoleId) ?? $t("workspace.result"), pinned: false, engine: tabEngine(consoleId) });
     }
     for (const item of gridConsoles) {
       tabs.push({
@@ -274,6 +339,7 @@
         label: consoleDisplayTitle(item.title, $t),
         hint: item.table ? `${item.table.schema}.${item.table.name}` : undefined,
         pinned: false,
+        engine: tabEngine(item.id),
         busy: ($liveTabs[item.id]?.loading ?? false) || !!$surfaces[item.id]?.busy || !!$surfaces[item.id]?.pending,
       });
     }
@@ -329,9 +395,11 @@
     };
   }
 
-  const catalogColumnInfo = $derived.by(() => {
-    const tables = $catalogTables;
+  const columnCatalogs = new WeakMap<CatalogTable[], { tables: CatalogTable[]; base: Map<string, ColumnCatalogInfo>; byTable: Map<CatalogTable, Map<string, ColumnCatalogInfo>> }>();
+  function columnCatalog(tables: CatalogTable[]) {
     if (tables.length === 0) return null;
+    let catalog = columnCatalogs.get(tables);
+    if (catalog) return catalog;
     const base = new Map<string, ColumnCatalogInfo>();
     for (const table of tables) {
       for (const column of table.columns) {
@@ -339,11 +407,13 @@
         if (!base.has(key)) base.set(key, toColumnInfo(column, table));
       }
     }
-    return { tables, base, byTable: new Map<CatalogTable, Map<string, ColumnCatalogInfo>>() };
-  });
+    catalog = { tables, base, byTable: new Map() };
+    columnCatalogs.set(tables, catalog);
+    return catalog;
+  }
 
   function columnInfoFor(key: string): Map<string, ColumnCatalogInfo> | null {
-    const catalog = catalogColumnInfo;
+    const catalog = columnCatalog(tablesOfResult(key));
     if (!catalog) return null;
     const name = resultTableOf(executionForConsole($queryConsoles, key).resultSql)?.toLowerCase();
     const mainTable = name ? catalog.tables.find((table) => table.name.toLowerCase() === name) : undefined;
@@ -361,9 +431,10 @@
   // "schema@host", igual que labelForKey usa "database || name" como
   // nombre de schema (ver mas abajo) - la misma convencion para las dos
   // etiquetas de origen que puede ver el usuario.
-  const dataSourceLabel = $derived(
-    activeProfile ? `${activeProfile.database || activeProfile.name}@${activeProfile.host}` : "",
-  );
+  function dataSourceLabel(from: number | null): string {
+    const profile = profileFor(profileOfResult(from));
+    return profile ? `${profile.database || profile.name}@${profile.host}` : "";
+  }
   let editorFraction = $state(0.6);
   let workspaceBody = $state<HTMLElement>();
   let tabMenu = $state<{ x: number; y: number; id: string } | null>(null);
@@ -437,8 +508,25 @@
     fallbackTitle: () => $t("workspace.consoleFallback"),
     confirmDiscard: (key) => confirmDiscardPending(key),
     forgetResults: forgetConsole,
+    releaseSession: (id) => void releaseSession(id),
+    confirmRollback,
     notifyError,
   });
+
+  // Cerrar una consola con una transaccion abierta la revierte: se dice antes.
+  let rollbackPrompt = $state<{ title: string; resolve: (go: boolean) => void } | null>(null);
+  async function confirmRollback(id: string): Promise<boolean> {
+    if (!(await consoleInTransaction(id))) return true;
+    return new Promise((resolve) => {
+      rollbackPrompt = {
+        title: consoleLabel(id),
+        resolve: (go) => {
+          rollbackPrompt = null;
+          resolve(go);
+        },
+      };
+    });
+  }
 
   // Al cerrar una consola, tambien lo que esta vista guarda por su id. Un
   // $state indexado por id crea una fuente por cada clave que se lee, aunque
@@ -684,12 +772,24 @@
   const agentPrompts = createAgentPrompts();
   const agentPrompt = agentPrompts.current;
   // Las filas con las que se trabaja con el (lib/data/liveData.ts).
+  // Solo ve lo de la conexion de la ventana: sus consolas y los resultados que
+  // ella dio.
+  function agentSees(key: string): boolean {
+    const item = get(queryConsoles).consoles.find((candidate) => candidate.id === consoleOfKey(key));
+    if (!item || item.profileId !== profileId || targetOf(item) !== profileId) return false;
+    const from = executionForConsole(get(queryConsoles), key).connection;
+    return from === null || from === get(homeConnectionId);
+  }
+  const agentGrid = () => {
+    const key = gridInSight();
+    return key !== null && agentSees(key) ? key : null;
+  };
   const liveData = createLiveData({
     flow: () => executions,
-    engine: () => $activeEngine,
-    connection: () => $connectionId,
-    read: (sql, limit, signal) => readFrom($databaseExplorer?.context.generation ?? null, limit)(sql, {}, signal),
-    activeTab: gridInSight,
+    engine: () => $homeEngine,
+    connection: () => $homeConnectionId,
+    read: (sql, limit, signal) => readFrom($homeExplorer?.context.generation ?? null, limit)(sql, {}, signal),
+    activeTab: agentGrid,
     openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
     focusTab: (key) => {
       const consoleId = consoleOfKey(key);
@@ -704,7 +804,7 @@
     },
     tableSql: (id) => {
       const table = consoles.find((item) => item.id === id)?.table;
-      return executionForConsole($queryConsoles, id).resultSql ?? (table ? tableSql(table, quoteIdentifier) : "");
+      return executionForConsole($queryConsoles, id).resultSql ?? (table ? tableSql(table, quoteFor(id)) : "");
     },
     selectedRows: (key) => gridPane(key)?.selectedRows() ?? [],
     reveal: async (key, range) => {
@@ -793,11 +893,12 @@
         results: () => executions,
         pendingChanges: (key) => pendingEditsCount(key),
         prompts: agentPrompts,
+        visible: agentSees,
         data: {
           ...liveData,
-          selectedRows: (key) => gridPane(key)?.selectedRows() ?? [],
+          selectedRows: (key) => (agentSees(key) ? (gridPane(key)?.selectedRows() ?? []) : []),
           pending: (key) => pendingEditsCount(key),
-          inSight: gridInSight,
+          inSight: agentGrid,
           nameOf: (key) => labelForKey(key) ?? $t("workspace.result"),
           control: controlGrid,
         },
@@ -817,7 +918,7 @@
         },
       }),
     ),
-    generation: () => $databaseExplorer?.context.generation ?? null,
+    generation: () => $homeExplorer?.context.generation ?? null,
   };
 
   // Señalar una pieza o pedir otra explicacion: queda escrito en la
@@ -861,7 +962,7 @@
   }
 
   function openReportSql(sql: string) {
-    updateQueryConsoleSql(createQueryConsole(profileId), sql);
+    updateQueryConsoleSql(createQueryConsole(profileId, profileId), sql);
   }
 
   function closeTerminal() {
@@ -948,9 +1049,10 @@
   let tableFilterError = $state<Record<string, string | null>>({});
   const tableLoadAttempted = new Set<string>();
 
-  function quoteIdentifier(name: string): string {
+  function quoteFor(key: string): (name: string) => string {
+    const engine = engineOf(explorerOfKey(key));
     // Sin conexion no hay pestaña de tabla que armar.
-    return $activeEngine ? $activeEngine.identifier(name) : name;
+    return (name) => (engine ? engine.identifier(name) : name);
   }
 
   // Una sola consulta a la vez por pestaña (oneQueryAtATime); la vuelta
@@ -959,8 +1061,9 @@
 
   async function runTableQueryOnce(consoleId: string) {
     const item = get(queryConsoles).consoles.find((candidate) => candidate.id === consoleId);
-    if (!item?.table) return;
-    const error = await executions.table(consoleId, tableSql(item.table, quoteIdentifier));
+    // Los nombres se entrecomillan con las reglas de su motor: primero conectada.
+    if (!item?.table || !(await ensureConnected(consoleId))) return;
+    const error = await executions.table(consoleId, tableSql(item.table, quoteFor(consoleId)));
     if (error !== undefined) tableFilterError = { ...tableFilterError, [consoleId]: error };
   }
 
@@ -1034,7 +1137,10 @@
   });
 
   // --- Salida -----------------------------------------------------------
-  const logSchema = $derived(activeProfile ? activeProfile.database || activeProfile.name : "");
+  function logSchema(from: number | null): string {
+    const profile = profileFor(profileOfResult(from) ?? profileId);
+    return profile ? profile.database || profile.name : "";
+  }
 
   const formatMs = (elapsedMs: number) => formatDuration(elapsedMs, (value) => $numberFormat.format(value));
 
@@ -1042,7 +1148,7 @@
   // Capa flotante sobre el editor; al cerrarla, el foco vuelve al editor en
   // la posicion exacta del cursor.
   let historyOpen = $state(false);
-  const historyEntries = $derived($queryHistory[profileId] ?? []);
+  const historyEntries = $derived($queryHistory[activeConsole ? targetOf(activeConsole) : profileId] ?? []);
 
   function closeHistory(refocusEditor: boolean) {
     historyOpen = false;
@@ -1066,8 +1172,8 @@
   const resultChanges = createResultChanges({
     text: (key, params) => $t(key, params),
     number: (value) => $numberFormat.format(value),
-    schema: () => logSchema,
-    production: () => $isProduction,
+    schema: logSchema,
+    production: (from) => isProductionProfile(profileOfResult(from)),
     proposed: (key) => liveData.proposed(key) !== null,
     applied: (key, affected) => {
       const { row, col } = lastEdited(key);
@@ -1112,7 +1218,7 @@
     const table = consoles.find((item) => item.id === key)?.table;
     const shown = () => executionForConsole($queryConsoles, key);
     const { result, resultSql } = shown();
-    if (!table || result?.type !== "resultSet" || !result.truncated || resultSql?.trim().replace(/;$/, "") !== tableSql({ ...table, where: "" }, quoteIdentifier)) return;
+    if (!table || result?.type !== "resultSet" || !result.truncated || resultSql?.trim().replace(/;$/, "") !== tableSql({ ...table, where: "" }, quoteFor(key))) return;
     if (await controlGrid(key, "last_page")) return;
     await tick();
     const last = shown().result;
@@ -1170,13 +1276,15 @@
   // Filtrar u ordenar un resultado se lee en la sentencia que lo produjo. Si no
   // se puede decir ahi (un JOIN, un LIMIT), la sentencia queda como estaba.
   async function writeHeaders(key: string) {
-    const engine = $activeEngine;
+    const engine = engineOfResult(key);
     const { connection: origin, resultSql, result, sort, columnFilters, localFilters } = executionForConsole($queryConsoles, key);
     const editor = editors[consoleOfKey(key)];
+    // Si la consola ya apunta a otra conexion, su texto no se reescribe.
     if (!editor || !engine || !resultSql || result?.type !== "resultSet") return;
+    if (origin !== connectionIdOf(targetOfKey(key))) return;
     const filters = localFilters ? [] : filterRequests(result.columns, columnFilters);
     const columns = result.columns.map(({ name }) => ({ name, written: engine.identifier(name) }));
-    const text = filters.length > 0 || sort.length > 0 ? await rewriteSelect(origin, resultSql, filters, sort, columns).catch(() => null) : null;
+    const text = filters.length > 0 || sort.length > 0 ? await rewriteSelect(origin, consoleOfKey(key), resultSql, filters, sort, columns).catch(() => null) : null;
     // Entretanto llego otro resultado: lo escribe el.
     if (executionForConsole($queryConsoles, key).result !== result) return;
     editor.writeStatement({ base: resultSql, text: text ?? resultSql, executionTimeMs: result.executionTimeMs });
@@ -1208,11 +1316,33 @@
   // registro en la Salida (workspace/executionSession.ts). Cada ejecucion
   // lleva un id: mientras corre, cancelExecution() le pide al servidor que
   // la interrumpa; termina como "cancelada", no como error.
+  // La conexion de la consola, abierta si hace falta. Una que ya no existe no
+  // se sustituye por otra: se elige en el selector.
+  async function ensureConnected(key: string): Promise<boolean> {
+    const target = targetOfKey(key);
+    if (connectionIdOf(target) !== null) return true;
+    const profile = profileFor(target);
+    if (!profile) {
+      notifyError($t("connections.target.missing"));
+      return false;
+    }
+    const result = await connectToProfile(profile);
+    if (result.ok) return true;
+    notifyError(
+      result.reason === "no-password"
+        ? $t("connections.target.noPassword", { name: profile.name })
+        : $t("connections.target.failed", { name: profile.name }),
+    );
+    return false;
+  }
+
   const executions = createExecutionFlow({
-    profileId: () => profileId,
-    connection: () => $connectionId,
-    schema: () => logSchema,
-    lexical: () => $activeEngine?.lexical ?? STANDARD_LEXICAL,
+    profileId: (from) => profileOfResult(from) ?? profileId,
+    connection: (key) => connectionIdOf(targetOfKey(key)),
+    ensureConnected,
+    isOpen: (from) => profileOfResult(from) !== null,
+    schema: logSchema,
+    lexical: (key) => engineOf(explorerOfKey(key))?.lexical ?? STANDARD_LEXICAL,
     text: (key, params) => $t(key, params),
     number: (value) => $numberFormat.format(value),
     defaultPageSize: () => $defaultPageSize,
@@ -1230,8 +1360,9 @@
     newScriptTab: (consoleId) => resultKey(consoleId, addResultTab(consoleId, false)),
     fillParameters,
     markStatement: (consoleId, index, outcome) => editors[consoleId]?.markStatement(index, outcome),
-    refreshCatalog: async () => {
-      await refreshCatalog();
+    refreshCatalog: async (from) => {
+      const target = profileOfResult(from);
+      if (target) await refreshCatalog(target);
       resultChanges.recheck();
     },
     dataChanged,
@@ -1241,11 +1372,12 @@
   // Lo que el agente escribio con SQL: las grillas que leen esas tablas se
   // recargan al verse. Con cambios sin guardar se quedan como estan.
   let stale = $state<string[]>([]);
-  function dataChanged(sql: string) {
-    const lexical = $activeEngine?.lexical ?? STANDARD_LEXICAL;
-    const written = writtenTables(sql, $catalogTables.map((table) => table.name), lexical);
+  function dataChanged(sql: string, from: number | null) {
+    const open = openFor(profileOfResult(from));
+    const lexical = engineOf(open?.explorer ?? null)?.lexical ?? STANDARD_LEXICAL;
+    const written = writtenTables(sql, (open?.tables ?? []).map((table) => table.name), lexical);
     if (written.size === 0) return;
-    stale = Object.entries($queryConsoles.executionByConsole).flatMap(([key, { resultSql, connection: origin }]) => (resultSql && origin === $connectionId && readsAny(resultSql, written, lexical) ? [key] : []));
+    stale = Object.entries($queryConsoles.executionByConsole).flatMap(([key, { resultSql, connection: origin }]) => (resultSql && origin === from && readsAny(resultSql, written, lexical) ? [key] : []));
   }
   $effect(() => {
     const seen = [activeConsole?.id, viewKey].filter((key) => key !== undefined && stale.includes(key)) as string[];
@@ -1276,6 +1408,8 @@
     return {
       label: labelForKey(exportFor) ?? $t("workspace.result"),
       connection: source.connection,
+      console: consoleOfKey(exportFor),
+      engine: engineOfResult(exportFor),
       sql: source.resultSql,
       sort: source.sort,
       isolated: source.isolated,
@@ -1349,7 +1483,7 @@
   function fillParameters(sql: string, lexical: SqlLexical): Promise<string | null> {
     const parameters = findParameters(sql, lexical);
     if (parameters.length === 0) return Promise.resolve(sql);
-    const columns = parameterColumns(sql, parameters, lexical, $catalogTables);
+    const columns = parameterColumns(sql, parameters, lexical, openFor($targetProfileId ?? profileId)?.tables ?? []);
     return new Promise((resolve) => {
       parametersPrompt = {
         parameters: parameterNames(parameters).map((name) => ({ name, column: columns.get(name) ?? null })),
@@ -2018,6 +2152,14 @@
                     {:else}
                       <WorkIcon kind="console" />
                     {/if}
+                    {#if many && !item.surface}
+                      {@const own = profileFor(targetOf(item))}
+                      {#if own}
+                        <span class="tab-engine" style:--identity={own.color} use:tooltip={own.name}>
+                          <DriverLogo driver={own.driver} size={11} />
+                        </span>
+                      {/if}
+                    {/if}
                     <span
                       class="console-tab-title"
                       use:tooltip={item.filePath ?? title}>{title}</span
@@ -2051,6 +2193,9 @@
           >
             <Plus size={14} aria-hidden="true" />
           </button>
+          {#each mine.filter((item) => item.id === chosen && !item.surface) as shown (shown.id)}
+            <TargetSelect console={shown} active={shown.id === activeId} />
+          {/each}
         </div>
       {/snippet}
       {#snippet consoleBody(group: string)}
@@ -2062,7 +2207,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={activeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={$activeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={$homeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={$homeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
             {/key}
           {/if}
         {:else if !item.textPending}
@@ -2078,6 +2223,8 @@
               <SqlEditor
                 bind:this={editors[editing.id]}
                 value={editing.sql}
+                explorer={explorerFor(openFor(targetOf(editing)), editing.id)}
+                tables={openFor(targetOf(editing))?.tables}
                 onchange={(sql) => updateQueryConsoleSql(editing.id, sql)}
                 onexecute={(sql) => {
                   // Ejecutar desde el editor (o el historial) muestra el
@@ -2088,7 +2235,7 @@
                 }}
                 executing={tileExecution.isExecuting}
                 result={tileExecution.result}
-                onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: $connectionId })}
+                onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: connectionIdOf(targetOf(editing)) })}
                 onreset={(base, original) => void resetStatement(editing.id, base, original)}
               />
             {/each}
@@ -2112,7 +2259,8 @@
           count={liveExecution.pendingConfirmation.script?.statements.length ?? 1}
           statement={liveExecution.pendingConfirmation.statement}
           sql={liveExecution.pendingConfirmation.script?.statements.join("\n") ?? liveExecution.pendingConfirmation.sql}
-          production={$isProduction}
+          profile={profileFor(profileOfResult(liveExecution.pendingConfirmation.connection)) ?? null}
+          server={openFor(profileOfResult(liveExecution.pendingConfirmation.connection))?.explorer?.context.server.label ?? null}
           oncancel={() => cancelPendingExecution(resultConsole.id)}
           onconfirm={() => confirmPendingExecution(resultConsole.id)}
         />
@@ -2209,6 +2357,8 @@
             resultSql={view.resultSql}
             resultAt={view.resultAt}
             sourceLabel={labelForKey(key)}
+            quoteString={engineOfResult(key)?.quoteString}
+            from={many && view.result ? resultProfile(key) : undefined}
             columnCatalogInfo={columnInfoFor(key)}
             page={view.page}
             totalRows={view.totalRows}
@@ -2277,11 +2427,12 @@
           />
           {#snippet resultTrail()}{@render dataTrail(key, table?.name)}{/snippet}
           {#snippet tableFiltersBar()}
-            {#if $activeEngine && table}
+            {@const engine = engineOfResult(key)}
+            {#if engine && table}
               <TableFilters
                 filters={table}
-                columns={filterColumns(table, $catalogTables, view.result)}
-                engine={$activeEngine}
+                columns={filterColumns(table, tablesOfResult(key), view.result)}
+                {engine}
                 error={tableFilterError[key] ?? null}
                 busy={view.isExecuting}
                 onapply={(filters) => applyTableFilters(key, filters)}
@@ -2373,16 +2524,16 @@
   {@const prompt = $agentPrompt}
   {#key prompt}
     {#if prompt.kind === "write"}
-      <AgentWriteDialog {prompt} profile={activeProfile ?? null} />
+      <AgentWriteDialog {prompt} profile={$homeProfile} />
     {:else}
-      <AgentRowsDialog {prompt} profile={activeProfile ?? null} />
+      <AgentRowsDialog {prompt} profile={$homeProfile} />
     {/if}
   {/key}
 {/if}
 
 {#if tableDefinitionRequest}
   <TableDefinitionModal
-    dataSource={dataSourceLabel}
+    dataSource={dataSourceLabel(tableDefinitionRequest.connection)}
     connection={tableDefinitionRequest.connection}
     schema={tableDefinitionRequest.schema}
     table={tableDefinitionRequest.table}
@@ -2424,6 +2575,8 @@
   {@const consoleId = exportFor}
   <ExportDialog
     connection={exportSource.connection}
+    console={exportSource.console}
+    quoteString={exportSource.engine?.quoteString}
     source={exportSource.label}
     sql={exportSource.sql}
     sort={exportSource.sort}
@@ -2447,16 +2600,17 @@
 {#if $preview}
   {@const current = $preview}
   {@const proposal = reviewed}
+  {@const target = profileFor(profileOfResult(current.connection)) ?? null}
   <ChangesPreview
     statements={current.statements}
     changes={current.changes}
-    profile={activeProfile ?? null}
+    profile={target}
     restore={current.restore}
     table={current.target.table}
     applying={$applyingChanges || current.dismiss === true}
     error={$applyError}
     dismiss={current.dismiss}
-    production={$isProduction}
+    production={target?.environment === "production"}
     {proposal}
     onapply={() => void submitChanges(current.consoleId, true)}
     onclose={() => {
@@ -2486,6 +2640,18 @@
       <X size={12} aria-hidden="true" />
     </button>
   </div>
+{/if}
+
+{#if rollbackPrompt}
+  {@const prompt = rollbackPrompt}
+  <ConfirmDialog
+    tone="warning"
+    title={$t("connections.rollback.title", { title: prompt.title })}
+    message={$t("connections.rollback.message")}
+    confirmLabel={$t("connections.rollback.confirm")}
+    onconfirm={() => prompt.resolve(true)}
+    oncancel={() => prompt.resolve(false)}
+  />
 {/if}
 
 {#if $pendingClose}
@@ -2601,6 +2767,7 @@
   .console-tab-title {
     white-space: nowrap;
   }
+
 
   /* La bolita de "sin guardar" y la X ocupan el mismo lugar del boton de
      cierre, asi la pestaña no cambia de ancho al alternar. Con cambios
