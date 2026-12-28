@@ -2257,6 +2257,17 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/results/columnKind.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/columnKind.ts",
+      "property": "El tipo de cada columna decide su icono y su alineación",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1
+    },
+    {
       "path": "app/src/lib/results/cellTypes.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/cellTypes.ts",

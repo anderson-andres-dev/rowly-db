@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
+  import { columnKind } from "$lib/results/columnKind";
   import { motionOf, outOfOrder, type Motion } from "$lib/data/motion";
   import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
   import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
@@ -9,7 +10,7 @@
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key, Plus } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Filter, Key, Plus, CalendarClock, Hash, Type } from "@lucide/svelte";
   import { tick, untrack } from "svelte";
   import type { ColumnCatalogInfo, QueryColumn, QueryRow, SortKey } from "$lib/types";
   import { numberFormat, t } from "$lib/i18n";
@@ -1649,11 +1650,15 @@
   // Clase + contenido de una celda. La usan el render inicial (rowsHtml) y
   // los parches de edicion (applyEditsToDom), asi una celda editada y luego
   // revertida vuelve exactamente a como estaba.
+  // Los numeros se alinean a la derecha para poder compararlos de un vistazo.
+  const kinds = $derived(columns.map((column) => columnKind(column.type)));
+
   function cellParts(value: string | null, columnIndex: number): { className: string; html: string } {
-    if (value === null) return { className: "null-value", html: "NULL" };
+    const align = kinds[columnIndex] === "number" ? "num" : "";
+    if (value === null) return { className: `null-value ${align}`.trim(), html: "NULL" };
     if (value === "") return { className: "", html: "" };
     if (jsonColumns[columnIndex]) return { className: "json-value", html: highlightJson(value) };
-    return { className: "", html: escapeHtml(value) };
+    return { className: align, html: escapeHtml(value) };
   }
 
   // Las celdas con cadena vacia llevan un aria-label (no tienen texto que
@@ -2666,6 +2671,12 @@
                       <Key size={12} class="column-type-icon pk" aria-hidden="true" />
                     {:else if info?.isForeignKey}
                       <Key size={12} class="column-type-icon fk" aria-hidden="true" />
+                    {:else if kinds[columnIndex] === "number"}
+                      <Hash size={12} class="column-type-icon" aria-hidden="true" />
+                    {:else if kinds[columnIndex] === "date"}
+                      <CalendarClock size={12} class="column-type-icon" aria-hidden="true" />
+                    {:else if kinds[columnIndex] === "text"}
+                      <Type size={12} class="column-type-icon" aria-hidden="true" />
                     {:else}
                       <Columns3 size={12} class="column-type-icon" aria-hidden="true" />
                     {/if}
@@ -3021,8 +3032,8 @@
     box-sizing: border-box;
     height: var(--row-height);
     line-height: calc(var(--row-height) - 1px);
-    border-bottom: 1px solid var(--border);
-    box-shadow: inset -1px 0 0 var(--border);
+    border-bottom: 1px solid var(--grid-line);
+    box-shadow: inset -1px 0 0 var(--grid-line);
     color: color-mix(in srgb, var(--text-secondary) 55%, transparent);
     text-align: center;
     font-variant-numeric: tabular-nums;
@@ -3288,6 +3299,11 @@
      queda en las filas y solo deja de pintarse. */
   .data-grid.striped .grid-body-table :global(tr.zebra-odd:where(:not(.row-marked, .row-deleted))) {
     background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  }
+
+  .grid-body-table :global(td.num) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .grid-body-table :global(td:focus-visible) {
