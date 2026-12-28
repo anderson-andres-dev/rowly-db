@@ -1,12 +1,14 @@
 // El espacio de la ventana: que conexiones reune (services/spaces.rs). El de
 // un perfil lleva su mismo id, asi que sus consolas, su carpeta y su mosaico,
-// guardados por perfil, ya son los del espacio.
+// guardados por perfil, ya son los del espacio. Uno creado a mano tiene id
+// propio.
 
-import { get } from "svelte/store";
+import { derived, get, writable } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
-import { addConnection, spaceConnections } from "$lib/stores/connection";
-import { connectionProfiles } from "$lib/stores/connectionProfiles";
+import { addConnection, connection, spaceConnections } from "$lib/stores/connection";
+import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
 import { notifyError } from "$lib/stores/notifications";
+import { setSpaceHome } from "$lib/stores/queryConsoles";
 
 export interface Space {
   version: 1;
@@ -17,9 +19,71 @@ export interface Space {
   lastOpenedAt: number;
 }
 
-// Restaura las conexiones del espacio `id` y guarda como cambian mientras se
-// sigue. Devuelve como dejar de seguirlo.
-export function followSpace(id: string): () => void {
+export const spaces = writable<Space[]>([]);
+
+// El espacio pedido para esta ventana; null, el propio de su conexion.
+export const requestedSpace = writable<string | null>(null);
+
+// El espacio abierto: con sus consolas y su carpeta bajo ese id.
+export const windowSpace = derived([connection, requestedSpace], ([$connection, $requested]) =>
+  $connection.connected ? ($requested ?? $connection.profileId) : null,
+);
+
+const report = (error: unknown) => notifyError(backendText(error));
+
+// Un espacio propio se llama como su perfil, aunque se haya renombrado.
+export function spaceName(space: Pick<Space, "id" | "name">, profiles: ConnectionProfile[]): string {
+  return profiles.find((profile) => profile.id === space.id)?.name ?? space.name;
+}
+
+// Los que se pueden abrir, el mas reciente primero: sin ninguna conexion que
+// exista no hay nada que abrir, ni el propio de un perfil borrado.
+export function recentSpaces(all: Space[], profiles: ConnectionProfile[]): Space[] {
+  const known = new Set(profiles.map((profile) => profile.id));
+  return all
+    .filter((space) => space.connections.some((id) => known.has(id)))
+    .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || spaceName(a, profiles).localeCompare(spaceName(b, profiles)));
+}
+
+// El de un perfil que ya tenia consolas o carpeta antes de los espacios.
+export function missingSpaces(
+  profiles: ConnectionProfile[],
+  data: { consoles: { profileId: string; target?: string }[]; folders: Record<string, string> },
+  existing: Space[],
+): Space[] {
+  const known = new Set(profiles.map((profile) => profile.id));
+  return profiles
+    .filter((profile) => !existing.some((space) => space.id === profile.id))
+    .flatMap((profile) => {
+      const consoles = data.consoles.filter((item) => item.profileId === profile.id);
+      if (consoles.length === 0 && !data.folders[profile.id]) return [];
+      const targets = consoles.map((item) => item.target).filter((id): id is string => !!id && known.has(id));
+      return [{ version: 1 as const, id: profile.id, name: profile.name, connections: [...new Set([profile.id, ...targets])], lastOpenedAt: 0 }];
+    });
+}
+
+export async function saveSpace(space: Space): Promise<void> {
+  await invoke<void>("save_space", { space });
+  spaces.update((all) => [...all.filter((item) => item.id !== space.id), space]);
+}
+
+export async function removeSpace(id: string): Promise<void> {
+  await invoke<void>("remove_space", { id });
+  spaces.update((all) => all.filter((item) => item.id !== id));
+}
+
+// Lee los guardados y crea los que faltan de antes. Si no se pueden leer, no
+// se escribe nada.
+export async function loadSpaces(data: Parameters<typeof missingSpaces>[1]): Promise<void> {
+  const saved = await invoke<Space[]>("list_spaces");
+  spaces.set(saved);
+  for (const space of missingSpaces(get(connectionProfiles), data, saved)) await saveSpace(space);
+}
+
+// Restaura las conexiones del espacio `id`, abierto con la conexion `home`, y
+// guarda como cambian mientras se sigue. Devuelve como dejar de seguirlo.
+export function followSpace(id: string, home: string): () => void {
+  setSpaceHome(id, home);
   let stopped = false;
   let unsubscribe: (() => void) | null = null;
   // Dos cambios seguidos se escriben en orden.
@@ -42,14 +106,13 @@ export function followSpace(id: string): () => void {
     unsubscribe = spaceConnections.subscribe((items) => {
       const connections = items.map((item) => item.profileId);
       // Sin la propia de la ventana, se esta cerrando: no es un cambio.
-      if (!connections.includes(id) || connections.join() === space.connections.join()) return;
+      if (!connections.includes(home) || connections.join() === space.connections.join()) return;
       const next = { ...space, connections };
       space = next;
-      writing = writing.then(() => invoke<void>("save_space", { space: next })).catch(report);
+      writing = writing.then(() => saveSpace(next)).catch(report);
     });
   }
 
-  const report = (error: unknown) => notifyError(backendText(error));
   void start().catch(report);
   return () => {
     stopped = true;

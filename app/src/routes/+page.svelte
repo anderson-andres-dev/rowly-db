@@ -17,6 +17,14 @@
   import Workspace from "$lib/components/Workspace.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { t } from "$lib/i18n";
+  import { open as pickPath } from "@tauri-apps/plugin-dialog";
+  import NewSpaceDialog from "$lib/components/NewSpaceDialog.svelte";
+  import { backendText } from "$lib/backend";
+  import { openNewSpaceWindow } from "$lib/connectionWindow";
+  import { notifyError } from "$lib/stores/notifications";
+  import { forgetProfileConsoles, queryConsoles, setSpaceHome, targetOf } from "$lib/stores/queryConsoles";
+  import { loadSpaces, recentSpaces, removeSpace, requestedSpace, saveSpace, spaces, type Space } from "$lib/stores/spaces";
+  import { closeSqlFolder, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
   import { registerCommand } from "$lib/workspace/commands";
 
   // "Nueva conexion" abre primero el modal de motores (DriverPicker) y al
@@ -31,10 +39,84 @@
   let deleteError = $state<string | null>(null);
 
   function startConnection() {
+    // Desde el inicio, la conexion nueva abre su propio espacio.
+    if (!$connection.connected) requestedSpace.set(null);
     selectedDriver = null;
     activeProfile = null;
     choosingDriver = true;
   }
+
+  // --- Espacios -------------------------------------------------------------
+  let newSpace = $state<{ folder: string | null } | null>(null);
+  let removingSpace = $state<Space | null>(null);
+  const reportError = (error: unknown) => notifyError(backendText(error));
+  const load = () => loadSpaces({ consoles: get(queryConsoles).consoles, folders: get(sqlFolders).folderByProfile });
+
+  // La conexion principal es la del propio perfil; en un espacio propio, la de
+  // su consola activa y, sin ella, la primera que exista.
+  function openSpace(space: Space) {
+    const profiles = get(connectionProfiles);
+    const find = (id: string) => profiles.find((profile) => profile.id === id);
+    const { consoles, activeByProfile } = get(queryConsoles);
+    const active = consoles.find((item) => item.id === activeByProfile[space.id]);
+    const home =
+      find(space.id) ?? (active && find(targetOf(active))) ?? space.connections.map(find).find((item) => item);
+    if (!home) return;
+    requestedSpace.set(space.id === home.id ? null : space.id);
+    // Antes de conectar: la primera consola ya nace con su destino.
+    setSpaceHome(space.id, home.id);
+    void connectHome(home);
+  }
+
+  async function createSpace(data: { name: string; folder: string | null; connections: string[] }) {
+    newSpace = null;
+    const space: Space = { version: 1, id: crypto.randomUUID(), name: data.name, connections: data.connections, lastOpenedAt: Date.now() };
+    try {
+      await saveSpace(space);
+    } catch (error) {
+      reportError(error);
+      return;
+    }
+    if (data.folder) setSqlFolder(space.id, data.folder);
+    openSpace(space);
+  }
+
+  // Una carpeta que ya es de un espacio abre ese; si no, se crea uno.
+  async function openFolderSpace() {
+    const folder = await pickPath({ directory: true, multiple: false });
+    if (typeof folder !== "string") return;
+    const folders = get(sqlFolders).folderByProfile;
+    const existing = recentSpaces(get(spaces), get(connectionProfiles)).find((space) => folders[space.id] === folder);
+    if (existing) openSpace(existing);
+    else newSpace = { folder };
+  }
+
+  async function confirmRemoveSpace(space: Space) {
+    removingSpace = null;
+    try {
+      await removeSpace(space.id);
+    } catch (error) {
+      reportError(error);
+      return;
+    }
+    forgetProfileConsoles(space.id);
+    closeSqlFolder(space.id);
+  }
+
+  // Con un espacio abierto, el nuevo va en otra ventana.
+  $effect(() =>
+    registerCommand("new-space", "global", () => {
+      if ($connection.connected) void openNewSpaceWindow().catch(reportError);
+      else newSpace = { folder: null };
+    }),
+  );
+  $effect(() => {
+    if (!$connection.connected) return registerCommand("open-sql-folder", "global", () => void openFolderSpace().catch(reportError));
+  });
+  // En el inicio, los recientes y los que faltan de antes.
+  $effect(() => {
+    if (!$connection.connected) untrack(() => void load().catch(reportError));
+  });
 
   // Con un espacio abierto, la conexion nueva se suma a el.
   $effect(() =>
@@ -64,7 +146,20 @@
     formIntent = intent;
   }
 
-  async function handleConnect(profile: ConnectionProfile) {
+  // Elegida de la lista, abre el espacio que la tiene, el mas reciente; sin
+  // ninguno, el suyo.
+  function handleConnect(profile: ConnectionProfile) {
+    const space = recentSpaces(get(spaces), get(connectionProfiles)).find((item) => item.connections.includes(profile.id));
+    if (space) openSpace(space);
+    else openOwn(profile);
+  }
+
+  function openOwn(profile: ConnectionProfile) {
+    requestedSpace.set(null);
+    void connectHome(profile);
+  }
+
+  async function connectHome(profile: ConnectionProfile) {
     connectingId = profile.id;
     const result = await connectToProfile(profile);
     connectingId = null;
@@ -102,16 +197,23 @@
     });
   });
 
-  // Una ventana abierta desde "Abrir en una ventana nueva" del selector del
-  // topbar (connectionWindow.ts) llega con ?connect=<id>: se conecta sola a
-  // ese perfil, con el mismo flujo (y el mismo manejo de errores) que un
-  // clic en su tarjeta.
+  // Una ventana abierta para un espacio llega con ?space=<id>; si es el de
+  // una conexion que aun no se guardo, se conecta a ella.
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.has("new")) startConnection();
-    const id = params.get("connect");
-    const profile = id ? get(connectionProfiles).find((candidate) => candidate.id === id) : undefined;
-    if (profile) void handleConnect(profile);
+    if (params.has("new-space")) newSpace = { folder: null };
+    const spaceId = params.get("space");
+    if (spaceId) {
+      void load()
+        .then(() => {
+          const space = get(spaces).find((candidate) => candidate.id === spaceId);
+          const own = get(connectionProfiles).find((candidate) => candidate.id === spaceId);
+          if (space) openSpace(space);
+          else if (own) openOwn(own);
+        })
+        .catch(reportError);
+    }
   });
 
   // Puente para cuando el selector de conexiones del topbar (+layout.svelte)
@@ -135,9 +237,18 @@
       {connectingId}
       onnewconnection={startConnection}
       onconnect={handleConnect}
-      onedit={(profile) => openProfile(profile, null, "edit")}
+      onedit={(profile) => {
+        requestedSpace.set(null);
+        openProfile(profile, null, "edit");
+      }}
       ondelete={(profile) => (deletingProfile = profile)}
       error={deleteError}
+      spaces={recentSpaces($spaces, $connectionProfiles)}
+      folders={$sqlFolders.folderByProfile}
+      onopenspace={openSpace}
+      onremovespace={(space) => (removingSpace = space)}
+      onnewspace={() => (newSpace = { folder: null })}
+      onopenfolder={() => void openFolderSpace().catch(reportError)}
     />
   {/if}
 
@@ -149,6 +260,26 @@
       confirmLabel={$t("connections.delete.confirm")}
       onconfirm={() => void confirmDelete(profile)}
       oncancel={() => (deletingProfile = null)}
+    />
+  {/if}
+
+  {#if newSpace}
+    <NewSpaceDialog
+      profiles={$connectionProfiles}
+      folder={newSpace.folder}
+      oncreate={(data) => void createSpace(data)}
+      oncancel={() => (newSpace = null)}
+    />
+  {/if}
+
+  {#if removingSpace}
+    {@const space = removingSpace}
+    <ConfirmDialog
+      title={$t("connections.spaces.removeTitle", { name: space.name })}
+      message={$t("connections.spaces.removeMessage")}
+      confirmLabel={$t("connections.spaces.removeConfirm")}
+      onconfirm={() => void confirmRemoveSpace(space)}
+      oncancel={() => (removingSpace = null)}
     />
   {/if}
 

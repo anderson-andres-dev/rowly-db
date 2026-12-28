@@ -238,11 +238,11 @@ function parseConsole(value: unknown): QueryConsole | null {
   };
 }
 
-function loadState(): QueryConsoleState {
+function loadState(stored?: string | null): QueryConsoleState {
   if (!browser) return EMPTY_STATE;
 
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = stored ?? localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY_STATE;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return EMPTY_STATE;
@@ -304,10 +304,18 @@ function withTarget(profileId: string, target: string): { target?: string } {
   return target === profileId ? {} : { target };
 }
 
+// La conexion principal de la ventana que muestra cada espacio. El espacio
+// propio de un perfil coincide con ella y no hace falta anotarlo.
+const spaceHomes = new Map<string, string>();
+
+export function setSpaceHome(spaceId: string, home: string): void {
+  spaceHomes.set(spaceId, home);
+}
+
 // Lo nuevo hereda la conexion de la consola activa.
 function activeTarget(state: QueryConsoleState, profileId: string): string {
   const active = state.consoles.find((item) => item.id === state.activeByProfile[profileId]);
-  return active ? targetOf(active) : profileId;
+  return active ? targetOf(active) : (spaceHomes.get(profileId) ?? profileId);
 }
 
 // La ultima conexion de cada archivo, para volver a ella al abrirlo de nuevo.
@@ -522,7 +530,42 @@ export function flushConsolePersistence(): void {
   writeConsoles();
 }
 
+// Cada ventana guarda todas las consolas: lo que otra escribe se adopta, salvo
+// lo del espacio abierto aqui, que manda el de esta. Sin esto, la ultima en
+// guardar borraria lo de las demas.
+let ownSpace: string | null = null;
+
+export function setOwnSpace(spaceId: string | null): void {
+  ownSpace = spaceId;
+  // Los textos grandes que escribio otra ventana se leen al abrir su espacio.
+  if (spaceId !== null && pendingPersisted.size > 0) void hydrateLargeTexts();
+}
+
+export function adoptStored(raw: string): void {
+  const other = loadState(raw);
+  queryConsoles.update((state) => {
+    const own = state.activeByProfile[ownSpace ?? ""];
+    return {
+      ...state,
+      consoles: [
+        ...state.consoles.filter((item) => item.profileId === ownSpace),
+        ...other.consoles.filter((item) => item.profileId !== ownSpace),
+      ],
+      activeByProfile: { ...other.activeByProfile, ...(own ? { [ownSpace as string]: own } : {}) },
+      nextOrdinal: Math.max(state.nextOrdinal, other.nextOrdinal),
+    };
+  });
+  // Lo adoptado ya esta guardado: no se reescribe.
+  if (persistTimer === null) {
+    const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
+    lastPersisted = { consoles, activeByProfile, nextOrdinal };
+  }
+}
+
 if (browser) {
+  globalThis.addEventListener?.("storage", (event) => {
+    if (event.key === STORAGE_KEY && event.newValue !== null) adoptStored(event.newValue);
+  });
   queryConsoles.subscribe((state) => {
     const { consoles, activeByProfile, nextOrdinal } = state;
     if (
@@ -810,7 +853,12 @@ export const tableOpened = writable<{ id: string } | null>(null);
 
 // Doble clic en una tabla del explorador: la abre en su pestaña (o activa la
 // que ya estaba abierta para esa tabla en la conexion de esa raiz).
-export function openTableConsole(profileId: string, schema: string, name: string, target = profileId): string {
+export function openTableConsole(
+  profileId: string,
+  schema: string,
+  name: string,
+  target = spaceHomes.get(profileId) ?? profileId,
+): string {
   const state = get(queryConsoles);
   const existing = state.consoles.find(
     (item) => item.profileId === profileId && targetOf(item) === target && item.table?.schema === schema && item.table.name === name,

@@ -22,3 +22,8 @@ pub async fn list_spaces(app: tauri::AppHandle) -> Result<Vec<Space>, Message> {
 pub async fn save_space(app: tauri::AppHandle, space: Space) -> Result<(), Message> {
     spaces::save(&spaces_dir(&app)?, &space).await
 }
+
+#[tauri::command]
+pub async fn remove_space(app: tauri::AppHandle, id: String) -> Result<(), Message> {
+    spaces::remove(&spaces_dir(&app)?, &id).await
+}

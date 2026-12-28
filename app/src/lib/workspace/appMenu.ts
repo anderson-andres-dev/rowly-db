@@ -30,9 +30,11 @@ export const appMenus: AppMenu[] = [
     entries: [
       { label: "shell.menu.newConsole", command: "new-query-console" },
       { label: "shell.menu.newConnection", command: "new-connection" },
+      { label: "shell.menu.newSpace", command: "new-space" },
       { label: "shell.menu.newWindow", command: "new-window" },
       { label: "shell.menu.openFile", command: "open-sql-file", separatorBefore: true },
       { label: "shell.menu.openFolder", command: "open-sql-folder" },
+      { label: "shell.menu.openRecent", command: "open-recent" },
       { label: "shell.menu.save", command: "save-query-console", separatorBefore: true },
       { label: "shell.menu.saveAs", command: "save-query-console-as" },
       { label: "shell.menu.switchConnection", command: "switch-connection", separatorBefore: true },

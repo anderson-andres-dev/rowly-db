@@ -15,14 +15,14 @@
 
   // Los reportes guardados de la conexion, bajo el explorador. Sin ninguno, no
   // ocupa sitio.
-  let { profileId }: { profileId: string } = $props();
+  let { profileId, spaceId }: { profileId: string; spaceId: string } = $props();
 
   let collapsed = $state(false);
   let menu = $state<{ x: number; y: number; item: SavedReport } | null>(null);
   let pendingTrash = $state<SavedReport | null>(null);
 
   const items = $derived($savedReports.profileId === profileId ? $savedReports.items : []);
-  const activeId = $derived($surfaces[$queryConsoles.activeByProfile[profileId]]?.saved?.id ?? null);
+  const activeId = $derived($surfaces[$queryConsoles.activeByProfile[spaceId]]?.saved?.id ?? null);
 
   const refresh = () => void refreshSaved(profileId).catch(notifyError);
   $effect(() => {

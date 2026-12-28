@@ -39,7 +39,9 @@ type ViewPort = Pick<
 >;
 
 export function createAgentWorkspace(options: {
+  // El espacio de la ventana y su conexion principal, con la que trabaja.
   profileId: () => string;
+  homeId: () => string;
   // El editor montado de una consola: su texto manda sobre el del store.
   // `replaceText` dice si pudo.
   editor: (id: string) => { replaceText: (text: string) => boolean } | undefined;
@@ -53,10 +55,10 @@ export function createAgentWorkspace(options: {
   visible?: (key: string) => boolean;
   view?: ViewPort;
 }): AgentWorkspace {
-  const { profileId } = options;
+  const { profileId, homeId } = options;
   // Solo las de la conexion de la ventana: las que apuntan a otra no existen
   // para el agente.
-  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId() && targetOf(item) === profileId());
+  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId() && targetOf(item) === homeId());
   const activeTab = () => get(queryConsoles).activeByProfile[profileId()] ?? null;
   // La pestaña de resultado que el agente viene usando.
   let resultTab: string | null = null;
@@ -65,7 +67,7 @@ export function createAgentWorkspace(options: {
   function resultConsole(): string {
     const consoles = tabs().filter(isSqlConsole);
     const active = activeTab();
-    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId(), profileId());
+    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId(), homeId());
   }
 
   // Una sola que se va reemplazando, sin tocar las del usuario. Otra si fijo
@@ -105,7 +107,7 @@ export function createAgentWorkspace(options: {
       };
     },
     async savedReports() {
-      await refreshSaved(profileId());
+      await refreshSaved(homeId());
       return get(savedReports).items;
     },
     // Se abre con su loader; leerlo puede tardar mas que la respuesta.
@@ -134,9 +136,9 @@ export function createAgentWorkspace(options: {
     activeTab,
     title: (tab) => consoleDisplayTitle(tab.title),
     sql: (id) => currentQueryConsole(id)?.sql ?? "",
-    openTable: (schema, table) => openTableConsole(profileId(), schema, table),
+    openTable: (schema, table) => openTableConsole(profileId(), schema, table, homeId()),
     createConsole(sql) {
-      const id = createQueryConsole(profileId(), profileId());
+      const id = createQueryConsole(profileId(), homeId());
       if (sql) updateQueryConsoleSql(id, sql);
       return id;
     },

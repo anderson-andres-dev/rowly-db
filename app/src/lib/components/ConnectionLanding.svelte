@@ -4,7 +4,8 @@
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { browser } from "$app/environment";
-  import { LayoutGrid, List, LoaderCircle, Pencil, Plus, Trash2 } from "@lucide/svelte";
+  import { Database, FolderOpen, Layers, LayoutGrid, List, LoaderCircle, Pencil, Trash2 } from "@lucide/svelte";
+  import { spaceName, type Space } from "$lib/stores/spaces";
   import Button from "$lib/components/Button.svelte";
   import { getDriver } from "$lib/connections";
   import ConnectionAvatar from "$lib/components/ConnectionAvatar.svelte";
@@ -22,6 +23,12 @@
     onedit,
     ondelete,
     error = null,
+    spaces = [],
+    folders = {},
+    onopenspace,
+    onremovespace,
+    onnewspace,
+    onopenfolder,
   }: {
     profiles: ConnectionProfile[];
     connectingId?: string | null;
@@ -30,7 +37,21 @@
     onedit: (profile: ConnectionProfile) => void;
     ondelete: (profile: ConnectionProfile) => void;
     error?: string | null;
+    // Los espacios recientes, ya en orden, y la carpeta de cada uno.
+    spaces?: Space[];
+    folders?: Record<string, string>;
+    onopenspace: (space: Space) => void;
+    onremovespace: (space: Space) => void;
+    onnewspace: () => void;
+    onopenfolder: () => void;
   } = $props();
+
+  // Sin elegir, los recientes; si no hay ninguno, las conexiones.
+  let chosenTab = $state<"spaces" | "connections" | null>(null);
+  const tab = $derived(chosenTab ?? (spaces.length > 0 ? "spaces" : "connections"));
+
+  const byId = (id: string) => profiles.find((profile) => profile.id === id);
+  const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
 
   type View = "cards" | "list";
   const VIEW_KEY = "khipu:connections-view:v1";
@@ -79,6 +100,10 @@
 
   function focusIfLast(node: HTMLButtonElement, profileId: string) {
     if (profileId === lastProfileId) node.focus();
+  }
+
+  function focusFirst(node: HTMLButtonElement, index: number) {
+    if (index === 0) node.focus();
   }
 
   function identityStyle(profile: ConnectionProfile): string {
@@ -133,15 +158,20 @@
       <Button type="button" variant="primary" onclick={onnewconnection}>{$t("connections.newConnection")}</Button>
     </div>
   {:else}
-    <div class="saved">
+    <div class="home">
+      <nav class="start" aria-label="Rowly DB">
+        <h1 id="connection-state-title">Rowly DB</h1>
+        <button type="button" onclick={onnewconnection}><Database size={16} aria-hidden="true" />{$t("connections.newConnection")}</button>
+        <button type="button" onclick={onopenfolder}><FolderOpen size={16} aria-hidden="true" />{$t("connections.spaces.openFolder")}</button>
+        <button type="button" onclick={onnewspace}><Layers size={16} aria-hidden="true" />{$t("connections.spaces.new")}</button>
+      </nav>
+      <div class="saved">
       <header class="landing-header">
-        <div class="landing-title">
-          <div>
-            <h1 id="connection-state-title">{$t("connections.landing.title")}</h1>
-            <p>{$t("connections.landing.subtitle")}</p>
-          </div>
+        <div class="ui-segmented tabs" use:glide={'[aria-pressed="true"]'} role="group">
+          <button type="button" aria-pressed={tab === "spaces"} onclick={() => (chosenTab = "spaces")}>{$t("connections.spaces.recent")}</button>
+          <button type="button" aria-pressed={tab === "connections"} onclick={() => (chosenTab = "connections")}>{$t("connections.spaces.connections")}</button>
         </div>
-        <div class="toolbar">
+        {#if tab === "connections"}
           <div class="ui-segmented" use:glide={'[aria-pressed="true"]'} role="group" aria-label={$t("connections.landing.view")}>
             <button
               type="button"
@@ -162,15 +192,59 @@
               <List size={16} aria-hidden="true" />
             </button>
           </div>
-          <Button type="button" variant="primary" onclick={onnewconnection}>
-            <span class="new-label"><Plus size={16} aria-hidden="true" /> {$t("connections.landing.new")}</span>
-          </Button>
-        </div>
+        {/if}
       </header>
       {#if error}
         <p class="landing-error" role="alert">{error}</p>
       {/if}
 
+      {#if tab === "spaces"}
+        {#if spaces.length === 0}
+          <p>{$t("connections.spaces.empty")}</p>
+        {:else}
+          <div class="list" role="list">
+            {#each spaces as space, index (space.id)}
+              {@const title = spaceName(space, profiles)}
+              {@const members = space.connections.map(byId).filter((profile) => profile !== undefined)}
+              <div class="row" role="listitem" style={members[0] ? identityStyle(members[0]) : ""}>
+                <button
+                  class="row-main space-main"
+                  type="button"
+                  aria-label={$t("connections.spaces.open", { name: title })}
+                  disabled={busy}
+                  use:focusFirst={index}
+                  onclick={() => onopenspace(space)}
+                >
+                  <ConnectionAvatar name={title} color={members[0]?.color} size={24} />
+                  <span class="row-name"><strong>{title}</strong></span>
+                  <span class="space-members">
+                    {#each members as member (member.id)}
+                      <span class="row-driver">
+                        <DriverLogo driver={member.driver} size={14} />
+                        {members.length === 1 ? getDriver(member.driver).name : member.name}
+                        {#if member.environment === "production"}<EnvironmentBadge environment="production" />{/if}
+                      </span>
+                    {/each}
+                  </span>
+                  <span class="row-database">{folders[space.id] ? baseName(folders[space.id]) : ""}</span>
+                </button>
+                {#if !byId(space.id)}
+                  <div class="row-corner">
+                    <button
+                      class="corner-button danger"
+                      type="button"
+                      aria-label={$t("connections.spaces.remove", { name: title })}
+                      onclick={() => onremovespace(space)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
+      {:else}
       {#each sections as section (section.title ?? "")}
         <section class="group" aria-label={section.title ?? $t("connections.landing.ungrouped")}>
           {#if section.title}
@@ -270,6 +344,8 @@
           {/if}
         </section>
       {/each}
+      {/if}
+      </div>
     </div>
   {/if}
 </section>
@@ -299,10 +375,67 @@
     margin-bottom: var(--space-1);
   }
 
-  .saved {
-    width: min(100%, 56rem);
+  .home {
+    display: grid;
+    width: min(100%, 68rem);
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: var(--space-6);
     margin: 0 auto;
     padding-top: clamp(var(--space-5), 6vh, 3.5rem);
+  }
+
+  .saved {
+    min-width: 0;
+  }
+
+  .start {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+
+  .start h1 {
+    margin-bottom: var(--space-4);
+  }
+
+  .start button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .start button:hover {
+    background: var(--surface-hover);
+  }
+
+  .start button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .tabs button {
+    padding-inline: var(--space-3);
+  }
+
+  .row-main.space-main {
+    grid-template-columns: 1.5rem minmax(6rem, 1fr) minmax(0, 2fr) minmax(0, max-content);
+  }
+
+  .space-members {
+    display: flex;
+    min-width: 0;
+    gap: var(--space-3);
+    overflow: hidden;
   }
 
   .landing-header {
@@ -319,12 +452,6 @@
     font-size: 0.8125rem;
   }
 
-  .landing-title {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
   h1 {
     margin: 0 0 var(--space-1);
     color: var(--text-primary);
@@ -338,19 +465,6 @@
     margin: 0;
     color: var(--text-secondary);
     line-height: var(--leading-body);
-  }
-
-  .toolbar {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .new-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
   }
 
   .group + .group {
@@ -693,9 +807,8 @@
   }
 
   @media (max-width: 44rem) {
-    .landing-header {
-      flex-direction: column;
-      align-items: flex-start;
+    .home {
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .row-main {

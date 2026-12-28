@@ -7,7 +7,7 @@ const entry = (command: string) => entries.find((candidate) => candidate.command
 
 describe("barra de menus", () => {
   // Los que no tienen tecla y registran +layout.svelte y +page.svelte.
-  const KEYLESS = ["new-connection", "new-window", "open-sql-folder", "close-connection", "quit", "open-updates", "report-problem"];
+  const KEYLESS = ["new-connection", "new-space", "open-recent", "new-window", "open-sql-folder", "close-connection", "quit", "open-updates", "report-problem"];
 
   it("cada entrada ejecuta un comando del registro o uno sin tecla conocido", () => {
     const known = new Set([...commandDefinitions.map((definition) => definition.id), ...KEYLESS]);

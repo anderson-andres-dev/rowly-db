@@ -64,6 +64,7 @@
 
   import { extractFromContext } from "$lib/editor/completionSource";
   import { queryHistory } from "$lib/stores/queryHistory";
+  import { windowSpace } from "$lib/stores/spaces";
   import { STANDARD_LEXICAL, type SqlLexical } from "$lib/sqlStatements";
   import { findParameters, parameterNames, substituteParameters } from "$lib/workspace/parameters";
   import { parameterColumns, type ParameterColumn } from "$lib/editor/parameterTypes";
@@ -160,9 +161,12 @@
   import { tableInSight } from "$lib/stores/pinnedTables";
   import { createConsoleFiles } from "$lib/workspace/consoleFiles";
 
-  const profileId = $derived($connection.profileId ?? "default");
-  const consoles = $derived($queryConsoles.consoles.filter((item) => item.profileId === profileId));
-  const activeId = $derived($queryConsoles.activeByProfile[profileId]);
+  // Consolas, mosaico y carpeta son del espacio; la conexion principal es la
+  // que la ventana abrio (la de un espacio propio tiene su mismo id).
+  const spaceId = $derived($windowSpace ?? "default");
+  const homeId = $derived($connection.profileId ?? "default");
+  const consoles = $derived($queryConsoles.consoles.filter((item) => item.profileId === spaceId));
+  const activeId = $derived($queryConsoles.activeByProfile[spaceId]);
   // La pestaña que recibe el teclado: una del editor o, abajo, una tabla.
   const activeConsole = $derived(consoles.find((item) => item.id === activeId));
   // Arriba, lo que se escribe o se lee (consolas, archivos y reportes); abajo,
@@ -181,18 +185,18 @@
   const resultConsole = $derived(
     activeConsole && isSqlConsole(activeConsole)
       ? activeConsole
-      : ([lastSqlConsole, $editorGroups[profileId]?.selected[$editorGroups[profileId]?.focus]]
+      : ([lastSqlConsole, $editorGroups[spaceId]?.selected[$editorGroups[spaceId]?.focus]]
           .map((id) => consoles.find((item) => item.id === id && isSqlConsole(item)))
           .find((item) => item) ?? consoles.find(isSqlConsole)),
   );
   // --- Conexiones -----------------------------------------------------------
-  // `profileId` es el espacio de la ventana. Cada consola tiene su destino, y
+  // Cada consola tiene su destino, y
   // cada operacion toma el motor, el catalogo y el entorno de SU conexion.
   const profileFor = (id: string | null) => (id === null ? undefined : $connectionProfiles.find((item) => item.id === id));
   const openFor = (id: string | null) => $spaceConnections.find((item) => item.profileId === id);
   function targetOfKey(key: string): string {
     const item = consoles.find((candidate) => candidate.id === consoleOfKey(key));
-    return item ? targetOf(item) : profileId;
+    return item ? targetOf(item) : homeId;
   }
   const explorerOfKey = (key: string) => explorerFor(openFor(targetOfKey(key)), consoleOfKey(key));
   // La conexion que dio un resultado, aunque su consola ya apunte a otra.
@@ -214,7 +218,7 @@
   // conectar hasta que se use alguna.
   onMount(() => {
     for (const item of get(queryConsoles).consoles) {
-      if (item.profileId === profileId && profileFor(targetOf(item))) addConnection(targetOf(item));
+      if (item.profileId === spaceId && profileFor(targetOf(item))) addConnection(targetOf(item));
     }
   });
   // Con varias, cada pestaña dice de cual es. Cuentan las del espacio y las
@@ -222,13 +226,13 @@
   const many = $derived(
     new Set([
       ...$spaceConnections.map((item) => item.profileId),
-      ...$queryConsoles.consoles.filter((item) => item.profileId === profileId).map(targetOf),
+      ...$queryConsoles.consoles.filter((item) => item.profileId === spaceId).map(targetOf),
     ]).size > 1,
   );
 
   // De quien son las pestañas de abajo. Sin consola SQL, las tablas tienen
   // las suyas.
-  const panelId = $derived(resultConsole?.id ?? (gridConsoles.length > 0 ? `tables:${profileId}` : null));
+  const panelId = $derived(resultConsole?.id ?? (gridConsoles.length > 0 ? `tables:$profileId={spaceId}` : null));
 
   // --- Pestañas de resultado ------------------------------------------
   // Cada pestaña tiene su propio estado (resultado, pagina, total, cambios,
@@ -268,8 +272,8 @@
   function choosePanelTab(tab: string) {
     if (!panelId) return;
     selectTab(panelId, tab);
-    if (gridConsoles.some((item) => item.id === tab)) activateQueryConsole(profileId, tab);
-    else if (activeGrid && resultConsole) activateQueryConsole(profileId, resultConsole.id);
+    if (gridConsoles.some((item) => item.id === tab)) activateQueryConsole(spaceId, tab);
+    else if (activeGrid && resultConsole) activateQueryConsole(spaceId, resultConsole.id);
   }
 
   // Una tabla recien abierta, o activada desde otra parte, se pone delante.
@@ -490,7 +494,7 @@
         shortcut: shortcutKeys("new-query-console"),
         separatorBefore: true,
         action: () => {
-          createQueryConsole(profileId);
+          createQueryConsole(spaceId);
         },
       },
       {
@@ -503,7 +507,7 @@
 
   // --- Archivos y cierre de consolas (workspace/consoleFiles.ts) ----------
   const files = createConsoleFiles({
-    profileId: () => profileId,
+    profileId: () => spaceId,
     displayTitle: (title) => consoleDisplayTitle(title, $t),
     fallbackTitle: () => $t("workspace.consoleFallback"),
     confirmDiscard: (key) => confirmDiscardPending(key),
@@ -550,7 +554,7 @@
   const pendingClose = files.pendingClose;
 
   $effect(() => {
-    ensureQueryConsole(profileId);
+    ensureQueryConsole(spaceId);
   });
 
   function closeConsole(event: Event, id: string) {
@@ -562,7 +566,7 @@
     event.preventDefault();
     event.stopPropagation();
     window.dispatchEvent(new Event("khipu:context-menu"));
-    activateQueryConsole(profileId, id);
+    activateQueryConsole(spaceId, id);
     tabMenu = { x: event.clientX, y: event.clientY, id };
   }
 
@@ -575,7 +579,7 @@
   }
 
   function saveReport(id: string) {
-    void saveSurface(id, profileId).catch(notifyError);
+    void saveSurface(id, homeId).catch(notifyError);
   }
 
   function finishRename(save: boolean) {
@@ -592,7 +596,7 @@
     // Al cerrar una tabla se vuelve a lo que muestra el editor, no a la
     // pestaña vecina.
     const above = editorLayout?.selected[editorLayout.focus] ?? resultConsole?.id;
-    if (id === activeGrid && above) activateQueryConsole(profileId, above);
+    if (id === activeGrid && above) activateQueryConsole(spaceId, above);
     const inResults = !!resultRegion?.contains(document.activeElement);
     void files.requestClose(id).then(async () => {
       await tick();
@@ -776,7 +780,7 @@
   // ella dio.
   function agentSees(key: string): boolean {
     const item = get(queryConsoles).consoles.find((candidate) => candidate.id === consoleOfKey(key));
-    if (!item || item.profileId !== profileId || targetOf(item) !== profileId) return false;
+    if (!item || item.profileId !== spaceId || targetOf(item) !== homeId) return false;
     const from = executionForConsole(get(queryConsoles), key).connection;
     return from === null || from === get(homeConnectionId);
   }
@@ -790,10 +794,10 @@
     connection: () => $homeConnectionId,
     read: (sql, limit, signal) => readFrom($homeExplorer?.context.generation ?? null, limit)(sql, {}, signal),
     activeTab: agentGrid,
-    openTab: (title) => openSurfaceConsole(profileId, title, "data", !typing()),
+    openTab: (title) => openSurfaceConsole(spaceId, title, "data", !typing()),
     focusTab: (key) => {
       const consoleId = consoleOfKey(key);
-      if (!typing()) activateQueryConsole(profileId, consoleId);
+      if (!typing()) activateQueryConsole(spaceId, consoleId);
       const item = consoles.find((candidate) => candidate.id === consoleId);
       if (item && !hasOwnGrid(item)) selectTab(consoleId, key);
     },
@@ -887,7 +891,8 @@
     onreading: liveData.reading,
     handle: createAgentActions(
       createAgentWorkspace({
-        profileId: () => profileId,
+        profileId: () => spaceId,
+        homeId: () => homeId,
         editor: (id) => editors[id],
         showTerminal: () => agentPanelOpen.set(true),
         results: () => executions,
@@ -962,7 +967,7 @@
   }
 
   function openReportSql(sql: string) {
-    updateQueryConsoleSql(createQueryConsole(profileId, profileId), sql);
+    updateQueryConsoleSql(createQueryConsole(spaceId, homeId), sql);
   }
 
   function closeTerminal() {
@@ -990,7 +995,7 @@
       // Las del grupo enfocado, como en la fila del resultado.
       keys: () => (editorLayout ? groupTabs(editorLayout, editorLayout.focus, consoleIds) : consoleIds),
       current: () => editorLayout?.selected[editorLayout.focus] ?? activeId,
-      select: (id) => activateQueryConsole(profileId, id),
+      select: (id) => activateQueryConsole(spaceId, id),
       applies: () => $pendingClose === null,
     }),
   );
@@ -1003,7 +1008,7 @@
       "new-query-console": whenIdle(() => {
         tabMenu = null;
         renamingId = null;
-        const id = createQueryConsole(profileId);
+        const id = createQueryConsole(spaceId);
         // El cursor en la consola nueva, aunque el foco estuviera en la terminal.
         void tick().then(() => focusTab(id));
       }),
@@ -1138,7 +1143,7 @@
 
   // --- Salida -----------------------------------------------------------
   function logSchema(from: number | null): string {
-    const profile = profileFor(profileOfResult(from) ?? profileId);
+    const profile = profileFor(profileOfResult(from) ?? homeId);
     return profile ? profile.database || profile.name : "";
   }
 
@@ -1148,7 +1153,7 @@
   // Capa flotante sobre el editor; al cerrarla, el foco vuelve al editor en
   // la posicion exacta del cursor.
   let historyOpen = $state(false);
-  const historyEntries = $derived($queryHistory[activeConsole ? targetOf(activeConsole) : profileId] ?? []);
+  const historyEntries = $derived($queryHistory[activeConsole ? targetOf(activeConsole) : homeId] ?? []);
 
   function closeHistory(refocusEditor: boolean) {
     historyOpen = false;
@@ -1337,7 +1342,7 @@
   }
 
   const executions = createExecutionFlow({
-    profileId: (from) => profileOfResult(from) ?? profileId,
+    profileId: (from) => profileOfResult(from) ?? homeId,
     connection: (key) => connectionIdOf(targetOfKey(key)),
     ensureConnected,
     isOpen: (from) => profileOfResult(from) !== null,
@@ -1483,7 +1488,7 @@
   function fillParameters(sql: string, lexical: SqlLexical): Promise<string | null> {
     const parameters = findParameters(sql, lexical);
     if (parameters.length === 0) return Promise.resolve(sql);
-    const columns = parameterColumns(sql, parameters, lexical, openFor($targetProfileId ?? profileId)?.tables ?? []);
+    const columns = parameterColumns(sql, parameters, lexical, openFor($targetProfileId ?? homeId)?.tables ?? []);
     return new Promise((resolve) => {
       parametersPrompt = {
         parameters: parameterNames(parameters).map((name) => ({ name, column: columns.get(name) ?? null })),
@@ -1507,7 +1512,7 @@
   // (stores/consoleMosaic.ts).
   const FIRST_EDITOR_GROUP = "e0";
   let editorGroupCount = 0;
-  const editorLayout = $derived($editorGroups[profileId] ?? null);
+  const editorLayout = $derived($editorGroups[spaceId] ?? null);
   const editorGrouped = $derived(leaves(editorLayout?.tree ?? null).length > 1);
   const consoleIds = $derived(editorConsoles.map((item) => item.id));
   let editorMosaic = $state<ReturnType<typeof MosaicArea>>();
@@ -1529,7 +1534,7 @@
     // Con una tabla activa (abajo), el editor se queda como esta.
     const below = activeGrid !== null;
     const chosen = below ? null : (activeId ?? null);
-    const profile = profileId;
+    const profile = spaceId;
     untrack(() => {
       const previous = get(editorGroups)[profile] ?? null;
       let groups = normalizeGroups(previous ?? emptyGroups(FIRST_EDITOR_GROUP), ids);
@@ -1555,7 +1560,7 @@
   async function followFocus(id: string) {
     await tick();
     const holder = document.activeElement?.closest<HTMLElement>('[data-focus-zone="editor"] [data-tile-id]');
-    const group = get(editorGroups)[profileId]?.member[id];
+    const group = get(editorGroups)[spaceId]?.member[id];
     if (holder && group && holder.dataset.tileId !== group) focusTab(id);
   }
 
@@ -1570,7 +1575,7 @@
       editors[id]?.focus();
       return;
     }
-    const group = get(editorGroups)[profileId]?.member[id];
+    const group = get(editorGroups)[spaceId]?.member[id];
     const tile = group ? editorMosaic?.tileElement(group) : null;
     tile?.querySelector<HTMLElement>('[role="grid"], [data-surface]')?.focus({ preventScroll: true });
   }
@@ -1578,15 +1583,15 @@
   // Cambiar los grupos y activar una consola en el mismo paso: el efecto de
   // arriba ya la encuentra en su lugar.
   async function arrangeEditor(groups: TabGroups, focus: string | null) {
-    setEditorGroups(profileId, normalizeGroups(groups, consoleIds));
-    if (focus) activateQueryConsole(profileId, focus);
+    setEditorGroups(spaceId, normalizeGroups(groups, consoleIds));
+    if (focus) activateQueryConsole(spaceId, focus);
     await tick();
     if (focus) focusTab(focus);
   }
 
   function focusEditorGroup(group: string) {
     const id = editorLayout?.selected[group];
-    if (id && id !== activeId) activateQueryConsole(profileId, id);
+    if (id && id !== activeId) activateQueryConsole(spaceId, id);
   }
 
   // Sacar una pestaña de consola de la fila de su grupo: al borde de un
@@ -1630,13 +1635,13 @@
     const mine = consoleIds.filter((id) => layout.member[id] === group);
     const fromIndex = consoleIds.indexOf(mine[from]);
     const toIndex = consoleIds.indexOf(mine[to]);
-    if (fromIndex >= 0 && toIndex >= 0) reorderQueryConsoles(profileId, fromIndex, toIndex);
+    if (fromIndex >= 0 && toIndex >= 0) reorderQueryConsoles(spaceId, fromIndex, toIndex);
   }
 
   // + de la fila de un grupo: una consola nueva en ese grupo.
   function newConsoleIn(group: string) {
-    if (editorLayout && editorLayout.focus !== group) setEditorGroups(profileId, { ...editorLayout, focus: group });
-    const id = createQueryConsole(profileId);
+    if (editorLayout && editorLayout.focus !== group) setEditorGroups(spaceId, { ...editorLayout, focus: group });
+    const id = createQueryConsole(spaceId);
     // El cursor en ella: si no, lo siguiente que se escribe vuelve a pulsar +.
     void tick().then(() => focusTab(id));
   }
@@ -1665,10 +1670,10 @@
       notifyError($t("mosaic.noRoom"));
       return false;
     }
-    const chosen = id ?? createQueryConsole(profileId);
+    const chosen = id ?? createQueryConsole(spaceId);
     const ids = consoleIds.includes(chosen) ? consoleIds : [...consoleIds, chosen];
-    setEditorGroups(profileId, normalizeGroups(moveTab({ ...editorLayout, tree }, chosen, group, ids), ids));
-    activateQueryConsole(profileId, chosen);
+    setEditorGroups(spaceId, normalizeGroups(moveTab({ ...editorLayout, tree }, chosen, group, ids), ids));
+    activateQueryConsole(spaceId, chosen);
     if (focus) void tick().then(() => focusTab(chosen));
     return true;
   }
@@ -1704,7 +1709,7 @@
       const next = neighbor(editorLayout.tree, editorLayout.focus, side);
       const id = next ? editorLayout.selected[next] : null;
       if (!next || !id) return null;
-      activateQueryConsole(profileId, id);
+      activateQueryConsole(spaceId, id);
       const element = editorMosaic?.tileElement(next) ?? null;
       focusTab(id);
       return element;
@@ -2020,7 +2025,7 @@
   <div class="workspace-empty" in:fade={{ duration: 150 }}>
     <WorkIcon kind="console" size={34} class="workspace-empty-icon" />
     <div class="workspace-empty-actions">
-      <button type="button" onclick={() => createQueryConsole(profileId)}>
+      <button type="button" onclick={() => createQueryConsole(spaceId)}>
         <span>{$t("workspace.newConsole")}</span>
         <kbd>{shortcutKeys("new-query-console")}</kbd>
       </button>
@@ -2060,7 +2065,7 @@
         focused={editorLayout?.focus ?? null}
         minSize={{ row: 220, column: 110 }}
         label={(group) => consoleLabel(editorLayout?.selected[group] ?? "")}
-        onresize={(tree) => editorLayout && setEditorGroups(profileId, { ...editorLayout, tree })}
+        onresize={(tree) => editorLayout && setEditorGroups(spaceId, { ...editorLayout, tree })}
         onarrange={dropConsoleInNewGroup}
         onmerge={(target) => dropConsoleInGroup(target)}
         onfocus={focusEditorGroup}
@@ -2139,7 +2144,7 @@
                     role="tab"
                     class="tab-select"
                     aria-selected={item.id === chosen}
-                    onclick={() => activateQueryConsole(profileId, item.id)}
+                    onclick={() => activateQueryConsole(spaceId, item.id)}
                   >
                     {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
                       <Loader size={12} label={$t("report.querying")} />
@@ -2468,7 +2473,7 @@
           <TerminalDock
             bind:this={terminalView}
             visible={terminalActive}
-            {profileId}
+            profileId={spaceId}
             onerror={notifyError}
             onback={closeTerminal}
             backKeys={shortcutKeys("toggle-terminal")}
@@ -2510,7 +2515,7 @@
         bind:this={agentView}
         visible={$agentPanelOpen}
         side={agentSide}
-        {profileId}
+        profileId={spaceId}
         connection={agentConnection}
         onpick={pickAgent}
         onhide={hideAgent}

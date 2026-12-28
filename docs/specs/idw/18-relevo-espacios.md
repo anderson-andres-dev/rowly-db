@@ -12,8 +12,7 @@ Rama `feat/area-de-trabajo`, sin pull request. El destino es `develop`.
 | Menú de la aplicación | Implementado |
 | Fase 1, destino explícito | Implementada |
 | Fase 2, varias conexiones y sesión por consola | Implementada, pendiente de aceptación |
-| Fase 3, datos de los espacios | Implementados |
-| Fase 3, interfaz | Siguiente |
+| Fase 3, pantalla inicial, espacios, carpeta y migración | Implementada, pendiente de aceptación |
 | Fase 4 | Pendiente |
 
 ## Fase 1
@@ -41,7 +40,13 @@ Comprobado en la aplicación con PostgreSQL y MariaDB con la misma tabla: consul
 - El espacio de un perfil lleva su mismo id (`stores/spaces.ts`). Consolas, mosaico y carpeta no se reescriben, así que volver a la versión anterior no pierde datos y no hace falta copiarlos antes.
 - Los fijados siguen siendo por conexión.
 - La carpeta sigue en `sqlFolders`, con el id del espacio; el archivo del espacio no la repite.
-- Falta la interfaz: pantalla de inicio, «Nuevo espacio», «Abrir carpeta», nombre en la barra, «Abrir reciente», «Cerrar espacio» y una ventana por espacio. Un espacio con id propio exige separar en `Workspace` el id del espacio de la conexión de la ventana, y crear entonces los de los perfiles que ya tienen datos.
+- Inicio con «Recientes» y «Conexiones», «Nuevo espacio», «Abrir carpeta», nombre en la barra, «Abrir reciente», «Cerrar espacio» y una ventana por espacio.
+- El espacio (consolas, carpeta, mosaico) y la conexión principal de la ventana van separados (`windowSpace` y `$connection.profileId`). En un espacio propio, la principal es la de su consola activa.
+- En el espacio de un perfil se conecta ese perfil aunque la consola activa apunte a otro.
+- Cada ventana adopta las consolas que guardan las demás (`adoptStored`). La carpeta, el mosaico y los fijados todavía se guardan enteros: la última ventana en escribir gana.
+- Solo se quita desde el inicio un espacio propio; el de un perfil desaparece al borrar el perfil.
+
+Comprobado en la aplicación con PostgreSQL y MariaDB desechables: crear y quitar espacios, abrir carpeta, cambiar de espacio sin duplicar la ventana, escribir en dos ventanas, menú, y el inicio a 900 px en alemán y tema claro. Sin probar: el corte durante el guardado y volver a la versión publicada.
 
 ## Pendiente
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { get } from "svelte/store";
   import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { tooltip } from "$lib/tooltip";
   import { onMount, onDestroy, tick, untrack } from "svelte";
@@ -40,7 +41,8 @@
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
-  import { followSpace } from "$lib/stores/spaces";
+  import { followSpace, requestedSpace, windowSpace } from "$lib/stores/spaces";
+  import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
   import {
     DEFAULT_SIDEBAR_WIDTH,
@@ -75,13 +77,13 @@
   import { ICON_STROKE } from "$lib/iconStroke";
   import RowlyMark from "$lib/components/RowlyMark.svelte";
   import AppMenu from "$lib/components/AppMenu.svelte";
-  import { openConnectionWindow, openNewWindow } from "$lib/connectionWindow";
+  import { answerSpaceFocus, openNewWindow, openSpaceWindow } from "$lib/connectionWindow";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace } from "$lib/stores/queryConsoles";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
   import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
@@ -138,14 +140,23 @@
   setLucideProps({ strokeWidth: ICON_STROKE, absoluteStrokeWidth: true });
 
   // --- Panel de archivos (parte inferior del sidebar) -------------------
-  const profileId = $derived($connection.profileId ?? "default");
+  // La conexion principal de la ventana y su espacio, que la del propio
+  // perfil comparte con ella.
+  const homeId = $derived($connection.profileId ?? "default");
+  const spaceId = $derived($windowSpace ?? "default");
   // Sus conexiones se restauran y se guardan mientras la ventana este abierta.
-  const openSpace = $derived($connection.connected ? $connection.profileId : null);
   $effect(() => {
-    const id = openSpace;
-    if (id) return untrack(() => followSpace(id));
+    const id = $windowSpace;
+    const home = $connection.profileId;
+    untrack(() => setOwnSpace(id));
+    if (id && home) return untrack(() => followSpace(id, home));
   });
-  const sqlFolder = $derived($sqlFolders.folderByProfile[profileId] ?? null);
+  // Otra ventana pide este espacio: se enfoca en vez de abrirlo dos veces.
+  onMount(() => {
+    const stop = answerSpaceFocus(() => get(windowSpace));
+    return () => void stop.then((unlisten) => unlisten());
+  });
+  const sqlFolder = $derived($sqlFolders.folderByProfile[spaceId] ?? null);
   let sidebarContent = $state<HTMLElement>();
   // Alto en vivo mientras se arrastra el divisor; null fuera del arrastre.
   let dragFilePanelHeight = $state<number | null>(null);
@@ -197,7 +208,7 @@
   async function handleOpenFolder() {
     try {
       const picked = await pickSqlFolder();
-      if (picked) setSqlFolder(profileId, picked);
+      if (picked) setSqlFolder(spaceId, picked);
     } catch (error) {
       notifyError(error);
     }
@@ -214,13 +225,18 @@
     await appWindow.close();
   }
 
+  function closeSpace() {
+    requestedSpace.set(null);
+    reset();
+  }
+
   // Lo que solo aplica con una conexion abierta: sin ella, el menu lo apaga.
   $effect(() => {
     if (!$connection.connected || $connection.connecting) return;
     return registerCommands("global", {
       "toggle-sidebar": toggleSidebar,
       "open-sql-folder": () => void handleOpenFolder(),
-      "close-connection": reset,
+      "close-connection": closeSpace,
     });
   });
 
@@ -243,7 +259,7 @@
     return () => void unlisten.then((stop) => stop());
   });
 
-  const shownProfileId = $derived($targetProfileId ?? profileId);
+  const shownProfileId = $derived($targetProfileId ?? homeId);
   const profileOf = (id: string) => $connectionProfiles.find((candidate) => candidate.id === id);
 
   async function connectProfile(id: string, database?: string) {
@@ -279,7 +295,7 @@
   let leaving = $state<{ id: string; name: string; remove: boolean; rollback: boolean } | null>(null);
 
   async function askLeave(id: string, remove: boolean) {
-    const consoles = $queryConsoles.consoles.filter((item) => item.profileId === profileId && targetOf(item) === id);
+    const consoles = $queryConsoles.consoles.filter((item) => item.profileId === spaceId && targetOf(item) === id);
     const open = await Promise.all(consoles.map((item) => consoleInTransaction(item.id)));
     const rollback = open.includes(true);
     if (!rollback && !(remove && consoles.length > 0)) return remove ? removeConnection(id) : disconnect(id);
@@ -323,7 +339,7 @@
   function queryTable(target: string, schema: string, name: string) {
     const engine = engineOf(openConnection(target)?.explorer ?? null);
     const quote = (text: string) => engine?.identifier(text) ?? text;
-    updateQueryConsoleSql(createQueryConsole(profileId, target), `SELECT *\nFROM ${quote(schema)}.${quote(name)};`);
+    updateQueryConsoleSql(createQueryConsole(spaceId, target), `SELECT *\nFROM ${quote(schema)}.${quote(name)};`);
   }
 
   function toggleSidebar(): boolean {
@@ -504,6 +520,7 @@
     </span>
     <AppMenu bind:open={menuOpen} />
     {#if $connection.connected}
+      <SpaceSwitcher />
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
       {#if $sidebarCollapsed}
@@ -527,7 +544,7 @@
           use:tooltip={$t("shell.backToConnections")}
           aria-label={$t("shell.backToConnections")}
           disabled={$connection.connecting}
-          onclick={reset}
+          onclick={closeSpace}
         >
           <ArrowLeft size={16} aria-hidden="true" />
         </button>
@@ -612,16 +629,16 @@
         <div class="schema-pane" use:focusZoneAction={{ zone: "explorer", focusDefault: focusFirstTable }}>
         <SchemaTree
           {roots}
-          home={profileId}
+          home={homeId}
           target={shownProfileId}
           others={otherProfiles}
           refreshing={refreshingTables}
           hideShortcut={toggleSidebarKeys}
           onrefresh={handleRefreshTables}
           onhide={() => ($sidebarCollapsed = true)}
-          onopenfile={() => void openSqlFileWithDialog(profileId).catch(notifyError)}
+          onopenfile={() => void openSqlFileWithDialog(spaceId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
-          onopentable={(target, schema, name) => openTableConsole(profileId, schema, name, target)}
+          onopentable={(target, schema, name) => openTableConsole(spaceId, schema, name, target)}
           onquerytable={queryTable}
           onask={(about) => agentQuestion.set(about)}
           onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
@@ -635,12 +652,12 @@
           }}
           onopenwindow={(id) => {
             const profile = profileOf(id);
-            if (profile) void openConnectionWindow(profile).catch(notifyError);
+            if (profile) void openSpaceWindow(profile).catch(notifyError);
           }}
           onadd={addToSpace}
           onnew={() => void runCommand("new-connection", null)}
         />
-        <SavedReports {profileId} />
+        <SavedReports profileId={homeId} {spaceId} />
         </div>
         {#if sqlFolder}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -665,7 +682,7 @@
               ? undefined
               : `${dragFilePanelHeight ?? clampFilePanelHeight($sqlFolders.panelHeight)}px`}
           >
-            <FileTree {profileId} folder={sqlFolder} />
+            <FileTree profileId={spaceId} folder={sqlFolder} />
           </div>
         {/if}
       </div>

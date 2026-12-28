@@ -6,7 +6,7 @@
   import { onePerFrame } from "$lib/onePerFrame";
   import { editorPalette } from "$lib/theming/theme";
   import { sqlFolders } from "$lib/stores/sqlFolders";
-  import { connectionIdOf, connectToProfile, databaseClientTarget, targetProfileId } from "$lib/stores/connection";
+  import { connection as openedConnection, connectionIdOf, connectToProfile, databaseClientTarget, targetProfileId } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { t } from "$lib/i18n";
   import type { EditorPalette } from "$lib/theming/palettes";
@@ -242,7 +242,7 @@
         // Sin la contraseña de la base: el agente solo llega a sus herramientas.
         info = (await startAgentSession(task.agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
       } else {
-        const client = task.kind === "database" ? await clientTarget(get(targetProfileId) ?? profileId) : null;
+        const client = task.kind === "database" ? await clientTarget(get(targetProfileId) ?? get(openedConnection).profileId ?? profileId) : null;
         const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
         info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null, shell: task.kind === "shell" ? task.shell : null });
       }

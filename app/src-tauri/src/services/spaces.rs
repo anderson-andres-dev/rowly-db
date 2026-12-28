@@ -98,6 +98,16 @@ pub async fn save(dir: &Path, space: &Space) -> Result<(), Message> {
     tokio::fs::rename(&temporary, &path).await.map_err(failed)
 }
 
+/// Deja de existir. Los perfiles y sus contrasenas no se tocan.
+pub async fn remove(dir: &Path, id: &str) -> Result<(), Message> {
+    let path = path_of(dir, id)?;
+    match tokio::fs::remove_file(&path).await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(io_failure("files.saveFailed", &path, error)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +143,9 @@ mod tests {
             vec![space("a", "Tienda"), space("b", "Dos")]
         );
         assert!(save(&dir, &space("../fuera", "x")).await.is_err());
+        remove(&dir, "b").await.unwrap();
+        remove(&dir, "b").await.unwrap();
+        assert_eq!(list(&dir).await.unwrap(), vec![space("a", "Tienda")]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

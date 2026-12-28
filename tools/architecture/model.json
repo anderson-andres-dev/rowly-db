@@ -859,7 +859,7 @@
           "app/src/lib/stores/executionLog.ts",
           "app/src-tauri/src/commands/query.rs",
           "app/src-tauri/src/commands/console.rs",
-          "app/src/lib/stores/spaces.ts",
+          "app/src/lib/components/SpaceSwitcher.svelte", "app/src/lib/components/NewSpaceDialog.svelte", "app/src/lib/stores/spaces.ts",
           "app/src-tauri/src/commands/spaces.rs",
           "app/src-tauri/src/services/spaces.rs",
           "app/src-tauri/src/services/query_execution.rs",

@@ -499,3 +499,36 @@ describe("queryConsoles: textos grandes fuera de localStorage", () => {
     unregister();
   });
 });
+
+describe("queryConsoles: espacio propio", () => {
+  it("sus consolas llevan la conexion principal y las nuevas heredan la de la activa", async () => {
+    const mod = await freshQueryConsoles();
+    mod.setSpaceHome("informes", "maria");
+    mod.ensureQueryConsole("informes");
+    const [first] = get(mod.queryConsoles).consoles;
+    expect(mod.targetOf(first)).toBe("maria");
+    mod.setQueryConsoleTarget(first.id, "pg");
+    mod.createQueryConsole("informes");
+    expect(mod.targetOf(get(mod.queryConsoles).consoles[1])).toBe("pg");
+  });
+});
+
+describe("queryConsoles: varias ventanas", () => {
+  it("adopta lo de otros espacios sin perder lo del propio", async () => {
+    const mod = await freshQueryConsoles();
+    mod.setOwnSpace("pg");
+    const mine = mod.createQueryConsole("pg");
+    mod.updateQueryConsoleSql(mine, "SELECT 'mio'");
+    const other = { id: "o", profileId: "maria", title: "consola_1", sql: "SELECT 'otro'", savedSql: "" };
+    // La otra ventana guardo una copia vieja de la propia: manda la de aqui.
+    mod.adoptStored(
+      JSON.stringify({ consoles: [other, { ...other, id: mine, profileId: "pg", sql: "viejo" }], activeByProfile: { maria: "o" }, nextOrdinal: 2 }),
+    );
+    const state = get(mod.queryConsoles);
+    expect(state.consoles.map((item) => [item.id, item.sql])).toEqual([
+      [mine, "SELECT 'mio'"],
+      ["o", "SELECT 'otro'"],
+    ]);
+    expect(state.activeByProfile).toEqual({ pg: mine, maria: "o" });
+  });
+});

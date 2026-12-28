@@ -1,6 +1,6 @@
 # Espacios de trabajo
 
-**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y las fases 1 y 2; pendientes las fases 3 y 4. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
+**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y las fases 1, 2 y 3; pendiente la fase 4. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/espacio-de-trabajo/index.html), con datos de ejemplo.
 

@@ -74,6 +74,7 @@ const OWNERS: Record<string, string> = {
   count_query_rows: "lib/queryExecution.ts",
   column_values: "lib/queryExecution.ts",
   list_spaces: "lib/stores/spaces.ts",
+  remove_space: "lib/stores/spaces.ts",
   rewrite_select: "lib/queryExecution.ts",
   create_sql_file: "lib/sqlFiles.ts",
   create_terminal: "lib/terminal.ts",

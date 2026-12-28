@@ -1,20 +1,44 @@
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+import { emit, listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow, WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
-// Abre `profile` en una ventana nueva de Rowly DB. La ventana carga la app con
-// ?connect=<id> y +page.svelte se conecta sola a ese perfil. El backend
-// guarda una conexion por ventana (AppState en src-tauri/src/state.rs), asi
-// que esta ventana y la actual trabajan cada una contra su base.
-//
-// El label "connection-*" es el que habilita capabilities/default.json.
-export function openConnectionWindow(profile: ConnectionProfile): Promise<void> {
-  return openWindow(`/?connect=${encodeURIComponent(profile.id)}`, `${profile.name} · Rowly DB`);
-}
+// Ventanas nuevas de Rowly DB. El backend guarda las conexiones por ventana
+// (AppState en src-tauri/src/state.rs), asi que cada una trabaja contra las
+// suyas. El label "connection-*" es el que habilita capabilities/default.json.
 
 // Una ventana en la pantalla de conexiones; `creating`, eligiendo ya el motor
 // de una nueva.
 export function openNewWindow({ creating = false } = {}): Promise<void> {
   return openWindow(creating ? "/?new" : "/", "Rowly DB");
+}
+
+// Un espacio no se abre dos veces: se enfoca la ventana que lo tiene y, si
+// ninguna contesta, se abre una.
+export async function openSpaceWindow(space: { id: string; name: string }): Promise<void> {
+  const request = crypto.randomUUID();
+  let found = false;
+  const stop = await listen<string>("space:focused", ({ payload }) => {
+    if (payload === request) found = true;
+  });
+  await emit("space:focus", { id: space.id, request });
+  await new Promise((resolve) => setTimeout(resolve, FOCUS_REPLY_MS));
+  stop();
+  if (!found) await openWindow(`/?space=${encodeURIComponent(space.id)}`, `${space.name} · Rowly DB`);
+}
+
+const FOCUS_REPLY_MS = 200;
+
+// La parte que contesta: `shown` es el espacio de esta ventana.
+export function answerSpaceFocus(shown: () => string | null): Promise<() => void> {
+  return listen<{ id: string; request: string }>("space:focus", ({ payload }) => {
+    if (payload.id !== shown()) return;
+    void getCurrentWebviewWindow().setFocus();
+    void emit("space:focused", payload.request);
+  });
+}
+
+// Una ventana que muestra el dialogo de un espacio nuevo.
+export function openNewSpaceWindow(): Promise<void> {
+  return openWindow("/?new-space", "Rowly DB");
 }
 
 function openWindow(url: string, title: string): Promise<void> {
