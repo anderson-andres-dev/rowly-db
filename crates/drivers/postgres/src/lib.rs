@@ -18,11 +18,17 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
+/// La conexion de la consola con su id en el servidor.
+struct Console {
+    backend_id: i32,
+    connection: PgConnection,
+}
+
 pub struct PostgresConnector {
     pool: PgPool,
     /// Where the console runs (see `ConsoleConnection`): a connection taken
     /// out of the pool, so it opens with the same options and session.
-    console: ConsoleConnection<PgConnection>,
+    console: ConsoleConnection<Console>,
     version: version::ServerVersion,
     /// What introspection reads, decided once on connect from the engine's
     /// active lines: a support pack installed later applies from the next
@@ -350,11 +356,12 @@ impl DbConnector for PostgresConnector {
                     .map_err(message)?;
                 conn
             } else {
-                console
+                &mut console
                     .insert(self.open_console().await.map_err(message)?)
                     .connection()
+                    .connection
             };
-            let describe = conn.describe(sql).await.map_err(message)?;
+            let describe = describe_afresh(conn, sql).await.map_err(message)?;
             if describe.columns().is_empty() {
                 return Err(Message::key("export.noRows"));
             }
@@ -526,24 +533,16 @@ impl PostgresConnector {
             Ok(console) => console,
             Err(error) => return postgres_error_to_result(error),
         };
-        let conn = console.connection();
+        let Console {
+            backend_id,
+            connection: conn,
+        } = console.connection();
 
-        // Id de la conexion en el servidor: cancelar la interrumpe desde otra
-        // (ver QueryCancel). Si ya se cancelo mientras se esperaba una
-        // conexion, ni se empieza.
+        // Cancelar interrumpe la conexion desde otra (ver QueryCancel). Si ya
+        // se cancelo mientras se esperaba una conexion, ni se empieza.
         if let Some(cancel) = cancel {
-            match sqlx::query_scalar::<_, i32>("SELECT pg_backend_pid()")
-                .fetch_one(&mut *conn)
-                .await
-            {
-                Ok(id) if !cancel.begin(id as u64) => return cancelled_before_start(),
-                Ok(_) => {}
-                Err(error) => {
-                    if conn.ping().await.is_err() {
-                        console.discard();
-                    }
-                    return postgres_error_to_result(error);
-                }
+            if !cancel.begin(*backend_id as u64) {
+                return cancelled_before_start();
             }
         }
 
@@ -565,9 +564,21 @@ impl PostgresConnector {
 
     async fn open_console(
         &self,
-    ) -> Result<khipu_driver_core::ConsoleGuard<'_, PgConnection>, sqlx::Error> {
+    ) -> Result<khipu_driver_core::ConsoleGuard<'_, Console>, sqlx::Error> {
         self.console
-            .lock(async || Ok(self.pool.acquire().await?.detach()))
+            .lock(async || {
+                let mut connection = self.pool.acquire().await?.detach();
+                // Se pide una sola vez, al abrir: dentro de una transaccion
+                // abortada el servidor rechaza cualquier consulta, y sin el id
+                // no se podria ejecutar ni el ROLLBACK.
+                let backend_id = sqlx::query_scalar("SELECT pg_backend_pid()")
+                    .fetch_one(&mut connection)
+                    .await?;
+                Ok(Console {
+                    backend_id,
+                    connection,
+                })
+            })
             .await
     }
 }
@@ -591,6 +602,13 @@ fn cancelled_before_start() -> QueryExecutionResult {
 /// `ExecutionOutcome::connection_reusable`).
 const MAX_ROWS_TO_DRAIN: usize = 1000;
 
+/// Un error que manda el servidor (entre ellos, el de cancelar) termina el
+/// resultado: no quedan filas sin leer y la sesion, con su transaccion y sus
+/// temporales, sigue. Si ademas cerro la conexion, lo detecta el `ping`.
+fn ends_cleanly(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::Database(_))
+}
+
 struct ExecutionOutcome {
     result: QueryExecutionResult,
     /// `false` when the connection still has unread rows pending and must
@@ -607,6 +625,17 @@ impl From<QueryExecutionResult> for ExecutionOutcome {
     }
 }
 
+/// `describe` sin lo que la sesion tenga preparado: tras un `ALTER TABLE`, la
+/// sentencia cacheada da las columnas de antes o falla con "cached plan must
+/// not change result type" (0A000), y dentro de una transaccion la aborta.
+async fn describe_afresh(
+    conn: &mut PgConnection,
+    sql: &str,
+) -> Result<sqlx::Describe<sqlx::Postgres>, sqlx::Error> {
+    conn.clear_cached_statements().await?;
+    conn.describe(sql).await
+}
+
 async fn execute_on_connection(
     conn: &mut PgConnection,
     sql: &str,
@@ -615,7 +644,7 @@ async fn execute_on_connection(
 ) -> ExecutionOutcome {
     let start = Instant::now();
 
-    let describe = match conn.describe(sql).await {
+    let describe = match describe_afresh(conn, sql).await {
         Ok(describe) => describe,
         Err(error) => return postgres_error_to_result(error).into(),
     };
@@ -658,8 +687,8 @@ async fn execute_on_connection(
             }
             Err(error) => {
                 return ExecutionOutcome {
+                    connection_reusable: ends_cleanly(&error),
                     result: postgres_error_to_result(error),
-                    connection_reusable: false,
                 };
             }
         };

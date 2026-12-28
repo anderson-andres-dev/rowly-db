@@ -206,7 +206,7 @@
           </span>
         {/if}
         {#if pendingRestart}
-          <button class="action-button primary small" type="button" onclick={() => void restartApp()}>
+          <button class="action-button primary small" type="button" onclick={restartApp}>
             <RotateCcw size={13} aria-hidden="true" />
             {$t("updates.restart")}
           </button>

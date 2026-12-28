@@ -741,7 +741,7 @@
             "mariadb"
           ]
         },
-          {
+        {
           "file": "crates/server-tests/tests/contract.rs",
           "name": "an_edit_applies_only_over_the_value_it_was_made_on",
           "scope": "real",
@@ -823,6 +823,16 @@
         {
           "file": "crates/server-tests/tests/contract.rs",
           "name": "the_session_keeps_the_server_defaults",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "the_same_query_follows_a_column_change",
           "scope": "real",
           "engines": [
             "mysql",
@@ -1192,6 +1202,16 @@
         {
           "file": "crates/server-tests/tests/contract.rs",
           "name": "the_first_statement_after_connecting_loses_no_session",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "cancelling_a_query_keeps_the_session_and_its_transaction",
           "scope": "real",
           "engines": [
             "mysql",

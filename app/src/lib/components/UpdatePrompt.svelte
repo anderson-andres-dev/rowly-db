@@ -191,7 +191,7 @@
 
         <div class="actions" data-dialog-actions>
           {#if install?.phase === "done"}
-            <button class="action-button primary" type="button" onclick={() => void restartApp()}>
+            <button class="action-button primary" type="button" onclick={restartApp}>
               <RotateCcw size={14} aria-hidden="true" />
               {$t("updates.restart")}
             </button>
@@ -248,7 +248,7 @@
     <div class="actions" data-dialog-actions>
       {#if install?.phase === "done"}
         <button class="action-button secondary" type="button" onclick={close}>{$t("updates.prompt.later")}</button>
-        <button class="action-button primary" type="button" onclick={() => void restartApp()}>
+        <button class="action-button primary" type="button" onclick={restartApp}>
           <RotateCcw size={14} aria-hidden="true" />
           {$t("updates.restart")}
         </button>

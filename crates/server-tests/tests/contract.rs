@@ -1100,3 +1100,103 @@ async fn the_first_statement_after_connecting_loses_no_session() {
         assert_eq!(connector.console_epoch(), 1, "{engine:?}");
     }
 }
+
+// --- Cancelar y cambiar de columnas sin perder la sesion --------------------
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn cancelling_a_query_keeps_the_session_and_its_transaction() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let slow = if engine.is_mysql_family() {
+            "SELECT SLEEP(20)"
+        } else {
+            "SELECT pg_sleep(20)"
+        };
+        for statement in [
+            "CREATE TEMPORARY TABLE rowly_cancel_tmp (id INT)",
+            "BEGIN",
+            "INSERT INTO rowly_cancel_tmp VALUES (1)",
+        ] {
+            ok(engine, connector.as_ref(), statement).await;
+        }
+        let epoch = connector.console_epoch();
+        let cancel = khipu_driver_core::QueryCancel::default();
+        let started = std::time::Instant::now();
+        let (_, cancelled) = tokio::join!(
+            connector.execute_query_cancellable(slow, OPTIONS, &cancel),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert!(
+            started.elapsed().as_secs() < 15,
+            "{engine:?}: no se cancelo"
+        );
+        assert_eq!(
+            connector.console_epoch(),
+            epoch,
+            "{engine:?}: cancelar cambio de sesion"
+        );
+        // PostgreSQL deja la transaccion abortada hasta el ROLLBACK; la tabla
+        // temporal, creada antes, sigue en la sesion. El ROLLBACK, cancelable
+        // como todo lo que ejecuta la app.
+        let rollback = connector
+            .execute_query_cancellable("ROLLBACK", OPTIONS, &Default::default())
+            .await;
+        assert!(
+            !is_error(&rollback),
+            "{engine:?}: {}",
+            error_text(&rollback)
+        );
+        let count = rows(
+            engine,
+            run(connector.as_ref(), "SELECT COUNT(*) FROM rowly_cancel_tmp").await,
+        );
+        assert_eq!(count[0][0].as_deref(), Some("0"), "{engine:?}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn the_same_query_follows_a_column_change() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let names = |result: QueryExecutionResult| match result {
+            QueryExecutionResult::ResultSet { columns, .. } => {
+                columns.into_iter().map(|c| c.name).collect::<Vec<_>>()
+            }
+            other => panic!("{engine:?}: se esperaban filas: {other:?}"),
+        };
+        ok(
+            engine,
+            connector.as_ref(),
+            "CREATE TEMPORARY TABLE rowly_columns_tmp (id INT)",
+        )
+        .await;
+        let query = "SELECT * FROM rowly_columns_tmp";
+        assert_eq!(names(run(connector.as_ref(), query).await), ["id"]);
+        ok(
+            engine,
+            connector.as_ref(),
+            "ALTER TABLE rowly_columns_tmp ADD COLUMN nota VARCHAR(10)",
+        )
+        .await;
+        assert_eq!(names(run(connector.as_ref(), query).await), ["id", "nota"]);
+        // Y con una transaccion abierta, sin abortarla.
+        ok(engine, connector.as_ref(), "BEGIN").await;
+        ok(
+            engine,
+            connector.as_ref(),
+            "ALTER TABLE rowly_columns_tmp RENAME COLUMN nota TO observacion",
+        )
+        .await;
+        assert_eq!(
+            names(run(connector.as_ref(), query).await),
+            ["id", "observacion"]
+        );
+        ok(engine, connector.as_ref(), "ROLLBACK").await;
+    }
+}

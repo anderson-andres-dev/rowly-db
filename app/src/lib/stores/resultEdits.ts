@@ -1,5 +1,5 @@
 import { get, writable } from "svelte/store";
-import { EMPTY_EDITS, type PendingEdits, type ResultEditInfo, type RowRange } from "$lib/results/resultEditing";
+import { EMPTY_EDITS, pendingCount, type PendingEdits, type ResultEditInfo, type RowRange } from "$lib/results/resultEditing";
 
 // Un paso deshacible: como estaban los cambios ANTES, y donde ocurrio el
 // cambio (para llevar el grid hasta ahi al deshacerlo).
@@ -111,4 +111,14 @@ export function moveResultEdits(fromKey: string, toKey: string) {
     const { [fromKey]: _from, ...rest } = state;
     return { ...rest, [toKey]: moved };
   });
+}
+
+// Salir de la app (cerrar la ventana o reiniciar) pierde lo pendiente: con
+// cambios sin aplicar, la salida espera aqui a que se confirme.
+export const exitRequest = writable<(() => void) | null>(null);
+
+export function requestExit(leave: () => void) {
+  const unapplied = Object.values(get(resultEdits)).some((state) => pendingCount(state.edits) > 0);
+  if (unapplied) exitRequest.set(leave);
+  else leave();
 }
