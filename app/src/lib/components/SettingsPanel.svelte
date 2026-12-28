@@ -732,7 +732,6 @@
     min-height: 0;
     overflow-y: auto;
     padding: var(--space-1) var(--space-6) var(--space-6);
-    scrollbar-gutter: stable;
   }
 
   .settings-content {

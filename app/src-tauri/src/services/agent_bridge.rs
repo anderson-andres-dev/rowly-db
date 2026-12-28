@@ -283,7 +283,7 @@ pub(crate) fn session_closed() -> AgentError {
     AgentError::new("session_closed", "The Rowly DB session ended.", false)
 }
 
-fn connection_changed() -> AgentError {
+pub(crate) fn connection_changed() -> AgentError {
     AgentError::new(
         "connection_changed",
         "The database connection changed while the action was running. Read the context again.",

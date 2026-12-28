@@ -30,13 +30,14 @@
     Search,
     SquareCode,
     SquareFunction,
-    SquareTerminal,
     Table,
     TriangleAlert,
     X,
     Zap,
   } from "@lucide/svelte";
+  import type { ContextMenuItem } from "$lib/contextMenu";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import ConsoleIcon from "$lib/components/icons/ConsoleIcon.svelte";
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
   import type { DatabaseExplorer } from "$lib/types";
@@ -237,13 +238,13 @@
 
   // --- Menu y ficha de una tabla --------------------------------------------
   let tableMenu = $state<{ x: number; y: number; node: ExplorerNode; row: HTMLElement } | null>(null);
-  const tableItems = $derived.by(() => {
+  const tableItems = $derived.by((): ContextMenuItem[] => {
     if (!tableMenu?.node.relation) return [];
     const { node } = tableMenu;
     const { schema, name } = node.relation!;
     return [
       { label: $t("explorer.menu.open"), icon: Table, shortcut: "Ctrl+Enter", action: () => onopentable(schema, name) },
-      { label: $t("explorer.menu.console"), icon: SquareTerminal, action: () => onquerytable(schema, name) },
+      { label: $t("explorer.menu.console"), icon: ConsoleIcon, action: () => onquerytable(schema, name) },
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
       { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(node) },
       ...(onask ? [{ label: $t("grid.cell.ask"), icon: Bot, separatorBefore: true, action: () => onask($t("explorer.menu.about", { table: `${schema}.${name}` })) }] : []),
@@ -427,7 +428,7 @@
         type="button"
         class="row"
         style:--depth={depth}
-        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
+        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false, whenCut: !node.title }}
         aria-current={inSight(node) ? "true" : undefined}
         onclick={() => {
           hideCard();
@@ -455,7 +456,7 @@
       <div
         class="row leaf"
         style:--depth={depth}
-        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false }}
+        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false, whenCut: !node.title }}
         ondblclick={() => node.relation && onopentable(node.relation.schema, node.relation.name)}
       >
         {@render nodeContent(node, Icon)}
@@ -1040,6 +1041,11 @@
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .label:has(+ .count) {
+    min-width: 0;
+    flex-shrink: 1;
   }
 
   .label.strong {

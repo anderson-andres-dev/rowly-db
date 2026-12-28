@@ -18,8 +18,6 @@
     Minus,
     Plus,
     RotateCw,
-    SquareArrowRightExit,
-    Table,
     TableProperties,
     Redo2, Undo2,
     X,
@@ -36,6 +34,7 @@
     Filter,
   } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { columnIcon } from "$lib/results/columnIcon";
   import { columnKind } from "$lib/results/columnKind";
@@ -1026,7 +1025,7 @@
         aria-selected={showingOutput}
         onclick={() => onselecttab("output")}
       >
-        <SquareArrowRightExit size={12} aria-hidden="true" />
+        <WorkIcon kind="output" />
         <span>{$t("results.tab.output")}</span>
       </button>
       {/if}
@@ -1058,7 +1057,7 @@
             {:else if tab.pinned && selectedKey !== tab.key}
               <Pin size={12} aria-hidden="true" />
             {:else}
-              <Table size={12} aria-hidden="true" />
+              <WorkIcon kind="table" />
             {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
             <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>

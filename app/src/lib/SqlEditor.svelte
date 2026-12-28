@@ -262,6 +262,8 @@
   // (ConnectionEngineContext). Sin soporte del fabricante: una etiqueta junto
   // a la version, sin mas.
   const serverContext = $derived($databaseExplorer?.context ?? null);
+  // Lo que ocupa una barra encima del contenido (scrollbars.css).
+  const SCROLLBAR = 10;
   let scrollbarWidth = $state(0);
   let scrollbarHeight = $state(0);
   // El fondo del editor (cambia con el tema): el contador lo toma para leerse
@@ -285,8 +287,9 @@
   // Una vez por cuadro: el numero, y el lugar que dejan las barras de scroll.
   const counter = diagnosticCounter((count, current) => {
     diagnosticCount = count;
-    scrollbarWidth = current.scrollDOM.offsetWidth - current.scrollDOM.clientWidth;
-    scrollbarHeight = current.scrollDOM.offsetHeight - current.scrollDOM.clientHeight;
+    const { scrollHeight, clientHeight, scrollWidth, clientWidth } = current.scrollDOM;
+    scrollbarWidth = scrollHeight > clientHeight + 1 ? SCROLLBAR : 0;
+    scrollbarHeight = scrollWidth > clientWidth + 1 ? SCROLLBAR : 0;
     editorBackground = getComputedStyle(current.dom).backgroundColor;
   });
 

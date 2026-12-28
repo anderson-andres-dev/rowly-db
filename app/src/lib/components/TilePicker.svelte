@@ -8,7 +8,8 @@
 
 <script lang="ts">
   import { tick } from "svelte";
-  import { FileCode, Pin, Plus, Search, SquareTerminal, Table } from "@lucide/svelte";
+  import { Pin, Plus, Search } from "@lucide/svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { t } from "$lib/i18n";
 
   // Elegir que va en mosaico junto a lo enfocado (Ctrl+Alt+M): una consola en
@@ -139,13 +140,13 @@
           <span class="title">{newLabel}</span>
         {:else}
           {#if item.icon === "file"}
-            <FileCode size={13} aria-hidden="true" />
+            <WorkIcon kind="file" />
           {:else if item.icon === "result"}
-            <Table size={13} aria-hidden="true" />
+            <WorkIcon kind="table" />
           {:else if item.icon === "pinned"}
             <Pin size={13} aria-hidden="true" />
           {:else}
-            <SquareTerminal size={13} aria-hidden="true" />
+            <WorkIcon kind={item.icon === "output" ? "output" : "console"} />
           {/if}
           <span class="title">{item.title}</span>
         {/if}

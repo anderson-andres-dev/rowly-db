@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { SquareArrowRightExit, Table, X } from "@lucide/svelte";
+  import { X } from "@lucide/svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
 
@@ -17,9 +18,7 @@
 
 <div class="result-tab closable" class:fixed={!onclose}>
   <button type="button" role="tab" class="tab-select" aria-selected="false" use:tooltip={hint} onclick={onselect}>
-    {#if kind === "terminal"}<span class="prompt" aria-hidden="true">&gt;_</span>
-    {:else if kind === "output"}<SquareArrowRightExit size={12} aria-hidden="true" />
-    {:else}<Table size={12} aria-hidden="true" />{/if}
+    <WorkIcon kind={kind === "result" ? "table" : kind} />
     <span>{label}</span>
   </button>
   {#if onclose}

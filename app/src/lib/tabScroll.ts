@@ -1,7 +1,8 @@
 // Una franja de pestañas que se desplaza por debajo de lo que queda fijo a
 // sus lados (como la barra de las consolas): scroll nativo sin barra, un
 // desvanecido (clases fade-start / fade-end) en el borde que tiene mas, la
-// rueda vertical la mueve en horizontal y la pestaña elegida (.active) se
+// rueda vertical la mueve en horizontal desde cualquier punto de la fila, el
+// boton de la rueda sostenido la arrastra y la pestaña elegida (.active) se
 // pone a la vista (al elegirla, al cambiar la cantidad y al cambiar el
 // ancho. La posicion se corrige en el siguiente fotograma, sin esperar una
 // animacion que pueda quedar por detras del puntero al redimensionar.
@@ -14,15 +15,67 @@ export function tabScroll(node: HTMLElement, _changed: unknown) {
     node.classList.toggle("fade-end", node.scrollLeft + node.clientWidth < node.scrollWidth - 1);
   }
 
+  const strip = node.closest<HTMLElement>(".tab-strip") ?? node;
+  const overflows = () => node.scrollWidth > node.clientWidth;
+  // Un menu abierto desde la fila tiene su propio desplazamiento.
+  const ofStrip = (event: Event) => overflows() && !(event.target as Element).closest(".ui-menu");
+
+  // Cada paso de la rueda corre la meta; la fila la alcanza suavemente.
+  let goal: number | null = null;
+  let glide = 0;
+  function stopGlide() {
+    cancelAnimationFrame(glide);
+    glide = 0;
+    goal = null;
+  }
+
+  function slide() {
+    const rest = goal! - node.scrollLeft;
+    const before = node.scrollLeft;
+    if (Math.abs(rest) <= 1) {
+      node.scrollLeft = goal!;
+      return stopGlide();
+    }
+    node.scrollLeft += Math.sign(rest) * Math.max(1, Math.abs(rest) * 0.25);
+    if (node.scrollLeft === before) return stopGlide();
+    glide = requestAnimationFrame(slide);
+  }
+
   function onWheel(event: WheelEvent) {
-    if (node.scrollWidth <= node.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    if (!ofStrip(event)) return;
     event.preventDefault();
-    node.scrollLeft += event.deltaY;
+    const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    const next = Math.min(node.scrollWidth - node.clientWidth, Math.max(0, (goal ?? node.scrollLeft) + delta));
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      node.scrollLeft = next;
+      return;
+    }
+    goal = next;
+    if (!glide) glide = requestAnimationFrame(slide);
+  }
+
+  // El boton de la rueda sostenido: la fila sigue al puntero.
+  function onPointerDown(event: PointerEvent) {
+    if (event.button !== 1 || !ofStrip(event)) return;
+    event.preventDefault();
+    stopGlide();
+    const from = node.scrollLeft + event.clientX;
+    strip.setPointerCapture(event.pointerId);
+    const onMove = (move: PointerEvent) => (node.scrollLeft = from - move.clientX);
+    const onEnd = () => {
+      strip.removeEventListener("pointermove", onMove);
+      strip.removeEventListener("pointerup", onEnd);
+      strip.removeEventListener("pointercancel", onEnd);
+    };
+    strip.addEventListener("pointermove", onMove);
+    strip.addEventListener("pointerup", onEnd);
+    strip.addEventListener("pointercancel", onEnd);
   }
 
   let frame = 0;
   function reveal() {
     if (frame) return;
+    stopGlide();
     frame = requestAnimationFrame(() => {
       frame = 0;
       // Solo la fila: scrollIntoView desplazaba tambien a los de arriba,
@@ -58,7 +111,8 @@ export function tabScroll(node: HTMLElement, _changed: unknown) {
   node.addEventListener("scroll", update, { passive: true });
   // No pasivo a proposito: preventDefault evita que la rueda desplace la
   // pagina.
-  node.addEventListener("wheel", onWheel, { passive: false });
+  strip.addEventListener("wheel", onWheel, { passive: false });
+  strip.addEventListener("pointerdown", onPointerDown);
   reveal();
 
   return {
@@ -68,7 +122,9 @@ export function tabScroll(node: HTMLElement, _changed: unknown) {
       observer.disconnect();
       children.disconnect();
       node.removeEventListener("scroll", update);
-      node.removeEventListener("wheel", onWheel);
+      strip.removeEventListener("wheel", onWheel);
+      strip.removeEventListener("pointerdown", onPointerDown);
+      stopGlide();
     },
   };
 }

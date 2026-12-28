@@ -2,6 +2,7 @@
   import { tick, untrack, type Snippet } from "svelte";
   import { Minus, X } from "@lucide/svelte";
   import { tabScroll } from "$lib/tabScroll";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { moveItem, reorderable } from "$lib/reorder";
   import { tabEnter, tabExit } from "$lib/motion";
   import { sessionMount } from "$lib/sessionMount";
@@ -289,7 +290,7 @@
                     use:tooltip={session.info?.shell ? `${session.info.shell}\n${session.info.cwd}` : session.label}
                     onclick={() => select(session.key)} ondblclick={() => startRename(session)}
                     onkeydown={(event) => event.key === "F2" && startRename(session)}>
-                    <span class="prompt" aria-hidden="true">&gt;_</span><span>{session.label}</span>
+                    <WorkIcon kind="terminal" /><span>{session.label}</span>
                   </button>
                 {/if}
                 <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: session.label })} onclick={() => close(session.key)}>
@@ -333,11 +334,6 @@
      otro espacio que el de los datos. */
   .terminal-strip {
     --tab-strip-bg: var(--terminal-bg);
-  }
-
-  .terminal-strip:not(.dimmed) .session.active .prompt {
-    color: var(--accent);
-    opacity: 1;
   }
 
   /* Como el de las pestañas de las consolas. */

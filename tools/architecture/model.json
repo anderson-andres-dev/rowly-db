@@ -1508,6 +1508,7 @@
           "app/src/lib/iconOptics.ts",
           "app/src/lib/motion.ts",
           "app/src/lib/onePerFrame.ts",
+          "app/src/lib/scrollbars.ts",
           "app/src/lib/styles/"
         ],
         "related": [
@@ -1638,6 +1639,7 @@
         },
         "entry": [
           "app/src/lib/components/AllTabsButton.svelte",
+          "app/src/lib/components/icons/",
           "app/src/lib/components/Button.svelte",
           "app/src/lib/components/Checkbox.svelte",
           "app/src/lib/components/ColorPicker.svelte",

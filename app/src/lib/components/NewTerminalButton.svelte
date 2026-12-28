@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { Database, Plus, SquareTerminal } from "@lucide/svelte";
+  import { Database, Plus } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import TerminalIcon from "$lib/components/icons/TerminalIcon.svelte";
   import { t } from "$lib/i18n";
   import type { SessionTask } from "$lib/agent/tasks";
   import { terminalShells } from "$lib/terminal";
@@ -36,7 +37,7 @@
       // El primero es el del usuario: el que abre el atajo.
       ...(menu.shells.length > 0 ? menu.shells : [undefined]).map((shell, index) => ({
         label: shell ?? $t("workspace.terminal.title"),
-        icon: SquareTerminal,
+        icon: TerminalIcon,
         separatorBefore: index === 0,
         shortcut: index === 0 ? keysOf("new-terminal-session") : undefined,
         action: () => onnew(index === 0 ? { kind: "shell" } : { kind: "shell", shell }),

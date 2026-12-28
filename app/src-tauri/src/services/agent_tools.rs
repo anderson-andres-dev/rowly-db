@@ -12,8 +12,9 @@ use tokio_util::sync::CancellationToken;
 /// Lo que lee el modelo al conectarse. Las primeras lineas deben bastar
 /// (Codex recomienda 512 caracteres; Claude Code corta en 4096).
 pub(crate) const INSTRUCTIONS: &str = "You operate Rowly DB, a desktop SQL client, for the user \
-typing in its terminal. Act only through these tools: results appear in Rowly DB tabs, not in your \
-reply. Answer in the user's language, in one short line. First decide what they want: a summary to look \
+typing in its terminal. Act only through these tools: what the user must see goes in Rowly DB tabs, not in your \
+reply. Investigate quietly: read the structure and run_query without opening tables or consoles, and show only \
+the final report, rows or explanation. open_table and create_console are only for when they ask for that. Answer in the user's language, in one short line. First decide what they want: a summary to look \
 at (create_report), the rows themselves to explore, select or edit (show_data), or an explanation \
 (create_explanation). If it could be a report or the rows, ask. \
 Working with rows is one conversation over one grid, and the user watches it change: refine the grid in \
@@ -260,7 +261,7 @@ candidates and opens nothing.",
     },
     Tool {
         name: RUN_QUERY,
-        description: "Runs one SQL statement and shows its result in a Rowly DB tab. You get columns, \
+        description: "Runs one SQL statement for you: a read opens nothing and the user does not see it. You get columns, \
 types and counts; rows only with includeRows, and only if the user allows it. Ask for rows only when \
 you must read them; for totals, aggregate in SQL. To explore or edit rows with the user, use show_data \
 and propose_changes instead. A statement that modifies anything waits for the \

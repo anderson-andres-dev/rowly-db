@@ -59,15 +59,12 @@
   color: var(--text-secondary);
 }
 
-/* El icono de una terminal. */
-.result-tab .prompt {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.6875rem;
-  opacity: 0.8;
+.result-tab.active .tab-select svg:not(.work-icon) {
+  color: var(--accent);
 }
 
-.result-tab.active svg {
-  color: var(--accent);
+.result-tab.active .work-icon {
+  color: var(--text-primary);
 }
 
 .result-tab .tab-close svg {
@@ -232,7 +229,7 @@
   overflow: hidden;
 }
 
-.result-tabs-scroll > .result-tab.closable > .tab-select > span:not(.prompt) {
+.result-tabs-scroll > .result-tab.closable > .tab-select > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

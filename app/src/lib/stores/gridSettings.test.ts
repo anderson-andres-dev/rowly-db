@@ -3,28 +3,27 @@ import { get } from "svelte/store";
 import { gridSettings, setGridRowStyle, toggleToolbarAction, type GridRowStyle } from "$lib/stores/gridSettings";
 
 describe("estilo de las filas del resultado", () => {
-  it("empieza con franjas y cambia a planas y de vuelta", () => {
-    expect(get(gridSettings).rowStyle).toBe("striped");
-    setGridRowStyle("plain");
+  it("empieza plano y cambia a franjas y de vuelta", () => {
     expect(get(gridSettings).rowStyle).toBe("plain");
     setGridRowStyle("striped");
     expect(get(gridSettings).rowStyle).toBe("striped");
+    setGridRowStyle("plain");
+    expect(get(gridSettings).rowStyle).toBe("plain");
   });
 
-  it("un valor desconocido vuelve a con franjas", () => {
+  it("un valor desconocido vuelve a plano", () => {
     setGridRowStyle("otro" as GridRowStyle);
-    expect(get(gridSettings).rowStyle).toBe("striped");
+    expect(get(gridSettings).rowStyle).toBe("plain");
   });
 });
 
 describe("acciones fijadas en la barra del resultado", () => {
-  it("empieza con agregar, quitar y buscar, y fijar respeta el orden de la barra", () => {
-    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "search", "copy"]);
-    toggleToolbarAction("reload");
-    expect(get(gridSettings).toolbar).toEqual(["reload", "add", "delete", "search", "copy"]);
-    toggleToolbarAction("reload");
-    toggleToolbarAction("delete");
-    expect(get(gridSettings).toolbar).toEqual(["add", "search", "copy"]);
-    toggleToolbarAction("delete");
+  it("cada una queda detras de las que ya estaban, en el orden en que se fijan", () => {
+    expect(get(gridSettings).toolbar).toEqual(["search", "add", "delete", "reload", "copy"]);
+    toggleToolbarAction("search");
+    toggleToolbarAction("export");
+    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "reload", "copy", "export"]);
+    toggleToolbarAction("search");
+    expect(get(gridSettings).toolbar).toEqual(["add", "delete", "reload", "copy", "export", "search"]);
   });
 });

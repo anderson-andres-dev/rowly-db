@@ -29,8 +29,9 @@
   import { gridSettings, toggleToolbarAction } from "$lib/stores/gridSettings";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
 
-  // Las acciones de la barra del resultado: se ven las fijadas; "···" las
-  // lista todas y deja fijar o quitar cada una.
+  // Las acciones de la barra del resultado: se ven las fijadas, en el orden en
+  // que se fijaron, y detras las que tienen algo encendido; "···" las lista
+  // todas y deja fijar o quitar cada una.
   let { actions }: { actions: ResultAction[] } = $props();
 
   let open = $state(false);
@@ -39,7 +40,10 @@
   let menu = $state<HTMLElement>();
 
   const pinned = $derived(new Set($gridSettings.toolbar));
-  const visible = $derived(actions.filter((action) => pinned.has(action.id) || action.forced));
+  const visible = $derived([
+    ...$gridSettings.toolbar.flatMap((id) => actions.find((action) => action.id === id) ?? []),
+    ...actions.filter((action) => action.forced && !pinned.has(action.id)),
+  ]);
 
   async function show() {
     const rect = trigger!.getBoundingClientRect();

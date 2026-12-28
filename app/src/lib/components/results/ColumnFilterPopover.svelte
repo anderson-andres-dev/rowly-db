@@ -385,27 +385,8 @@
     min-height: 0;
     flex: 1;
     overflow-y: auto;
-    scrollbar-gutter: stable;
   }
 
-  .list::-webkit-scrollbar {
-    width: 8px;
-  }
-
-  .list::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 6px;
-    background-color: var(--scrollbar-thumb);
-    background-clip: padding-box;
-  }
-
-  .list::-webkit-scrollbar-thumb:hover {
-    background-color: var(--scrollbar-thumb-hover);
-  }
-
-  .list::-webkit-scrollbar-track {
-    background: transparent;
-  }
 
   .row {
     position: relative;

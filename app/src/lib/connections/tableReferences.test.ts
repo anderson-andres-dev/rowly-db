@@ -18,9 +18,17 @@ describe("tableReferences", () => {
 
   it("lists what a table points to and what uses it, with the schema only when it is another one", () => {
     expect(tableReferences(orders, schemas)).toEqual({
-      to: ["customer_id → customers.id"],
-      from: ["lines.(order_id, store_id)", "log.audit.order_id"],
+      to: [{ columns: "customer_id", table: "customers", otherColumns: "id" }],
+      from: [
+        { columns: "id, store_id", table: "lines", otherColumns: "order_id, store_id" },
+        { columns: "id", table: "log.audit", otherColumns: "order_id" },
+      ],
     });
+  });
+
+  it("does not repeat the columns when both sides use the same name", () => {
+    const usage = table("shop", "usage", [key("fk", "user_id", "shop", "users", "user_id")]);
+    expect(tableReferences(usage, [schema("shop", [usage])]).to).toEqual([{ columns: "user_id", table: "users", otherColumns: null }]);
   });
 
   it("does not mix a table with its namesake in another schema", () => {

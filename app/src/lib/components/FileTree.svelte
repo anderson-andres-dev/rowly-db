@@ -3,7 +3,8 @@
   import { treeKeys } from "$lib/treeKeys";
   import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { ChevronRight, FileCode, FilePlus, Folder, FolderOpen, RefreshCw, TriangleAlert, X } from "@lucide/svelte";
+  import { ChevronRight, FilePlus, Folder, FolderOpen, RefreshCw, TriangleAlert, X } from "@lucide/svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
@@ -217,7 +218,7 @@
 
 {#snippet editRow(depth: number)}
   <li class="row editing" style:--depth={depth}>
-    <FileCode size={14} class="node-icon icon-file" aria-hidden="true" />
+    <WorkIcon kind="file" size={14} class="node-icon icon-file" />
     <input
       class="edit-input"
       aria-label={editing?.kind === "create" ? $t("workspace.files.newFileName") : $t("workspace.files.newName")}
@@ -287,7 +288,7 @@
               }
             }}
           >
-            <FileCode size={14} class="node-icon icon-file" aria-hidden="true" />
+            <WorkIcon kind="file" size={14} class="node-icon icon-file" />
             <span class="label">{entry.name}</span>
             {#if dirtyPaths.has(entry.path)}
               <span class="dirty-dot" use:tooltip={$t("workspace.files.unsaved")}></span>

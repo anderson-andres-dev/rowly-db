@@ -1106,8 +1106,6 @@
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       live.flush();
-      // El ancho total cambia el rango del scrollbar horizontal.
-      void tick().then(updateThumbs);
     }
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -1962,14 +1960,13 @@
     }
   }
 
-  // Filtrar cambia el alto del contenido (los thumbs se recalculan) y que
+  // Filtrar cambia el alto del contenido y que
   // fila queda debajo de cual (las franjas tambien).
   $effect(() => {
     hiddenRows;
     untrack(() => {
       applyFindToDom();
       syncZebra();
-      void tick().then(updateThumbs);
     });
   });
 
@@ -2367,27 +2364,13 @@
   });
 
   // --- Scrollbars a medida -------------------------------------------
-  // El scroll real (rueda, trackpad, flechas) sigue siendo el nativo del
-  // div con overflow:auto; solo se oculta su indicador visual y se dibujan
-  // estos dos "thumbs" encima, acotados para que el vertical empiece
-  // DESPUES del header y el horizontal DESPUES de la columna # — un
-  // scrollbar nativo no puede excluir esas zonas de su carril, porque este
-  // siempre refleja el alto/ancho TOTAL del contenido scrolleable (header
-  // y columna de numeros incluidos), sean sticky o no.
+  // La barra (scrollbars.ts) empieza despues del encabezado y de la columna
+  // #: los dos quedan fijos y no se desplazan.
   let viewportEl = $state<HTMLDivElement>();
   let cornerEl = $state<HTMLDivElement>();
 
   let headerHeight = $state(0);
   let rowNumberWidth = $state(0);
-  let vThumb = $state({ visible: false, top: 0, height: 0 });
-  let hThumb = $state({ visible: false, left: 0, width: 0 });
-
-  const MIN_THUMB = 24;
-  // Alto/ancho reservado en la esquina para que el thumb vertical y el
-  // horizontal nunca se toquen entre si (como el "corner" de un scrollbar
-  // nativo) — sin esto, cuando ambos hacen falta, uno termina justo donde
-  // empieza el otro y se ven chocar.
-  const SCROLLBAR_GUTTER = 12;
 
   // Solo se llama al cambiar el resultado o el tamaño del panel, nunca
   // durante el scroll.
@@ -2402,75 +2385,10 @@
     if (height > 0) rowHeight = height;
   }
 
-  function getTracks(el: HTMLDivElement) {
-    const needsV = el.scrollHeight > el.clientHeight;
-    const needsH = el.scrollWidth > el.clientWidth;
-    return {
-      needsV,
-      needsH,
-      trackHeight: el.clientHeight - headerHeight - (needsH ? SCROLLBAR_GUTTER : 0),
-      trackWidth: el.clientWidth - rowNumberWidth - (needsV ? SCROLLBAR_GUTTER : 0),
-    };
-  }
-
-  function updateThumbs() {
-    const el = viewportEl;
-    if (!el) return;
-    const { needsV, needsH, trackHeight, trackWidth } = getTracks(el);
-
-    let nextVThumb: typeof vThumb;
-    if (needsV && trackHeight > 0) {
-      const thumbHeight = Math.max(MIN_THUMB, (el.clientHeight / el.scrollHeight) * trackHeight);
-      const maxScroll = el.scrollHeight - el.clientHeight;
-      const progress = maxScroll > 0 ? el.scrollTop / maxScroll : 0;
-      nextVThumb = { visible: true, height: thumbHeight, top: headerHeight + (trackHeight - thumbHeight) * progress };
-    } else {
-      nextVThumb = { visible: false, top: 0, height: 0 };
-    }
-    if (
-      nextVThumb.visible !== vThumb.visible ||
-      nextVThumb.top !== vThumb.top ||
-      nextVThumb.height !== vThumb.height
-    ) {
-      vThumb = nextVThumb;
-    }
-
-    let nextHThumb: typeof hThumb;
-    if (needsH && trackWidth > 0) {
-      const thumbWidth = Math.max(MIN_THUMB, (el.clientWidth / el.scrollWidth) * trackWidth);
-      const maxScroll = el.scrollWidth - el.clientWidth;
-      const progress = maxScroll > 0 ? el.scrollLeft / maxScroll : 0;
-      nextHThumb = { visible: true, width: thumbWidth, left: rowNumberWidth + (trackWidth - thumbWidth) * progress };
-    } else {
-      nextHThumb = { visible: false, left: 0, width: 0 };
-    }
-    if (
-      nextHThumb.visible !== hThumb.visible ||
-      nextHThumb.left !== hThumb.left ||
-      nextHThumb.width !== hThumb.width
-    ) {
-      hThumb = nextHThumb;
-    }
-  }
-
-  let thumbAnimationFrame: number | null = null;
-
-  function scheduleThumbUpdate() {
-    if (thumbAnimationFrame !== null) return;
-    thumbAnimationFrame = requestAnimationFrame(() => {
-      thumbAnimationFrame = null;
-      updateThumbs();
-    });
-  }
-
   function onViewportScroll() {
-    // Los eventos nativos de scroll pueden llegar varias veces dentro del
-    // mismo frame. Agruparlos evita repetir lecturas de layout y escrituras
-    // reactivas que no podrian llegar a pintarse entre un evento y el otro.
-    // Al scrollear se actualizan los dos thumbs y, solo si la vista llega a
-    // un tramo sin montar, el cuerpo (en este mismo evento, antes de pintar).
+    // El cuerpo solo cambia si la vista llega a un tramo sin montar (en este
+    // mismo evento, antes de pintar).
     syncChunks();
-    scheduleThumbUpdate();
     if (tooltipCell) {
       hideTooltipFor(tooltipCell);
       tooltipCell = null;
@@ -2540,7 +2458,6 @@
       // Ya con el alto de fila y de la vista medidos (el efecto de abajo
       // recoloca si cambio el alto).
       syncChunks();
-      updateThumbs();
     });
   });
 
@@ -2554,24 +2471,15 @@
     });
   });
 
-  // Agregar o quitar filas nuevas cambia el alto del contenido sin cambiar
-  // el del viewport (el ResizeObserver no se entera): se recalculan los
-  // thumbs a mano.
-  $effect(() => {
-    edits.inserted.length;
-    untrack(() => void tick().then(updateThumbs));
-  });
-
   // El splitter editor/resultado y el tamaño de ventana cambian el alto y
   // ancho disponibles sin que columns/rows cambien; ResizeObserver los
-  // captura para que los thumbs no queden con una medida vieja.
+  // captura.
   $effect(() => {
     if (!viewportEl) return;
     const observer = new ResizeObserver(() => {
       measureFixedRegions();
       // Una vista mas alta puede necesitar mas tramos.
       syncChunks();
-      scheduleThumbUpdate();
     });
     observer.observe(viewportEl);
     return () => observer.disconnect();
@@ -2581,62 +2489,8 @@
     return () => {
       resultLayoutGeneration += 1;
       cancelFill();
-      if (thumbAnimationFrame !== null) {
-        cancelAnimationFrame(thumbAnimationFrame);
-        thumbAnimationFrame = null;
-      }
     };
   });
-
-  function dragVertical(event: PointerEvent) {
-    const el = viewportEl;
-    if (!el) return;
-    event.preventDefault();
-    const target = event.currentTarget as HTMLElement;
-    target.setPointerCapture(event.pointerId);
-
-    const startY = event.clientY;
-    const startScrollTop = el.scrollTop;
-    const { trackHeight } = getTracks(el);
-    const range = trackHeight - vThumb.height;
-    const maxScroll = el.scrollHeight - el.clientHeight;
-
-    function onMove(moveEvent: PointerEvent) {
-      const deltaScroll = range > 0 ? ((moveEvent.clientY - startY) / range) * maxScroll : 0;
-      el!.scrollTop = Math.min(maxScroll, Math.max(0, startScrollTop + deltaScroll));
-    }
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    }
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }
-
-  function dragHorizontal(event: PointerEvent) {
-    const el = viewportEl;
-    if (!el) return;
-    event.preventDefault();
-    const target = event.currentTarget as HTMLElement;
-    target.setPointerCapture(event.pointerId);
-
-    const startX = event.clientX;
-    const startScrollLeft = el.scrollLeft;
-    const { trackWidth } = getTracks(el);
-    const range = trackWidth - hThumb.width;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-
-    function onMove(moveEvent: PointerEvent) {
-      const deltaScroll = range > 0 ? ((moveEvent.clientX - startX) / range) * maxScroll : 0;
-      el!.scrollLeft = Math.min(maxScroll, Math.max(0, startScrollLeft + deltaScroll));
-    }
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    }
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }
 </script>
 
 {#snippet rowLabel(row: number)}
@@ -2689,7 +2543,7 @@
     id={viewportId}
     bind:this={viewportEl}
     onscroll={onViewportScroll}
-    style={`right:${vThumb.visible ? SCROLLBAR_GUTTER : 0}px; bottom:${hThumb.visible ? SCROLLBAR_GUTTER : 0}px;`}
+    style={`--scrollbar-top:${headerHeight + 4}px; --scrollbar-left:${rowNumberWidth + 4}px;`}
   >
     <div class="grid-canvas" style:--gutter-width={gutterWidth}>
       {#each effects as effect (effect.id)}
@@ -2952,30 +2806,6 @@
       <div class="end-spacer" aria-hidden="true"></div>
     </div>
   </div>
-  {#if vThumb.visible}
-    <div
-      class="scrollbar-thumb vertical"
-      role="scrollbar"
-      aria-orientation="vertical"
-      tabindex="-1"
-      aria-controls={viewportId}
-      aria-valuenow={Math.round((vThumb.top - headerHeight) || 0)}
-      style={`top:${vThumb.top}px; height:${vThumb.height}px;`}
-      onpointerdown={dragVertical}
-    ></div>
-  {/if}
-  {#if hThumb.visible}
-    <div
-      class="scrollbar-thumb horizontal"
-      role="scrollbar"
-      aria-orientation="horizontal"
-      tabindex="-1"
-      aria-controls={viewportId}
-      aria-valuenow={Math.round((hThumb.left - rowNumberWidth) || 0)}
-      style={`left:${hThumb.left}px; width:${hThumb.width}px;`}
-      onpointerdown={dragHorizontal}
-    ></div>
-  {/if}
 </div>
 
 <style>
@@ -2992,39 +2822,13 @@
     user-select: none;
   }
 
-  /* La franja del encabezado llega al borde de la tarjeta aunque las columnas
-     terminen antes. */
-  .data-grid::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: var(--row-height);
-    box-sizing: border-box;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-elevated);
-  }
-
   /* Sin contain / will-change / translateZ a proposito (ni aca ni en los
      sticky): son pistas que cambian como WebKit arma las capas del scroll,
      y en esta estructura no hacen falta — son solo tres elementos sticky. */
   .grid-viewport {
     position: absolute;
-    top: 0;
-    left: 0;
-    /* right/bottom vienen del style inline: cuando el thumb de ese eje
-       hace falta, le ceden su ancho/alto para que la tabla nunca dibuje
-       datos debajo del carril del scrollbar — cada uno con su propio
-       camino, ninguno se superpone al otro. */
+    inset: 0;
     overflow: auto;
-    /* El indicador nativo se oculta (Firefox y WebKit); el scroll en si
-       sigue siendo el real del navegador, con teclado/rueda/trackpad
-       funcionando igual — solo se reemplaza el dibujo del scrollbar por
-       los thumbs de abajo. */
-    scrollbar-width: none;
-  }
-
-  .grid-viewport::-webkit-scrollbar {
-    display: none;
   }
 
   /* Sin min-width:100% a proposito: con pocas columnas angostas, el
@@ -3173,28 +2977,6 @@
     box-sizing: border-box;
     background: color-mix(in srgb, var(--accent) 18%, transparent);
     border: 1px solid var(--accent);
-  }
-
-  .scrollbar-thumb {
-    position: absolute;
-    z-index: 4;
-    background: var(--scrollbar-thumb);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-
-  .scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
-
-  .scrollbar-thumb.vertical {
-    right: 2px;
-    width: 8px;
-  }
-
-  .scrollbar-thumb.horizontal {
-    bottom: 2px;
-    height: 8px;
   }
 
   table {

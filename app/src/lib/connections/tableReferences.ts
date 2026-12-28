@@ -1,10 +1,18 @@
 import type { ExplorerForeignKey, ExplorerTable, SchemaObjects } from "$lib/types";
 
+// Una clave foranea vista desde una tabla: sus columnas y la otra tabla, con
+// las columnas de alla solo si se llaman distinto.
+export interface TableReference {
+  columns: string;
+  table: string;
+  otherColumns: string | null;
+}
+
 // Con que tablas se relaciona una: a cuales apunta (`to`) y cuales la usan
-// (`from`), una linea por clave foranea.
+// (`from`).
 export interface TableReferences {
-  to: string[];
-  from: string[];
+  to: TableReference[];
+  from: TableReference[];
 }
 
 export function tableReferences(table: ExplorerTable, schemas: SchemaObjects[]): TableReferences {
@@ -13,16 +21,20 @@ export function tableReferences(table: ExplorerTable, schemas: SchemaObjects[]):
     tables.flatMap((other) =>
       grouped(other.foreignKeys)
         .filter((keys) => keys[0].referencedTable === table.name && keys[0].referencedSchema === table.schema)
-        .map((keys) => `${named(other.schema, other.name)}.${list(keys.map((key) => key.column))}`),
+        .map((keys) => reference(keys.map((key) => key.referencedColumn), named(other.schema, other.name), keys.map((key) => key.column))),
     ),
   );
-  const to = grouped(table.foreignKeys).map(
-    (keys) => `${list(keys.map((key) => key.column))} → ${named(keys[0].referencedSchema, keys[0].referencedTable)}.${list(keys.map((key) => key.referencedColumn))}`,
+  const to = grouped(table.foreignKeys).map((keys) =>
+    reference(keys.map((key) => key.column), named(keys[0].referencedSchema, keys[0].referencedTable), keys.map((key) => key.referencedColumn)),
   );
   return { to, from };
 }
 
-const list = (names: string[]) => (names.length === 1 ? names[0] : `(${names.join(", ")})`);
+function reference(columns: string[], table: string, others: string[]): TableReference {
+  const own = columns.join(", ");
+  const other = others.join(", ");
+  return { columns: own, table, otherColumns: other === own ? null : other };
+}
 
 // Una clave de varias columnas llega como una fila por columna.
 function grouped(keys: ExplorerForeignKey[]): ExplorerForeignKey[][] {

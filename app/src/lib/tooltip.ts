@@ -32,6 +32,8 @@ export type TooltipParams =
       note?: string;
       placement?: "below" | "above";
       focus?: boolean;
+      // Solo si el texto no entra: entero ya se lee en su lugar.
+      whenCut?: boolean;
     };
 
 const SHOW_DELAY_MS = 350;
@@ -178,9 +180,13 @@ export function hideTooltipFor(anchor: HTMLElement) {
 
 const showsOnFocus = (params: TooltipParams) => typeof params !== "object" || params === null || params.focus !== false;
 
+const isCut = (node: HTMLElement) => [node, ...node.children].some((part) => part.scrollWidth > part.clientWidth + 1);
+
 export function tooltip(node: HTMLElement, params: TooltipParams) {
   let resolved = resolve(params);
   let onFocusToo = showsOnFocus(params);
+  const onlyCut = (value: TooltipParams) => typeof value === "object" && value?.whenCut === true;
+  let whenCut = onlyCut(params);
   let ownAriaLabel = false;
 
   // Un boton de solo icono se quedaba sin nombre accesible al quitar el
@@ -198,7 +204,7 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
   }
 
   function schedule() {
-    if (!resolved) return;
+    if (!resolved || (whenCut && !isCut(node))) return;
     const current = resolved;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => show(node, current), SHOW_DELAY_MS);
@@ -225,6 +231,7 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
     update(next: TooltipParams) {
       resolved = resolve(next);
       onFocusToo = showsOnFocus(next);
+      whenCut = onlyCut(next);
       syncAriaLabel();
       if (owner === node) {
         if (resolved) show(node, resolved);

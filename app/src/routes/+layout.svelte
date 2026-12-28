@@ -20,6 +20,8 @@
   import "$lib/styles/side-tree.css";
   import "$lib/styles/print.css";
   import "$lib/styles/tooltip.css";
+  import "$lib/styles/scrollbars.css";
+  import { installScrollbars } from "$lib/scrollbars";
   import {
     activeEngine,
     connection,
@@ -340,6 +342,7 @@
   let cleanupFocusZones: (() => void) | undefined;
   let cleanupKeybindings: (() => void) | undefined;
   let cleanupNumpadFix: (() => void) | undefined;
+  let cleanupScrollbars: (() => void) | undefined;
   let cleanupCommands: (() => void) | undefined;
   let cleanupShellControls: (() => void) | undefined;
 
@@ -354,6 +357,7 @@
 
   onMount(() => {
     installDialogMotion();
+    cleanupScrollbars = installScrollbars();
     window.addEventListener("contextmenu", blockNativeContextMenu);
     cleanupThemeEffects = initThemeEffects();
     cleanupLocaleEffects = initLocaleEffects();
@@ -406,6 +410,7 @@
     cleanupShellControls?.();
     cleanupKeybindings?.();
     cleanupNumpadFix?.();
+    cleanupScrollbars?.();
     cleanupFocusZones?.();
     setSidebarRevealer(null);
 
@@ -568,7 +573,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
-            class="files-resize-handle"
+            class="files-resize-handle panel-divider"
             class:disabled={$sqlFolders.collapsed}
             role="separator"
             aria-orientation="horizontal"
@@ -595,7 +600,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div
-          class="sidebar-resize-handle"
+          class="sidebar-resize-handle panel-divider"
           role="separator"
           aria-orientation="vertical"
           aria-label={$t("shell.resizeTablesPanel")}
@@ -945,30 +950,6 @@
     touch-action: none;
   }
 
-  .files-resize-handle::after {
-    content: "";
-    position: absolute;
-    right: 0;
-    left: 0;
-    top: 2px;
-    height: 2px;
-    background: transparent;
-    transition: background-color var(--duration-fast) ease;
-  }
-
-  .files-resize-handle:hover::after,
-  .sidebar-content.resizing-files .files-resize-handle::after {
-    background: var(--accent);
-  }
-
-  .files-resize-handle:focus-visible {
-    outline: none;
-  }
-
-  .files-resize-handle:focus-visible::after {
-    background: var(--focus-ring);
-  }
-
   .sidebar-content.resizing-files {
     cursor: row-resize;
     user-select: none;
@@ -985,30 +966,6 @@
     width: 6px;
     cursor: col-resize;
     touch-action: none;
-  }
-
-  .sidebar-resize-handle::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 2px;
-    background: transparent;
-    transition: background-color var(--duration-fast) ease;
-  }
-
-  .sidebar-resize-handle:hover::after,
-  .sidebar.resizing .sidebar-resize-handle::after {
-    background: var(--accent);
-  }
-
-  .sidebar-resize-handle:focus-visible {
-    outline: none;
-  }
-
-  .sidebar-resize-handle:focus-visible::after {
-    background: var(--focus-ring);
   }
 
   .shell.resizing-sidebar {

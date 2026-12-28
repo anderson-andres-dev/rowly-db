@@ -370,7 +370,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
-      class="tile-divider"
+      class="tile-divider panel-divider"
       class:vertical
       role="separator"
       aria-orientation={vertical ? "vertical" : "horizontal"}
@@ -448,9 +448,7 @@
     padding-top: var(--frame-gap);
   }
 
-  /* Divisor entre hojas: la franja del marco, para agarrar, sin pintar. Al
-     pasar el mouse o arrastrar, se marca en gris, no en acento; el acento de
-     foco solo con el teclado. */
+  /* Divisor entre hojas: la franja del marco, para agarrar (scrollbars.css). */
   .tile-divider {
     position: absolute;
     z-index: 3;
@@ -465,26 +463,6 @@
     cursor: col-resize;
   }
 
-  .tile-divider {
-    --divider-line: color-mix(in srgb, var(--text-secondary) 55%, transparent);
-    outline: none;
-  }
-
-  .tile-divider:focus-visible {
-    --divider-line: var(--focus-ring);
-  }
-
-  .tile-divider:hover,
-  .tile-divider:active,
-  .tile-divider:focus-visible {
-    background: linear-gradient(var(--divider-line), var(--divider-line)) center / 100% 1px no-repeat;
-  }
-
-  .tile-divider.vertical:hover,
-  .tile-divider.vertical:active,
-  .tile-divider.vertical:focus-visible {
-    background: linear-gradient(var(--divider-line), var(--divider-line)) center / 1px 100% no-repeat;
-  }
 
   /* Donde caeria lo arrastrado al soltarlo. */
   .tile-drop {

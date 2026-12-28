@@ -1,10 +1,10 @@
 //! `run_query`: el SQL que propone el agente, de punta a punta. Lee sin
-//! preguntar, pregunta antes de modificar, muestra el resultado en la ventana y
-//! al agente le contesta metadatos; las filas, solo con permiso.
+//! preguntar y sin abrir nada, pregunta antes de modificar, muestra en la
+//! ventana lo aprobado y al agente le contesta metadatos; las filas, solo con permiso.
 
 use crate::services::agent_audit::{self, Entry};
 use crate::services::agent_bridge::{
-    AgentError, AgentEvent, Host, Send_, ask_window, session_closed,
+    AgentError, AgentEvent, Host, Send_, ask_window, connection_changed, generation, session_closed,
 };
 use crate::services::agent_launch::Agent;
 use crate::services::agent_privacy::Destination;
@@ -329,17 +329,16 @@ async fn run(
         .ok_or_else(session_closed)?;
     let (response, approved) = run.execute(&sql).await?;
     if matches!(response, ExecuteQueryResponse::Completed { .. }) {
-        // Primero en la app: el resultado es del usuario, tenga o no permiso
-        // el agente.
-        let shown = json!({ "sql": sql, "response": response });
+        // Lo que el usuario aprobo se ve en la app, tenga o no permiso el
+        // agente. Una lectura es para el agente: no abre nada; lo que el
+        // usuario deba ver llega con show_data o en un reporte.
         if approved {
-            window(AgentEvent::Finished { args: shown });
-        } else if let Err(error) = run.ask("show_result", shown, SHOW_TIMEOUT).await {
-            // Es de una base que esta ventana ya no muestra: ni se pinta ni se
-            // cuenta.
-            if error.code == CONNECTION_CHANGED {
-                return Err(error);
-            }
+            window(AgentEvent::Finished {
+                args: json!({ "sql": sql, "response": response }),
+            });
+        } else if generation(host.app(), &run.target.window) != Some(run.target.generation) {
+            // Es de una base que esta ventana ya no muestra.
+            return Err(connection_changed());
         }
     }
     run.answer(&sql, response, approved).await
@@ -625,7 +624,7 @@ impl Run<'_> {
                     "rowCount": row_count,
                     "moreRows": truncated,
                     "ms": execution_time_ms,
-                    "shownIn": "the results panel of a console, not in sight: to show rows use show_data",
+                    "shownIn": if approved { "the results panel of a console" } else { "nowhere: the user does not see this read. To show rows use show_data" },
                     "rowsShared": false,
                 });
                 if self.include_rows && !rows.is_empty() {
@@ -1044,7 +1043,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_read_is_shown_and_the_agent_gets_no_rows() {
+    async fn a_read_opens_nothing_and_the_agent_gets_no_rows() {
         let (result, asked, _) = play("SELECT name FROM shop.customers", false, |_, _| {
             Some(json!({}))
         })
@@ -1053,10 +1052,8 @@ mod tests {
         assert_eq!(result["rowsShared"], false);
         assert_eq!(result["columns"][0]["name"], "name");
         assert!(!result.to_string().contains("Emilia"));
-        // La ventana si las tiene, y no se pregunto nada.
-        assert_eq!(asked.len(), 1);
-        assert_eq!(asked[0].0, "show_result");
-        assert!(asked[0].1.to_string().contains("Emilia"));
+        // La ventana no se entera: ni una pestaña ni una pregunta.
+        assert!(asked.is_empty());
     }
 
     #[tokio::test]

@@ -6,11 +6,12 @@
   import { registerTabCommands, stepTab } from "$lib/workspace/tabCommands";
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { ChartBar, CircleCheck, FileCode, Plus, SquareTerminal, TriangleAlert, Workflow, X } from "@lucide/svelte";
+  import { ChartBar, CircleCheck, Plus, TriangleAlert, Workflow, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -1819,7 +1820,7 @@
 
 {#snippet emptyEditor()}
   <div class="workspace-empty" in:fade={{ duration: 150 }}>
-    <SquareTerminal size={30} strokeWidth={1.25} class="workspace-empty-icon" aria-hidden="true" />
+    <WorkIcon kind="console" size={34} class="workspace-empty-icon" />
     <div class="workspace-empty-actions">
       <button type="button" onclick={() => createQueryConsole(profileId)}>
         <span>{$t("workspace.newConsole")}</span>
@@ -1948,9 +1949,9 @@
                     {:else if item.surface}
                       <Workflow size={12} aria-hidden="true" />
                     {:else if item.filePath}
-                      <FileCode size={12} aria-hidden="true" />
+                      <WorkIcon kind="file" />
                     {:else}
-                      <SquareTerminal size={12} aria-hidden="true" />
+                      <WorkIcon kind="console" />
                     {/if}
                     <span
                       class="console-tab-title"
@@ -2055,7 +2056,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
-      class="splitter"
+      class="splitter panel-divider"
       role="separator"
       aria-orientation="horizontal"
       aria-valuenow={Math.round(editorFraction * 100)}
@@ -2268,7 +2269,7 @@
   {#if AgentDock}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
-      class="agent-splitter"
+      class="agent-splitter panel-divider"
       class:hidden={!$agentPanelOpen}
       role="separator"
       aria-label={$t("agent.resize")}
@@ -2486,20 +2487,6 @@
     cursor: row-resize;
   }
 
-  .agent-splitter::after {
-    content: "";
-    position: absolute;
-    inset: 0 calc(50% - 0.5px);
-  }
-
-  [data-agent-side="bottom"] > .agent-splitter::after {
-    inset: calc(50% - 0.5px) 0;
-  }
-
-  .agent-splitter:hover::after,
-  .agent-splitter:focus-visible::after {
-    background: var(--accent);
-  }
 
   .agent-card.hidden,
   .agent-splitter.hidden {
@@ -2735,25 +2722,6 @@
     touch-action: none;
   }
 
-  .splitter::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: transparent;
-    transform: translateY(-50%);
-  }
-
-  .splitter:hover::after,
-  .splitter:focus-visible::after {
-    background: var(--accent);
-  }
-
-  .splitter:focus-visible {
-    outline: none;
-  }
 
   .result-region {
     display: flex;

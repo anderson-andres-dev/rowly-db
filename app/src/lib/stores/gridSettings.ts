@@ -1,16 +1,17 @@
 import { browser } from "$app/environment";
 import { writable } from "svelte/store";
 
-const STORAGE_KEY = "khipu:grid-settings:v1";
+const STORAGE_KEY = "khipu:grid-settings:v2";
 
-// Filas del resultado: con franjas alternas o todas del mismo fondo.
-export type GridRowStyle = "striped" | "plain";
-export const GRID_ROW_STYLES: readonly GridRowStyle[] = ["striped", "plain"];
+// Filas del resultado: todas del mismo fondo o con franjas alternas.
+export type GridRowStyle = "plain" | "striped";
+export const GRID_ROW_STYLES: readonly GridRowStyle[] = ["plain", "striped"];
 
-// Acciones de la barra del resultado; las fijadas se ven sin abrir "···".
+// Acciones de la barra del resultado; las fijadas se ven sin abrir "···", en
+// el orden en que se fijaron.
 export const TOOLBAR_ACTIONS = ["reload", "add", "delete", "undo", "redo", "preview", "apply", "pin", "filter", "search", "copy", "export"] as const;
 export type ToolbarAction = (typeof TOOLBAR_ACTIONS)[number];
-const DEFAULT_TOOLBAR: ToolbarAction[] = ["add", "delete", "search", "copy"];
+const DEFAULT_TOOLBAR: ToolbarAction[] = ["search", "add", "delete", "reload", "copy"];
 
 export interface GridSettings {
   rowStyle: GridRowStyle;
@@ -18,21 +19,21 @@ export interface GridSettings {
 }
 
 function normalizeRowStyle(value: unknown): GridRowStyle {
-  return GRID_ROW_STYLES.includes(value as GridRowStyle) ? (value as GridRowStyle) : "striped";
+  return GRID_ROW_STYLES.includes(value as GridRowStyle) ? (value as GridRowStyle) : "plain";
 }
 
 function normalizeToolbar(value: unknown): ToolbarAction[] {
-  return Array.isArray(value) ? TOOLBAR_ACTIONS.filter((action) => value.includes(action)) : [...DEFAULT_TOOLBAR];
+  return Array.isArray(value) ? [...new Set(value)].filter((action): action is ToolbarAction => TOOLBAR_ACTIONS.includes(action)) : [...DEFAULT_TOOLBAR];
 }
 
 function loadGridSettings(): GridSettings {
-  if (!browser) return { rowStyle: "striped", toolbar: [...DEFAULT_TOOLBAR] };
+  if (!browser) return { rowStyle: "plain", toolbar: [...DEFAULT_TOOLBAR] };
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     const parsed = stored ? (JSON.parse(stored) as { rowStyle?: unknown; actions?: unknown }) : {};
     return { rowStyle: normalizeRowStyle(parsed.rowStyle), toolbar: normalizeToolbar(parsed.actions) };
   } catch {
-    return { rowStyle: "striped", toolbar: [...DEFAULT_TOOLBAR] };
+    return { rowStyle: "plain", toolbar: [...DEFAULT_TOOLBAR] };
   }
 }
 
