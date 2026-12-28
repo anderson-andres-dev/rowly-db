@@ -947,7 +947,7 @@
           />
           <ToolbarButton
             icon={ArrowUpFromLine}
-            label={$t("results.applyChanges")}
+            label={$t("results.applyUnreviewed")}
             shortcut={shortcutKeys("submit-result-changes")}
             tone="submit"
             disabled={pending === 0 || isExecuting}

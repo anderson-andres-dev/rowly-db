@@ -1443,9 +1443,13 @@
     addEffect({ minRow: row, maxRow: row, minCol: col, maxCol: col }, "commit");
   }
 
+  function acceptsNull(col: number): boolean {
+    return editInfo?.columns[col]?.nullable !== false;
+  }
+
   function setEditingNull() {
     const current = editing;
-    if (!current) return;
+    if (!current || !acceptsNull(current.col)) return;
     clearFillPreview();
     editing = null;
     const targets = fillTargets;
@@ -2823,13 +2827,15 @@
               {#if fillCount > 1}
                 <span class="fill-count" class:above={editing !== null && editing.row > 0 && editing.row === totalRows - 1} role="status">{$t("grid.edit.fills", { count: $numberFormat.format(fillCount) })}</span>
               {/if}
-              <button
-                type="button"
-                class="null-chip"
-                use:tooltip={{ label: $t("grid.edit.setNull"), shortcut: "Ctrl+Shift+N" }}
-                onpointerdown={(event) => event.preventDefault()}
-                onclick={setEditingNull}>NULL</button
-              >
+              {#if editing && acceptsNull(editing.col)}
+                <button
+                  type="button"
+                  class="null-chip"
+                  use:tooltip={{ label: $t("grid.edit.setNull"), shortcut: "Ctrl+Shift+N" }}
+                  onpointerdown={(event) => event.preventDefault()}
+                  onclick={setEditingNull}>NULL</button
+                >
+              {/if}
             </div>
           {/if}
           {#each selectionRects as rect (rect.key)}
