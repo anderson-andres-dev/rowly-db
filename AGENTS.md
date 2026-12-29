@@ -58,8 +58,9 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 
 <!-- generated: map (tools/orient/blocks.mjs) -->
 - `connection-profiles` — Saved connections → `app/src/lib/components/ConnectionForm.svelte`
-- `explorer-tree` — The database explorer → `app/src/lib/components/SchemaTree.svelte`
-- `sql-editor` — The SQL editor itself → `app/src/lib/SqlEditor.svelte`
+- `spaces` — Workspaces → `app/src/lib/stores/spaces.ts`
+- `explorer-tree` — Database explorer → `app/src/lib/components/SchemaTree.svelte`
+- `sql-editor` — The SQL editor → `app/src/lib/SqlEditor.svelte`
 - `editor-completion` — Autocompletion in the editor → `app/src/lib/editor/catalogCompletions.ts`
 - `sql-diagnostics` — Static analysis of SQL while typing → `app/src/lib/editor/analysisRunner.ts`
 - `editor-formatting` — Formatting SQL → `app/src/lib/editor/formatter.ts`
@@ -85,7 +86,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `updates` — Updates and release highlights → `app/src/lib/components/UpdatePrompt.svelte`
 - `support-packs` — Version support packs → `app/src/lib/stores/supportPackages.ts`
 - `ui-components` — Shared UI pieces → `app/src/lib/components/AllTabsButton.svelte`
-- `app-shell` — The app shell → `app/src-tauri/src/lib.rs`
+- `app-shell` — App shell → `app/src-tauri/src/lib.rs`
 - `engine-registration` — How an engine is registered and described → `app/src-tauri/src/drivers.rs`
 - `engine-core` — The engine core → `crates/engine/src/lib.rs`
 - `driver-core` — The driver contract → `crates/driver-core/src/`

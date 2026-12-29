@@ -34,7 +34,7 @@ One hand-written source, everything else derived:
 
 - **Catalogue**: the `features` key of `tools/architecture/model.json` (what a task can name, with the words users and the interface use, in Spanish and English). `node tools/orient/features.mjs --check` validates it; `docs/map/FEATURES.md` is generated from it. Tests are not repeated: they come from `tests/inventory.json`.
 - **Index** (`index.mjs`): per file, its symbols with line ranges, imports, Tauri IPC calls and the interface texts it shows. Cached in `.orient/` (ignored by git); it rereads only what changed in size or date, is rebuilt when the extractor's code changes, includes new files not yet added to git, and gives the same cards with or without the cache.
-- **Retrieval** (`retrieve.mjs`): BM25 over features, files and tests; a feature reinforces its files; tasks that cross two areas keep room for the second one.
+- **Retrieval** (`retrieve.mjs`): BM25 over features, files and tests; a feature reinforces its files, and its main file (the first `entry` in the catalogue) a little more; tasks that cross two areas keep room for the second one.
 - **Card** (`card.mjs`): a different shape per kind of task, always within the budget. The last line says how far to trust it: `LIKELY` only with high confidence and it means "probably the right area", not "nothing else to read"; `PARTIAL` or `AMBIGUOUS` say which level to ask for next; `NO MATCH` says nothing in the repository uses those words.
 - **Graphify** (`graphify.mjs`) is an optional extra: if `graphify-out/graph.json` exists, the card adds a line of neighbours marked "by name, may be off". It never changes confidence or what is proposed (a test checks it).
 
