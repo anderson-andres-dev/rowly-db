@@ -13,7 +13,7 @@ export default defineMessages({
     "picker.new": "Consola nueva",
     "picker.right": "a la derecha",
     "picker.below": "debajo",
-    "picker.whole": "de toda el área",
+    "picker.whole": "ocupando todo el lado",
   },
   en: {
     "picker.label": "Tile a console",
@@ -25,7 +25,7 @@ export default defineMessages({
     "picker.new": "New console",
     "picker.right": "to the right",
     "picker.below": "below",
-    "picker.whole": "of the whole area",
+    "picker.whole": "along the whole side",
   },
   "pt-BR": {
     "picker.label": "Colocar um console em mosaico",
@@ -37,7 +37,7 @@ export default defineMessages({
     "picker.new": "Novo console",
     "picker.right": "à direita",
     "picker.below": "abaixo",
-    "picker.whole": "de toda a área",
+    "picker.whole": "ocupando todo o lado",
   },
   fr: {
     "picker.label": "Mettre une console en mosaïque",
@@ -49,7 +49,7 @@ export default defineMessages({
     "picker.new": "Nouvelle console",
     "picker.right": "à droite",
     "picker.below": "en dessous",
-    "picker.whole": "de toute la zone",
+    "picker.whole": "sur tout le côté",
   },
   de: {
     "picker.label": "Konsole kacheln",
@@ -61,6 +61,6 @@ export default defineMessages({
     "picker.new": "Neue Konsole",
     "picker.right": "rechts",
     "picker.below": "darunter",
-    "picker.whole": "des ganzen Bereichs",
+    "picker.whole": "über die ganze Seite",
   },
 });

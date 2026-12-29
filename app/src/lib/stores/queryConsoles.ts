@@ -870,10 +870,10 @@ export function updateQueryConsoleSql(id: string, sql: string): void {
 }
 
 // El disco cambio y la pestaña no tenia nada propio: toma lo del disco.
-export function reloadQueryConsoleFile(id: string, contents: string): void {
+export function reloadQueryConsoleFile(id: string, contents: string, encoding: TextEncoding): void {
   queryConsoles.update((state) => ({
     ...state,
-    consoles: state.consoles.map((item) => (item.id === id ? { ...item, sql: contents, savedSql: contents } : item)),
+    consoles: state.consoles.map((item) => (item.id === id ? { ...item, sql: contents, savedSql: contents, encoding, savedEncoding: encoding } : item)),
   }));
 }
 

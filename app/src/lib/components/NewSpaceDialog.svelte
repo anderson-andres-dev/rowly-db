@@ -96,7 +96,7 @@
           />
         {/each}
       </div>
-      {#if chosen.length === 0}<p class="hint">{$t("connections.spaces.needsOne")}</p>{/if}
+      <p class="hint" class:met={chosen.length > 0}>{$t("connections.spaces.needsOne")}</p>
     </fieldset>
 
     <footer>
@@ -107,6 +107,11 @@
 </dialog>
 
 <style>
+  /* Ocupa su sitio aunque ya no haga falta: la lista no se mueve al marcar. */
+  .hint.met {
+    visibility: hidden;
+  }
+
   dialog {
     width: min(28rem, calc(100vw - 2rem));
     padding: var(--space-5);

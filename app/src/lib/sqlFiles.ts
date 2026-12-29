@@ -58,8 +58,8 @@ export const overwritePrompt = writable<{ name: string; resolve: (choice: DiskCh
 // Una pestaña tomo lo del disco: su editor, si esta montado, lo muestra.
 export const reloadedFile = writable<{ id: string; contents: string } | null>(null);
 
-function reload(id: string, contents: string): void {
-  reloadQueryConsoleFile(id, contents);
+function reload(id: string, { contents, encoding }: { contents: string; encoding: TextEncoding }): void {
+  reloadQueryConsoleFile(id, contents, encoding);
   reloadedFile.set({ id, contents });
 }
 
@@ -85,7 +85,7 @@ async function mayOverwrite(item: QueryConsole, contents: string): Promise<boole
       },
     });
   });
-  if (choice === "reload") reload(item.id, disk.contents);
+  if (choice === "reload") reload(item.id, disk);
   return choice === "overwrite";
 }
 
@@ -95,9 +95,11 @@ export async function refreshCleanFiles(profileId: string): Promise<void> {
   for (const item of get(queryConsoles).consoles) {
     if (item.profileId !== profileId || !item.filePath || item.textPending || item.sql !== item.savedSql) continue;
     const disk = await readDisk(item.filePath);
-    // Mientras se leia, el usuario pudo escribir: entonces no se toca.
+    // Mientras se leia, el usuario pudo escribir o guardar: entonces lo leido
+    // ya es viejo.
     const now = currentQueryConsole(item.id);
-    if (disk && now && now.sql === now.savedSql && disk.contents !== now.savedSql) reload(item.id, disk.contents);
+    const untouched = now && now.sql === item.sql && now.savedSql === item.savedSql;
+    if (disk && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
   }
 }
 

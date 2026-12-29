@@ -363,7 +363,10 @@
     return orderTabs(tabs, resultTabOrder[consoleId]);
   });
   const resultTabs = $derived(
-    distinctLabels(openResultTabs, resultProfile, (environment) => $t(`connections.environment.${environment}` as MessageKey)),
+    distinctLabels(openResultTabs, resultProfile, (environment) => $t(`connections.environment.${environment}` as MessageKey)).map((tab) => ({
+      ...tab,
+      dirty: pendingCount(editStateFor($resultEdits, tab.key).edits) > 0,
+    })),
   );
 
   function keepTabPosition(consoleId: string, fromKey: string, toKey: string) {
@@ -948,7 +951,8 @@
     ontyping: () => liveData.typing(),
     onreading: liveData.reading,
     handle: createAgentActions(
-      agentViewFor(homeId),
+      // Solo de reserva: cada accion elige su conexion en la segunda funcion.
+      untrack(() => agentViewFor(homeId)),
       (action, args) =>
         agentViewFor(
           connectionFor(action, args, {

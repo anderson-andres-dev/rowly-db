@@ -97,6 +97,8 @@ describe("one path to execute SQL", () => {
     const files: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        // Rutas de pruebas locales, fuera de git.
+        if (entry.name === "dev-preview") continue;
         const path = join(dir, entry.name);
         if (entry.isDirectory()) walk(path);
         else if (/\.(ts|svelte)$/.test(entry.name) && !entry.name.endsWith(".test.ts")) files.push(path);

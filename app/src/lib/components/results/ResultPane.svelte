@@ -1066,6 +1066,7 @@
         <div
           class="result-tab closable"
           class:active={selectedKey === tab.key}
+          class:dirty={tab.dirty}
           data-result-key={tab.key}
         >
           <button
@@ -1084,6 +1085,7 @@
             {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
             <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>
+            {#if tab.dirty}<span class="unapplied" role="img" aria-label={$t("results.tab.unapplied")}></span>{/if}
           </button>
           {#if selectedKey === tab.key && !tableView && !isExecuting}
             <button
@@ -1377,6 +1379,14 @@
 </div>
 
 <style>
+  .unapplied {
+    flex-shrink: 0;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
   /* Contenedor de sus barras: en un grupo angosto se compactan
      (@container, abajo). */
   .result-pane {

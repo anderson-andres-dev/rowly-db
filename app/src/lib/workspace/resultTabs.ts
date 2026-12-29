@@ -34,6 +34,8 @@ export interface ResultTab {
   key: string;
   label: string;
   pinned: boolean;
+  // Tiene cambios sin aplicar.
+  dirty?: boolean;
   // El nombre completo, si la etiqueta lo acorta.
   hint?: string;
   // El agente trabaja en ella.

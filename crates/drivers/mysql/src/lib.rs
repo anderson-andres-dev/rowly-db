@@ -196,7 +196,10 @@ fn mysql_error_to_result(error: sqlx::Error) -> QueryExecutionResult {
     }
 
     QueryExecutionResult::Error {
-        message: error.to_string().into(),
+        message: match error {
+            sqlx::Error::PoolTimedOut | sqlx::Error::Io(_) => Message::key("query.unreachable"),
+            other => other.to_string().into(),
+        },
         code: None,
         position: None,
     }

@@ -86,8 +86,10 @@ describe("scripts enormes", () => {
 
   it("marcar las sentencias en orden crece lineal, no cuadratico", () => {
     markAll(2_000); // calentar
-    const small = markAll(10_000).ms;
-    const big = markAll(40_000).ms;
+    // El mejor de varios: una pausa del recolector no es coste del codigo.
+    const best = (count: number) => Math.min(...[0, 1, 2].map(() => markAll(count).ms));
+    const small = best(10_000);
+    const big = best(40_000);
     // Cuatro veces mas sentencias: lineal ~4x; cuadratico, ~16x.
     expect(big / small).toBeLessThan(8);
   });

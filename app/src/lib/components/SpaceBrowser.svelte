@@ -43,6 +43,17 @@
     entered = true;
   }
 
+  // Al quitar un espacio desaparece el boton que tenia el foco: pasa a la fila
+  // que queda elegida.
+  let known = 0;
+  $effect(() => {
+    const removed = spaces.length < known;
+    known = spaces.length;
+    if (removed) setTimeout(() => {
+      if (document.activeElement === document.body) list?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+    }, 400);
+  });
+
   const rows = () => [...(list?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
 
   function onListKeydown(event: KeyboardEvent) {
@@ -55,6 +66,8 @@
   }
 
   function onSearchKeydown(event: KeyboardEvent) {
+    // Con un IME a medias, Enter y Esc son suyos.
+    if (event.isComposing) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       rows()[0]?.focus();
