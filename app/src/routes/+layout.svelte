@@ -49,7 +49,7 @@
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
-  import { addMenu } from "$lib/stores/connectionFlow";
+  import { addMenu, finder } from "$lib/stores/connectionFlow";
   import { followSpace, windowSpace } from "$lib/stores/spaces";
   import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
@@ -495,7 +495,7 @@
     if (getCurrentWindow().label === "main") void checkOnStartup();
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
-    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || !!document.querySelector("dialog[open]");
+    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || !!document.querySelector("dialog[open]");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();

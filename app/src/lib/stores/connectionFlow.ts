@@ -6,8 +6,17 @@ import { spaceConnections } from "$lib/stores/connection";
 import { connectionProfiles } from "$lib/stores/connectionProfiles";
 import { windowSpace } from "$lib/stores/spaces";
 
+// De donde cuelga un menu. `above`: desde el pie, hacia arriba y pegado a su
+// derecha.
+export interface MenuPlace {
+  x: number;
+  y: number;
+  above?: boolean;
+}
+
 export interface Finder {
   mode: "switch" | "add";
+  place: MenuPlace;
   // Con lo que se habia escrito, al volver del formulario.
   query?: string;
   // La consola que pasa a la conexion que se añada.
@@ -16,12 +25,11 @@ export interface Finder {
 
 export const finder = writable<Finder | null>(null);
 
+// El boton de la barra, de donde cuelga el selector.
+export const switcher = writable<HTMLElement | null>(null);
+
 // El menu de añadir: una conexion nueva por su motor, o una que ya existe.
-export interface AddMenu {
-  x: number;
-  y: number;
-  // Desde el pie de una consola: hacia arriba y pegado a su derecha.
-  above?: boolean;
+export interface AddMenu extends MenuPlace {
   // La consola que pasa a la conexion que se añada.
   console?: string;
 }

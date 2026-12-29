@@ -34,7 +34,7 @@
   import { openNewSpaceWindow, focusSpaceWindow } from "$lib/connectionWindow";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { pendingCount } from "$lib/results/resultEditing";
-  import { addMenu, finder, isUnnamed, offerSave, savePrompt, type AddMenu, type Finder } from "$lib/stores/connectionFlow";
+  import { addMenu, finder, isUnnamed, offerSave, savePrompt, switcher, type AddMenu, type Finder } from "$lib/stores/connectionFlow";
   import { notifyError } from "$lib/stores/notifications";
   import { consoleOfKey } from "$lib/stores/pinnedResults";
   import { forgetProfileConsoles, queryConsoles, setSpaceHome, targetOf } from "$lib/stores/queryConsoles";
@@ -247,7 +247,7 @@
       ? [{ label: `${$t("connections.engine.other")}…`, icon: Ellipsis, action: () => startConnection({ console: adding?.console }) }]
       : []),
     ...(addable.length > 0
-      ? [{ label: `${$t("explorer.connection.addExisting")}…`, icon: Database, separatorBefore: true, action: () => finder.set({ mode: "add", console: adding?.console }) }]
+      ? [{ label: `${$t("explorer.connection.addExisting")}…`, icon: Database, separatorBefore: true, action: openExisting }]
       : []),
   ]);
   // El menu se cierra antes de que corra lo elegido: aqui queda para quien era.
@@ -258,6 +258,10 @@
     adding = $addMenu;
     addOpener = document.activeElement as HTMLElement | null;
   });
+
+  function openExisting() {
+    if (adding) finder.set({ mode: "add", place: adding, console: adding.console });
+  }
 
   function closeAdd() {
     addMenu.set(null);
@@ -306,8 +310,9 @@
     const stop = [
       registerCommand("close-connection", "global", () => void askLeave(() => {}).catch(reportError)),
       registerCommand("open-recent", "global", () => {
-        if (document.querySelector("dialog[open]")) return false;
-        finder.set({ mode: "switch" });
+        const box = get(switcher)?.getBoundingClientRect();
+        if (!box || get(finder) || document.querySelector("dialog[open]")) return false;
+        finder.set({ mode: "switch", place: { x: box.left, y: box.bottom + 4 } });
         // Los que otra ventana haya creado llegan enseguida.
         void load().catch(reportError);
       }),
@@ -498,6 +503,7 @@
     {@const request = $finder}
     <ConnectionFinder
       mode={request.mode}
+      place={request.place}
       items={{ switchable: request.mode === "add" ? items : switchable, addable }}
       query={request.query}
       onswitch={(item) => {

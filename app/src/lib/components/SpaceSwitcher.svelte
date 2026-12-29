@@ -6,7 +6,7 @@
   import SpaceLogos from "$lib/components/SpaceLogos.svelte";
   import { locale, t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
-  import { declineSave, finder, savePrompt } from "$lib/stores/connectionFlow";
+  import { declineSave, finder, savePrompt, switcher } from "$lib/stores/connectionFlow";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { notifyError } from "$lib/stores/notifications";
   import { proposedName, saveWindowAsSpace, spaces, windowSpace } from "$lib/stores/spaces";
@@ -75,10 +75,11 @@
   <button
     type="button"
     class="space-switcher"
+    bind:this={$switcher}
     aria-haspopup="dialog"
     aria-expanded={$finder?.mode === "switch"}
     use:tooltip={$t("connections.finder.switch")}
-    onclick={() => void runCommand("open-recent", null)}
+    onclick={() => ($finder ? finder.set(null) : void runCommand("open-recent", null))}
   >
     <SpaceLogos profiles={members} size={20} />
     <span class="space-name">{name}</span>
