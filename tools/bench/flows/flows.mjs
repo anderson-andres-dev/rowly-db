@@ -1,13 +1,4 @@
-// Lo que se siente al usar la app: esperas, cuadros y memoria de los flujos
-// comunes, en la app real y con PostgreSQL de tools/test-dbs.
-//
-//   node tools/bench/flows/flows.mjs --app <binario> [--only results,editor]
-//        [--latency <ms>] [--tables <n>] [--out <archivo.json>]
-//
-// Cada escenario abre su propia app con un perfil vacio, bajo Xvfb. Habla con
-// el servidor por un proxy propio, que agrega la latencia pedida y simula la
-// caida del servidor sin tocar el contenedor. Las tablas van en `rowly_bench`,
-// que se crea al empezar y se borra al terminar.
+// Benchmark de los flujos comunes en la app real; ver tools/bench/README.md.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -46,7 +37,7 @@ const psql = (statement, database = "rowly_bench") =>
   execFileSync("docker", ["exec", "-i", CONTAINER, "psql", "-qU", "rowly", "-d", database, "-At", "-v", "ON_ERROR_STOP=1"], { input: statement, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] }).trim();
 
 // --- Proxy ------------------------------------------------------------------
-
+// Agrega la latencia pedida y simula la caida del servidor sin tocar el contenedor.
 async function proxy() {
   const sockets = new Set();
   let server;
