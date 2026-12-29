@@ -98,6 +98,19 @@ export function closeSqlFolder(profileId: string): void {
   });
 }
 
+export function moveSqlFolder(from: string, to: string): void {
+  sqlFolders.update((state) => {
+    const { [from]: folder, ...folderByProfile } = state.folderByProfile;
+    const { [from]: expanded, ...expandedByProfile } = state.expandedByProfile;
+    if (!folder) return state;
+    return {
+      ...state,
+      folderByProfile: { ...folderByProfile, [to]: folder },
+      expandedByProfile: { ...expandedByProfile, [to]: expanded ?? [] },
+    };
+  });
+}
+
 export function setSqlFolderExpanded(profileId: string, path: string, expanded: boolean): void {
   sqlFolders.update((state) => {
     const current = state.expandedByProfile[profileId] ?? [];

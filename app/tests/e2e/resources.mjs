@@ -302,9 +302,8 @@ async function idleFor(page, app, seconds = IDLE_SECONDS) {
 // --- Conexiones -------------------------------------------------------------
 
 const card = (name) =>
-  `[...document.querySelectorAll(".card-main")].find((card) => card.textContent.includes(${JSON.stringify(name)}))`;
-// Inicio abre en Recientes: la lista de conexiones es su otra pestana.
-const connectionList = `(document.querySelectorAll(".landing-header .tabs button")[1]?.click(), !!document.querySelector(".card-main"))`;
+  `[...document.querySelectorAll("[data-start-item]")].find((card) => card.textContent.includes(${JSON.stringify(name)}))`;
+const connectionList = `!!document.querySelector("[data-start-item]")`;
 const shown = `(document.querySelector(".server-version")?.textContent.trim() ?? "")`;
 
 async function seedProfiles(page, profiles) {
@@ -361,7 +360,7 @@ function press(page, { key, code, ctrl = false, shift = false, alt = false }, ta
 }
 
 async function backToConnections(page) {
-  await page.evaluate(`document.querySelector(".connection-nav .icon-button").click(), true`);
+  await page.evaluate(`document.querySelector(".topbar .home").click(), true`);
   await waitFor(page, "la lista de conexiones", connectionList);
 }
 

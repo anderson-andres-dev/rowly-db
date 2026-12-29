@@ -77,7 +77,6 @@
     home,
     fixed,
     target,
-    others = [],
     refreshing = false,
     hideShortcut = "",
     onrefresh,
@@ -95,7 +94,6 @@
     onedit,
     onopenwindow,
     onadd,
-    onnew,
   }: {
     roots: Root[];
     // La conexion con la que se abrio la ventana: no se quita, y es la unica
@@ -105,8 +103,6 @@
     fixed: string;
     // La de la consola a la vista: "Actualizar" y la marca de tabla a la vista.
     target: string;
-    // Guardadas que no estan en el espacio, para el menu de "+".
-    others?: ConnectionProfile[];
     refreshing?: boolean;
     hideShortcut?: string;
     onrefresh: () => void;
@@ -131,8 +127,8 @@
     onremove: (profileId: string) => void;
     onedit: (profileId: string) => void;
     onopenwindow: (profileId: string) => void;
-    onadd: (profileId: string) => void;
-    onnew: () => void;
+    // Elegir otra conexion para el espacio.
+    onadd: () => void;
   } = $props();
 
   const rootOf = (profileId: string) => roots.find((root) => root.profile.id === profileId);
@@ -252,13 +248,24 @@
     return `${label}\n${explorer.context.server.label}, ${tls}`;
   }
 
+  // Filtrar tambien encuentra conexiones: la que se llama asi se ve con todo lo
+  // suyo; de las demas, las que tienen algo que coincide.
+  const namedLikeFilter = (profile: ConnectionProfile) =>
+    filtering && roots.length > 1 && profile.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase());
+
   const trees = $derived(
     new Map(
       roots.map(({ profile, explorer }) => [
         profile.id,
-        explorer ? buildExplorerTree(explorer, filter, $pinnedTables[profile.id] ?? [], $t("explorer.pinned")) : [],
+        explorer ? buildExplorerTree(explorer, namedLikeFilter(profile) ? "" : filter, $pinnedTables[profile.id] ?? [], $t("explorer.pinned")) : [],
       ]),
     ),
+  );
+
+  const shownRoots = $derived(
+    filtering && roots.length > 1
+      ? roots.filter(({ profile }) => namedLikeFilter(profile) || (trees.get(profile.id)?.length ?? 0) > 0)
+      : roots,
   );
 
   // Fijar / desfijar una tabla: el alfiler de la fila o la tecla P con la
@@ -361,9 +368,13 @@
     return node.children.reduce((sum, child) => sum + rowsOf(profileId, child), 1);
   }
 
+  // Con muchas conexiones, solo la de la consola a la vista nace desplegada.
+  const MANY_ROOTS = 8;
+
   // Sin conectar, la raiz no tiene nada que mostrar.
   function isRootOpen(root: Root): boolean {
-    return !!root.explorer && (expanded.get(rootKey(root.profile.id)) ?? true);
+    const id = root.profile.id;
+    return !!root.explorer && (expanded.get(rootKey(id)) ?? (roots.length <= MANY_ROOTS || id === target || (filtering && !namedLikeFilter(root.profile))));
   }
 
   function toggle(key: string, open: boolean) {
@@ -412,7 +423,7 @@
     onschemaschange(openPicker.profileId, extra);
   }
 
-  // --- Menu de una conexion y el de "+" -------------------------------------
+  // --- Menu de una conexion -------------------------------------------------
   let rootMenu = $state<{ x: number; y: number; profileId: string; row: HTMLElement | null } | null>(null);
   const rootItems = $derived.by((): ContextMenuItem[] => {
     const root = rootMenu ? rootOf(rootMenu.profileId) : undefined;
@@ -442,26 +453,6 @@
     const row = rootMenu?.row;
     rootMenu = null;
     if (row?.isConnected) row.focus({ preventScroll: true });
-  }
-
-  let addMenuAt = $state<{ x: number; y: number } | null>(null);
-  let addButton = $state<HTMLButtonElement>();
-  const addItems = $derived.by((): ContextMenuItem[] => [
-    ...others.map((profile) => ({
-      label: profile.name,
-      engine: { driver: profile.driver, color: profile.color },
-      environment: profile.environment === "production" ? profile.environment : undefined,
-      action: () => onadd(profile.id),
-    })),
-    { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: others.length > 0, action: onnew },
-  ]);
-
-  export function openAddMenu(from?: Event) {
-    const anchor = from?.currentTarget instanceof HTMLElement ? from.currentTarget : addButton;
-    if (!anchor) return;
-    window.dispatchEvent(new Event("khipu:context-menu"));
-    const rect = anchor.getBoundingClientRect();
-    addMenuAt = { x: rect.left, y: rect.bottom + 4 };
   }
 
   function closePickerOnOutsideClick(event: PointerEvent) {
@@ -517,9 +508,6 @@
   <ContextMenu x={rootMenu.x} y={rootMenu.y} head={{ title: rootOf(rootMenu.profileId)?.profile.name ?? "" }} items={rootItems} onclose={closeRootMenu} />
 {/if}
 
-{#if addMenuAt}
-  <ContextMenu x={addMenuAt.x} y={addMenuAt.y} label={$t("explorer.connection.add")} items={addItems} onclose={() => (addMenuAt = null)} />
-{/if}
 
 {#if tableMenu?.node.relation}
   {@const { x, y, node } = tableMenu}
@@ -648,13 +636,8 @@
         class="action"
         use:tooltip={$t("explorer.connection.add")}
         aria-label={$t("explorer.connection.add")}
-        aria-haspopup="menu"
-        aria-expanded={addMenuAt !== null}
-        bind:this={addButton}
-        onclick={(event) => {
-          event.stopPropagation();
-          openAddMenu();
-        }}
+        aria-haspopup="dialog"
+        onclick={onadd}
       >
         <Plus size={14} aria-hidden="true" />
       </button>
@@ -725,10 +708,11 @@
     hideCard();
   }}>
     {#if roots.length === 0}
-      <button type="button" class="add-first" onclick={openAddMenu}>{$t("explorer.connection.add")}</button>
+      <button type="button" class="add-first" onclick={onadd}>{$t("explorer.connection.add")}</button>
     {/if}
+    {#if roots.length > 0 && shownRoots.length === 0}<p class="empty">{$t("explorer.tree.noMatches")}</p>{/if}
     <ul class="tree" role="tree" use:treeKeys>
-      {#each roots as root (root.profile.id)}
+      {#each shownRoots as root (root.profile.id)}
         {@const id = root.profile.id}
         {@const explorer = root.explorer}
         {@const rootOpen = isRootOpen(root)}

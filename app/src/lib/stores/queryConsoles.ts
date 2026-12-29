@@ -1369,6 +1369,28 @@ export function closeQueryConsole(profileId: string, id: string, returnTo?: stri
   });
 }
 
+// Todas las consolas de un espacio pasan a otro, cada una con su conexion: la
+// que era la del propio espacio queda escrita.
+export function moveSpaceConsoles(from: string, to: string): void {
+  queryConsoles.update((state) => {
+    const { [from]: active, ...activeByProfile } = state.activeByProfile;
+    return {
+      ...state,
+      consoles: state.consoles.map((item) => {
+        if (item.profileId !== from) return item;
+        const target = targetOf(item);
+        if (item.filePath) rememberFileTarget(to, item.filePath, target);
+        const { target: _previous, ...rest } = item;
+        return { ...rest, profileId: to, ...withTarget(to, target) };
+      }),
+      activeByProfile: active ? { ...activeByProfile, [to]: active } : activeByProfile,
+    };
+  });
+  const last = lastSql.get(from);
+  if (last) lastSql.set(to, last);
+  lastSql.delete(from);
+}
+
 // Quita todas las consolas de un perfil (y su estado de ejecucion), para
 // cuando el perfil se elimina.
 export function forgetProfileConsoles(profileId: string): void {

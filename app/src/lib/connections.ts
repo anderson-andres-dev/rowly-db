@@ -24,6 +24,15 @@ export interface DriverDefinition {
 
 export const connectionDrivers: DriverDefinition[] = [
   {
+    id: "postgres",
+    name: "PostgreSQL",
+    icon: postgresIcon,
+    tint: "#3b82f6",
+    tileInset: 3,
+    wordmark: postgresWordmark,
+    defaultPort: 5432,
+  },
+  {
     id: "mysql",
     name: "MySQL",
     icon: mysqlIcon,
@@ -40,15 +49,6 @@ export const connectionDrivers: DriverDefinition[] = [
     tileInset: 2,
     wordmark: mariaDbWordmark,
     defaultPort: 3306,
-  },
-  {
-    id: "postgres",
-    name: "PostgreSQL",
-    icon: postgresIcon,
-    tint: "#3b82f6",
-    tileInset: 3,
-    wordmark: postgresWordmark,
-    defaultPort: 5432,
   },
 ];
 

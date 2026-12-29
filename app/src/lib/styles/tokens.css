@@ -105,6 +105,11 @@
   --space-5: 20px;
   --space-6: 24px;
 
+  /* Donde empiezan el inicio y las ventanas: el centro de lo que muestran cae
+     a la misma altura en cualquier pantalla. --finder-top, el selector. */
+  --page-top: clamp(24px, calc(46vh - 240px), 320px);
+  --finder-top: clamp(56px, 11vh, 120px);
+
   /* Radios */
   --radius-sm: 6px;
   --radius-md: 12px;

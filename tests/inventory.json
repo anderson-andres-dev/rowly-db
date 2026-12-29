@@ -844,7 +844,7 @@
       "path": "app/src/lib/connections/connectionIdentity.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/connections/connectionIdentity.ts",
-      "property": "Iniciales y color legible del avatar de la conexion (no la identidad del motor)",
+      "property": "Color legible del logo sobre el color de la conexion (no la identidad del motor)",
       "risk": "P3",
       "gate": "pr",
       "decision": "keep",
@@ -880,6 +880,26 @@
         "vitest"
       ],
       "durationMs": 7
+    },
+    {
+      "path": "app/src/lib/connections/connectionUrl.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/connections/connectionUrl.ts",
+      "property": "Una URL pegada llena el formulario con el motor, el destino y la cuenta correctos",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "connections/connectionUrl"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/connections/explorerTree.test.ts",
@@ -3273,10 +3293,29 @@
       "durationMs": 5
     },
     {
+      "path": "app/src/lib/stores/saveSpace.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/stores/spaces.ts",
+      "property": "Guardar lo abierto como espacio conserva el texto, la conexion de cada consola y la carpeta",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/stores/spaces.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/stores/spaces.ts",
-      "property": "Las conexiones del espacio se restauran y cerrar la ventana no las borra",
+      "property": "Las conexiones del espacio se restauran, cerrar la ventana no las borra y cada grupo pasa a ser un espacio una sola vez",
       "risk": "P2",
       "gate": "pr",
       "decision": "keep",

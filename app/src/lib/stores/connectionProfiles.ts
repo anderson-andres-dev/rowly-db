@@ -19,11 +19,12 @@ export interface ConnectionProfile {
   tlsMode: TlsMode;
   // Solo tiene efecto con los modos que verifican el certificado.
   caCertificatePath?: string;
-  // Grupo para ordenar la pantalla de conexiones ("Produccion", "Clientes").
+  // De versiones anteriores a la 1.0: loadSpaces lo convierte en un espacio y
+  // lo borra.
   group?: string;
   // Color de identidad de la conexion, "#rrggbb": tiñe el topbar y su tarjeta.
   color?: string;
-  // Para que es la base. A diferencia del grupo y el color, cambia el
+  // Para que es la base. A diferencia del color, cambia el
   // comportamiento: en "production" toda escritura pide confirmacion.
   // Sin valor = sin especificar.
   environment?: ConnectionEnvironment;

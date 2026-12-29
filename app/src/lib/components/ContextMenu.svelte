@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { Check } from "@lucide/svelte";
+  import { Check, Search } from "@lucide/svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
@@ -12,6 +12,7 @@
     align = "start",
     head = null,
     label,
+    search,
     items,
     onclose,
   }: {
@@ -22,12 +23,21 @@
     head?: ContextMenuHead | null;
     // Nombre accesible, si no es un menu contextual.
     label?: string;
+    // Un campo arriba que filtra, para una lista larga: lo que dice el campo.
+    search?: string;
     items: ContextMenuItem[];
     onclose: () => void;
   } = $props();
 
   let menu: HTMLDivElement;
+  let query = $state("");
   let left = $state(0);
+
+  // Lo que va aparte (tras un separador) no se filtra.
+  const shown = $derived.by(() => {
+    const text = query.trim().toLocaleLowerCase();
+    return text ? items.filter((item) => item.separatorBefore || item.label.toLocaleLowerCase().includes(text)) : items;
+  });
   let top = $state(0);
 
   async function placeMenu() {
@@ -50,14 +60,24 @@
     // Tab sale del menu: se cierra y el recorrido sigue desde quien lo abrio.
     if (event.key === "Tab") return onclose();
 
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const typing = event.target instanceof HTMLInputElement;
+    if (event.isComposing) return;
+    if (typing && event.key === "Enter") {
+      event.preventDefault();
+      const first = shown.find((item) => !item.disabled);
+      if (first) void run(first);
+      return;
+    }
+    if (!(typing ? ["ArrowDown", "ArrowUp"] : ["ArrowDown", "ArrowUp", "Home", "End"]).includes(event.key)) return;
     event.preventDefault();
     const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
     if (buttons.length === 0) return;
-    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    // Desde el campo, abajo es la primera y arriba la ultima.
+    const current = typing ? (step > 0 ? -1 : 0) : buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === "Home") buttons[0].focus();
     else if (event.key === "End") buttons[buttons.length - 1].focus();
-    else buttons[(current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();
+    else buttons[(current + step + buttons.length) % buttons.length].focus();
   }
 
   async function run(item: ContextMenuItem) {
@@ -88,7 +108,7 @@
     window.addEventListener("resize", close);
     window.addEventListener("wheel", wheel, { capture: true, passive: true });
     window.addEventListener("khipu:context-menu", close);
-    void placeMenu().then(() => menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
+    void placeMenu().then(() => menu.querySelector<HTMLElement>(search ? "input" : "button:not(:disabled)")?.focus());
 
     return () => {
       document.removeEventListener("pointerdown", close);
@@ -121,7 +141,14 @@
       {#if head.detail}<span class:code={head.code}>{head.detail}</span>{/if}
     </div>
   {/if}
-  {#each items as item}
+  {#if search}
+    <div class="ui-field search">
+      <Search size={14} aria-hidden="true" />
+      <input type="text" bind:value={query} placeholder={search} aria-label={search} autocomplete="off" spellcheck="false" />
+    </div>
+  {/if}
+  <div class="items" class:scrolls={search !== undefined}>
+  {#each shown as item}
     {@const Icon = item.icon}
     {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
     <button
@@ -139,6 +166,7 @@
       {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>
   {/each}
+  </div>
 </div>
 
 <style>
@@ -146,6 +174,22 @@
     position: fixed;
     z-index: 1000;
     min-width: 12rem;
+  }
+
+  .search {
+    flex-shrink: 0;
+    margin-bottom: var(--space-1);
+  }
+
+  .items {
+    display: contents;
+  }
+
+  .items.scrolls {
+    display: flex;
+    max-height: 20rem;
+    flex-direction: column;
+    overflow-y: auto;
   }
 
   .ui-menu-head {

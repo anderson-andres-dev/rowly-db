@@ -1,91 +1,137 @@
 <script lang="ts">
-  import { ChevronDown, Plus } from "@lucide/svelte";
-  import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import { ChevronDown } from "@lucide/svelte";
+  import { untrack } from "svelte";
   import { backendText } from "$lib/backend";
-  import { openSpaceWindow } from "$lib/connectionWindow";
-  import type { ContextMenuItem } from "$lib/contextMenu";
-  import { t } from "$lib/i18n";
+  import Button from "$lib/components/Button.svelte";
+  import SpaceLogos from "$lib/components/SpaceLogos.svelte";
+  import { locale, t } from "$lib/i18n";
+  import { spaceConnections } from "$lib/stores/connection";
+  import { declineSave, finder, savePrompt } from "$lib/stores/connectionFlow";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { notifyError } from "$lib/stores/notifications";
-  import { queryConsoles } from "$lib/stores/queryConsoles";
-  import { loadSpaces, recentSpaces, spaceName, spaces, windowSpace } from "$lib/stores/spaces";
-  import { sqlFolders } from "$lib/stores/sqlFolders";
+  import { proposedName, saveWindowAsSpace, spaces, windowSpace } from "$lib/stores/spaces";
   import { tooltip } from "$lib/tooltip";
-  import { registerCommand, runCommand } from "$lib/workspace/commands";
+  import { runCommand } from "$lib/workspace/commands";
 
-  // El nombre del espacio en la barra, y los demas: elegir uno lo abre en su
-  // ventana, sin cerrar nada de esta.
-  const current = $derived($spaces.find((space) => space.id === $windowSpace));
-  const name = $derived(
-    current
-      ? spaceName(current, $connectionProfiles)
-      : ($connectionProfiles.find((profile) => profile.id === $windowSpace)?.name ?? ""),
+  // Que esta abierto, en la barra: abre el selector para cambiar. Debajo sale
+  // la pregunta de guardar como espacio lo que se reunio sin nombre.
+  const LISTED = 3;
+
+  const members = $derived(
+    $spaceConnections.flatMap(({ profileId }) => $connectionProfiles.find((profile) => profile.id === profileId) ?? []),
   );
+  const own = $derived($connectionProfiles.find((profile) => profile.id === $windowSpace));
+  const name = $derived(own?.name ?? $spaces.find((space) => space.id === $windowSpace)?.name ?? "");
+  const extra = $derived(own ? members.length - 1 : 0);
+  const proposal = $derived(proposedName(members.map((profile) => profile.name), $locale, (count) => $t("connections.spaces.more", { count })));
 
-  let button = $state<HTMLButtonElement>();
-  let menu = $state<{ x: number; y: number } | null>(null);
+  let anchor = $state<HTMLElement>();
+  let popover = $state<HTMLFormElement>();
+  let input = $state<HTMLInputElement>();
+  let typed = $state("");
+  let saving = $state(false);
+  let previous: HTMLElement | null = null;
 
-  async function open() {
-    if (!button) return;
-    await loadSpaces({ consoles: $queryConsoles.consoles, folders: $sqlFolders.folderByProfile }).catch((error) =>
-      notifyError(backendText(error)),
-    );
-    window.dispatchEvent(new Event("khipu:context-menu"));
-    const box = button.getBoundingClientRect();
-    menu = { x: box.left, y: box.bottom + 4 };
+  $effect(() => {
+    if (!$savePrompt) return;
+    untrack(() => {
+      typed = "";
+      previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    });
+    // Con un dialogo encima, el foco es suyo.
+    if (!document.querySelector("dialog[open]")) input?.focus();
+  });
+
+  function leave(done: () => void) {
+    const inside = popover?.contains(document.activeElement);
+    done();
+    if (inside && previous?.isConnected) previous.focus({ preventScroll: true });
   }
 
-  function close() {
-    menu = null;
-    button?.focus({ preventScroll: true });
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (saving) return;
+    saving = true;
+    try {
+      await saveWindowAsSpace(typed.trim() || proposal);
+      leave(() => savePrompt.set(false));
+    } catch (error) {
+      notifyError(backendText(error));
+    } finally {
+      saving = false;
+    }
   }
 
-  const items = $derived.by((): ContextMenuItem[] => [
-    ...recentSpaces($spaces, $connectionProfiles).map((space) => ({
-      label: spaceName(space, $connectionProfiles),
-      checked: space.id === $windowSpace,
-      action: () => {
-        if (space.id === $windowSpace) return;
-        void openSpaceWindow({ id: space.id, name: spaceName(space, $connectionProfiles) }).catch((error) =>
-          notifyError(String(error)),
-        );
-      },
-    })),
-    { label: `${$t("connections.spaces.new")}…`, icon: Plus, separatorBefore: true, action: () => void runCommand("new-space", null) },
-  ]);
-
-  $effect(() => registerCommand("open-recent", "global", () => void open()));
+  // Seguir trabajando es no querer guardarlo ahora.
+  function onOutside(event: PointerEvent) {
+    if (!$savePrompt || saving || anchor?.contains(event.target as Node)) return;
+    if (!document.querySelector("dialog[open]")) declineSave();
+  }
 </script>
 
-<button
-  bind:this={button}
-  type="button"
-  class="space-switcher"
-  aria-haspopup="menu"
-  aria-expanded={menu !== null}
-  use:tooltip={$t("connections.spaces.switch")}
-  onclick={(event) => {
-    event.stopPropagation();
-    if (menu) close();
-    else void open();
-  }}
->
-  <span class="space-name">{name}</span>
-  <ChevronDown size={12} aria-hidden="true" />
-</button>
+<svelte:window onpointerdowncapture={onOutside} />
 
-{#if menu}
-  <ContextMenu x={menu.x} y={menu.y} label={$t("connections.spaces.switch")} {items} onclose={close} />
-{/if}
+<span class="anchor" bind:this={anchor}>
+  <button
+    type="button"
+    class="space-switcher"
+    aria-haspopup="dialog"
+    aria-expanded={$finder?.mode === "switch"}
+    use:tooltip={$t("connections.finder.switch")}
+    onclick={() => void runCommand("open-recent", null)}
+  >
+    <SpaceLogos profiles={members} size={20} />
+    <span class="space-name">{name}</span>
+    {#if extra > 0}<span class="extra">+{extra}</span>{/if}
+    <ChevronDown size={12} aria-hidden="true" />
+  </button>
+
+  {#if $savePrompt}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <form
+      bind:this={popover}
+      class="ui-menu save"
+      aria-labelledby="save-space-title"
+      onsubmit={save}
+      onkeydown={(event) => {
+        if (event.key !== "Escape" || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        leave(declineSave);
+      }}
+    >
+      <strong id="save-space-title">{$t("connections.spaces.savePrompt")}</strong>
+      <ul>
+        {#each members.slice(0, LISTED) as profile (profile.id)}
+          <li><SpaceLogos profiles={[profile]} size={20} /><span>{profile.name}</span></li>
+        {/each}
+        {#if members.length > LISTED}<li class="rest">{$t("connections.spaces.andMore", { count: members.length - LISTED })}</li>{/if}
+      </ul>
+      <div class="ui-field">
+        <input bind:this={input} bind:value={typed} type="text" maxlength="80" placeholder={proposal} aria-label={$t("connections.spaces.name")} autocomplete="off" spellcheck="false" />
+      </div>
+      <footer>
+        <Button type="button" variant="secondary" disabled={saving} onclick={() => leave(declineSave)}>{$t("connections.spaces.notNow")}</Button>
+        <Button type="submit" variant="primary" disabled={saving}>{$t("connections.form.save")}</Button>
+      </footer>
+    </form>
+  {/if}
+</span>
 
 <style>
+  .anchor {
+    --logos-ring: var(--frame);
+    display: inline-flex;
+    min-width: 0;
+  }
+
   .space-switcher {
     display: inline-flex;
     min-width: 0;
-    max-width: 14rem;
+    max-width: 20rem;
     height: 1.75rem;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     padding: 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-sm);
@@ -100,7 +146,7 @@
 
   .space-switcher:hover,
   .space-switcher[aria-expanded="true"] {
-    background: var(--surface-hover);
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
   .space-switcher:focus-visible {
@@ -108,9 +154,49 @@
     outline-offset: -2px;
   }
 
-  .space-name {
+  .space-name,
+  li > span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .extra,
+  .rest {
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  .save {
+    --logos-ring: var(--surface-elevated);
+    position: absolute;
+    z-index: 900;
+    top: calc(100% + var(--space-1));
+    left: 0;
+    width: 20rem;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
   }
 </style>

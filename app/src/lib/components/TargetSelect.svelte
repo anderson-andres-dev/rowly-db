@@ -6,13 +6,17 @@
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
+  import { finder } from "$lib/stores/connectionFlow";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { notifyError } from "$lib/stores/notifications";
   import { targetOf, type QueryConsole } from "$lib/stores/queryConsoles";
   import { shortcuts } from "$lib/stores/shortcuts";
   import { tooltip } from "$lib/tooltip";
-  import { registerCommand, runCommand } from "$lib/workspace/commands";
+  import { registerCommand } from "$lib/workspace/commands";
   import { changeTarget } from "$lib/workspace/consoleTarget";
+
+  // Desde aqui la lista se filtra escribiendo.
+  const SEARCHABLE = 8;
 
   // Contra que conexion corre la consola, junto a su fila de pestañas. Con una
   // sola que no es de produccion no se muestra; el atajo abre igual la lista.
@@ -68,7 +72,7 @@
         },
       ];
     }),
-    { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: () => void runCommand("new-connection", null) },
+    { label: `${$t("explorer.connection.add")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: () => finder.set({ mode: "add", console: item.id }) },
   ]);
 
   $effect(() => {
@@ -109,7 +113,7 @@
 </span>
 
 {#if menu}
-  <ContextMenu x={menu.x} y={menu.y} align="end" label={$t("connections.target.label")} {items} onclose={close} />
+  <ContextMenu x={menu.x} y={menu.y} align="end" label={$t("connections.target.label")} search={$spaceConnections.length > SEARCHABLE ? $t("connections.search.connection") : undefined} {items} onclose={close} />
 {/if}
 
 <style>

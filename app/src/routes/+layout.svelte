@@ -20,6 +20,7 @@
   import "$lib/styles/tokens.css";
   import "$lib/styles/buttons.css";
   import "$lib/styles/controls.css";
+  import "$lib/styles/start.css";
   import "$lib/styles/tabs.css";
   import "$lib/styles/native.css";
   import "$lib/styles/alert-dialog.css";
@@ -31,7 +32,6 @@
   import { installScrollbars } from "$lib/scrollbars";
   import {
     activeProfile,
-    addConnection,
     connection,
     connectToProfile,
     disconnect,
@@ -40,7 +40,6 @@
     pendingEdit,
     reloadExplorer,
     removeConnection,
-    reset,
     setVisibleSchemas,
     spaceConnections,
     switchDatabase,
@@ -48,7 +47,8 @@
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
-  import { followSpace, requestedSpace, windowSpace } from "$lib/stores/spaces";
+  import { finder } from "$lib/stores/connectionFlow";
+  import { followSpace, windowSpace } from "$lib/stores/spaces";
   import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
   import {
@@ -70,7 +70,6 @@
   import { exitRequest, requestExit } from "$lib/stores/resultEdits";
   import { fade } from "svelte/transition";
   import {
-    ArrowLeft,
     Minus,
     PanelLeftOpen,
     Settings,
@@ -137,9 +136,6 @@
       const profile = $connectionProfiles.find((candidate) => candidate.id === profileId);
       return profile ? [{ profile, explorer, connecting, error, loading }] : [];
     }),
-  );
-  const otherProfiles = $derived(
-    $connectionProfiles.filter((profile) => !$spaceConnections.some((item) => item.profileId === profile.id)),
   );
   let { children }: { children: Snippet } = $props();
 
@@ -232,18 +228,12 @@
     await appWindow.close();
   }
 
-  function closeSpace() {
-    requestedSpace.set(null);
-    reset();
-  }
-
   // Lo que solo aplica con una conexion abierta: sin ella, el menu lo apaga.
   $effect(() => {
     if (!$connection.connected || $connection.connecting) return;
     return registerCommands("global", {
       "toggle-sidebar": toggleSidebar,
       "open-sql-folder": () => void handleOpenFolder(),
-      "close-connection": closeSpace,
     });
   });
 
@@ -324,11 +314,6 @@
     if (!profile) return;
     const result = await connectToProfile(profile);
     if (!result.ok && result.reason === "no-password") pendingEdit.set({ profile, error: null });
-  }
-
-  function addToSpace(id: string) {
-    addConnection(id);
-    void openRoot(id);
   }
 
   // Las pestañas de este espacio cuyo resultado dio esa conexion.
@@ -578,14 +563,17 @@
     <!-- En la pantalla de conexiones, el logo y el degradado toman el acento
          del tema elegido; con una conexion abierta, el color de la
          conexion. -->
-    <span class="topbar-brand">
-      <RowlyMark size="1.5rem" mono />
-      {#if !$connection.connected}
-        <span class="wordmark">Rowly<span class="wordmark-db">DB</span></span>
-      {/if}
-    </span>
-    <AppMenu bind:open={menuOpen} />
     {#if $connection.connected}
+      <button
+        class="topbar-brand home"
+        type="button"
+        use:tooltip={$t("shell.home")}
+        aria-label={$t("shell.home")}
+        onclick={() => runCommand("close-connection", null)}
+      >
+        <RowlyMark size="1.5rem" mono />
+      </button>
+      <AppMenu bind:open={menuOpen} />
       <SpaceSwitcher />
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
@@ -603,18 +591,12 @@
           <PanelLeftOpen size={16} aria-hidden="true" />
         </button>
       {/if}
-      <div class="connection-nav">
-        <button
-          class="icon-button"
-          type="button"
-          use:tooltip={$t("shell.backToConnections")}
-          aria-label={$t("shell.backToConnections")}
-          disabled={$connection.connecting}
-          onclick={closeSpace}
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-        </button>
-      </div>
+    {/if}
+    {#if !$connection.connected}
+      <span class="topbar-brand">
+        <RowlyMark size="1.5rem" mono />
+        <span class="wordmark">Rowly<span class="wordmark-db">DB</span></span>
+      </span>
     {/if}
     <div class="drag-region" data-tauri-drag-region></div>
     {#if $connection.connected}
@@ -698,7 +680,6 @@
           home={homeId}
           fixed={spaceId}
           target={shownProfileId}
-          others={otherProfiles}
           refreshing={refreshingTables}
           hideShortcut={toggleSidebarKeys}
           onrefresh={handleRefreshTables}
@@ -721,8 +702,7 @@
             const profile = profileOf(id);
             if (profile) void openSpaceWindow(profile).catch(notifyError);
           }}
-          onadd={addToSpace}
-          onnew={() => void runCommand("new-connection", null)}
+          onadd={() => finder.set({ mode: "add" })}
         />
         <SavedReports connections={$spaceConnections.map((item) => item.profileId)} {spaceId} />
         </div>
@@ -881,6 +861,24 @@
     user-select: none;
   }
 
+  .home {
+    margin-left: 0;
+    padding: var(--space-1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .home:hover {
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
+
+  .home:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
   .wordmark {
     display: inline-flex;
     align-items: baseline;
@@ -955,13 +953,6 @@
 
   .topbar > :global(*) {
     position: relative;
-  }
-
-  .connection-nav {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-1);
   }
 
   .drag-region {

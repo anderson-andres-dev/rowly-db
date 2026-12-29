@@ -438,7 +438,6 @@ export function completeConnection(tableCount: number, profileId: string): void 
     targetProfileId.set(null);
     connection.update((state) => ({ ...state, connected: true, tableCount, profileId, error: null }));
   }
-  saveLastProfileId(profileId);
 }
 
 // Entra a un espacio sin esperar a ninguna conexion: sus archivos y consolas
@@ -453,31 +452,7 @@ export function enterSpace(home: string, members: string[]): void {
   connection.set({ ...initialState, connected: true, profileId: home, entered: true });
 }
 
-// Ultimo perfil al que se conecto con exito. La pantalla de conexiones lo
-// resalta y le da el foco (Enter conecta); nunca se conecta solo, para no
-// abrir sin querer una base de produccion al iniciar la app.
-const LAST_PROFILE_KEY = "khipu:last-connection:v1";
-
-export function loadLastProfileId(): string | null {
-  if (!browser) return null;
-  try {
-    return localStorage.getItem(LAST_PROFILE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function saveLastProfileId(profileId: string | null): void {
-  if (!browser) return;
-  try {
-    if (profileId) localStorage.setItem(LAST_PROFILE_KEY, profileId);
-    else localStorage.removeItem(LAST_PROFILE_KEY);
-  } catch {
-    // Sin almacenamiento, simplemente no se resalta ninguna.
-  }
-}
-
-type ConnectResult =
+export type ConnectResult =
   | { ok: true }
   | { ok: false; reason: "no-password" }
   // Se quito o se cerro mientras abria: no hay nada que avisar.
@@ -638,7 +613,6 @@ export async function deleteConnectionProfile(profileId: string): Promise<void> 
     if (key === profileId || key.startsWith(`${profileId}@`)) saveVisibleSchemas(key, []);
   }
   saveDatabaseChoice(profileId, null);
-  if (loadLastProfileId() === profileId) saveLastProfileId(null);
   closeSqlFolder(profileId);
   forgetProfileConsoles(profileId);
   forgetPinnedTables(profileId);

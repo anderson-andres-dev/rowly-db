@@ -56,7 +56,7 @@
   }
 
   .tile {
-    border-radius: var(--radius-sm);
+    border-radius: max(var(--radius-sm), 20%);
     background: var(--identity);
   }
 
