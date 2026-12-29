@@ -4,7 +4,7 @@
 use crate::services::query_execution::{
     self, AGENT_LIMITS, ExecuteQueryResponse, Origin, PageRequest, read_only,
 };
-use crate::state::{AppState, Wanted, with_connection};
+use crate::state::{AppState, RunningQuery, Wanted, with_connection};
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult,
 };
@@ -54,10 +54,12 @@ async fn read_again(
     sql: &str,
     options: QueryExecutionOptions,
     session: Option<u64>,
+    cancel: &QueryCancel,
 ) -> QueryExecutionResult {
     if let Some(session) = session {
+        let options = options.in_session(session).keeping_transaction();
         return connector
-            .execute_query(sql, options.in_session(session))
+            .execute_query_cancellable(sql, options, cancel)
             .await;
     }
     query_execution::isolated(
@@ -66,7 +68,7 @@ async fn read_again(
         IsolatedAccess::ReadOnly,
         options,
         AGENT_LIMITS.timeout,
-        (&CancellationToken::new(), &QueryCancel::default()),
+        (&CancellationToken::new(), cancel),
     )
     .await
 }
@@ -209,7 +211,8 @@ pub async fn cancel_query(
 
 /// Total rows `sql` would return, via `SELECT COUNT(*) FROM (...)`. Only
 /// for statements `execute_query` can paginate. With `filters`, the rows
-/// that pass them (the same rewrite `execute_query` pages).
+/// that pass them (the same rewrite `execute_query` pages). With
+/// `execution_id`, `cancel_query` interrupts it.
 #[allow(clippy::too_many_arguments)] // Los argumentos del comando.
 #[tauri::command]
 pub async fn count_query_rows(
@@ -217,6 +220,7 @@ pub async fn count_query_rows(
     sql: String,
     filters: Option<Vec<ColumnFilter>>,
     isolated: Option<bool>,
+    execution_id: Option<String>,
     console: String,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
@@ -249,11 +253,14 @@ pub async fn count_query_rows(
             .ok_or_else(|| Message::key("count.unsupported"))?;
             Ok((Arc::clone(&active.connector), count_sql, session))
         })?;
+    let (cancel, _running) =
+        RunningQuery::track(&state, window.label(), &connector, execution_id.as_deref());
     match read_again(
         &*connector,
         &count_sql,
         QueryExecutionOptions::rows(1),
         session,
+        &cancel,
     )
     .await
     {
@@ -334,6 +341,7 @@ pub async fn column_values(
         &values_sql,
         QueryExecutionOptions::rows(MAX_COLUMN_VALUES),
         session,
+        &QueryCancel::default(),
     )
     .await
     {

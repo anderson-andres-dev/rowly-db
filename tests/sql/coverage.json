@@ -1241,6 +1241,36 @@
         },
         {
           "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_stopped_export_keeps_the_session_and_its_transaction",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "an_export_on_its_own_connection_can_be_cancelled",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_stopped_count_keeps_the_open_transaction",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
           "name": "cancelling_a_query_keeps_the_session_and_its_transaction",
           "scope": "real",
           "engines": [

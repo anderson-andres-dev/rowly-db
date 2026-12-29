@@ -6,8 +6,7 @@
 
 use crate::engine_context::ConnectionEngineContext;
 use crate::state::{
-    AppState, ConsoleChange, Running, RunningQuery, Unavailable, Wanted, connection_of,
-    follow_console,
+    AppState, ConsoleChange, RunningQuery, Unavailable, Wanted, connection_of, follow_console,
 };
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryExecutionOptions,
@@ -426,20 +425,8 @@ pub(crate) async fn execute(
     );
     let pageable = paged_sql.is_some();
     let final_sql = paged_sql.as_deref().unwrap_or(base_sql);
-    // Con id, `cancel_query` la encuentra mientras corre.
-    let query = Arc::new(QueryCancel::default());
-    let _running = match &run {
-        Run::Console { execution_id, .. } | Run::Isolated { execution_id, .. } => {
-            execution_id.as_ref().map(|id| {
-                let running = Running {
-                    window: window.into(),
-                    connector: Arc::clone(&connector),
-                    cancel: Arc::clone(&query),
-                };
-                RunningQuery::start(state, id, running)
-            })
-        }
-    };
+    let (Run::Console { execution_id, .. } | Run::Isolated { execution_id, .. }) = &run;
+    let (query, _running) = RunningQuery::track(state, window, &connector, execution_id.as_deref());
     let result = match &run {
         Run::Console { execution_id, .. } => {
             let options = QueryExecutionOptions::rows(page_size)
@@ -464,6 +451,7 @@ pub(crate) async fn execute(
                 max_bytes: limits.rows.max_bytes,
                 session: 0,
                 limited_read: pageable,
+                keeps_transaction: false,
             };
             let never = CancellationToken::new();
             let cancel = cancel.unwrap_or(&never);

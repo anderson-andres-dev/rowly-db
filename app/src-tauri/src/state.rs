@@ -655,6 +655,25 @@ pub(crate) struct RunningQuery<'a> {
 }
 
 impl<'a> RunningQuery<'a> {
+    /// Con id, `cancel_query` la encuentra mientras viva lo devuelto.
+    pub(crate) fn track(
+        state: &'a AppState,
+        window: &str,
+        connector: &Arc<dyn DbConnector>,
+        id: Option<&str>,
+    ) -> (Arc<QueryCancel>, Option<Self>) {
+        let cancel = Arc::new(QueryCancel::default());
+        let running = id.map(|id| {
+            let running = Running {
+                window: window.into(),
+                connector: Arc::clone(connector),
+                cancel: Arc::clone(&cancel),
+            };
+            Self::start(state, id, running)
+        });
+        (cancel, running)
+    }
+
     pub(crate) fn start(state: &'a AppState, id: &str, running: Running) -> Self {
         state
             .running

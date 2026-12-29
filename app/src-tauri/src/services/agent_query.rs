@@ -981,6 +981,7 @@ pub(crate) mod tests {
             _: &'a str,
             _: Option<u64>,
             _: &'a mut dyn RowSink,
+            _: &'a QueryCancel,
         ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
             unimplemented!()
         }

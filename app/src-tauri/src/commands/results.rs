@@ -4,7 +4,7 @@
 use crate::services::export;
 use crate::services::query_execution::read_only;
 use crate::services::result_editing;
-use crate::state::{AppState, Wanted, with_connection};
+use crate::state::{AppState, RunningQuery, Wanted, with_connection};
 use khipu_driver_core::Message;
 use serde::Serialize;
 use std::sync::Arc;
@@ -127,6 +127,8 @@ pub(crate) struct ExportRequest {
     headers: bool,
     table_name: String,
     path: String,
+    /// Con el, `cancel_query` la interrumpe.
+    execution_id: Option<String>,
 }
 
 #[tauri::command]
@@ -145,6 +147,7 @@ pub async fn export_query_to_file(
         headers,
         table_name,
         path,
+        execution_id,
     } = request;
     let sql = sql.trim().to_string();
     let path = export::validated_path(&path)?;
@@ -166,10 +169,12 @@ pub async fn export_query_to_file(
                 session,
             ))
         })?;
+    let (cancel, _running) =
+        RunningQuery::track(&state, window.label(), &connector, execution_id.as_deref());
     let start = std::time::Instant::now();
     let mut sink = export::FileSink::create(&path, format, headers, table_name, dialect)?;
     let rows = connector
-        .stream_query(&export_sql, session, &mut sink)
+        .stream_query(&export_sql, session, &mut sink, &cancel)
         .await?;
     Ok(ExportSummary {
         rows,
