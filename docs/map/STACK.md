@@ -55,7 +55,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `@codemirror/search` | `^6.7.2` | **6.7.2** | normal | [npm](https://www.npmjs.com/package/@codemirror/search/v/6.7.2) |
 | `@codemirror/state` | `^6.7.5` | **6.7.5** | normal | [npm](https://www.npmjs.com/package/@codemirror/state/v/6.7.5) |
 | `@codemirror/view` | `^6.43.12` | **6.43.12** | normal | [npm](https://www.npmjs.com/package/@codemirror/view/v/6.43.12) |
-| `@lezer/common` | `^1.5.2` | **1.5.2** | normal | [npm](https://www.npmjs.com/package/@lezer/common/v/1.5.2) |
+| `@lezer/common` | `^1.5.7` | **1.5.7** | normal | [npm](https://www.npmjs.com/package/@lezer/common/v/1.5.7) |
 | `@lezer/highlight` | `^1.2.3` | **1.2.3** | normal | [npm](https://www.npmjs.com/package/@lezer/highlight/v/1.2.3) |
 | `@lucide/svelte` | `^1.47.0` | **1.47.0** | normal | [npm](https://www.npmjs.com/package/@lucide/svelte/v/1.47.0) |
 | `@sveltejs/adapter-static` | `^3.0.10` | **3.0.10** | dev | [npm](https://www.npmjs.com/package/@sveltejs/adapter-static/v/3.0.10) |
