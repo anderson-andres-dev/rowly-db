@@ -1,24 +1,11 @@
-//! El catalogo de la conexion: tablas para completar, el explorador, los
-//! schemas visibles y la definicion de una tabla.
+//! El catalogo de la conexion: el explorador (de el salen las tablas para
+//! completar), los schemas visibles y la definicion de una tabla.
 
 use crate::drivers::with_current;
 use crate::state::{AppState, DatabaseExplorer, Wanted, connection_of, with_connection};
 use khipu_driver_core::{DriverError, Message, SchemaObjects};
-use khipu_engine::catalog::CatalogTable;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-/// Tables and views of every loaded schema, for completion: adding a schema
-/// in the explorer also makes its tables completable.
-#[tauri::command(async)]
-pub fn list_tables(
-    connection: Option<u64>,
-    window: tauri::Window,
-    state: tauri::State<'_, AppState>,
-) -> Result<Vec<CatalogTable>, Message> {
-    with_connection(&window, &state, Wanted::Connection(connection), |active| {
-        Ok(active.catalog.tables.clone())
-    })
-}
 
 /// El explorador de `connection`, con la identidad que llevan los demas
 /// pedidos (`context.connection`).

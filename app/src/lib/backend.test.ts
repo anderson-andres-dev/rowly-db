@@ -90,7 +90,6 @@ const OWNERS: Record<string, string> = {
   install_support_package: "lib/stores/supportPackages.ts",
   list_releases: "lib/stores/updates.ts",
   list_sql_dir: "lib/sqlFiles.ts",
-  list_tables: "lib/stores/connection.ts",
   load_connection_password: "lib/credentials.ts",
   preview_result_changes: "lib/results/resultEditing.ts",
   prune_console_texts: "lib/stores/queryConsoles.ts",

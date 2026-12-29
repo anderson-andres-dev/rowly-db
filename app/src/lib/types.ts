@@ -5,7 +5,7 @@ export interface CatalogColumn {
   dataType: string;
   nullable: boolean;
   isPrimaryKey: boolean;
-  comment?: string;
+  comment?: string | null;
 }
 
 // Metadata de catalogo emparejada a una columna del RESULTADO de una

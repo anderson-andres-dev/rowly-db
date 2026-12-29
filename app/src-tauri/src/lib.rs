@@ -74,7 +74,6 @@ pub fn run() {
             commands::agent::revoke_agent_rows,
             commands::agent::complete_agent_request,
             commands::agent::start_agent_session,
-            commands::catalog::list_tables,
             commands::catalog::database_explorer,
             commands::catalog::set_visible_schemas,
             commands::connection::connect,
