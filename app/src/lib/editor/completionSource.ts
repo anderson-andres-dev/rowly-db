@@ -1,9 +1,10 @@
 import { commentAwareWrap } from "$lib/editor/commentHighlight";
-import type { Completion, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
-import { keywordCompletionSource, schemaCompletionSource, SQLDialect, type SQLNamespace } from "@codemirror/lang-sql";
+import { completeFromCatalog, type CatalogSchema } from "$lib/editor/schemaSource";
+import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
+import { keywordCompletionSource, SQLDialect } from "@codemirror/lang-sql";
 import { foldNodeProp } from "@codemirror/language";
-import type { CatalogTable, ForeignKey, RelationKind, SchemaObjects } from "$lib/types";
-import { boostFor, recordUsage } from "$lib/usageStats";
+import type { CatalogTable, DatabaseExplorer, ForeignKey, RelationKind, SchemaObjects } from "$lib/types";
+import { boostFor, recordUsage, usageRevision } from "$lib/usageStats";
 import { classifyContext, sqlTokens } from "$lib/editor/context";
 import { statementTextAt } from "$lib/editor/statementIndex";
 import { aliasFor, relationRef, statementRelations, takenNames, type StatementRelation } from "$lib/editor/relations";
@@ -122,7 +123,7 @@ export function buildSqlSchema(
   tables: CatalogTable[],
   options: { defaultSchema?: string; engine?: SqlProfile; explorerSchemas?: readonly SchemaObjects[]; availableSchemas?: readonly string[] } = {},
 ): {
-  schema: SQLNamespace;
+  schema: CatalogSchema;
   defaultSchema?: string;
   fkIndex: FkIndex;
   tableIndex: TableIndex;
@@ -201,6 +202,25 @@ export function buildSqlSchema(
         : undefined;
   return { schema, defaultSchema, fkIndex: buildFkIndex(tables), tableIndex: { byKey, byName, defaultSchema } };
 }
+
+// Lo del catalogo de una conexion, armado una vez para todos sus editores. Se
+// rearma con otro catalogo o motor, o si cambio lo mas usado, que ordena la lista.
+export function sharedCatalog(explorer: DatabaseExplorer | null, tables: CatalogTable[], engine: SqlProfile) {
+  const revision = usageRevision();
+  const known = shared.get(tables);
+  if (known && known.explorer === explorer && known.engine === engine && known.revision === revision) return known.value;
+  const defaultSchema = explorer?.defaultSchema;
+  const schemas = explorer?.schemas ?? [];
+  const value = {
+    schema: buildSqlSchema(tables, { defaultSchema, engine, explorerSchemas: schemas, availableSchemas: explorer?.availableSchemas ?? [] }),
+    completions: buildCatalogCompletions(schemas, engine, defaultSchema),
+  };
+  shared.set(tables, { explorer, engine, revision, value });
+  return value;
+}
+
+type SharedCatalog = { schema: ReturnType<typeof buildSqlSchema>; completions: ReturnType<typeof buildCatalogCompletions> };
+const shared = new WeakMap<CatalogTable[], { explorer: DatabaseExplorer | null; engine: SqlProfile; revision: number; value: SharedCatalog }>();
 
 interface TableEntry {
   schema: string;
@@ -335,7 +355,7 @@ export function extractFromTables(doc: string, cursor: number): { table: string;
 // el casing que vino del catalogo, no el del texto escrito) junto con sus
 // columnas.
 function findTableEntry(
-  schema: SQLNamespace,
+  schema: CatalogSchema,
   defaultSchema: string | undefined,
   tableName: string,
 ): { schemaName: string; tableName: string; children: Completion[] } | undefined {
@@ -369,7 +389,7 @@ function findTableEntry(
 // enlace tipo Ctrl+clic (no confundir con un error de acceso, que es un
 // fallo real del backend al pedir la definicion).
 export function resolveCatalogTable(
-  schema: SQLNamespace,
+  schema: CatalogSchema,
   defaultSchema: string | undefined,
   word: string,
 ): { schema: string; table: string } | undefined {
@@ -834,17 +854,15 @@ export function buildCompletionSource(options: {
   dialect: SQLDialect;
   // El SQL del motor de la conexion (lib/engines), o el estandar sin ella.
   engine: SqlProfile;
-  schema: SQLNamespace;
+  schema: CatalogSchema;
   defaultSchema?: string;
-  defaultTable?: string;
   fkIndex: FkIndex;
   tableIndex?: TableIndex;
   tableAliases?: TableAliasMode;
   catalogCompletions?: ReturnType<typeof buildCatalogCompletions>;
 }): CompletionSource {
-  const { dialect, engine, schema, defaultSchema, defaultTable, fkIndex } = options;
-  const schemaSource = schemaCompletionSource({ dialect, schema, defaultSchema, defaultTable });
-  const schemaNames = new Set(Object.keys(schema as Record<string, unknown>));
+  const { dialect, engine, schema, defaultSchema, fkIndex } = options;
+  const schemaNames = new Set(Object.keys(schema));
   // Las keywords se muestran e insertan en mayusculas. Identificadores del
   // catalogo conservan exactamente el nombre que entrega la base de datos.
   const keywordSource = keywordCompletionSource(dialect, true, buildKeywordCompletion);
@@ -867,6 +885,8 @@ export function buildCompletionSource(options: {
     // Solo la sentencia actual: con documentos enormes, nunca el texto
     // entero (ni el limite de classifyContext contado desde el inicio).
     const current = statementTextAt(context.state, context.pos);
+    const schemaSource = (at: CompletionContext) =>
+      completeFromCatalog(at, { dialect, schema, defaultSchema, defaultTable: extractDefaultTable(current.text, current.offset) });
     const clauseContext = classifyContext(current.text, current.offset, engine.lexical);
     const policy = completionPolicy(clauseContext, engine);
     const word = context.matchBefore(/\w*/);

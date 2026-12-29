@@ -714,6 +714,7 @@
           "app/src/lib/editor/catalogCompletions.ts",
           "app/src/lib/editor/completionPolicy.ts",
           "app/src/lib/editor/completionSource.ts",
+          "app/src/lib/editor/schemaSource.ts",
           "app/src/lib/editor/callHints.ts",
           "app/src/lib/editor/relations.ts",
           "app/src/lib/editor/createdTables.ts",

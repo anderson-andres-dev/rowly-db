@@ -45,13 +45,12 @@ export function buildPhrases(): Extension {
 }
 
 // Lo que sale de la conexion activa y del texto: el motor, su dialecto de
-// lang-sql, el catalogo y la tabla del FROM de la sentencia actual.
+// lang-sql y el catalogo.
 export interface LanguageContext {
   engine: SqlProfile;
   dialect: SQLDialect;
   schema: ReturnType<typeof buildSqlSchema>;
   catalogCompletions: ReturnType<typeof buildCatalogCompletions>;
-  defaultTable: string | undefined;
   routines: RoutineIndex;
 }
 
@@ -137,7 +136,6 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
           engine: context.engine,
           schema: context.schema.schema,
           defaultSchema: context.schema.defaultSchema,
-          defaultTable: context.defaultTable,
           fkIndex: context.schema.fkIndex,
           tableIndex: context.schema.tableIndex,
           catalogCompletions: context.catalogCompletions,

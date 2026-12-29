@@ -6,7 +6,6 @@
     sqlLexical,
     statementIndex,
     statementsChangedIn,
-    statementTextAt,
   } from "$lib/editor/statementIndex";
   import { createAnalysisSession } from "$lib/editor/analysisSession";
   import { createEditorConfiguration } from "$lib/editor/configuration";
@@ -40,8 +39,8 @@
   import {
     buildSqlSchema,
     dialectFor,
-    extractDefaultTable,
     resolveCatalogTable,
+    sharedCatalog,
   } from "$lib/editor/completionSource";
   import { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
   import { commentEditing } from "$lib/editor/commentEditing";
@@ -103,9 +102,7 @@
 
   let container: HTMLDivElement;
   let view: EditorView | undefined;
-  // Config vigente. schema/dialect/fkIndex cambian poco (catalogo o conexion
-  // activa); defaultTable cambia con cada tecla, asi que se separan para no
-  // reconstruir el SQLNamespace completo en cada keystroke.
+  // Lo del catalogo y la conexion activa.
   let sqlSchema: ReturnType<typeof buildSqlSchema> = buildSqlSchema([]);
   let catalogCompletions = buildCatalogCompletions([], standardSql);
   // Sin conexion, el SQL estandar: nunca el de otro motor.
@@ -113,7 +110,6 @@
   let routineIndex: RoutineIndex = buildRoutineIndex([]);
 
   let sqlDialect = dialectFor(engine);
-  let defaultTable: string | undefined;
   // Ejecucion lanzada desde este editor cuyo resultado todavia no llego:
   // `result` es el que habia al lanzarla, para reconocer cuando cambia (ver
   // el $effect de mas abajo que actualiza el marcador de ejecucion).
@@ -231,7 +227,6 @@
       dialect: sqlDialect,
       schema: sqlSchema,
       catalogCompletions,
-      defaultTable,
       routines: routineIndex,
     }),
     settings: () => get(editorSettings),
@@ -470,23 +465,6 @@
           analysis.schedule();
           scheduleTextFlush();
           if (get(popup)) details.close(false);
-
-          // completeFromSchema (la libreria) no distingue clausulas SQL: sin
-          // "alias." de por medio, siempre sugiere tablas, sea que estes
-          // despues de FROM o de WHERE. Detectar la tabla del FROM actual y
-          // pasarla como defaultTable hace que sus columnas tambien aparezcan
-          // sin calificar (ver comentario largo en editor/completionSource.ts). Solo con el
-          // texto de la sentencia actual.
-          const head = update.state.selection.main.head;
-          const current = statementTextAt(update.state, head);
-          const nextDefaultTable = extractDefaultTable(current.text, current.offset);
-          if (nextDefaultTable !== defaultTable) {
-            defaultTable = nextDefaultTable;
-            // Reconfigurar el compartment desde dentro del propio
-            // updateListener reentraria en el dispatch en curso; se difiere
-            // al siguiente microtask.
-            queueMicrotask(reconfigureCompletion);
-          }
         }),
       ],
     });
@@ -570,7 +548,7 @@
   });
 
   // Reconfigura schema/dialecto/FK cuando cambia el catalogo o la conexion
-  // activa (ver arriba para el resto de la reconfiguracion, atada al texto).
+  // activa.
   $effect(() => {
     const tables = catalog;
     // El schema de la conexion (search_path en Postgres, la base elegida en
@@ -579,17 +557,12 @@
 
     // El motor y el modo de la conexion, como los dio el backend.
     const nextEngine = engineOf(explorer) ?? standardSql;
-    sqlSchema = buildSqlSchema(tables, {
-      defaultSchema, engine: nextEngine,
-      explorerSchemas: explorer?.schemas ?? [],
-      availableSchemas: explorer?.availableSchemas ?? [],
-    });
+    ({ schema: sqlSchema, completions: catalogCompletions } = sharedCatalog(explorer, tables, nextEngine));
     // Otro motor: el indice de sentencias vuelve a cortar con sus reglas.
     if (view && nextEngine.lexical !== engine.lexical) {
       view.dispatch({ effects: configuration.lexical(nextEngine) });
     }
     engine = nextEngine;
-    catalogCompletions = buildCatalogCompletions(explorer?.schemas ?? [], engine, defaultSchema);
     sqlDialect = dialectFor(engine);
     // Las rutinas (y el motor) de los hints de parametros.
     routineIndex = buildRoutineIndex(explorer?.schemas ?? [], defaultSchema);

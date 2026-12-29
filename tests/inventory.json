@@ -1428,6 +1428,32 @@
       "durationMs": 137
     },
     {
+      "path": "app/src/lib/editor/schemaSource.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/schemaSource.ts",
+      "property": "Completar tablas y columnas da lo mismo que lang-sql con el catalogo entero, sin su coste con miles de tablas",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G5"
+      ],
+      "kind": "ts",
+      "tests": 20,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "schemaSource"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/lang-sql",
+        "@codemirror/state",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/editor/configuration.dom.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/configuration.ts",
