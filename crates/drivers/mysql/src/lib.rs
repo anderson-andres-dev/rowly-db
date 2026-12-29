@@ -501,20 +501,31 @@ impl DbConnector for MySqlConnector {
             let sent = self
                 .spare
                 .spend(CANCEL_WITH_SPARE, async |console| {
-                    console.connection.execute(RawStatement(&kill)).await
+                    // Pudo terminar mientras se esperaba el repuesto, y esa
+                    // conexion ya corre otra.
+                    if cancel.request().is_none() {
+                        return Ok(());
+                    }
+                    let sent = console.connection.execute(RawStatement(&kill)).await;
+                    sent.map(|_| ())
                 })
                 .await;
             self.spare
                 .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
-            // Mientras tanto pudo terminar, y esa conexion ya corre otra.
-            if sent || cancel.request().is_none() {
+            if sent {
                 return Ok(());
             }
         }
-        Executor::execute(&self.pool, RawStatement(&kill))
+        let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
+        let mut conn = self.pool.acquire().await.map_err(failed)?;
+        // Lo mismo tras esperar una del pool.
+        if cancel.request().is_none() {
+            return Ok(());
+        }
+        Executor::execute(&mut *conn, RawStatement(&kill))
             .await
             .map(|_| ())
-            .map_err(|error| DriverError::Query(error.to_string()))
+            .map_err(failed)
     }
 
     fn execute_isolated<'a>(
