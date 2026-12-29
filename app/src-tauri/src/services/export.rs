@@ -9,9 +9,10 @@
 use khipu_driver_core::{Message, QueryColumn, QueryValue, RowSink};
 use khipu_engine::Dialect;
 use serde::Deserialize;
-use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,12 +87,40 @@ fn csv_field(value: &str) -> String {
     }
 }
 
-/// Escribe al lado y lo pone en su sitio al terminar: si la consulta falla o
+/// Un archivo nuevo al lado de `path`, con un nombre que nadie mas usa: dos
+/// ventanas pueden exportar al mismo destino. `private`: solo lo lee el
+/// usuario, porque el destino puede ser mas cerrado que su carpeta.
+fn create_temporary(path: &Path, private: bool) -> std::io::Result<(PathBuf, File)> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    loop {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        name.push(format!(".{}-{id}.tmp", std::process::id()));
+        let temporary = path.with_file_name(name);
+        match options.open(&temporary) {
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            opened => return opened.map(|file| (temporary, file)),
+        }
+    }
+}
+
+/// Escribe aparte y lo pone en su sitio al terminar: si la consulta falla o
 /// se corta, lo que ya habia en `path` queda como estaba.
 pub struct FileSink {
     out: BufWriter<File>,
     path: PathBuf,
     temporary: PathBuf,
+    // El destino ya estaba: se escribe dentro, para que conserve dueño, ACL y
+    // enlaces.
+    replaces: bool,
     format: ExportFormat,
     headers: bool,
     table_name: String,
@@ -109,31 +138,30 @@ impl FileSink {
         table_name: String,
         dialect: Dialect,
     ) -> Result<Self, Message> {
-        // Un enlace se sigue: se reemplaza el archivo, no el enlace.
-        let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let mut name = path.file_name().unwrap_or_default().to_os_string();
-        name.push(format!(".{}.tmp", std::process::id()));
-        let temporary = path.with_file_name(name);
-        let create = || -> std::io::Result<File> {
-            let file = File::create(&temporary)?;
-            if let Ok(existing) = fs::metadata(&path) {
-                if existing.permissions().readonly() {
-                    let _ = fs::remove_file(&temporary);
-                    return Err(std::io::ErrorKind::PermissionDenied.into());
-                }
-                file.set_permissions(existing.permissions())?;
-            }
-            Ok(file)
-        };
-        let file = create().map_err(|error| {
+        let failed = |error: std::io::Error| {
             Message::key("files.createFailed")
                 .with("path", path.display())
                 .with("error", error)
-        })?;
+        };
+        let replaces = match OpenOptions::new().write(true).open(path) {
+            Ok(_) => true,
+            Err(error) if error.kind() == ErrorKind::NotFound => false,
+            Err(error) => return Err(failed(error)),
+        };
+        let (temporary, file) = match create_temporary(path, replaces) {
+            // Se puede escribir en el archivo, aunque no en su carpeta.
+            Err(error) if replaces && error.kind() == ErrorKind::PermissionDenied => {
+                let name = path.file_name().unwrap_or_default();
+                create_temporary(&std::env::temp_dir().join(name), true)
+            }
+            created => created,
+        }
+        .map_err(failed)?;
         Ok(Self {
             out: BufWriter::with_capacity(256 * 1024, file),
-            path,
+            path: path.to_path_buf(),
             temporary,
+            replaces,
             format,
             headers,
             table_name,
@@ -272,7 +300,13 @@ impl RowSink for FileSink {
         }
         self.out
             .flush()
-            .and_then(|()| fs::rename(&self.temporary, &self.path))
+            .and_then(|()| match self.replaces {
+                false => fs::rename(&self.temporary, &self.path),
+                true => {
+                    let mut whole = File::open(&self.temporary)?;
+                    std::io::copy(&mut whole, &mut File::create(&self.path)?).map(drop)
+                }
+            })
             .map_err(|error| Message::key("export.finishFailed").with("error", error))
     }
 }
@@ -333,6 +367,55 @@ mod tests {
         drop(whole);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "1,,\n");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn two_exports_to_the_same_file_do_not_mix() {
+        let dir = std::env::temp_dir().join(format!("khipu-export-two-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("report.csv");
+        let open = || {
+            let name = "core.t".to_string();
+            FileSink::create(&path, ExportFormat::Csv, false, name, Dialect::Postgres).unwrap()
+        };
+        let mut sinks = [open(), open()];
+        for (index, sink) in sinks.iter_mut().enumerate() {
+            sink.begin(&columns()).unwrap();
+            sink.row(&[Some(index.to_string()), None, None]).unwrap();
+        }
+        for (index, sink) in sinks.iter_mut().enumerate() {
+            sink.finish().unwrap();
+            let written = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(written, format!("{index},,\n"));
+        }
+        drop(sinks);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replacing_a_file_keeps_the_file_itself() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = std::env::temp_dir().join(format!("khipu-export-same-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("report.csv");
+        std::fs::write(&path, "a longer text than the export").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+        let before = std::fs::metadata(&path).unwrap();
+        let name = "core.t".to_string();
+        let mut sink =
+            FileSink::create(&path, ExportFormat::Csv, false, name, Dialect::Postgres).unwrap();
+        let temporary = std::fs::metadata(&sink.temporary).unwrap();
+        assert_eq!(temporary.mode() & 0o777, 0o600);
+        sink.begin(&columns()).unwrap();
+        sink.row(&[Some("1".into()), None, None]).unwrap();
+        sink.finish().unwrap();
+        let after = std::fs::metadata(&path).unwrap();
+        assert_eq!((after.ino(), after.mode()), (before.ino(), before.mode()));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "1,,\n");
+        drop(sink);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
