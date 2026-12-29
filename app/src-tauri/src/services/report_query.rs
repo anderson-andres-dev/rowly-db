@@ -77,7 +77,7 @@ fn prepare(
     sql: &str,
     params: BTreeMap<String, TypedValue>,
     generation: u64,
-) -> Result<Prepared, DatasetRun> {
+) -> Result<Prepared, Box<DatasetRun>> {
     let found = {
         let mut connections = state
             .connections
@@ -95,7 +95,7 @@ fn prepare(
     let (dialect, production, options, connector) = match found {
         Ok(found) => found,
         Err(reason) => {
-            return Err(DatasetRun::Failed {
+            return Err(Box::new(DatasetRun::Failed {
                 message: reason.into(),
                 offline: true,
                 agent: match reason {
@@ -106,7 +106,7 @@ fn prepare(
                     ),
                     Unavailable::Changed => crate::services::agent_bridge::connection_changed(),
                 },
-            });
+            }));
         }
     };
     match bind_used(sql, params, dialect, options) {
@@ -119,11 +119,11 @@ fn prepare(
         }),
         Err(error) => {
             let agent = unbound(error);
-            Err(DatasetRun::Failed {
+            Err(Box::new(DatasetRun::Failed {
                 message: agent.message.as_str().into(),
                 offline: false,
                 agent,
-            })
+            }))
         }
     }
 }
@@ -137,7 +137,7 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
         request.generation,
     ) {
         Ok(prepared) => prepared,
-        Err(failed) => return failed,
+        Err(failed) => return *failed,
     };
     let rows = request
         .limit
