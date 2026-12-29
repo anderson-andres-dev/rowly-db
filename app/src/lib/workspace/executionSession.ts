@@ -523,7 +523,8 @@ export function createExecutionFlow(
           ? view.text("workspace.output.cancelled")
           : outcomeText(result, page?.offset ?? 0, performance.now() - statementStarted),
       });
-      catalogChanged ||= changesCatalog(statement, result, consoleId);
+      // Siempre se llama: tambien anota el DDL que queda sin confirmar.
+      if (changesCatalog(statement, result, consoleId)) catalogChanged = true;
 
       const stopped = result.type === "error" || cancelled;
       if (stopped || index === statements.length - 1) {
