@@ -237,33 +237,31 @@ impl DbConnector for PostgresConnector {
     // los schemas de los que el rol es dueño. Se ocultan los internos de
     // TOAST y los temporales de cada sesion, y los que el rol no puede usar.
     async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
-        let names = sqlx::query_scalar(
+        let mut conn = acquire_for_catalog(&self.pool).await?;
+        sqlx::query_scalar(
             "SELECT nspname::text FROM pg_namespace \
              WHERE nspname NOT LIKE 'pg\\_toast%' AND nspname NOT LIKE 'pg\\_temp\\_%' \
                AND has_schema_privilege(oid, 'USAGE') \
              ORDER BY nspname",
         )
-        .fetch_all(&self.pool);
-        catalog(&self.pool, async {
-            names.await.map_err(|e| DriverError::Query(e.to_string()))
-        })
+        .fetch_all(&mut *conn)
         .await
+        .map_err(|e| DriverError::Query(e.to_string()))
     }
 
     // Las bases a las que el rol puede conectarse; las plantillas y las que
     // no aceptan conexiones no se ofrecen.
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
-        let names = sqlx::query_scalar(
+        let mut conn = acquire_for_catalog(&self.pool).await?;
+        sqlx::query_scalar(
             "SELECT datname::text FROM pg_database \
              WHERE datallowconn AND NOT datistemplate \
                AND has_database_privilege(datname, 'CONNECT') \
              ORDER BY datname",
         )
-        .fetch_all(&self.pool);
-        catalog(&self.pool, async {
-            names.await.map_err(|e| DriverError::Query(e.to_string()))
-        })
+        .fetch_all(&mut *conn)
         .await
+        .map_err(|e| DriverError::Query(e.to_string()))
     }
 
     async fn current_database(&self) -> Result<Option<String>, DriverError> {
@@ -277,11 +275,8 @@ impl DbConnector for PostgresConnector {
     }
 
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError> {
-        let mut objects = catalog(
-            &self.pool,
-            introspect::introspect_schema(&self.pool, schema, self.capabilities),
-        )
-        .await?;
+        let mut objects =
+            introspect::introspect_schema(&self.pool, schema, self.capabilities).await?;
         if self.version.is_below_compatibility_floor() {
             objects.warnings.insert(
                 0,
@@ -712,20 +707,16 @@ async fn acquire(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error>
     answered(pool, pool.acquire()).await
 }
 
-/// A catalog read: the same, with the cause the app can explain.
-async fn catalog<T>(
-    pool: &PgPool,
-    work: impl Future<Output = Result<T, DriverError>>,
-) -> Result<T, DriverError> {
-    let options = pool.connect_options();
-    unless_refused(options.get_host(), options.get_port(), work)
-        .await
-        .unwrap_or_else(|error| {
-            Err(DriverError::connection(
-                ConnectionErrorKind::Refused,
-                error.to_string(),
-            ))
-        })
+/// The connection for a catalog read, or the cause the app can explain. Only
+/// the wait is watched, never the read: each check opens a bare TCP connection,
+/// and MySQL blocks a host that leaves too many of those.
+async fn acquire_for_catalog(pool: &PgPool) -> Result<PoolConnection<Postgres>, DriverError> {
+    acquire(pool).await.map_err(|error| match error {
+        sqlx::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+            DriverError::connection(ConnectionErrorKind::Refused, error.to_string())
+        }
+        error => DriverError::Query(error.to_string()),
+    })
 }
 
 async fn new_console(pool: PgPool) -> Result<Console, sqlx::Error> {

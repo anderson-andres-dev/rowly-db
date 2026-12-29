@@ -118,11 +118,11 @@ pub async fn probe_tcp(host: &str, port: u16, timeout: Duration) -> Result<(), D
 /// and between the two answers it takes to give up.
 const REFUSED_AFTER: Duration = Duration::from_millis(300);
 
-/// Waits for `work` (a connection from the pool, a catalog read), but stops
-/// as soon as the server's port is closed: the pool would keep retrying for
-/// its whole timeout (see `probe_tcp`). Two refusals in a row, so a server
-/// that is restarting gets a second chance. Any other answer leaves `work`
-/// alone, however long it takes.
+/// Waits for `work` (a connection from the pool), but stops as soon as the
+/// server's port is closed: the pool would keep retrying for its whole timeout
+/// (see `probe_tcp`). Two refusals in a row, so a server that is restarting
+/// gets a second chance. Any other answer leaves `work` alone, however long it
+/// takes.
 ///
 /// Never for a statement of the user: one already running may still finish.
 pub async fn unless_refused<T>(

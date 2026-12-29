@@ -289,13 +289,12 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
-        let names = self.pool.fetch_all(RawStatement(
+        let mut conn = acquire_for_catalog(&self.pool).await?;
+        conn.fetch_all(RawStatement(
             "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name",
-        ));
-        catalog(&self.pool, async {
-            names.await.map_err(|e| DriverError::Query(e.to_string()))
-        })
-        .await?
+        ))
+        .await
+        .map_err(|e| DriverError::Query(e.to_string()))?
         .into_iter()
         .map(|row| text_column(&row, 0))
         .collect()
@@ -329,11 +328,8 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError> {
-        let mut objects = catalog(
-            &self.pool,
-            introspect::introspect_schema(&self.pool, schema, self.capabilities),
-        )
-        .await?;
+        let mut objects =
+            introspect::introspect_schema(&self.pool, schema, self.capabilities).await?;
         if self.version.is_below_compatibility_floor() {
             objects.warnings.insert(
                 0,
@@ -710,20 +706,16 @@ async fn acquire(pool: &MySqlPool) -> Result<PoolConnection<MySql>, sqlx::Error>
     answered(pool, pool.acquire()).await
 }
 
-/// A catalog read: the same, with the cause the app can explain.
-async fn catalog<T>(
-    pool: &MySqlPool,
-    work: impl Future<Output = Result<T, DriverError>>,
-) -> Result<T, DriverError> {
-    let options = pool.connect_options();
-    unless_refused(options.get_host(), options.get_port(), work)
-        .await
-        .unwrap_or_else(|error| {
-            Err(DriverError::connection(
-                ConnectionErrorKind::Refused,
-                error.to_string(),
-            ))
-        })
+/// The connection for a catalog read, or the cause the app can explain. Only
+/// the wait is watched, never the read: each check opens a bare TCP connection,
+/// and MySQL blocks a host that leaves too many of those.
+async fn acquire_for_catalog(pool: &MySqlPool) -> Result<PoolConnection<MySql>, DriverError> {
+    acquire(pool).await.map_err(|error| match error {
+        sqlx::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+            DriverError::connection(ConnectionErrorKind::Refused, error.to_string())
+        }
+        error => DriverError::Query(error.to_string()),
+    })
 }
 
 async fn new_console(pool: MySqlPool) -> Result<Console, sqlx::Error> {

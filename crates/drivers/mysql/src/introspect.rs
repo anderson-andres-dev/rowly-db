@@ -36,9 +36,10 @@ fn text(row: &MySqlRow, index: usize) -> Result<String, DriverError> {
 }
 
 async fn fetch(pool: &MySqlPool, sql: &str, schema: &str) -> Result<Vec<MySqlRow>, DriverError> {
+    let mut conn = crate::acquire_for_catalog(pool).await?;
     sqlx::query(sql)
         .bind(schema)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(query_error)
 }
