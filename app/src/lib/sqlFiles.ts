@@ -43,7 +43,7 @@ async function writeFile(item: QueryConsole, path: string): Promise<boolean> {
   // El editor manda su texto con un retraso: se pide el de ahora.
   const contents = currentQueryConsole(item.id)?.sql ?? item.sql;
   const encoding = fileEncoding(item);
-  if (path === item.filePath && !(await mayOverwrite(path, item.savedSql, contents))) return false;
+  if (path === item.filePath && !(await mayOverwrite(item, contents))) return false;
   await invoke("write_sql_file", { path, contents, encoding });
   markQueryConsoleSaved(item.id, path, contents, encoding);
   if (item.filePath !== path || item.savedSql === "") createdFiles.update((count) => count + 1);
@@ -52,7 +52,16 @@ async function writeFile(item: QueryConsole, path: string): Promise<boolean> {
 
 // Otro espacio, otra ventana u otro programa pudo cambiarlo: se pregunta antes
 // de escribir encima.
-export const overwritePrompt = writable<{ name: string; resolve: (overwrite: boolean) => void } | null>(null);
+export type DiskChoice = "overwrite" | "reload" | "cancel";
+export const overwritePrompt = writable<{ name: string; resolve: (choice: DiskChoice) => void } | null>(null);
+
+// Una pestaña tomo lo del disco: su editor, si esta montado, lo muestra.
+export const reloadedFile = writable<{ id: string; contents: string } | null>(null);
+
+function reload(id: string, contents: string): void {
+  reloadQueryConsoleFile(id, contents);
+  reloadedFile.set({ id, contents });
+}
 
 async function readDisk(path: string): Promise<{ contents: string; encoding: TextEncoding } | null> {
   try {
@@ -63,18 +72,21 @@ async function readDisk(path: string): Promise<{ contents: string; encoding: Tex
   }
 }
 
-async function mayOverwrite(path: string, saved: string, contents: string): Promise<boolean> {
+async function mayOverwrite(item: QueryConsole, contents: string): Promise<boolean> {
+  const path = item.filePath!;
   const disk = await readDisk(path);
-  if (!disk || disk.contents === saved || disk.contents === contents) return true;
-  return new Promise((resolve) => {
+  if (!disk || disk.contents === item.savedSql || disk.contents === contents) return true;
+  const choice = await new Promise<DiskChoice>((resolve) => {
     overwritePrompt.set({
       name: fileNameFromPath(path),
-      resolve: (overwrite) => {
+      resolve: (answer) => {
         overwritePrompt.set(null);
-        resolve(overwrite);
+        resolve(answer);
       },
     });
   });
+  if (choice === "reload") reload(item.id, disk.contents);
+  return choice === "overwrite";
 }
 
 // Las pestañas sin cambios muestran lo que hay en el disco. Las que los tienen
@@ -83,7 +95,9 @@ export async function refreshCleanFiles(profileId: string): Promise<void> {
   for (const item of get(queryConsoles).consoles) {
     if (item.profileId !== profileId || !item.filePath || item.textPending || item.sql !== item.savedSql) continue;
     const disk = await readDisk(item.filePath);
-    if (disk && disk.contents !== item.savedSql) reloadQueryConsoleFile(item.id, disk.contents);
+    // Mientras se leia, el usuario pudo escribir: entonces no se toca.
+    const now = currentQueryConsole(item.id);
+    if (disk && now && now.sql === now.savedSql && disk.contents !== now.savedSql) reload(item.id, disk.contents);
   }
 }
 

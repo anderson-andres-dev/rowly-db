@@ -448,10 +448,11 @@
     { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: others.length > 0, action: onnew },
   ]);
 
-  export function openAddMenu() {
-    if (!addButton) return;
+  export function openAddMenu(from?: Event) {
+    const anchor = from?.currentTarget instanceof HTMLElement ? from.currentTarget : addButton;
+    if (!anchor) return;
     window.dispatchEvent(new Event("khipu:context-menu"));
-    const rect = addButton.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     addMenuAt = { x: rect.left, y: rect.bottom + 4 };
   }
 
@@ -715,7 +716,7 @@
         {@const rootOpen = isRootOpen(root)}
         {@const nodes = trees.get(id) ?? []}
         <li role="treeitem" aria-expanded={rootOpen} aria-selected="false">
-          <div class="connection-row" class:many={roots.length > 1} class:offline={!explorer} data-profile={id}>
+          <div class="connection-row" class:many={roots.length > 1} class:production={root.profile.environment === "production"} class:offline={!explorer} data-profile={id}>
             <button
               type="button"
               class="row"
@@ -1193,13 +1194,13 @@
   }
 
   /* Con varias, el nombre manda: la base y los schemas salen al llegar. */
-  .connection-row.many:not(:hover, :focus-within, :has([aria-expanded="true"])) > .schema-picker {
+  .connection-row:is(.many, .production):not(:hover, :focus-within, :has([aria-expanded="true"])) > .schema-picker {
     display: none;
   }
 
   /* Abierta, cuelgan sobre la fila de su primer schema, que va casi vacia:
      asi el nombre y la marca de produccion no se recortan al llegar. */
-  li[aria-expanded="true"] > .connection-row.many > .schema-picker {
+  li[aria-expanded="true"] > .connection-row:is(.many, .production) > .schema-picker {
     position: absolute;
     z-index: 2;
     top: 100%;

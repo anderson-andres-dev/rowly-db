@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tick } from "svelte";
+  import { holdEditorFocus } from "$lib/editor/dialogFocus";
   import { TriangleAlert } from "@lucide/svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { highlightSql } from "$lib/editor/highlight";
@@ -28,8 +29,11 @@
   let dialog = $state<HTMLDialogElement>();
   let cancelButton = $state<HTMLButtonElement>();
 
+  let restoreFocus: (() => void) | null = null;
+
   $effect(() => {
     void tick().then(() => {
+      restoreFocus = holdEditorFocus();
       dialog?.showModal();
       // Solo pregunta por lo que barre una tabla o toca produccion: nunca a un
       // Enter de costumbre.
@@ -65,7 +69,11 @@
     event.preventDefault();
     respond("cancel");
   }}
-  onclose={() => (answer === "confirm" ? onconfirm() : oncancel())}
+  onclose={() => {
+    restoreFocus?.();
+    if (answer === "confirm") onconfirm();
+    else oncancel();
+  }}
 >
   <header class="review-heading">
     <span class="review-heading-icon" aria-hidden="true"><TriangleAlert size={16} strokeWidth={ICON_STROKE_STRONG} /></span>

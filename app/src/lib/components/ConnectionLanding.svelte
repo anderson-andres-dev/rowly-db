@@ -221,7 +221,7 @@
                     {#each members as member (member.id)}
                       <span class="row-driver">
                         <DriverLogo driver={member.driver} color={member.color} size={15} tile />
-                        {members.length === 1 ? getDriver(member.driver).name : member.name}
+                        {member.name === title ? getDriver(member.driver).name : member.name}
                         {#if member.environment === "production"}<EnvironmentBadge environment="production" />{/if}
                       </span>
                     {/each}

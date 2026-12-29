@@ -667,6 +667,7 @@
           "app/src/lib/editor/commentStyle.ts",
           "app/src/lib/editor/configuration.ts",
           "app/src/lib/editor/context.ts",
+          "app/src/lib/editor/dialogFocus.ts",
           "app/src/lib/editor/highlight.ts",
           "app/src/lib/editor/indentation.ts",
           "app/src/lib/editor/paste.ts",

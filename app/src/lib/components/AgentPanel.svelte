@@ -489,6 +489,7 @@
   }
 
   .sides button[aria-checked="true"] {
+    box-shadow: inset 0 -2px 0 var(--accent);
     background: color-mix(in srgb, var(--text-primary) 10%, transparent);
     color: var(--accent);
   }

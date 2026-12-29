@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { overwritePrompt } from "$lib/sqlFiles";
+  import { overwritePrompt, refreshCleanFiles, reloadedFile } from "$lib/sqlFiles";
   import { onePerFrame } from "$lib/onePerFrame";
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
@@ -124,6 +124,7 @@
     openSurfaceConsole,
     queryConsoles,
     targetOf,
+    flushConsoleTexts,
     reorderQueryConsoles,
     setTableFilters,
     tableOpened,
@@ -218,6 +219,13 @@
     targetProfileId.set(item ? targetOf(item) : null);
   });
   onDestroy(() => targetProfileId.set(null));
+  // Lo que se tomo del disco, tambien en su editor.
+  onMount(() => reloadedFile.subscribe((file) => file && editors[file.id]?.replaceText(file.contents)));
+  // Al volver a la ventana, los archivos sin cambios muestran lo que hay.
+  function refreshFiles() {
+    flushConsoleTexts();
+    void refreshCleanFiles(spaceId);
+  }
   // Las conexiones que sus consolas recuerdan salen en el explorador, sin
   // conectar hasta que se use alguna.
   onMount(() => {
@@ -2025,7 +2033,7 @@
 
 
 
-<svelte:window bind:innerWidth={windowWidth} />
+<svelte:window bind:innerWidth={windowWidth} onfocus={refreshFiles} />
 
 <!-- Sobre las filas de una tabla, de una pestaña de datos o de un resultado. -->
 {#snippet dataTrail(key: string, base: string | undefined)}
@@ -2261,6 +2269,7 @@
                 }}
                 executing={tileExecution.isExecuting}
                 result={tileExecution.result}
+                destination={targetOf(editing)}
                 onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: connectionIdOf(targetOf(editing)) })}
                 onreset={(base, original) => void resetStatement(editing.id, base, original)}
               />
@@ -2688,9 +2697,11 @@
     tone="warning"
     title={$t("workspace.overwrite.title", { name: prompt.name })}
     message={$t("workspace.overwrite.message")}
-    confirmLabel={$t("workspace.overwrite.confirm")}
-    onconfirm={() => prompt.resolve(true)}
-    oncancel={() => prompt.resolve(false)}
+    confirmLabel={$t("workspace.overwrite.reload")}
+    alternateLabel={$t("workspace.overwrite.confirm")}
+    onconfirm={() => prompt.resolve("reload")}
+    onalternate={() => prompt.resolve("overwrite")}
+    oncancel={() => prompt.resolve("cancel")}
   />
 {/if}
 

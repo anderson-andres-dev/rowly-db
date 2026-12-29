@@ -55,6 +55,7 @@
   import {
     executionMarker,
     executionMarkerField,
+    setExecutionMarker,
     executionPart,
     markerFromResult,
     setPartStatus,
@@ -77,6 +78,7 @@
     onchange,
     onexecute,
     executing = false,
+    destination,
     result = null,
     onopentabledefinition,
     onreset,
@@ -88,6 +90,8 @@
     onexecute?: (sql: string) => void;
     executing?: boolean;
     result?: QueryExecutionResult | null;
+    // La conexion en la que correra.
+    destination?: string;
     onopentabledefinition?: (ref: CatalogTableRef) => void;
     // Volver a la sentencia que habia antes de filtrar u ordenar: `base` es la
     // consulta de la cuadricula.
@@ -295,6 +299,18 @@
     const { scrollHeight, clientHeight, scrollWidth, clientWidth } = current.scrollDOM;
     scrollbarWidth = scrollHeight > clientHeight + 1 ? SCROLLBAR : 0;
     scrollbarHeight = scrollWidth > clientWidth + 1 ? SCROLLBAR : 0;
+  });
+
+  // El marcador (visto y tiempo) es de la conexion donde corrio: con otra ya
+  // no dice nada.
+  let markedFor: string | undefined;
+  $effect(() => {
+    const next = destination;
+    if (markedFor !== undefined && markedFor !== next) {
+      awaitingResult = null;
+      view?.dispatch({ effects: setExecutionMarker.of(null) });
+    }
+    markedFor = next;
   });
 
   function executionStatus(part: ExecutionPart) {

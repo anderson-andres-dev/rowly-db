@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import { TriangleAlert } from "@lucide/svelte";
   import { t } from "$lib/i18n";
+  import { holdEditorFocus } from "$lib/editor/dialogFocus";
 
   // Modal de aviso de la app: icono, titulo, mensaje y botones a la derecha,
   // con el lenguaje de styles/alert-dialog.css. Todos los avisos pasan por
@@ -35,8 +36,11 @@
   let dialog = $state<HTMLDialogElement>();
   let cancelButton = $state<HTMLButtonElement>();
 
+  let restoreFocus: (() => void) | null = null;
+
   $effect(() => {
     void tick().then(() => {
+      restoreFocus = holdEditorFocus();
       dialog?.showModal();
       cancelButton?.focus();
     });
@@ -56,6 +60,7 @@
   }
 
   function onClosed() {
+    restoreFocus?.();
     if (answer === "confirm") onconfirm();
     else if (answer === "alternate") onalternate?.();
     else oncancel();
