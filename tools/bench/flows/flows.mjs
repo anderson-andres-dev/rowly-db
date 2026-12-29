@@ -2,7 +2,7 @@
 // comunes, en la app real y con PostgreSQL de tools/test-dbs.
 //
 //   node tools/bench/flows/flows.mjs --app <binario> [--only results,editor]
-//        [--latency <ms>] [--out <archivo.json>]
+//        [--latency <ms>] [--tables <n>] [--out <archivo.json>]
 //
 // Cada escenario abre su propia app con un perfil vacio, bajo Xvfb. Habla con
 // el servidor por un proxy propio, que agrega la latencia pedida y simula la
@@ -22,6 +22,7 @@ const APP = option("--app");
 if (!APP) throw new Error("falta --app <binario>");
 const LATENCY = Number(option("--latency", 0));
 const ONLY = option("--only", "").split(",").filter(Boolean);
+const TABLES = Number(option("--tables", 3000));
 const PG_PORT = Number(process.env.E2E_PG_PORT ?? 55432);
 const CONTAINER = process.env.BENCH_PG_CONTAINER ?? "rowly-test-postgres";
 
@@ -311,7 +312,7 @@ const scenarios = {
       off.push(await timed(filter(""), `${TREE}.includes("ancha")`));
       await sleep(400);
     }
-    record("filter 3000 tables", summary(on));
+    record(`filter ${TABLES} tables`, summary(on));
     record("clear filter", summary(off));
     record("reload explorer", summary(await repeat(3, async () => (await sleep(300), timed(`() => ${REFRESH}.click()`, `!document.querySelector(".spinning")`)))));
   },
@@ -362,6 +363,27 @@ const scenarios = {
     const tab = (n) => `() => document.querySelectorAll('.console-strip [role="tab"]')[${n}].click()`;
     record("switch console", summary(await repeat(14, async (n) => (await sleep(200), timed(tab(n), cell(`t${n}`))))));
   },
+  // Con ocho consultas lentas en marcha, la novena consola no lo nota.
+  async busy(record) {
+    await repeat(8, async (n) => {
+      if (n > 0) await newConsole();
+      await write(`SELECT pg_sleep(60), ${n}`);
+      await page.evaluate(`((${RUN})(), true)`);
+      await sleep(200);
+    });
+    await newConsole();
+    record("query, 8 running", summary(await repeat(7, (n) => query(`SELECT 'b${n}' AS x`, `b${n}`))));
+    record("key, 8 running", summary(await typing()));
+    const running = () => Number(psql("SELECT count(*) FROM pg_stat_activity WHERE query LIKE 'SELECT%pg_sleep(60)%' AND state = 'active' AND pid <> pg_backend_pid()"));
+    const before = running();
+    if (before !== 8) throw new Error(`corrian ${before} consultas, no 8`);
+    await page.evaluate(`(document.querySelectorAll('.console-strip [role="tab"]')[7].click(), true)`);
+    await sleep(400);
+    const started = Date.now();
+    await page.evaluate(`((() => { const editor = document.querySelector(".cm-content"); editor.focus(); editor.dispatchEvent(${key("Escape", "Escape")}); })(), true)`);
+    while (running() === 8) if (Date.now() - started > 15000) throw new Error("no se cancelo");
+    record("cancel, seen by the server", summary([Date.now() - started]));
+  },
   // Una sesion larga: ni mas lenta ni mas pesada al final.
   async session(record) {
     const before = await memory();
@@ -403,8 +425,8 @@ psql("CREATE DATABASE rowly_bench", "postgres");
 const columns = (count, of) => Array.from({ length: count }, (_, n) => `${of(n)} AS c${n}`).join(", ");
 psql(`CREATE TABLE ancha AS SELECT n AS id, ${columns(40, (c) => `md5((n * ${c + 1})::text)`)} FROM generate_series(1, 5000) n; ALTER TABLE ancha ADD PRIMARY KEY (id); CREATE TABLE guion (id int);`);
 if (chosen.includes("wide")) psql(`CREATE TABLE enorme AS SELECT n AS id, ${columns(199, (c) => `(n * ${c + 1})::text`)} FROM generate_series(1, 10000) n;`);
-for (let from = 1; from < 3000; from += 500)
-  psql(`DO $$ BEGIN FOR n IN ${from}..${from + 499} LOOP EXECUTE format('CREATE TABLE t_%s (id int PRIMARY KEY, a text, b int)', lpad(n::text, 4, '0')); END LOOP; END $$;`);
+for (let from = 1; from < TABLES; from += 500)
+  psql(`DO $$ BEGIN FOR n IN ${from}..${Math.min(from + 499, TABLES)} LOOP EXECUTE format('CREATE TABLE t_%s (id int PRIMARY KEY, a text, b int)', CASE WHEN n < 10000 THEN lpad(n::text, 4, '0') ELSE n::text END); END LOOP; END $$;`);
 
 const results = {};
 let failed = false;
@@ -429,9 +451,9 @@ for (const name of chosen) {
   }
 }
 results.startup = summary(startup);
-results["connect 3000 tables"] = summary(connecting);
+results[`connect ${TABLES} tables`] = summary(connecting);
 show("startup", results.startup);
-show("connect 3000 tables", results["connect 3000 tables"]);
+show(`connect ${TABLES} tables`, results[`connect ${TABLES} tables`]);
 psql("DROP DATABASE IF EXISTS rowly_bench WITH (FORCE)", "postgres");
 const out = option("--out");
 if (out) writeFileSync(out, `${JSON.stringify({ environment: { cpu: cpus()[0].model, kernel: release(), latency: LATENCY }, results }, null, 2)}\n`);

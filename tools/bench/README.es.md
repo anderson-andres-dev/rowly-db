@@ -7,6 +7,7 @@ Mediciones reproducibles contra las que se compara cada cambio que toca rendimie
 ```text
 tools/bench/
   linux/desktop.py          arranque, memoria y reposo de la app real (Linux/Hyprland)
+  flows/flows.mjs           esperas, cuadros y memoria de los flujos comunes en la app real (PostgreSQL)
   frontend/                 coste por tecla de los módulos puros del editor (Node, sin WebView)
   compare.py                compara una medición nueva con una carpeta de referencia
   baseline/<etiqueta>/      resúmenes de referencia (JSON); las trazas completas quedan fuera de Git
@@ -43,6 +44,9 @@ cargo run --release -p rowly-server-tests --example catalog_bench -- <dir>/catal
 
 # Tecla a pintado y cuadros del grid en la app real (ver abajo)
 cd app && xvfb-run --auto-servernum node tests/e2e/resources.mjs --app <binario> --measure <dir>/linux-rowly-latency.json
+
+# Flujos comunes en la app real (ver abajo)
+node tools/bench/flows/flows.mjs --app <binario> --out <dir>/linux-rowly-flows.json
 
 # Comparar con la referencia
 python3 tools/bench/compare.py tools/bench/baseline/v0.3.0 <dir>
@@ -97,5 +101,23 @@ En local: `xvfb-run node app/tests/e2e/resources.mjs --app <binario>`, con las b
 | Cuadros del grid, 2000 × 120 | Un resultado de 2000 filas y 120 columnas (página de 2000) desplazado una vez por cuadro: 210 cuadros hacia abajo y 90 a la derecha. Se guarda cada intervalo entre cuadros y el máximo de `<td>` montados a la vez. | p50 17, p95 27, p99 41 ms; 23 de 300 cuadros pasan de 25 ms, ninguno de 50 ms; como mucho 17 920 celdas montadas |
 
 Lo que dicen estos números: con texto normal, lo escrito se pinta en el cuadro siguiente; desplazar el grid no pierde más de un cuadro seguido, y su DOM queda acotado por lo visible. Con 10 000 líneas, la mediana es la misma pero algunas teclas tardan 200–400 ms. Nada lo medía antes, así que no se sabe si es una regresión. Encontrar la causa necesita un perfil de esas teclas, y eso queda pendiente.
+
+## Flujos comunes
+
+`flows/flows.mjs` mide lo que se espera al usar la app, desde la acción hasta el cuadro pintado. Cada escenario abre su propia app con un perfil vacío, bajo Xvfb y con un bus D-Bus privado. Requiere `rowly-test-postgres` (`tools/test-dbs/up.sh postgres`), donde crea la base `rowly_bench` y la borra al terminar. La app se conecta a través de un proxy del propio script, que añade latencia y simula la caída del servidor sin detener el contenedor.
+
+| Escenario | Qué mide |
+|---|---|
+| `results`, `wide` | Consultas de 1 fila, 5000 × 42 y 10 000 × 201, y cuadros al desplazar la grilla |
+| `editor` | Tecla y pegado con un texto corto, de 20 000 y de 100 000 líneas |
+| `explorer` | Filtrar, quitar el filtro y recargar el árbol |
+| `consoles`, `tabs` | Consola nueva; memoria de 15 consolas con resultado y cambio entre ellas |
+| `script` | 200 sentencias seguidas |
+| `offline` | Recargar y consultar con el servidor caído, y consultar cuando vuelve |
+| `report` | Abrir un reporte con datos cortados y obtener el total de filas |
+| `busy` | Consultar y escribir con ocho consultas en marcha, y cancelar una |
+| `session`, `memory` | Tiempo y memoria por proceso tras 80 consultas y tras resultados grandes |
+
+`--only results,offline` elige escenarios, `--latency 40` añade 40 ms por viaje de ida y vuelta y `--tables 20000` cambia el tamaño del esquema. La salida de `--out` se compara con `compare.py`. No es una compuerta de CI: los tiempos dependen de la máquina. Un escenario que no llega al estado esperado falla y el proceso termina con código 1.
 
 Windows/WebView2 y macOS/WKWebView se miden en esas máquinas. Un escenario que falta se informa como faltante, nunca como aprobado.
