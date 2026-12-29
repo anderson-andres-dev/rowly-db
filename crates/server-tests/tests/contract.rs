@@ -1256,3 +1256,76 @@ async fn the_same_query_follows_a_column_change() {
         ok(engine, connector.as_ref(), "ROLLBACK").await;
     }
 }
+
+/// Lo que la app ya limito va directo, sin preguntar antes que devuelve: con
+/// las mismas columnas (tambien las de tipos propios), filas y errores.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_limited_read_answers_the_same_as_any_other() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let kind = if engine == Engine::Postgres {
+            ok(engine, &*connector, "DROP TABLE IF EXISTS limited_read").await;
+            ok(engine, &*connector, "DROP TYPE IF EXISTS limited_mood").await;
+            ok(
+                engine,
+                &*connector,
+                "CREATE TYPE limited_mood AS ENUM ('a', 'b')",
+            )
+            .await;
+            "limited_mood"
+        } else {
+            ok(engine, &*connector, "DROP TABLE IF EXISTS limited_read").await;
+            "ENUM('a', 'b')"
+        };
+        ok(
+            engine,
+            &*connector,
+            &format!("CREATE TABLE limited_read (id INT PRIMARY KEY, kind {kind}, note TEXT)"),
+        )
+        .await;
+        ok(
+            engine,
+            &*connector,
+            "INSERT INTO limited_read VALUES (1, 'a', NULL), (2, 'b', '')",
+        )
+        .await;
+        for sql in [
+            "SELECT * FROM limited_read ORDER BY id LIMIT 1001",
+            "SELECT * FROM limited_read WHERE id > 9 LIMIT 1001",
+            "SELECT missing FROM limited_read LIMIT 1001",
+        ] {
+            // Una conexion nueva no conoce aun los tipos de la base.
+            let fresh = self::connector(engine).await;
+            let limited = fresh.execute_query(sql, OPTIONS.limited_read(true)).await;
+            assert_eq!(
+                shape(&limited),
+                shape(&run(&*connector, sql).await),
+                "{engine:?}: {sql}"
+            );
+        }
+        ok(engine, &*connector, "DROP TABLE limited_read").await;
+        if engine == Engine::Postgres {
+            ok(engine, &*connector, "DROP TYPE limited_mood").await;
+        }
+    }
+}
+
+/// Lo que se ve de un resultado, sin su tiempo.
+fn shape(result: &QueryExecutionResult) -> String {
+    match result {
+        QueryExecutionResult::ResultSet {
+            columns,
+            rows,
+            truncated,
+            ..
+        } => {
+            let columns: Vec<_> = columns
+                .iter()
+                .map(|column| (&column.name, &column.data_type))
+                .collect();
+            format!("{columns:?} {rows:?} {truncated}")
+        }
+        other => error_text(other),
+    }
+}

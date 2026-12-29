@@ -18,11 +18,17 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
+/// La conexion de la consola con su id en el servidor.
+struct Console {
+    server_id: u64,
+    connection: MySqlConnection,
+}
+
 pub struct MySqlConnector {
     pool: MySqlPool,
     /// Where the console runs (see `ConsoleConnection`): a connection taken
     /// out of the pool, so it opens with the same options and session.
-    consoles: ConsoleSessions<MySqlConnection>,
+    consoles: ConsoleSessions<Console>,
     version: version::ServerVersion,
     /// What introspection reads, decided once on connect from the engine's
     /// active lines: a support pack installed later applies from the next
@@ -330,9 +336,8 @@ impl DbConnector for MySqlConnector {
             let owner = session.map(|id| self.consoles.session(id));
             let (mut own, mut console) = (None, None);
             let conn: &mut MySqlConnection = if let Some(owner) = &owner {
-                console
-                    .insert(self.open_console(owner).await.map_err(message)?)
-                    .connection()
+                let console = console.insert(self.open_console(owner).await.map_err(message)?);
+                &mut console.connection().connection
             } else {
                 let conn = own.insert(self.pool.acquire().await.map_err(message)?.detach());
                 Executor::execute(&mut *conn, RawStatement("START TRANSACTION READ ONLY"))
@@ -519,24 +524,16 @@ impl MySqlConnector {
             Ok(console) => console,
             Err(error) => return mysql_error_to_result(error),
         };
-        let conn = console.connection();
+        let Console {
+            server_id,
+            connection: conn,
+        } = console.connection();
 
-        // Id de la conexion en el servidor: cancelar la interrumpe desde otra
-        // (ver QueryCancel). Si ya se cancelo mientras se esperaba una
-        // conexion, ni se empieza.
+        // Cancelar interrumpe la conexion desde otra (ver QueryCancel). Si ya
+        // se cancelo mientras se esperaba una conexion, ni se empieza.
         if let Some(cancel) = cancel {
-            match sqlx::query_scalar::<_, u64>("SELECT CONNECTION_ID()")
-                .fetch_one(&mut *conn)
-                .await
-            {
-                Ok(id) if !cancel.begin(id) => return cancelled_before_start(),
-                Ok(_) => {}
-                Err(error) => {
-                    if conn.ping().await.is_err() {
-                        console.discard();
-                    }
-                    return mysql_error_to_result(error);
-                }
+            if !cancel.begin(*server_id) {
+                return cancelled_before_start();
             }
         }
 
@@ -558,10 +555,20 @@ impl MySqlConnector {
 
     async fn open_console<'a>(
         &self,
-        session: &'a ConsoleConnection<MySqlConnection>,
-    ) -> Result<khipu_driver_core::ConsoleGuard<'a, MySqlConnection>, sqlx::Error> {
+        session: &'a ConsoleConnection<Console>,
+    ) -> Result<khipu_driver_core::ConsoleGuard<'a, Console>, sqlx::Error> {
         session
-            .lock(async || Ok(self.pool.acquire().await?.detach()))
+            .lock(async || {
+                let mut connection = self.pool.acquire().await?.detach();
+                // Una sola vez, al abrir: no cambia mientras viva la conexion.
+                let server_id = sqlx::query_scalar("SELECT CONNECTION_ID()")
+                    .fetch_one(&mut connection)
+                    .await?;
+                Ok(Console {
+                    server_id,
+                    connection,
+                })
+            })
             .await
     }
 
@@ -577,7 +584,7 @@ impl MySqlConnector {
         }
         let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
         let mut console = self.open_console(&session).await.map_err(failed)?;
-        let conn = console.connection();
+        let conn = &mut console.connection().connection;
         Executor::execute(&mut *conn, RawStatement("SAVEPOINT rowly_probe"))
             .await
             .map_err(failed)?;
@@ -645,6 +652,10 @@ async fn execute_on_connection(
 ) -> ExecutionOutcome {
     let start = Instant::now();
 
+    if options.limited_read {
+        return read_result_set(conn, sql, None, options, drain, start).await;
+    }
+
     // describe() prepara la sentencia para saber si devuelve columnas. MySQL
     // no deja preparar algunas (CREATE TRIGGER/PROCEDURE/FUNCTION/EVENT, entre
     // otras: ER_UNSUPPORTED_PS); ninguna de esas devuelve filas, asi que van
@@ -676,7 +687,15 @@ async fn execute_on_connection(
     .await
     .is_ok();
 
-    let mut outcome = read_result_set(conn, sql, &describe, options, drain, start).await;
+    let mut outcome = read_result_set(
+        conn,
+        sql,
+        Some(described_columns(&describe)),
+        options,
+        drain,
+        start,
+    )
+    .await;
 
     // La sesion sigue: la sentencia siguiente no puede quedar limitada a
     // estas filas. Si no se pudo restaurar, no se reutiliza.
@@ -735,16 +754,7 @@ async fn run_without_columns(
             }
             sqlx::Either::Right(_) if first_set_done => {}
             sqlx::Either::Right(row) => {
-                let columns = columns.get_or_insert_with(|| {
-                    row.columns()
-                        .iter()
-                        .map(|column| QueryColumn {
-                            name: column.name().to_string(),
-                            data_type: column.type_info().name().to_string(),
-                            nullable: None,
-                        })
-                        .collect()
-                });
+                let columns = columns.get_or_insert_with(|| row_columns(&row));
                 if truncated || rows.len() >= options.max_rows {
                     truncated = true;
                     discarded += 1;
@@ -798,15 +808,8 @@ async fn run_without_columns(
     }
 }
 
-async fn read_result_set(
-    conn: &mut MySqlConnection,
-    sql: &str,
-    describe: &sqlx::Describe<sqlx::MySql>,
-    options: QueryExecutionOptions,
-    drain: usize,
-    start: Instant,
-) -> ExecutionOutcome {
-    let columns: Vec<QueryColumn> = describe
+fn described_columns(describe: &sqlx::Describe<sqlx::MySql>) -> Vec<QueryColumn> {
+    describe
         .columns()
         .iter()
         .enumerate()
@@ -815,8 +818,29 @@ async fn read_result_set(
             data_type: column.type_info().name().to_string(),
             nullable: describe.nullable(index),
         })
-        .collect();
+        .collect()
+}
 
+fn row_columns(row: &MySqlRow) -> Vec<QueryColumn> {
+    row.columns()
+        .iter()
+        .map(|column| QueryColumn {
+            name: column.name().to_string(),
+            data_type: column.type_info().name().to_string(),
+            nullable: None,
+        })
+        .collect()
+}
+
+/// `columns` son las que ya se conocen; sin ellas salen de la primera fila.
+async fn read_result_set(
+    conn: &mut MySqlConnection,
+    sql: &str,
+    mut columns: Option<Vec<QueryColumn>>,
+    options: QueryExecutionOptions,
+    drain: usize,
+    start: Instant,
+) -> ExecutionOutcome {
     let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
     let mut rows: Vec<QueryRow> = Vec::new();
     let mut bytes = 0;
@@ -838,6 +862,7 @@ async fn read_result_set(
             }
         };
 
+        let columns = columns.get_or_insert_with(|| row_columns(&row));
         if truncated || rows.len() >= options.max_rows {
             truncated = true;
             discarded += 1;
@@ -869,13 +894,23 @@ async fn read_result_set(
         rows.push(query_row);
     }
     drop(stream);
+    let execution_time_ms = start.elapsed().as_millis() as u64;
+
+    // Sin filas no llegan las columnas: ahi si se preguntan.
+    let columns = match columns {
+        Some(columns) => columns,
+        None => match conn.describe(sql).await {
+            Ok(describe) => described_columns(&describe),
+            Err(error) => return mysql_error_to_result(error).into(),
+        },
+    };
 
     ExecutionOutcome {
         result: QueryExecutionResult::ResultSet {
             row_count: rows.len() as u64,
             columns,
             rows,
-            execution_time_ms: start.elapsed().as_millis() as u64,
+            execution_time_ms,
             truncated,
         },
         connection_reusable: stream_finished,

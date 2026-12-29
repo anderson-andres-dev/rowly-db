@@ -441,7 +441,9 @@ pub(crate) async fn execute(
     };
     let result = match &run {
         Run::Console { execution_id, .. } => {
-            let options = QueryExecutionOptions::rows(page_size).in_session(session);
+            let options = QueryExecutionOptions::rows(page_size)
+                .in_session(session)
+                .limited_read(pageable);
             if execution_id.is_some() {
                 connector
                     .execute_query_cancellable(final_sql, options, &query)
@@ -460,6 +462,7 @@ pub(crate) async fn execute(
                 max_rows: page_size.min(limits.rows.max_rows),
                 max_bytes: limits.rows.max_bytes,
                 session: 0,
+                limited_read: pageable,
             };
             let never = CancellationToken::new();
             let cancel = cancel.unwrap_or(&never);

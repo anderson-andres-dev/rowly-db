@@ -338,6 +338,10 @@ pub struct QueryExecutionOptions {
     /// La sesion de consola donde corre (`execute_query`). `execute_isolated`
     /// no la usa.
     pub session: u64,
+    /// The SQL is a read the application already limited to `max_rows + 1`
+    /// rows: the driver runs it straight away, without asking first what it
+    /// returns or capping it on the server. Each of those is a round trip.
+    pub limited_read: bool,
 }
 
 impl QueryExecutionOptions {
@@ -346,7 +350,13 @@ impl QueryExecutionOptions {
             max_rows,
             max_bytes: usize::MAX,
             session: 0,
+            limited_read: false,
         }
+    }
+
+    pub const fn limited_read(mut self, limited: bool) -> Self {
+        self.limited_read = limited;
+        self
     }
 
     pub const fn in_session(mut self, session: u64) -> Self {

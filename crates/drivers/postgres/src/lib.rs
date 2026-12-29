@@ -11,9 +11,9 @@ use khipu_driver_core::{
     TlsStatus, TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
 };
 use sqlx::postgres::{
-    PgConnectOptions, PgConnection, PgDatabaseError, PgErrorPosition, PgPoolOptions,
+    PgColumn, PgConnectOptions, PgConnection, PgDatabaseError, PgErrorPosition, PgPoolOptions,
 };
-use sqlx::{Column, Connection, Executor, PgPool, Row, TypeInfo};
+use sqlx::{Column, Connection, Executor, PgPool, Row, Statement, TypeInfo};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -365,20 +365,10 @@ impl DbConnector for PostgresConnector {
                     .map_err(message)?;
                 conn
             };
-            let describe = describe_afresh(conn, sql).await.map_err(message)?;
-            if describe.columns().is_empty() {
+            let columns = columns_afresh(conn, sql).await.map_err(message)?;
+            if columns.is_empty() {
                 return Err(Message::key("export.noRows"));
             }
-            let columns: Vec<QueryColumn> = describe
-                .columns()
-                .iter()
-                .enumerate()
-                .map(|(index, column)| QueryColumn {
-                    name: column.name().to_string(),
-                    data_type: column.type_info().name().to_string(),
-                    nullable: describe.nullable(index),
-                })
-                .collect();
             sink.begin(&columns)?;
 
             let mut count = 0u64;
@@ -665,16 +655,42 @@ impl From<QueryExecutionResult> for ExecutionOutcome {
     }
 }
 
-/// `describe` sin lo que la sesion tenga preparado: tras un `ALTER TABLE`, la
-/// sentencia cacheada da las columnas de antes o falla con "cached plan must
-/// not change result type" (0A000), y dentro de una transaccion la aborta.
-async fn describe_afresh(
+/// Las columnas de `sql`, sin lo que la sesion tenga preparado: tras un `ALTER
+/// TABLE`, la sentencia cacheada da las columnas de antes o falla con "cached
+/// plan must not change result type" (0A000), y dentro de una transaccion la
+/// aborta.
+///
+/// `prepare` y no `describe`: ese averigua ademas la nulabilidad, que nadie
+/// usa aqui, con otra consulta y un `EXPLAIN` (varios viajes al servidor).
+async fn columns_afresh(
     conn: &mut PgConnection,
     sql: &str,
-) -> Result<sqlx::Describe<sqlx::Postgres>, sqlx::Error> {
+) -> Result<Vec<QueryColumn>, sqlx::Error> {
     conn.clear_cached_statements().await?;
-    conn.describe(sql).await
+    let statement = Executor::prepare(&mut *conn, sql).await?;
+    Ok(query_columns(statement.columns()))
 }
+
+fn query_columns(columns: &[PgColumn]) -> Vec<QueryColumn> {
+    columns
+        .iter()
+        .map(|column| QueryColumn {
+            name: column.name().to_string(),
+            data_type: column.type_info().name().to_string(),
+            nullable: None,
+        })
+        .collect()
+}
+
+/// El protocolo simple no resuelve los tipos propios de la base (un enum, un
+/// dominio) que la conexion aun no conoce: su nombre llega vacio de sentido.
+fn has_unknown_type(columns: &[PgColumn]) -> bool {
+    columns
+        .iter()
+        .any(|column| column.type_info().name() == UNKNOWN_TYPE)
+}
+
+const UNKNOWN_TYPE: &str = "?";
 
 async fn execute_on_connection(
     conn: &mut PgConnection,
@@ -684,12 +700,18 @@ async fn execute_on_connection(
 ) -> ExecutionOutcome {
     let start = Instant::now();
 
-    let describe = match describe_afresh(conn, sql).await {
-        Ok(describe) => describe,
-        Err(error) => return postgres_error_to_result(error).into(),
+    // Lo que la app ya limito es una lectura: se ejecuta sin preguntar antes
+    // que devuelve, y sus columnas llegan con la primera fila.
+    let mut columns = if options.limited_read {
+        None
+    } else {
+        match columns_afresh(conn, sql).await {
+            Ok(columns) => Some(columns),
+            Err(error) => return postgres_error_to_result(error).into(),
+        }
     };
 
-    if describe.columns().is_empty() {
+    if columns.as_ref().is_some_and(Vec::is_empty) {
         let outcome = match Executor::execute(&mut *conn, RawStatement(sql)).await {
             Ok(outcome) => outcome,
             Err(error) => return postgres_error_to_result(error).into(),
@@ -701,17 +723,7 @@ async fn execute_on_connection(
         .into();
     }
 
-    let columns: Vec<QueryColumn> = describe
-        .columns()
-        .iter()
-        .enumerate()
-        .map(|(index, column)| QueryColumn {
-            name: column.name().to_string(),
-            data_type: column.type_info().name().to_string(),
-            nullable: describe.nullable(index),
-        })
-        .collect();
-
+    let mut unknown_type = false;
     let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
     let mut rows: Vec<QueryRow> = Vec::new();
     let mut bytes = 0;
@@ -733,6 +745,10 @@ async fn execute_on_connection(
             }
         };
 
+        if columns.is_none() {
+            unknown_type = has_unknown_type(row.columns());
+        }
+        let columns = columns.get_or_insert_with(|| query_columns(row.columns()));
         if truncated || rows.len() >= options.max_rows {
             truncated = true;
             discarded += 1;
@@ -765,13 +781,26 @@ async fn execute_on_connection(
         rows.push(query_row);
     }
     drop(stream);
+    let execution_time_ms = start.elapsed().as_millis() as u64;
+
+    // Sin filas no llegan las columnas, y un tipo propio llega sin nombre: ahi
+    // si se preguntan. La lectura ya termino bien: si esto falla con filas, se
+    // muestran igual.
+    let columns = match columns {
+        Some(columns) if !unknown_type || !stream_finished => columns,
+        known => match (columns_afresh(conn, sql).await, known) {
+            (Ok(columns), _) => columns,
+            (Err(_), Some(columns)) => columns,
+            (Err(error), None) => return postgres_error_to_result(error).into(),
+        },
+    };
 
     ExecutionOutcome {
         result: QueryExecutionResult::ResultSet {
             row_count: rows.len() as u64,
             columns,
             rows,
-            execution_time_ms: start.elapsed().as_millis() as u64,
+            execution_time_ms,
             truncated,
         },
         connection_reusable: stream_finished,
