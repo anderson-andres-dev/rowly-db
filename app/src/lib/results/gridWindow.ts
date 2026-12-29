@@ -6,7 +6,7 @@
 // "visual" (sin contar las ocultas), y `hiddenBefore[r]` dice cuantas
 // ocultas hay antes de la fila r.
 
-export const CHUNK_ROWS = 40;
+export const CHUNK_ROWS = 8;
 
 // La primera fila real cuya posicion visual es >= `visual`.
 export function rowAtVisual(visual: number, rowCount: number, hiddenBefore: Int32Array | null): number {
@@ -72,9 +72,8 @@ export function chunkWindow(options: {
 
 // Columnas: el mismo esquema en horizontal. Cada tramo de filas se divide
 // en grupos de GROUP_COLS columnas; se montan los grupos que tocan lo
-// visible (mas un margen). Con pocas columnas hay un solo grupo y todo es
-// como una tabla por tramo.
-export const GROUP_COLS = 32;
+// visible (mas un margen).
+export const GROUP_COLS = 4;
 
 export function groupCount(columnCount: number): number {
   return Math.ceil(columnCount / GROUP_COLS);

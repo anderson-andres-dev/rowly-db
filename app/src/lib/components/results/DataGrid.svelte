@@ -2013,8 +2013,8 @@
   // maquetar todas las celdas en cada frame.
   //
   // El cuerpo se divide en mosaicos: tramos de CHUNK_ROWS filas por grupos
-  // de GROUP_COLS columnas (results/gridWindow.ts; con pocas columnas, un solo
-  // grupo). Cada mosaico es una <table> propia, en absoluto en su posicion,
+  // de GROUP_COLS columnas (results/gridWindow.ts). Son pequeños a proposito:
+  // al desplazar rapido se monta poco mas de lo que se ve. Cada mosaico es una <table> propia, en absoluto en su posicion,
   // dentro de un contenedor con el tamaño total (el scroll no cambia de
   // largo). Una tabla por mosaico porque agregar filas a UNA tabla obliga a
   // re-maquetarla entera; todas toman los anchos de las variables CSS
@@ -2023,11 +2023,10 @@
   // Para que nunca se vea un tramo en blanco:
   //   - lo que toca la vista se monta en el mismo evento de scroll, antes
   //     de pintar;
-  //   - el margen (dos pantallas en vertical, una en horizontal) se completa
-  //     en los frames siguientes, un mosaico por frame;
-  //   - solo se desmonta lo que queda lejos (cuatro pantallas en vertical,
-  //     tres en horizontal): el scroll normal nunca monta ni desmonta en el
-  //     borde de la vista;
+  //   - el margen (una pantalla en vertical, media en horizontal) se completa
+  //     en los frames siguientes, unos milisegundos por frame;
+  //   - solo se desmonta lo que queda mas lejos que ese margen: volver atras
+  //     un poco no monta ni desmonta nada;
   //   - el mosaico con el foco o en edicion no se desmonta (Ctrl+C/V siguen
   //     llegando al grid).
   let bodyEl = $state<HTMLDivElement>();
@@ -2195,15 +2194,14 @@
     const el = viewportEl;
     if (!el) return null;
     const height = Math.max(0, (viewportHeight || el.clientHeight) - headerHeight);
-    const screen = Math.max(height, rowHeight * CHUNK_ROWS);
     const rowRange = chunkWindow({
       top: el.scrollTop,
       height,
       rowHeight,
       rowCount: rows.length,
       hiddenBefore,
-      margin: screen * 2,
-      keep: screen * 4,
+      margin: height,
+      keep: height * 2,
     });
     // En horizontal: lo visible a la derecha de la columna # (sticky).
     const width = Math.max(0, (viewportWidth || el.clientWidth) - rowNumberWidth);
@@ -2212,8 +2210,8 @@
       width,
       lefts: columnLefts,
       widths: columnWidths,
-      margin: width,
-      keep: width * 3,
+      margin: width / 2,
+      keep: width * 1.5,
     });
     return rowRange && groupRange ? { rows: rowRange, groups: groupRange } : null;
   }
@@ -2248,22 +2246,31 @@
       }
     }
     publishMounted();
-    scheduleFill();
+    scheduleFill(range);
   }
 
-  // El margen, un mosaico por frame, empezando por el mas cercano a la vista.
-  function scheduleFill() {
-    if (fillFrame !== null) return;
-    const range = currentWindow();
-    if (!range || nextMissing(range) === null) return;
+  // El margen, unos milisegundos por frame, empezando por el mas cercano a la
+  // vista: montarlo de golpe se notaria como un tiron.
+  const FILL_BUDGET_MS = 3;
+
+  // La ventana se lee una vez, antes de montar: volver a leer el scroll con
+  // mosaicos recien puestos obliga a calcular el layout a mitad del cuadro.
+  let fillRange: ReturnType<typeof currentWindow> = null;
+
+  function scheduleFill(range: ReturnType<typeof currentWindow>) {
+    fillRange = range;
+    if (fillFrame !== null || !range || nextMissing(range) === null) return;
     fillFrame = requestAnimationFrame(() => {
       fillFrame = null;
-      const current = currentWindow();
-      const tile = current ? nextMissing(current) : null;
-      if (tile === null) return;
-      mountTile(tile.chunk, tile.group);
+      const current = fillRange;
+      if (!current) return;
+      const until = performance.now() + FILL_BUDGET_MS;
+      for (let tile = nextMissing(current); tile; tile = nextMissing(current)) {
+        mountTile(tile.chunk, tile.group);
+        if (performance.now() >= until) break;
+      }
       publishMounted();
-      scheduleFill();
+      scheduleFill(current);
     });
   }
 

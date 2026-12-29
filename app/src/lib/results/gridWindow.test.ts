@@ -33,13 +33,13 @@ describe("chunkWindow", () => {
   });
 
   it("arriba del todo: solo el primer tramo es visible", () => {
-    const window = chunkWindow({ ...base, top: 0, height: 400, rowCount: 500 })!;
+    const window = chunkWindow({ ...base, top: 0, height: (CHUNK_ROWS - 2) * 28, rowCount: 500 })!;
     expect(window.visible).toEqual({ from: 0, to: 0 });
   });
 
   it("lo visible cruza el borde entre dos tramos", () => {
-    const top = (CHUNK_ROWS - 5) * 28;
-    const window = chunkWindow({ ...base, top, height: 400, rowCount: 500 })!;
+    const top = (CHUNK_ROWS - 2) * 28;
+    const window = chunkWindow({ ...base, top, height: 4 * 28, rowCount: 500 })!;
     expect(window.visible).toEqual({ from: 0, to: 1 });
   });
 
@@ -55,7 +55,8 @@ describe("chunkWindow", () => {
 
   it("abajo del todo (o mas alla) queda en el ultimo tramo", () => {
     const window = chunkWindow({ ...base, top: 999_999, height: 400, rowCount: 500 })!;
-    expect(window.visible).toEqual({ from: 12, to: 12 });
+    const last = Math.floor(499 / CHUNK_ROWS);
+    expect(window.visible).toEqual({ from: last, to: last });
   });
 
   it("con filas ocultas, la posicion en pantalla es la visual", () => {
@@ -72,7 +73,7 @@ describe("chunkWindow", () => {
 });
 
 describe("groupWindow", () => {
-  // 100 columnas de 100px: grupos de GROUP_COLS columnas (3200px).
+  // 100 columnas de 100px: grupos de GROUP_COLS columnas.
   const widths = Array.from({ length: 100 }, () => 100);
   const lefts = widths.map((_, index) => index * 100);
   const base = { lefts, widths, margin: 0, keep: 0 };
@@ -82,19 +83,20 @@ describe("groupWindow", () => {
   });
 
   it("pocas columnas: un solo grupo", () => {
-    expect(groupCount(20)).toBe(1);
-    const window = groupWindow({ lefts: lefts.slice(0, 20), widths: widths.slice(0, 20), margin: 5000, keep: 9000, left: 0, width: 800 })!;
+    expect(groupCount(GROUP_COLS)).toBe(1);
+    const window = groupWindow({ lefts: lefts.slice(0, GROUP_COLS), widths: widths.slice(0, GROUP_COLS), margin: 5000, keep: 9000, left: 0, width: 800 })!;
     expect(window).toEqual({ visible: { from: 0, to: 0 }, wanted: { from: 0, to: 0 }, kept: { from: 0, to: 0 } });
   });
 
   it("lo visible dentro de un grupo y cruzando el borde", () => {
-    expect(groupWindow({ ...base, left: 0, width: 800 })!.visible).toEqual({ from: 0, to: 0 });
-    const edge = GROUP_COLS * 100 - 300;
-    expect(groupWindow({ ...base, left: edge, width: 800 })!.visible).toEqual({ from: 0, to: 1 });
+    const inside = (GROUP_COLS - 2) * 100;
+    expect(groupWindow({ ...base, left: 0, width: inside })!.visible).toEqual({ from: 0, to: 0 });
+    const edge = GROUP_COLS * 100 - 100;
+    expect(groupWindow({ ...base, left: edge, width: 200 })!.visible).toEqual({ from: 0, to: 1 });
   });
 
   it("el margen suma grupos vecinos sin pasarse", () => {
-    const window = groupWindow({ ...base, left: GROUP_COLS * 100 + 100, width: 800, margin: 1600, keep: 99_999 })!;
+    const window = groupWindow({ ...base, left: GROUP_COLS * 100 + 50, width: 100, margin: 100, keep: 99_999 })!;
     expect(window.visible).toEqual({ from: 1, to: 1 });
     expect(window.wanted).toEqual({ from: 0, to: 1 });
     expect(window.kept).toEqual({ from: 0, to: groupCount(100) - 1 });
