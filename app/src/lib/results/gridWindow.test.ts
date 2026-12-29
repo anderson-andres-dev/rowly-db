@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual } from "./gridWindow";
+import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual } from "./gridWindow";
 
 function prefix(rowCount: number, hidden: Set<number>): Int32Array {
   const out = new Int32Array(rowCount + 1);
@@ -115,4 +115,13 @@ describe("initialColumnWidth", () => {
     expect(initialColumnWidth(60, 728, 40)).toBe(280);
     expect(initialColumnWidth(650, 40, 40)).toBe(280);
   });
+});
+
+it("con un filtro disperso solo se montan los tramos con alguna fila", () => {
+  const rowCount = 2000;
+  const hiddenBefore = new Int32Array(rowCount + 1);
+  for (let row = 0; row < rowCount; row++) hiddenBefore[row + 1] = hiddenBefore[row] + (row === 0 || row === rowCount - 1 ? 0 : 1);
+  const chunks = Array.from({ length: Math.ceil(rowCount / CHUNK_ROWS) }, (_, chunk) => chunk).filter((chunk) => chunkHasRows(chunk, rowCount, hiddenBefore));
+  expect(chunks).toEqual([0, Math.floor((rowCount - 1) / CHUNK_ROWS)]);
+  expect(chunkHasRows(3, rowCount, null)).toBe(true);
 });

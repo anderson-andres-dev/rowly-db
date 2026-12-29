@@ -70,6 +70,15 @@ export function chunkWindow(options: {
   };
 }
 
+// Un filtro que deja una fila cada muchas: entre la primera y la ultima a la
+// vista hay tramos enteros ocultos, que no se montan.
+export function chunkHasRows(chunk: number, rowCount: number, hiddenBefore: Int32Array | null): boolean {
+  if (!hiddenBefore) return true;
+  const from = chunk * CHUNK_ROWS;
+  const to = Math.min(rowCount, from + CHUNK_ROWS);
+  return hiddenBefore[to] - hiddenBefore[from] < to - from;
+}
+
 // Columnas: el mismo esquema en horizontal. Cada tramo de filas se divide
 // en grupos de GROUP_COLS columnas; se montan los grupos que tocan lo
 // visible (mas un margen).

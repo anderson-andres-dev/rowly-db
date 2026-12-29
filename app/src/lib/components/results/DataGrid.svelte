@@ -17,7 +17,7 @@
   import { numberFormat, t } from "$lib/i18n";
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
-  import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
+  import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
   import { bodyWidths, widestTexts } from "$lib/results/widestTexts";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
@@ -2239,6 +2239,7 @@
     }
     if (range) {
       for (let chunk = range.rows.visible.from; chunk <= range.rows.visible.to; chunk++) {
+        if (!chunkHasRows(chunk, rows.length, hiddenBefore)) continue;
         for (let group = range.groups.visible.from; group <= range.groups.visible.to; group++) mountTile(chunk, group);
       }
     }
@@ -2278,6 +2279,7 @@
   // margen horizontal.
   function nextMissing(range: { rows: ChunkWindow; groups: ChunkWindow }): { chunk: number; group: number } | null {
     const missingIn = (chunk: number, groups: { from: number; to: number }) => {
+      if (!chunkHasRows(chunk, rows.length, hiddenBefore)) return null;
       for (let group = groups.from; group <= groups.to; group++) if (!isMounted(chunk, group)) return group;
       return null;
     };

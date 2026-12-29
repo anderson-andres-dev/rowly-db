@@ -582,6 +582,7 @@
     const query = findQuery;
     const options = findOptions;
     const open = findOpen;
+    const filtering = findFilter;
     const currentRows = rows;
     const currentEdits = edits;
     const columnCount = result?.type === "resultSet" ? result.columns.length : 0;
@@ -589,7 +590,7 @@
     if (!open) return;
     findTimer = setTimeout(
       () => {
-        const next = findInPage(currentRows, columnCount, currentEdits, query, options);
+        const next = findInPage(currentRows, columnCount, currentEdits, query, options, filtering);
         const queryChanged = query !== lastFindQuery;
         lastFindQuery = query;
         findResult = next;
@@ -600,7 +601,7 @@
           grid?.revealMatch(next.matches[0]);
         }
       },
-      query === "" ? 0 : 120,
+      query === "" || query === untrack(() => lastFindQuery) ? 0 : 120,
     );
     return () => {
       if (findTimer) clearTimeout(findTimer);
@@ -618,7 +619,9 @@
   // (las nuevas siempre se ven).
   const findHiddenRows = $derived.by(() => {
     if (!findOpen || !findFilter || findQuery === "" || findResult.error) return null;
-    const matched = new Set(findResult.matches.map((match) => match.row));
+    // Recien pulsado: hasta tener todas las filas no se oculta ninguna.
+    const matched = findResult.rows;
+    if (!matched) return null;
     const hidden = new Set<number>();
     for (let row = 0; row < rows.length; row++) if (!matched.has(row)) hidden.add(row);
     return hidden;
