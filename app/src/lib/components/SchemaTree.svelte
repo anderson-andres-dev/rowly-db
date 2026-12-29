@@ -1210,6 +1210,11 @@
     background: var(--surface);
   }
 
+  /* Plegada no hay schemas que elegir: la fila es entera del nombre. */
+  li:not([aria-expanded="true"]) > .connection-row:is(.many, .production) > .schema-picker {
+    display: none;
+  }
+
   li + li > .connection-row {
     margin-top: var(--space-1);
   }
