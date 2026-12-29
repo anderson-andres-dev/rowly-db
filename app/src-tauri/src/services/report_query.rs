@@ -8,7 +8,7 @@ use crate::services::query_execution::{
     AGENT_LIMITS, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT, ExecuteQueryResponse,
     MAX_QUERY_ROW_LIMIT, Origin, PageRequest, UNREADABLE, execute, isolated,
 };
-use crate::state::{AppState, Running, RunningQuery, Wanted};
+use crate::state::{AppState, Running, RunningQuery, Unavailable, Wanted, connection_of};
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow,
@@ -64,11 +64,16 @@ pub(crate) enum DatasetRun {
 
 pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest) -> DatasetRun {
     let found = {
-        let connections = state
+        let mut connections = state
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        connections.agent(window).map(|active| {
+        connection_of(
+            &mut connections,
+            window,
+            Wanted::Generation(request.generation),
+        )
+        .map(|active| {
             (
                 active.dialect,
                 active.pool_options(),
@@ -76,16 +81,22 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             )
         })
     };
-    let Some((dialect, options, connector)) = found else {
-        return DatasetRun::Failed {
-            message: Message::key("noActiveConnection"),
-            offline: true,
-            agent: AgentError::new(
-                "no_connection",
-                "This window is not connected to a database.",
-                true,
-            ),
-        };
+    let (dialect, options, connector) = match found {
+        Ok(found) => found,
+        Err(reason) => {
+            return DatasetRun::Failed {
+                message: reason.into(),
+                offline: true,
+                agent: match reason {
+                    Unavailable::NotConnected => AgentError::new(
+                        "no_connection",
+                        "This window is not connected to a database.",
+                        true,
+                    ),
+                    Unavailable::Changed => crate::services::agent_bridge::connection_changed(),
+                },
+            };
+        }
     };
     let sql = match bind_used(&request.sql, request.params, dialect, options) {
         Ok(sql) => sql,

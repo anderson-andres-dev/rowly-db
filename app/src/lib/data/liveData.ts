@@ -95,13 +95,15 @@ export type Rows = { rows: QueryRow[]; truncated: boolean };
 
 export interface LivePort {
   flow(): Pick<ExecutionFlow, "external" | "table">;
-  engine(): SqlProfile | null;
-  connection(): number | null;
+  // El motor y la conexion de la pestaña de esa grilla.
+  engine(key: string): SqlProfile | null;
+  connection(key: string): number | null;
   // Una lectura aislada (services/report_query.rs).
-  read(sql: string, limit: number, signal: AbortSignal): Promise<Rows | DatasetFailure>;
+  read(sql: string, limit: number, signal: AbortSignal, key: string): Promise<Rows | DatasetFailure>;
   // La pestaña con grilla que el usuario tiene delante.
-  activeTab(): string | null;
-  openTab(title: string): string;
+  // La de esa conexion (un perfil); con otra a la vista, ninguna.
+  activeTab(connection?: string | null): string | null;
+  openTab(title: string, connection?: string | null): string;
   focusTab(id: string): void;
   tableSql(id: string): string;
   // El nombre de lo que muestra una grilla.
@@ -319,11 +321,11 @@ export function createLiveData(port: LivePort) {
 
   // Que filas de la consulta cumplen `where`, y cuales de esas se ven.
   async function evaluate(key: string, where: string, expressions: string[], limit: number, signal: AbortSignal) {
-    const engine = port.engine();
+    const engine = port.engine(key);
     if (!engine) throw new AgentActionError("no_connection", "This window has no database connection.", true);
     const before = shown(key);
     const picked = identity(before.columns, edits(key).info);
-    const read = await port.read(matchingSql(before.sql, before.columns, picked, where, expressions, engine), limit, signal);
+    const read = await port.read(matchingSql(before.sql, before.columns, picked, where, expressions, engine), limit, signal, key);
     if (signal.aborted) throw new AgentActionError("cancelled", "It was stopped.");
     if (failed(read)) throw new AgentActionError(read.agent.code, read.agent.message, true, read.agent.details);
     if (execution(key).result?.type !== "resultSet" || shown(key).rows !== before.rows) {
@@ -382,7 +384,7 @@ export function createLiveData(port: LivePort) {
   // dice la base.
   async function savedRows(key: string, info: ResultEditInfo, request: EditRequest, signal: AbortSignal) {
     const { columns, rows } = shown(key);
-    const engine = port.engine();
+    const engine = port.engine(key);
     if (!engine) throw new AgentActionError("no_connection", "This window has no database connection.", true);
     let where = request.where?.trim();
     if (request.rows === "marked") where = live(key).mark?.where;
@@ -446,7 +448,7 @@ export function createLiveData(port: LivePort) {
     // Un paso mas. Lo leyo Rust: si fallo no se llega aqui y la grilla sigue
     // como estaba.
     async show(
-      request: { sql: string; label: string; tabId: string | null; newTab: boolean; after: number | null; focus?: string | null; response: ExecuteQueryResponse },
+      request: { sql: string; label: string; tabId: string | null; newTab: boolean; after: number | null; focus?: string | null; connection?: string | null; response: ExecuteQueryResponse },
       agent: AgentKind,
     ) {
       const { sql, response } = request;
@@ -465,7 +467,7 @@ export function createLiveData(port: LivePort) {
         });
       }
       const label = request.label.trim() || sql.slice(0, 40);
-      let id = request.newTab ? null : (request.tabId ?? port.activeTab());
+      let id = request.newTab ? null : (request.tabId ?? port.activeTab(request.connection));
       let steps: DataStep[] = [];
       let dropped: string[] = [];
       if (id !== null) {
@@ -486,10 +488,10 @@ export function createLiveData(port: LivePort) {
         steps = first ? [{ label: tab.table?.name ?? port.nameOf(id), sql: port.tableSql(id), connection: execution(id).connection }] : current.steps.slice(0, from + 1);
       }
       if (steps.length > 0 && flat(steps.at(-1)!.sql) === flat(sql)) steps = steps.slice(0, -1);
-      steps = [...steps, { label, sql, connection: port.connection() }];
-      if (steps.length > MAX_STEPS) steps = [steps[0], ...steps.slice(1 - MAX_STEPS)];
-      if (id === null) id = port.openTab(steps[0].label);
+      if (id === null) id = port.openTab(steps[0]?.label ?? label, request.connection);
       else port.focusTab(id);
+      steps = [...steps, { label, sql, connection: port.connection(id) }];
+      if (steps.length > MAX_STEPS) steps = [steps[0], ...steps.slice(1 - MAX_STEPS)];
       const key = id;
       const own = hasOwnGrid(gridOf(key));
       const source = own ? "" : port.tableSql(key);

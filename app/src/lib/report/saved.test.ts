@@ -194,3 +194,11 @@ it("un archivo tocado a mano se comprueba como lo del agente", () => {
     expect(() => read(bad)).toThrow();
   }
 });
+
+it("tras guardar, la lista del espacio sigue con todas sus conexiones", async () => {
+  await refreshSaved(["p1", "p2"]);
+  disk.calls.length = 0;
+  await refreshSaved("p2");
+  expect(disk.calls.map((call) => call.args.profile)).toEqual(["p1", "p2"]);
+  expect(get(savedReports).profileId).toBe("p1 p2");
+});

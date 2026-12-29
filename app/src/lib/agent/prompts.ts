@@ -6,6 +6,8 @@ import type { AgentKind } from "$lib/agent/bridge";
 import type { DestructiveStatement } from "$lib/types";
 
 export interface WriteRequest {
+  // El perfil de la conexion donde se ejecutaria.
+  connection?: string | null;
   sql: string;
   schema: string;
   statement: DestructiveStatement;
@@ -21,6 +23,7 @@ export interface WriteRequest {
 export type WriteAnswer = { decision: "approve" | "cancel" | "renew" };
 
 export interface RowsRequest {
+  connection?: string | null;
   columns: string[];
   // Exactamente las que saldrian.
   rows: (string | null)[][];

@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n";
 import { derived, get, writable, type Readable } from "svelte/store";
 import { engineForContext, type SqlProfile } from "$lib/engines";
 import { backendText, invoke } from "$lib/backend";
@@ -518,6 +519,17 @@ async function releaseBackendConnection(released: number): Promise<void> {
     await invoke("disconnect", { connection: released });
   } catch {
     // Nada que hacer.
+  }
+}
+
+// Para lo que pide el usuario sobre una conexion del espacio aun sin abrir.
+export async function openForUse(profileId: string): Promise<void> {
+  const profile = get(connectionProfiles).find((item) => item.id === profileId);
+  if (!profile || connectionIdOf(profileId) !== null) return;
+  const result = await connectToProfile(profile);
+  if (!result.ok) {
+    const key = result.reason === "no-password" ? "connections.target.noPassword" : "connections.target.failed";
+    throw new Error(get(t)(key, { name: profile.name }));
   }
 }
 

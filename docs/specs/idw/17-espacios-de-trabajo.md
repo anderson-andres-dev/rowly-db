@@ -1,6 +1,6 @@
 # Espacios de trabajo
 
-**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y las fases 1, 2 y 3; pendiente la fase 4. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
+**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación, las fases 1, 2 y 3, y de la fase 4 el destino por operación; pendientes los archivos del agente. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/espacio-de-trabajo/index.html), con datos de ejemplo.
 
@@ -147,7 +147,7 @@ La copia permite volver a la versión anterior con el estado previo a la migraci
 | 3. Espacios | Pantalla inicial, espacios, carpeta y migración. | Migración con datos de la versión publicada, corte durante el guardado y vuelta atrás. |
 | 4. Agente en el espacio | Destino por operación, permisos por conexión y archivos. | Permisos cruzados entre conexiones, ventanas y rutas fuera de la carpeta. |
 
-El menú de la aplicación no depende de los espacios. Entre las fases 2 y 3, las conexiones añadidas a una ventana no se conservan al cerrarla. Hasta la fase 4, el agente trabaja con una sola conexión, indicada en su panel.
+El menú de la aplicación no depende de los espacios. Entre las fases 2 y 3, las conexiones añadidas a una ventana no se conservan al cerrarla. El agente trabaja con todas las conexiones abiertas del espacio y nombra la de cada operación.
 
 ## Criterios de aceptación
 

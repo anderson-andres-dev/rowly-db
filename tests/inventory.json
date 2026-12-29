@@ -722,6 +722,19 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/agent/target.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/target.ts",
+      "property": "Con varias conexiones, cada accion del agente va a la que nombra su pestaña o el pedido, y sin nombre no se elige ninguna",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 4,
+      "ignored": 0,
+      "environment": "node"
+    },
+    {
       "path": "app/src/lib/agent/workspace.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/agent/workspace.ts",

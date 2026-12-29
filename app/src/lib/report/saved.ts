@@ -4,7 +4,7 @@ import { get, writable } from "svelte/store";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "$lib/backend";
 import { translate } from "$lib/i18n";
-import { activateQueryConsole } from "$lib/stores/queryConsoles";
+import { activateQueryConsole, queryConsoles } from "$lib/stores/queryConsoles";
 import type { SqlLexical } from "$lib/sqlStatements";
 import type { Page } from "./export";
 import { checkValue } from "./patch";
@@ -28,15 +28,20 @@ export const savedReports = writable<{ profileId: string | null; items: SavedRep
 // Una lista pedida antes de guardar no cuenta lo guardado: solo vale la ultima.
 let turn = 0;
 
-export async function refreshSaved(profileId: string): Promise<void> {
+// Los de todas las conexiones pedidas, en una sola lista.
+export async function refreshSaved(profiles: string | string[]): Promise<void> {
+  // Con una sola que ya esta listada, se recarga la lista entera.
+  const listed = get(savedReports).profileId?.split(" ") ?? [];
+  const ids = typeof profiles === "string" && listed.includes(profiles) ? listed : [profiles].flat();
+  const profileId = ids.join(" ");
   const mine = ++turn;
   if (get(savedReports).profileId !== profileId) savedReports.set({ profileId, items: [] });
-  const items = await invoke<SavedReport[]>("list_saved_reports", { profile: profileId });
+  const items = (await Promise.all(ids.map((profile) => invoke<SavedReport[]>("list_saved_reports", { profile })))).flat();
   if (mine !== turn) return;
   savedReports.set({ profileId, items });
   // Lo que otra ventana mando a la papelera ya no esta guardado.
   for (const { id, saved } of Object.values(get(surfaces))) {
-    if (saved?.profile === profileId && !items.some((item) => item.id === saved.id)) surfaces.setSaved(id, null);
+    if (saved && ids.includes(saved.profile) && !items.some((item) => item.id === saved.id)) surfaces.setSaved(id, null);
   }
 }
 
@@ -109,13 +114,14 @@ export function openSaved(item: SavedReport): Promise<void> {
 async function readAndOpen(item: SavedReport): Promise<void> {
   const open = Object.values(get(surfaces)).find((surface) => surface.saved?.id === item.id);
   if (open) {
-    activateQueryConsole(item.profile, open.id);
+    const tab = get(queryConsoles).consoles.find((console) => console.id === open.id);
+    if (tab) activateQueryConsole(tab.profileId, tab.id);
     return;
   }
   const { manifest, content } = await invoke<{ manifest: SavedReport; content: unknown }>("read_saved_report", { id: item.id });
   let stored: Stored;
   try {
-    stored = readStored(content, surfaces.lexical());
+    stored = readStored(content, surfaces.lexical(item.profile));
   } catch {
     throw new Error(translate("report.unreadable", { title: item.title }));
   }
@@ -124,6 +130,7 @@ async function readAndOpen(item: SavedReport): Promise<void> {
   try {
     await surfaces.create(definition, {
       sources,
+      connection: item.profile,
       stored: { id: manifest.id, version: manifest.version, profile: item.profile, values, compare },
       prepare: charts ? () => import("./chart") : undefined,
     });

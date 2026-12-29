@@ -804,7 +804,7 @@ mod tests {
         };
         let connector_now = || {
             let connections = state.connections.lock().unwrap();
-            Arc::clone(&connections.agent("main").unwrap().connector)
+            Arc::clone(&connections.target("main", None).unwrap().connector)
         };
         let started_on = connector_now();
         let run = execute(&state, "main", "SELECT 'lenta'", None, origin);

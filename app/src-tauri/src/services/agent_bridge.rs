@@ -58,8 +58,9 @@ pub(crate) enum AgentEvent {
         id: u64,
         action: &'static str,
         args: Value,
-        /// La conexion para la que se pidio: la ventana no la atiende con otra.
-        generation: Option<u64>,
+        /// Las conexiones para las que se pidio: la ventana no la atiende si
+        /// alguna ya es otra.
+        generations: Vec<u64>,
     },
     /// Como acabo una modificacion aprobada. Sin respuesta, y aunque la sesion
     /// ya se haya cerrado: el usuario la aprobo y tiene que saberlo.
@@ -110,7 +111,7 @@ pub(crate) type Send_ = Arc<dyn Fn(AgentEvent) -> bool + Send + Sync>;
 
 struct Pending {
     reply: oneshot::Sender<Result<Value, AgentError>>,
-    generation: Option<u64>,
+    generations: Vec<u64>,
 }
 
 struct Session {
@@ -240,7 +241,7 @@ impl AgentBroker {
         window: &str,
         session: u64,
         request: u64,
-        generation: Option<u64>,
+        open_now: &[u64],
         outcome: Outcome,
     ) -> bool {
         let pending = {
@@ -253,7 +254,7 @@ impl AgentBroker {
         let Some(pending) = pending else {
             return false;
         };
-        let result = if pending.generation != generation {
+        let result = if !pending.generations.iter().all(|one| open_now.contains(one)) {
             Err(connection_changed())
         } else {
             match outcome {
@@ -291,13 +292,12 @@ pub(crate) fn connection_changed() -> AgentError {
     )
 }
 
-/// La generacion de la conexion de `window`, si hay una.
-pub(crate) fn generation(app: &AppState, window: &str) -> Option<u64> {
+/// Las generaciones de las conexiones abiertas en `window`.
+pub(crate) fn generations(app: &AppState, window: &str) -> Vec<u64> {
     app.connections
         .lock()
         .expect("connections mutex poisoned")
-        .agent(window)
-        .map(|active| active.context.generation)
+        .generations(window)
 }
 
 /// Quita la solicitud si la espera termina antes que la respuesta (el CLI
@@ -337,10 +337,12 @@ pub(crate) async fn ask_window(
 ) -> Result<Value, AgentError> {
     let broker = &app.agents;
     let window = broker.window_of(session).ok_or_else(session_closed)?;
-    let generation = generation(app, &window);
-    if expected.is_some() && expected != generation {
-        return Err(connection_changed());
-    }
+    let open_now = generations(app, &window);
+    let generations = match expected {
+        Some(expected) if !open_now.contains(&expected) => return Err(connection_changed()),
+        Some(expected) => vec![expected],
+        None => open_now,
+    };
     let request = broker.next_id();
     let (reply, answer) = oneshot::channel();
     let send = {
@@ -353,7 +355,13 @@ pub(crate) async fn ask_window(
                 true,
             ));
         }
-        open.pending.insert(request, Pending { reply, generation });
+        open.pending.insert(
+            request,
+            Pending {
+                reply,
+                generations: generations.clone(),
+            },
+        );
         Arc::clone(&open.send)
     };
     let _waiting = Waiting {
@@ -365,7 +373,7 @@ pub(crate) async fn ask_window(
         id: request,
         action,
         args,
-        generation,
+        generations,
     }) {
         return Err(session_closed());
     }
@@ -756,10 +764,10 @@ pub(crate) mod tests {
         let broker = &host.0.agents;
         let answer = || Outcome::Ok(serde_json::json!({ "status": "opened", "tabId": "t1" }));
         // Otra ventana no puede contestar por ella.
-        assert!(!broker.complete("connection-2", one.session, id, None, answer()));
-        assert!(broker.complete("main", one.session, id, None, answer()));
+        assert!(!broker.complete("connection-2", one.session, id, &[], answer()));
+        assert!(broker.complete("main", one.session, id, &[], answer()));
         // Una segunda respuesta no cuenta.
-        assert!(!broker.complete("main", one.session, id, None, answer()));
+        assert!(!broker.complete("main", one.session, id, &[], answer()));
         assert!(asked.await.unwrap().1.contains("opened"));
         assert!(events_two.try_recv().is_err());
     }
@@ -767,6 +775,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_reconnection_during_the_action_discards_its_answer() {
         let host = Arc::new(TestHost::default());
+        crate::services::agent_query::tests::connect(&host.0, 4);
         let (one, mut events) = session(&host, "main").await;
         let header = handshake(&one).await;
         let session = one.session;
@@ -774,10 +783,11 @@ pub(crate) mod tests {
             post(one.port, Some(&one.token), &header, &open_table("cobros")).await
         });
         let (id, _) = next_request(&mut events).await;
-        // La solicitud salio sin conexion; la respuesta es de la generacion 4.
+        // La ventana ya esta en otra conexion cuando contesta.
+        crate::services::agent_query::tests::connect(&host.0, 5);
         host.0
             .agents
-            .complete("main", session, id, Some(4), Outcome::Ok(Value::Null));
+            .complete("main", session, id, &[5], Outcome::Ok(Value::Null));
         assert!(asked.await.unwrap().1.contains("connection_changed"));
     }
 
@@ -834,7 +844,7 @@ pub(crate) mod tests {
             !host
                 .0
                 .agents
-                .complete("main", one.session, id, None, Outcome::Ok(Value::Null))
+                .complete("main", one.session, id, &[], Outcome::Ok(Value::Null))
         );
     }
 

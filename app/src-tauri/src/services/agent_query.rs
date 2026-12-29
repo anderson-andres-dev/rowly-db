@@ -4,7 +4,8 @@
 
 use crate::services::agent_audit::{self, Entry};
 use crate::services::agent_bridge::{
-    AgentError, AgentEvent, Host, Send_, ask_window, connection_changed, generation, session_closed,
+    AgentError, AgentEvent, Host, Send_, ask_window, connection_changed, generations,
+    session_closed,
 };
 use crate::services::agent_launch::Agent;
 use crate::services::agent_privacy::Destination;
@@ -12,7 +13,7 @@ use crate::services::query_execution::{
     AGENT_LIMITS, Approval, CANCELLED, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT,
     ExecuteQueryResponse, Origin, PageRequest, TIMED_OUT, TOO_LARGE, UNREADABLE, execute, isolated,
 };
-use crate::state::{ActiveConnection, AppState, Wanted, connection_of};
+use crate::state::{ActiveConnection, AppState, NoTarget, Wanted, connection_of};
 use khipu_driver_core::{
     IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow,
@@ -52,6 +53,9 @@ const SHOW_TIMEOUT: Duration = Duration::from_secs(10);
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct RunQuery {
     sql: String,
+    /// El perfil de la conexion donde corre.
+    #[serde(default)]
+    connection: Option<String>,
     #[serde(default)]
     params: BTreeMap<String, TypedValue>,
     /// El agente quiere las filas, no solo ver que corrio.
@@ -67,6 +71,8 @@ pub(crate) struct RunQuery {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ShowData {
     sql: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    connection: Option<String>,
     #[serde(default)]
     params: BTreeMap<String, TypedValue>,
     /// Como se llama este paso para el usuario.
@@ -105,12 +111,41 @@ fn no_connection() -> AgentError {
     )
 }
 
-fn target(state: &AppState, window: String, agent: Agent) -> Result<Target, AgentError> {
+fn unnamed() -> AgentError {
+    AgentError::new(
+        "which_connection",
+        "This workspace has several connections. Pass `connection` with an id from \
+get_workspace_context. If the request does not say which one, ask the user: never pick one.",
+        true,
+    )
+}
+
+fn closed() -> AgentError {
+    AgentError::new(
+        "not_connected",
+        "That connection is not open in this window. Ask the user to expand it in the explorer.",
+        true,
+    )
+}
+
+fn target(
+    state: &AppState,
+    window: String,
+    agent: Agent,
+    connection: Option<&str>,
+) -> Result<Target, AgentError> {
     let connections = state
         .connections
         .lock()
         .expect("connections mutex poisoned");
-    let active: &ActiveConnection = connections.agent(&window).ok_or_else(no_connection)?;
+    let active: &ActiveConnection =
+        connections
+            .target(&window, connection)
+            .map_err(|reason| match reason {
+                NoTarget::NotConnected => no_connection(),
+                NoTarget::Unnamed => unnamed(),
+                NoTarget::Closed => closed(),
+            })?;
     Ok(Target {
         agent,
         generation: active.context.generation,
@@ -127,12 +162,13 @@ pub(crate) fn audit_window(
     host: &dyn Host,
     session: u64,
     event: &str,
+    connection: Option<&str>,
     answer: &Result<Value, AgentError>,
 ) {
     let Some((window, agent, _)) = host.app().agents.owner(session) else {
         return;
     };
-    let target = target(host.app(), window, agent).ok();
+    let target = target(host.app(), window, agent, connection).ok();
     let outcome = match answer {
         Ok(_) => "ok",
         Err(error) => error.code.as_str(),
@@ -246,7 +282,7 @@ async fn show(
     args: ShowData,
     cancel: &CancellationToken,
 ) -> Result<Value, AgentError> {
-    let target = target(host.app(), window, agent)?;
+    let target = target(host.app(), window, agent, args.connection.as_deref())?;
     let sql = bind(&args.sql, &args.params, target.dialect, target.options).map_err(unbound)?;
     // Las lecturas que siguen (resaltar, proponer) la usan como subconsulta.
     let sql = sql.trim().trim_end_matches(';').trim_end().to_string();
@@ -290,7 +326,7 @@ async fn show(
     let shown = if failed {
         Value::Null
     } else {
-        let mut args = json!({ "sql": sql, "label": args.label, "tabId": args.tab_id, "newTab": args.new_tab, "after": args.after, "focus": args.focus });
+        let mut args = json!({ "sql": sql, "connection": run.target.destination.profile, "label": args.label, "tabId": args.tab_id, "newTab": args.new_tab, "after": args.after, "focus": args.focus });
         args["response"] = json!(response);
         run.ask("show_data", args, SHOW_TIMEOUT).await?
     };
@@ -310,7 +346,7 @@ async fn run(
     args: RunQuery,
     cancel: &CancellationToken,
 ) -> Result<Value, AgentError> {
-    let target = target(host.app(), window, agent)?;
+    let target = target(host.app(), window, agent, args.connection.as_deref())?;
     let sql = bind(&args.sql, &args.params, target.dialect, target.options).map_err(unbound)?;
     let sql = sql.trim().to_string();
     let run = Run {
@@ -334,9 +370,9 @@ async fn run(
         // usuario deba ver llega con show_data o en un reporte.
         if approved {
             window(AgentEvent::Finished {
-                args: json!({ "sql": sql, "response": response }),
+                args: json!({ "sql": sql, "connection": run.target.destination.profile, "response": response }),
             });
-        } else if generation(host.app(), &run.target.window) != Some(run.target.generation) {
+        } else if !generations(host.app(), &run.target.window).contains(&run.target.generation) {
             // Es de una base que esta ventana ya no muestra.
             return Err(connection_changed());
         }
@@ -476,6 +512,7 @@ impl Run<'_> {
             );
             let details = json!({
                 "sql": sql,
+                "connection": self.target.destination.profile,
                 "schema": self.target.default_schema,
                 "table": effect.table,
                 "rows": rows,
@@ -684,6 +721,7 @@ impl Run<'_> {
                 () = self.cancel.cancelled() => return Err(cancelled()),
             };
             let details = json!({
+                "connection": destination.profile,
                 "columns": names(columns),
                 "rows": sample,
                 "rowCount": row_count,
@@ -1004,6 +1042,7 @@ pub(crate) mod tests {
         let args = RunQuery {
             sql: sql.into(),
             params: BTreeMap::new(),
+            connection: None,
             include_rows,
             skip_preview: true,
         };
@@ -1022,13 +1061,13 @@ pub(crate) mod tests {
         answers: impl Fn(&str, usize) -> Option<Value>,
     ) {
         while let Some(event) = events.recv().await {
-            let (id, action, args, generation) = match event {
+            let (id, action, args, open) = match event {
                 AgentEvent::Request {
                     id,
                     action,
                     args,
-                    generation,
-                } => (id, action, args, generation),
+                    generations,
+                } => (id, action, args, generations),
                 AgentEvent::Finished { args } => {
                     asked.lock().unwrap().push(("finished", args));
                     continue;
@@ -1049,7 +1088,7 @@ pub(crate) mod tests {
             if let Some(answer) = answers(action, times) {
                 host.0
                     .agents
-                    .complete("main", session, id, generation, Outcome::Ok(answer));
+                    .complete("main", session, id, &open, Outcome::Ok(answer));
             }
         }
         std::future::pending::<()>().await;
@@ -1133,6 +1172,7 @@ pub(crate) mod tests {
         let cancel = CancellationToken::new();
         let args = |sql: &str| RunQuery {
             sql: sql.into(),
+            connection: None,
             params: BTreeMap::new(),
             include_rows: true,
             skip_preview: true,
@@ -1205,6 +1245,7 @@ pub(crate) mod tests {
         let cancel = CancellationToken::new();
         let args = RunQuery {
             sql: UPDATE.into(),
+            connection: None,
             params: BTreeMap::new(),
             include_rows: false,
             skip_preview: true,
@@ -1233,6 +1274,7 @@ pub(crate) mod tests {
         let cancel = CancellationToken::new();
         let args = RunQuery {
             sql: "SELECT 'lenta'".into(),
+            connection: None,
             params: BTreeMap::new(),
             include_rows: false,
             skip_preview: true,
@@ -1374,5 +1416,39 @@ pub(crate) mod tests {
             None,
         );
         assert!(!error.message.contains("interna"));
+    }
+
+    #[tokio::test]
+    async fn with_several_connections_each_call_names_its_own() {
+        let host = Arc::new(TestHost::default());
+        let first = connect(&host.0, 1);
+        let second = add(&host.0, 2, "p2");
+        let (access, _events) = session(&host, "main").await;
+        let cancel = CancellationToken::new();
+        let read = |connection: Option<&str>| RunQuery {
+            sql: "SELECT 1".into(),
+            connection: connection.map(str::to_string),
+            params: BTreeMap::new(),
+            include_rows: false,
+            skip_preview: false,
+        };
+        let session = access.session;
+        let unnamed = run_query(&*host, session, read(None), &cancel).await;
+        assert_eq!(unnamed.unwrap_err().code, "which_connection");
+        let closed = run_query(&*host, session, read(Some("p3")), &cancel).await;
+        assert_eq!(closed.unwrap_err().code, "not_connected");
+        assert!(written(&first).is_empty() && written(&second).is_empty());
+
+        run_query(&*host, session, read(Some("p2")), &cancel)
+            .await
+            .unwrap();
+        assert!(first.lock().unwrap().is_empty());
+        assert!(!second.lock().unwrap().is_empty());
+
+        // Con una sola abierta, pero mas en el espacio, tampoco se elige.
+        connect(&host.0, 3);
+        host.0.connections.lock().unwrap().set_shared("main", true);
+        let unnamed = run_query(&*host, session, read(None), &cancel).await;
+        assert_eq!(unnamed.unwrap_err().code, "which_connection");
     }
 }

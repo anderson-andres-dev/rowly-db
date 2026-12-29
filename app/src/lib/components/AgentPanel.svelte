@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { homeConnectionId as connectionId, homeProfile, spaceConnections } from "$lib/stores/connection";
-  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import { spaceConnections } from "$lib/stores/connection";
+  import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { onDestroy, onMount, tick } from "svelte";
   import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, ShieldOff, X } from "@lucide/svelte";
   import AgentChooser from "$lib/components/AgentChooser.svelte";
@@ -145,8 +145,17 @@
   let menuEl = $state<HTMLElement>();
   let menuTrigger: HTMLElement | null = null;
   let states = $state<Partial<Record<AgentKind, AgentState>>>({});
-  // Los que pueden recibir filas de esta conexion.
-  let receiving = $state<AgentKind[]>([]);
+  // Las conexiones del espacio que ya comparten filas con algun agente.
+  let receiving = $state<{ connection: number; name: string }[]>([]);
+
+  async function sharing() {
+    const open = $spaceConnections.flatMap((item) => {
+      const connection = item.explorer?.context.connection;
+      return connection === undefined ? [] : [{ connection, name: $connectionProfiles.find((profile) => profile.id === item.profileId)?.name ?? "" }];
+    });
+    const agents = await Promise.all(open.map((item) => agentRowAccess(item.connection)));
+    return open.filter((_, index) => agents[index].length > 0);
+  }
 
   async function openMenu(kind: "agents" | "options", event: MouseEvent) {
     if (menu?.kind === kind) return closeMenu(true);
@@ -154,7 +163,7 @@
     const box = menuTrigger.getBoundingClientRect();
     menu = { kind, left: box.left, top: box.bottom + 4 };
     if (kind === "agents") agentStatus().then((list) => list.forEach((item) => (states[item.agent] = item.state)), (error) => onerror(backendText(error)));
-    else agentRowAccess($connectionId).then((agents) => (receiving = agents), (error) => onerror(backendText(error)));
+    else receiving = await sharing().catch((error) => (onerror(backendText(error)), []));
     await tick();
     if (!menuEl || !menu) return;
     const size = menuEl.getBoundingClientRect();
@@ -196,10 +205,10 @@
     void tick().then(focus);
   }
 
-  async function revoke() {
+  async function revoke(connection: number) {
     closeMenu(true);
     try {
-      await revokeAgentRows($connectionId);
+      await revokeAgentRows(connection);
     } catch (error) {
       onerror(backendText(error));
     }
@@ -224,13 +233,6 @@
       </button>
     {:else}
       <h2>{$t("agent.choose")}</h2>
-    {/if}
-    {#if $spaceConnections.length > 1 && $homeProfile}
-      <!-- Trabaja con una sola: se dice cual. -->
-      <span class="bound" use:tooltip={$t("connections.target.agent", { name: $homeProfile.name })}>
-        <DriverLogo driver={$homeProfile.driver} size={11} />
-        <span>{$homeProfile.name}</span>
-      </span>
     {/if}
     <div class="actions">
       {#if current?.usage}<AgentUsage agent={current.agent} usage={current.usage} />{/if}
@@ -307,11 +309,12 @@
           </button>
         {/each}
       </div>
-      {#if receiving.length > 0}
-        <button type="button" role="menuitem" class="ui-menu-item" onclick={revoke}>
-          <ShieldOff size={14} aria-hidden="true" /><span>{$t("agent.revoke")}</span>
+      {#each receiving as item (item.connection)}
+        <button type="button" role="menuitem" class="ui-menu-item" onclick={() => revoke(item.connection)}>
+          <ShieldOff size={14} aria-hidden="true" /><span class="ui-menu-label">{$t("agent.revoke")}</span>
+          {#if $spaceConnections.length > 1}<span class="ui-menu-hint">{item.name}</span>{/if}
         </button>
-      {/if}
+      {/each}
       {#if current}
         {@const session = current}
         <button type="button" role="menuitem" class="ui-menu-item" onclick={() => { closeMenu(false); end(session); }}>
@@ -339,21 +342,6 @@
 {/if}
 
 <style>
-  .bound {
-    display: inline-flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-  .bound span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .agent-panel {
     display: flex;
     height: 100%;

@@ -657,7 +657,7 @@
           onadd={addToSpace}
           onnew={() => void runCommand("new-connection", null)}
         />
-        <SavedReports profileId={homeId} {spaceId} />
+        <SavedReports connections={$spaceConnections.length > 0 ? $spaceConnections.map((item) => item.profileId) : [homeId]} {spaceId} />
         </div>
         {#if sqlFolder}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

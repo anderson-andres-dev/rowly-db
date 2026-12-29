@@ -135,14 +135,16 @@ export function surfaceActions(workspace: AgentWorkspace) {
     create_report: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
         if (!workspace.explorer()) throw new AgentActionError("no_connection", "This window has no database connection.", true);
-        const report = readDefinition("report", definition, surfaces.lexical());
-        const created = await surfaces.create(report, { signal, prepare: needsCharts(report) ? workspace.loadCharts : undefined });
+        const connection = workspace.connection?.() ?? null;
+        const report = readDefinition("report", definition, surfaces.lexical(connection));
+        const created = await surfaces.create(report, { connection, signal, prepare: needsCharts(report) ? workspace.loadCharts : undefined });
         return { status: "created", ...summary(created) };
       }),
     create_explanation: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
-        const explanation = readDefinition("explanation", definition, surfaces.lexical());
-        const created = await surfaces.create(explanation, { signal, sources: sourcesOf(explanation) });
+        const connection = workspace.connection?.() ?? null;
+        const explanation = readDefinition("explanation", definition, surfaces.lexical(connection));
+        const created = await surfaces.create(explanation, { connection, signal, sources: sourcesOf(explanation) });
         return { status: "created", ...summary(created) };
       }),
     get_report({ surfaceId }: { surfaceId: string }) {

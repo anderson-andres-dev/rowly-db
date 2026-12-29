@@ -88,6 +88,8 @@ export function followSpace(id: string, home: string): () => void {
   let unsubscribe: (() => void) | null = null;
   // Dos cambios seguidos se escriben en orden.
   let writing = Promise.resolve();
+  // El agente nombra la conexion de cada operacion si hay mas de una.
+  let shared: boolean | undefined;
 
   async function start() {
     const saved = (await invoke<Space[]>("list_spaces")).find((space) => space.id === id);
@@ -105,6 +107,10 @@ export function followSpace(id: string, home: string): () => void {
     };
     unsubscribe = spaceConnections.subscribe((items) => {
       const connections = items.map((item) => item.profileId);
+      if (shared !== connections.length > 1) {
+        shared = connections.length > 1;
+        void invoke<void>("set_window_shared", { shared }).catch(report);
+      }
       // Sin la propia de la ventana, se esta cerrando: no es un cambio.
       if (!connections.includes(home) || connections.join() === space.connections.join()) return;
       const next = { ...space, connections };

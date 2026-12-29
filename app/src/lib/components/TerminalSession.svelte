@@ -6,8 +6,7 @@
   import { onePerFrame } from "$lib/onePerFrame";
   import { editorPalette } from "$lib/theming/theme";
   import { sqlFolders } from "$lib/stores/sqlFolders";
-  import { connection as openedConnection, connectionIdOf, connectToProfile, databaseClientTarget, targetProfileId } from "$lib/stores/connection";
-  import { connectionProfiles } from "$lib/stores/connectionProfiles";
+  import { connection as openedConnection, databaseClientTarget, openForUse, targetProfileId } from "$lib/stores/connection";
   import { t } from "$lib/i18n";
   import type { EditorPalette } from "$lib/theming/palettes";
   import { backendText } from "$lib/backend";
@@ -200,17 +199,7 @@
   }
 
   // La conexion de la consola activa puede no estar abierta todavia.
-  async function clientTarget(id: string) {
-    const profile = get(connectionProfiles).find((item) => item.id === id);
-    if (profile && connectionIdOf(id) === null) {
-      const result = await connectToProfile(profile);
-      if (!result.ok) {
-        const key = result.reason === "no-password" ? "connections.target.noPassword" : "connections.target.failed";
-        throw new Error(get(t)(key, { name: profile.name }));
-      }
-    }
-    return databaseClientTarget(id);
-  }
+  const clientTarget = (id: string) => openForUse(id).then(() => databaseClientTarget(id));
 
   onMount(async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([

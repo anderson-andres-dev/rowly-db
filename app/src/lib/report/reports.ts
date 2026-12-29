@@ -2,7 +2,8 @@
 import { get } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
 import { cancelQuery } from "$lib/queryExecution";
-import { homeEngine, homeExplorer, homeProfile } from "$lib/stores/connection";
+import { engineOf, homeExplorer, homeProfile, openConnection } from "$lib/stores/connection";
+import { windowSpace } from "$lib/stores/spaces";
 import { closeQueryConsole, openSurfaceConsole, queryConsoles, renameQueryConsole } from "$lib/stores/queryConsoles";
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { QueryColumn } from "$lib/types";
@@ -39,17 +40,22 @@ export const typing = () => !!document.activeElement?.closest(".cm-editor");
 
 let returnTo: string | undefined;
 
+// La conexion que lee un reporte: la nombrada o la principal de la ventana.
+function explorerOf(connection: string | null) {
+  return connection === null ? get(homeExplorer) : (openConnection(connection)?.explorer ?? null);
+}
+
 export const surfaces = createSurfaces({
-  connect() {
-    const source = get(homeExplorer)?.context.generation ?? null;
+  connect(connection) {
+    const source = explorerOf(connection)?.context.generation ?? null;
     return { source, read: readFrom(source) };
   },
-  lexical: () => get(homeEngine)?.lexical ?? STANDARD_LEXICAL,
+  lexical: (connection) => engineOf(explorerOf(connection ?? null))?.lexical ?? STANDARD_LEXICAL,
 }, {
-  open(definition) {
-    const profileId = get(homeProfile)!.id;
-    returnTo = get(queryConsoles).activeByProfile[profileId];
-    return openSurfaceConsole(profileId, definition.title, definition.kind, !typing());
+  open(definition, connection) {
+    const spaceId = get(windowSpace)!;
+    returnTo = get(queryConsoles).activeByProfile[spaceId];
+    return openSurfaceConsole(spaceId, definition.title, definition.kind, !typing(), connection ?? get(homeProfile)!.id);
   },
   close(id) {
     const item = get(queryConsoles).consoles.find((other) => other.id === id);

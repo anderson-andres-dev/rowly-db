@@ -27,3 +27,17 @@ pub async fn save_space(app: tauri::AppHandle, space: Space) -> Result<(), Messa
 pub async fn remove_space(app: tauri::AppHandle, id: String) -> Result<(), Message> {
     spaces::remove(&spaces_dir(&app)?, &id).await
 }
+
+/// Lo dice la ventana: su espacio reune mas de una conexion.
+#[tauri::command]
+pub fn set_window_shared(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::state::AppState>,
+    shared: bool,
+) {
+    state
+        .connections
+        .lock()
+        .expect("connections mutex poisoned")
+        .set_shared(window.label(), shared);
+}

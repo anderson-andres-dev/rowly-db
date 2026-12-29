@@ -893,9 +893,11 @@ export function openSurfaceConsole(
   title: string,
   surface: NonNullable<QueryConsole["surface"]>,
   activate: boolean,
+  // La conexion que lee; sin ella, la de la consola activa.
+  target?: string,
 ): string {
   const state = get(queryConsoles);
-  const item: QueryConsole = { id: createId(), profileId, title, sql: "", filePath: null, savedSql: "", table: null, surface };
+  const item: QueryConsole = { id: createId(), profileId, ...withTarget(profileId, target ?? activeTarget(state, profileId)), title, sql: "", filePath: null, savedSql: "", table: null, surface };
   queryConsoles.set({
     ...state,
     consoles: [...state.consoles, item],

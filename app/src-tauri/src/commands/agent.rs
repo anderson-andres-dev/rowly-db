@@ -130,20 +130,20 @@ async fn launch(
     Ok(id)
 }
 
-/// La unica respuesta de la ventana a una accion. `generation`: la de la
-/// conexion con la que se atendio. `false`: ya nadie la esperaba.
+/// La unica respuesta de la ventana a una accion. `false`: ya nadie la
+/// esperaba.
 #[tauri::command]
 pub fn complete_agent_request(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
     session: u64,
     request: u64,
-    generation: Option<u64>,
     outcome: Outcome,
 ) -> bool {
+    let open = agent_bridge::generations(&state, window.label());
     state
         .agents
-        .complete(window.label(), session, request, generation, outcome)
+        .complete(window.label(), session, request, &open, outcome)
 }
 
 /// Los agentes que reciben filas de `connection`.

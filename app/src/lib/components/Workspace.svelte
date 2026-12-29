@@ -49,6 +49,7 @@
   import type { AgentConnection, AgentKind, AgentState } from "$lib/agent/bridge";
   import { createAgentPrompts } from "$lib/agent/prompts";
   import { taskFor, type SessionTask } from "$lib/agent/tasks";
+  import { connectionFor } from "$lib/agent/target";
   import { createAgentWorkspace } from "$lib/agent/workspace";
   import Loader from "$lib/components/Loader.svelte";
   import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
@@ -579,7 +580,7 @@
   }
 
   function saveReport(id: string) {
-    void saveSurface(id, homeId).catch(notifyError);
+    void saveSurface(id, agentTarget(id) ?? homeId).catch(notifyError);
   }
 
   function finishRename(save: boolean) {
@@ -778,23 +779,28 @@
   // Las filas con las que se trabaja con el (lib/data/liveData.ts).
   // Solo ve lo de la conexion de la ventana: sus consolas y los resultados que
   // ella dio.
-  function agentSees(key: string): boolean {
+  const agentTarget = (key: string): string | null => {
     const item = get(queryConsoles).consoles.find((candidate) => candidate.id === consoleOfKey(key));
-    if (!item || item.profileId !== spaceId || targetOf(item) !== homeId) return false;
+    return item && item.profileId === spaceId ? targetOf(item) : null;
+  };
+  // Un resultado que dio otra conexion que la de su consola no se toca.
+  function agentSees(key: string): boolean {
+    const target = agentTarget(key);
+    if (target === null) return false;
     const from = executionForConsole(get(queryConsoles), key).connection;
-    return from === null || from === get(homeConnectionId);
+    return from === null || from === connectionIdOf(target);
   }
-  const agentGrid = () => {
+  const agentGrid = (connection?: string | null) => {
     const key = gridInSight();
-    return key !== null && agentSees(key) ? key : null;
+    return key !== null && agentSees(key) && (!connection || agentTarget(key) === connection) ? key : null;
   };
   const liveData = createLiveData({
     flow: () => executions,
-    engine: () => $homeEngine,
-    connection: () => $homeConnectionId,
-    read: (sql, limit, signal) => readFrom($homeExplorer?.context.generation ?? null, limit)(sql, {}, signal),
+    engine: (key) => engineOf(openFor(agentTarget(key))?.explorer ?? null),
+    connection: (key) => connectionIdOf(agentTarget(key) ?? homeId),
+    read: (sql, limit, signal, key) => readFrom(openFor(agentTarget(key))?.explorer?.context.generation ?? null, limit)(sql, {}, signal),
     activeTab: agentGrid,
-    openTab: (title) => openSurfaceConsole(spaceId, title, "data", !typing()),
+    openTab: (title, connection) => openSurfaceConsole(spaceId, title, "data", !typing(), connection ?? homeId),
     focusTab: (key) => {
       const consoleId = consoleOfKey(key);
       if (!typing()) activateQueryConsole(spaceId, consoleId);
@@ -886,44 +892,58 @@
     const agent = liveData.proposed(key);
     return agent && { agent, shared: liveData.shared(key) };
   }
+  // La ventana vista desde una accion del agente, contra la conexion `target`.
+  const agentResultTab = new Map<string, string>();
+  function agentViewFor(target: string) {
+    return createAgentWorkspace({
+      profileId: () => spaceId,
+      homeId: () => target,
+      resultTab: agentResultTab,
+      editor: (id) => editors[id],
+      showTerminal: () => agentPanelOpen.set(true),
+      results: () => executions,
+      pendingChanges: (key) => pendingEditsCount(key),
+      prompts: agentPrompts,
+      visible: agentSees,
+      data: {
+        ...liveData,
+        selectedRows: (key) => (agentSees(key) ? (gridPane(key)?.selectedRows() ?? []) : []),
+        pending: (key) => pendingEditsCount(key),
+        inSight: agentGrid,
+        nameOf: (key) => labelForKey(key) ?? $t("workspace.result"),
+        control: controlGrid,
+      },
+      view: {
+        terminalOpen: () => terminalActive,
+        historyOpen: () => historyOpen,
+        hideTerminal: () => closeTerminal(),
+        newTerminal: () => openSession({ kind: "shell" }),
+        focusEditor: () => {
+          sqlEditor?.focus();
+          return !!sqlEditor;
+        },
+        // Sin llevar el teclado al grupo nuevo: quien pide escribe en la terminal.
+        splitEditor: (side) => pickTile(null, side, false, false),
+        exportResults,
+        resultTab: showResultTab,
+      },
+    });
+  }
   const agentConnection: AgentConnection = {
     ontyping: () => liveData.typing(),
     onreading: liveData.reading,
     handle: createAgentActions(
-      createAgentWorkspace({
-        profileId: () => spaceId,
-        homeId: () => homeId,
-        editor: (id) => editors[id],
-        showTerminal: () => agentPanelOpen.set(true),
-        results: () => executions,
-        pendingChanges: (key) => pendingEditsCount(key),
-        prompts: agentPrompts,
-        visible: agentSees,
-        data: {
-          ...liveData,
-          selectedRows: (key) => (agentSees(key) ? (gridPane(key)?.selectedRows() ?? []) : []),
-          pending: (key) => pendingEditsCount(key),
-          inSight: agentGrid,
-          nameOf: (key) => labelForKey(key) ?? $t("workspace.result"),
-          control: controlGrid,
-        },
-        view: {
-          terminalOpen: () => terminalActive,
-          historyOpen: () => historyOpen,
-          hideTerminal: () => closeTerminal(),
-          newTerminal: () => openSession({ kind: "shell" }),
-          focusEditor: () => {
-            sqlEditor?.focus();
-            return !!sqlEditor;
-          },
-          // Sin llevar el teclado al grupo nuevo: quien pide escribe en la terminal.
-          splitEditor: (side) => pickTile(null, side, false, false),
-          exportResults,
-          resultTab: showResultTab,
-        },
-      }),
+      agentViewFor(homeId),
+      (action, args) =>
+        agentViewFor(
+          connectionFor(action, args, {
+            home: homeId,
+            connections: get(spaceConnections).map((item) => ({ id: item.profileId, open: item.explorer !== null })),
+            targetOfTab: agentTarget,
+          }),
+        ),
     ),
-    generation: () => $homeExplorer?.context.generation ?? null,
+    generations: () => get(spaceConnections).flatMap((item) => (item.explorer ? [item.explorer.context.generation] : [])),
   };
 
   // Señalar una pieza o pedir otra explicacion: queda escrito en la
@@ -2157,7 +2177,7 @@
                     {:else}
                       <WorkIcon kind="console" />
                     {/if}
-                    {#if many && !item.surface}
+                    {#if many}
                       {@const own = profileFor(targetOf(item))}
                       {#if own}
                         <span class="tab-engine" style:--identity={own.color} use:tooltip={own.name}>
@@ -2212,7 +2232,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={$homeProfile?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={$homeEngine} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={profileFor(targetOf(item))?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={engineOf(openFor(targetOf(item))?.explorer ?? null)} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
             {/key}
           {/if}
         {:else if !item.textPending}
@@ -2529,9 +2549,9 @@
   {@const prompt = $agentPrompt}
   {#key prompt}
     {#if prompt.kind === "write"}
-      <AgentWriteDialog {prompt} profile={$homeProfile} />
+      <AgentWriteDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
     {:else}
-      <AgentRowsDialog {prompt} profile={$homeProfile} />
+      <AgentRowsDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
     {/if}
   {/key}
 {/if}

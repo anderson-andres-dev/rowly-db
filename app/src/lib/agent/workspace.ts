@@ -12,7 +12,8 @@ import { shellControls } from "$lib/shellControls";
 import { openSettings } from "$lib/stores/settingsPanel";
 import { checkForUpdates } from "$lib/stores/updates";
 import { backendText } from "$lib/backend";
-import { homeExplorer, homeProfile } from "$lib/stores/connection";
+import { openConnection, spaceConnections } from "$lib/stores/connection";
+import { connectionProfiles } from "$lib/stores/connectionProfiles";
 import { notifyError } from "$lib/stores/notifications";
 import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
 import {
@@ -54,18 +55,18 @@ export function createAgentWorkspace(options: {
   // La pestaña o el resultado son de la conexion de la ventana.
   visible?: (key: string) => boolean;
   view?: ViewPort;
+  // Dura mas que la vista de una accion.
+  resultTab?: Map<string, string>;
 }): AgentWorkspace {
   const { profileId, homeId } = options;
-  // Solo las de la conexion de la ventana: las que apuntan a otra no existen
-  // para el agente.
-  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId() && targetOf(item) === homeId());
+  const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId());
   const activeTab = () => get(queryConsoles).activeByProfile[profileId()] ?? null;
-  // La pestaña de resultado que el agente viene usando.
-  let resultTab: string | null = null;
+  // La pestaña de resultado que el agente viene usando en cada conexion.
+  const last = options.resultTab ?? new Map<string, string>();
 
-  // La consola a la vista o, si hay una tabla, la ultima que se abrio.
+  // La consola de esta conexion a la vista o, si no lo es, la ultima abierta.
   function resultConsole(): string {
-    const consoles = tabs().filter(isSqlConsole);
+    const consoles = tabs().filter((item) => isSqlConsole(item) && targetOf(item) === homeId());
     const active = activeTab();
     return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId(), homeId());
   }
@@ -73,7 +74,7 @@ export function createAgentWorkspace(options: {
   // Una sola que se va reemplazando, sin tocar las del usuario. Otra si fijo
   // la anterior, la cerro, la edita o la esta recorriendo.
   function resultTabOf(consoleId: string): string {
-    const key = resultTab;
+    const key = last.get(homeId()) ?? null;
     const reusable =
       key !== null &&
       consoleOfKey(key) === consoleId &&
@@ -81,8 +82,9 @@ export function createAgentWorkspace(options: {
       options.pendingChanges(key) === 0 &&
       // Paginando u ordenando: lo que llegue es de la consulta anterior.
       !executionForConsole(get(queryConsoles), key).isExecuting;
-    resultTab = reusable ? key : resultKey(consoleId, addResultTab(consoleId, false));
-    return resultTab;
+    const next = reusable ? key : resultKey(consoleId, addResultTab(consoleId, false));
+    last.set(homeId(), next);
+    return next;
   }
 
   // Una consola que no esta a la vista no tiene editor, y escribir en el
@@ -107,7 +109,8 @@ export function createAgentWorkspace(options: {
       };
     },
     async savedReports() {
-      await refreshSaved(homeId());
+      const open = get(spaceConnections).map((item) => item.profileId);
+      await refreshSaved(open.length > 0 ? open : homeId());
       return get(savedReports).items;
     },
     // Se abre con su loader; leerlo puede tardar mas que la respuesta.
@@ -130,8 +133,15 @@ export function createAgentWorkspace(options: {
 
   return {
     app,
-    explorer: () => get(homeExplorer),
-    profile: () => get(homeProfile),
+    connection: homeId,
+    connections: () =>
+      get(spaceConnections).flatMap((item) => {
+        const profile = get(connectionProfiles).find((candidate) => candidate.id === item.profileId);
+        return profile ? [{ id: profile.id, name: profile.name, environment: profile.environment ?? null, open: item.explorer !== null }] : [];
+      }),
+    targetOf,
+    explorer: () => openConnection(homeId())?.explorer ?? null,
+    profile: () => get(connectionProfiles).find((candidate) => candidate.id === homeId()) ?? null,
     tabs,
     activeTab,
     title: (tab) => consoleDisplayTitle(tab.title),

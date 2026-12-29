@@ -13,7 +13,8 @@ Rama `feat/area-de-trabajo`, sin pull request. El destino es `develop`.
 | Fase 1, destino explícito | Implementada |
 | Fase 2, varias conexiones y sesión por consola | Implementada, pendiente de aceptación |
 | Fase 3, pantalla inicial, espacios, carpeta y migración | Implementada, pendiente de aceptación |
-| Fase 4 | Pendiente |
+| Fase 4a, destino y permisos del agente | Implementada, pendiente de aceptación |
+| Fase 4b, archivos del agente | Pendiente |
 
 ## Fase 1
 
@@ -29,7 +30,7 @@ Comprobado en la aplicación con PostgreSQL y dos bases con la misma tabla: tras
 
 - Una ventana tiene una conexión propia y las añadidas (`state::WindowConnections`). Las añadidas se guardan en el espacio y reaparecen sin conectar.
 - Cada consola tiene su sesión SQL, que se abre al ejecutar y se suelta al cerrarla o cambiarla de conexión.
-- La conexión propia de la ventana no se puede quitar del espacio. El agente trabaja solo con ella.
+- La conexión propia de la ventana no se puede quitar del espacio.
 - Las notas de la versión deben decir que las consolas ya no comparten sesión: variables, tablas temporales y transacciones son de cada una.
 
 Comprobado en la aplicación con PostgreSQL y MariaDB con la misma tabla: consultas, edición en la cuadrícula, borrado, pestañas de tabla, transacción abierta, desconectar y quitar. `each_console_has_its_own_session` cubre las sesiones en los tres motores.
@@ -48,10 +49,19 @@ Comprobado en la aplicación con PostgreSQL y MariaDB con la misma tabla: consul
 
 Comprobado en la aplicación con PostgreSQL y MariaDB desechables: crear y quitar espacios, abrir carpeta, cambiar de espacio sin duplicar la ventana, escribir en dos ventanas, menú, y el inicio a 900 px en alemán y tema claro. Sin probar: el corte durante el guardado y volver a la versión publicada.
 
+## Fase 4a
+
+- Cada operación del agente nombra su conexión si la ventana tiene más de una (`set_window_shared`); sin ella recibe `which_connection`. Sobre una pestaña manda la de la pestaña (`lib/agent/target.ts`).
+- Las confirmaciones, el permiso de filas, las grillas, los reportes y los reportes guardados siguen esa conexión. El permiso se quita por conexión.
+- El agente no conecta por su cuenta. Abrir un reporte guardado sí conecta la suya, porque lo pide el usuario.
+
+Comprobado en la aplicación con PostgreSQL y MariaDB desechables y un CLI simulado que habla MCP: llamada sin conexión, lectura, permiso por conexión, escritura rechazada y aprobada solo en MariaDB, grillas, reporte guardado y reabierto. Sin probar: un CLI real y `create_console`.
+
 ## Pendiente
 
 - Pruebas de extremo a extremo: no se han ejecutado en esta rama.
-- Fase 2 en la aplicación, sin probar: el agente con un CLI real. Sus filtros por conexión tienen pruebas unitarias.
+- Fase 4b: leer y proponer archivos de la carpeta del espacio, con permiso aparte.
+- Sin probar en la aplicación: el agente con un CLI real.
 - Desde el menú no se han probado los diálogos de archivo y carpeta, Guardar, el agente, Dividir editor ni el enlace para informar de un problema.
 - Permiso de uso de los logos de los agentes.
 

@@ -80,6 +80,7 @@ pub fn run() {
             commands::console::console_in_transaction,
             commands::spaces::list_spaces,
             commands::spaces::remove_space,
+            commands::spaces::set_window_shared,
             commands::spaces::save_space,
             commands::query::execute_query,
             commands::query::cancel_query,

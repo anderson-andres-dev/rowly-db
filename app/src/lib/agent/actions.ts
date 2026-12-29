@@ -20,7 +20,13 @@ export interface AgentWorkspace {
   // null sin conexion.
   explorer(): DatabaseExplorer | null;
   profile(): ConnectionProfile | null;
-  // Las pestañas de esta conexion: consolas, archivos y tablas.
+  // El perfil contra el que actua.
+  connection?(): string;
+  // Las conexiones del espacio.
+  connections?(): { id: string; name: string; environment: string | null; open: boolean }[];
+  // La conexion de una pestaña.
+  targetOf?(tab: QueryConsole): string;
+  // Las pestañas del espacio: consolas, archivos y tablas.
   tabs(): QueryConsole[];
   activeTab(): string | null;
   title(tab: QueryConsole): string;
@@ -93,7 +99,24 @@ export function resolveTable(explorer: DatabaseExplorer, table: string, schema?:
 
 type Action = (args: never, signal: AbortSignal, agent: AgentKind) => unknown;
 
-export function createAgentActions(workspace: AgentWorkspace): AgentActionHandler {
+// `route` da la vista de la ventana contra la conexion de cada accion.
+export function createAgentActions(
+  workspace: AgentWorkspace,
+  route?: (action: string, args: unknown) => AgentWorkspace,
+): AgentActionHandler {
+  return (name, args, signal, agent) => {
+    try {
+      const actions = actionsFor(route?.(name, args) ?? workspace);
+      const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
+      if (!action) throw new AgentActionError("unknown_action", "This version of Rowly DB has no such action.");
+      return Promise.resolve(action(args as never, signal, agent));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+}
+
+function actionsFor(workspace: AgentWorkspace): Record<string, Action> {
   function connected(): DatabaseExplorer {
     const explorer = workspace.explorer();
     if (!explorer) throw new AgentActionError("no_connection", "This window has no database connection.", true);
@@ -153,9 +176,5 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
     },
   };
 
-  return async (name, args, signal, agent) => {
-    const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
-    if (!action) throw new AgentActionError("unknown_action", "This version of Rowly DB has no such action.");
-    return action(args as never, signal, agent);
-  };
+  return actions;
 }

@@ -282,23 +282,26 @@ mod tests {
     /// El agente es del perfil con que se abrio la ventana: cerrarlo no lo
     /// pasa a otra conexion.
     #[test]
-    fn the_agent_never_moves_to_another_connection() {
+    fn the_agent_names_its_connection_when_there_are_several() {
         use crate::services::agent_query::tests::{add, connect};
         let state = AppState::default();
         connect(&state, 1);
         add(&state, 2, "p2");
         let mut connections = state.connections.lock().unwrap();
-        let agent = |connections: &Connections| {
+        let target = |connections: &Connections, profile: Option<&str>| {
             connections
-                .agent("main")
+                .target("main", profile)
                 .map(|active| active.context.connection)
         };
-        assert_eq!(agent(&connections), Some(1));
-        connections.close("main", 1);
-        assert_eq!(agent(&connections), None);
+        assert_eq!(target(&connections, None), Err(NoTarget::Unnamed));
+        assert_eq!(target(&connections, Some("p2")), Ok(2));
+        connections.close("main", 2);
+        assert_eq!(target(&connections, Some("p2")), Err(NoTarget::Closed));
+        assert_eq!(target(&connections, None), Ok(1));
+        connections.set_shared("main", true);
+        assert_eq!(target(&connections, None), Err(NoTarget::Unnamed));
     }
 
-    /// Un `SET` de una consola no cambia como se lee lo de otra.
     #[test]
     fn a_new_mode_belongs_to_one_console_and_a_new_connection_is_a_reset() {
         let state = AppState::default();
@@ -501,11 +504,20 @@ pub(crate) struct ConsoleSession {
 
 #[derive(Default)]
 struct WindowConnections {
-    /// El perfil con el que se abrio la ventana: el del agente. No pasa a otro
-    /// mientras queden conexiones, para que no actue en otra base sin que se
-    /// note.
-    home: Option<String>,
     open: Vec<ActiveConnection>,
+    /// Su espacio reune mas de una conexion, abiertas o no: el agente tiene
+    /// que nombrar la de cada operacion.
+    shared: bool,
+}
+
+/// Por que no hay una conexion para lo que pide el agente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoTarget {
+    NotConnected,
+    /// No nombro ninguna y hay mas de una.
+    Unnamed,
+    /// La que nombro no esta abierta en la ventana.
+    Closed,
 }
 
 /// The connections open in each window, keyed by the window label. Each one
@@ -523,9 +535,6 @@ impl Connections {
             self.0.remove(window);
         }
         let entry = self.0.entry(window.to_string()).or_default();
-        if entry.open.is_empty() {
-            entry.home.clone_from(&connection.profile);
-        }
         match entry
             .open
             .iter_mut()
@@ -571,13 +580,41 @@ impl Connections {
             .find(|active| Arc::ptr_eq(&active.connector, connector))
     }
 
-    /// La del agente y los reportes: la del perfil de la ventana.
-    pub(crate) fn agent(&self, window: &str) -> Option<&ActiveConnection> {
-        let entry = self.0.get(window)?;
-        entry
-            .open
-            .iter()
-            .find(|active| active.profile == entry.home)
+    pub(crate) fn set_shared(&mut self, window: &str, shared: bool) {
+        self.0.entry(window.to_string()).or_default().shared = shared;
+    }
+
+    /// La que el agente nombra. Sin nombre, solo si no hay otra posible.
+    pub(crate) fn target(
+        &self,
+        window: &str,
+        profile: Option<&str>,
+    ) -> Result<&ActiveConnection, NoTarget> {
+        let entry = self
+            .0
+            .get(window)
+            .filter(|entry| !entry.open.is_empty())
+            .ok_or(NoTarget::NotConnected)?;
+        match profile {
+            Some(profile) => entry
+                .open
+                .iter()
+                .find(|active| active.profile.as_deref() == Some(profile))
+                .ok_or(NoTarget::Closed),
+            None if entry.shared || entry.open.len() > 1 => Err(NoTarget::Unnamed),
+            None => Ok(&entry.open[0]),
+        }
+    }
+
+    /// Las generaciones abiertas en la ventana.
+    pub(crate) fn generations(&self, window: &str) -> Vec<u64> {
+        self.0.get(window).map_or_else(Vec::new, |entry| {
+            entry
+                .open
+                .iter()
+                .map(|active| active.context.generation)
+                .collect()
+        })
     }
 }
 

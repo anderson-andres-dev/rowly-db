@@ -42,9 +42,10 @@ export interface Reader {
 }
 
 export interface SurfaceData {
-  connect(): Reader;
-  // Como se escribe SQL en el motor de la ventana.
-  lexical(): SqlLexical;
+  // La del perfil pedido; sin el, la principal de la ventana.
+  connect(connection: string | null): Reader;
+  // Como se escribe SQL en el motor de esa conexion.
+  lexical(connection?: string | null): SqlLexical;
 }
 
 export type ReadDataset = (sql: string, params: Record<string, BoundValue>, signal: AbortSignal) => Promise<Dataset | DatasetFailure>;
@@ -59,6 +60,8 @@ interface Content {
   // El SQL que explica cada pieza, tal como estaba.
   sources: Record<string, { tabId: string; sql: string; title: string }>;
   lexical: SqlLexical;
+  // El perfil de la conexion que lee; null, la principal de la ventana.
+  connection: string | null;
   // De que conexion salieron los datos.
   source: number | null;
 }
@@ -235,7 +238,7 @@ export function isEmpty(content: Pick<Content, "definition" | "data" | "lexical"
 }
 
 export interface SurfaceTabs {
-  open(definition: SurfaceDefinition): string;
+  open(definition: SurfaceDefinition, connection: string | null): string;
   close(id: string): void;
   rename(id: string, title: string): void;
 }
@@ -282,7 +285,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     fresh: boolean,
   ): Promise<Content> {
     if (target.definition.kind !== "report") return { ...target, data: {}, previous: {}, source: null };
-    const { source, read } = from.connect();
+    const { source, read } = from.connect(target.connection);
     // Lo leido en otra conexion no vale para esta.
     if (known && source !== null && known.source !== source) known = null;
     const definition = target.definition;
@@ -374,7 +377,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
   }
 
-  const contentOf = ({ definition, values, compare, data, previous, sources, lexical, source, at }: Surface): Seen => ({ definition, values, compare, data, previous, sources, lexical, source, at });
+  const contentOf = ({ definition, values, compare, data, previous, sources, lexical, connection, source, at }: Surface): Seen => ({ definition, values, compare, data, previous, sources, lexical, connection, source, at });
 
   // Lo nuevo pasa a verse; lo anterior queda para deshacer.
   function apply(id: string, content: Content, extra: Partial<Surface> = {}) {
@@ -425,7 +428,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       return;
     }
     const busy = { what: "values" as const, drawing: false, nodes: affected(surface, values, compare), values, compare };
-    const started = run(id, { definition: surface.definition, values, compare, sources: surface.sources, lexical: surface.lexical }, { known: contentOf(surface) });
+    const started = run(id, { definition: surface.definition, values, compare, sources: surface.sources, lexical: surface.lexical, connection: surface.connection }, { known: contentOf(surface) });
     change(id, { busy, notice: null });
     try {
       apply(id, await started);
@@ -468,6 +471,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       signal?: AbortSignal;
       sources?: Surface["sources"];
       prepare?: () => Promise<unknown>;
+      // La conexion que lee.
+      connection?: string | null;
       // Una guardada se abre con lo que tenia elegido.
       stored?: Omit<Stored, "definition" | "sources"> & OnDisk;
     } = {},
@@ -477,13 +482,15 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       const { written: _written, ...own } = definition;
       definition = signed(own, initialValues(own), now());
     }
-    const id = tabs.open(definition);
+    const connection = options.connection ?? null;
+    const id = tabs.open(definition, connection);
     const target = {
       definition,
       values: stored?.values ?? initialValues(definition),
       compare: stored?.compare ?? ((definition.kind === "report" && definition.compare) || false),
       sources: options.sources ?? {},
-      lexical: from.lexical(),
+      lexical: from.lexical(connection),
+      connection,
     };
     const saved = stored ? { id: stored.id, version: stored.version, profile: stored.profile, key: contentKey(target) } : null;
     const busy = { what: "create" as const, drawing: false, nodes: [], values: target.values, compare: target.compare };
@@ -549,7 +556,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     clearTimeout(glows.get(id));
     clearTimeout(expiries.get(id));
     const prepare = options.prepare && (async () => options.prepare!(patched.definition));
-    const started = run(id, { definition: patched.definition, values, compare, sources, lexical: surface.lexical }, { known: contentOf(surface), signal: options.signal, prepare });
+    const started = run(id, { definition: patched.definition, values, compare, sources, lexical: surface.lexical, connection: surface.connection }, { known: contentOf(surface), signal: options.signal, prepare });
     change(id, { busy, touched: [], notice: null });
     try {
       const content = await started;
@@ -650,7 +657,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   return {
     subscribe: store.subscribe as Readable<Record<string, Surface>>["subscribe"],
     find,
-    lexical: () => from.lexical(),
+    lexical: (connection?: string | null) => from.lexical(connection),
     create,
     update,
     setValues,

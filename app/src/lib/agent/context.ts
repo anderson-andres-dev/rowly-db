@@ -29,9 +29,16 @@ export function workspaceContext(workspace: AgentWorkspace) {
     return { name: objects.schema, tables, ...(tables.length < objects.tables.length ? { totalTables: objects.tables.length } : {}) };
   });
   const sql = current && isSqlConsole(current) ? workspace.sql(current.id) : null;
+  const connections = workspace.connections?.() ?? [];
   return {
+    // Con varias, cada llamada nombra la suya; lo de `connection` y `schemas`
+    // es de una sola.
+    ...(connections.length > 1
+      ? { connections: connections.map((item) => ({ connectionId: item.id, name: item.name, environment: item.environment, connected: item.open })) }
+      : {}),
     connection: explorer &&
       profile && {
+        ...(connections.length > 1 ? { connectionId: profile.id } : {}),
         name: profile.name,
         environment: profile.environment ?? null,
         engine: explorer.context.engineId,
@@ -44,6 +51,7 @@ export function workspaceContext(workspace: AgentWorkspace) {
       tabId: tab.id,
       type: tab.surface ?? (tab.table ? "table" : "console"),
       title: workspace.title(tab),
+      ...(connections.length > 1 && workspace.targetOf ? { connectionId: workspace.targetOf(tab) } : {}),
       ...(tab.table ? { schema: tab.table.schema, table: tab.table.name } : {}),
       ...surfaceOf(workspace, tab.id),
       ...(hasOwnGrid(tab) ? rowsOf(workspace, tab.id) : resultsOf(workspace, tab.id)),
