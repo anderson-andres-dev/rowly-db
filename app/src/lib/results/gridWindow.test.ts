@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual, shownRowAt } from "./gridWindow";
+import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupCount, groupWindow, initialColumnWidth, insertedWindow, rowAtVisual, shownRowAt } from "./gridWindow";
 
 function prefix(rowCount: number, hidden: Set<number>): Int32Array {
   const out = new Int32Array(rowCount + 1);
@@ -131,4 +131,18 @@ it("la fila de un lugar en pantalla nunca es una oculta", () => {
   expect([0, 1, 11, 12, -1].map((visual) => shownRowAt(visual, 20, hidden))).toEqual([8, 9, 19, null, null]);
   expect(shownRowAt(0, 2, prefix(2, new Set([0, 1])))).toBeNull();
   expect(shownRowAt(3, 20, null)).toBe(3);
+});
+
+it("de miles de filas nuevas monta las que rodean la vista, y siempre alguna", () => {
+  const at = (top: number, count = 5000) => insertedWindow({ top, height: 280, rowHeight: 28, count });
+  expect(at(0, 100)).toEqual({ from: 0, to: 100 });
+  expect(at(-90_000)).toEqual({ from: 0, to: 8 });
+  for (const top of [0, 13, 28_000, 139_720]) {
+    const { from, to } = at(top);
+    expect(from % 8).toBe(0);
+    expect(from * 28).toBeLessThanOrEqual(top);
+    expect(to * 28).toBeGreaterThanOrEqual(Math.min(5000 * 28, top + 280));
+    expect(to - from).toBeLessThan(60);
+  }
+  expect(at(9e9)).toEqual({ from: 4992, to: 5000 });
 });

@@ -29,6 +29,20 @@ export function shownRowAt(visual: number, rowCount: number, hiddenBefore: Int32
   return rowAtVisual(visual + 1, rowCount, hiddenBefore) - 1;
 }
 
+// Las filas nuevas van debajo y son pocas, salvo al pegar miles: a partir de
+// aqui solo se montan las que estan cerca de la vista. `top`: lo desplazado
+// desde la primera nueva (negativo si aun no se llega). Por tramos, para que
+// un paso de scroll no toque el DOM y las bandas no cambien de fila.
+const ALL_INSERTED = 100;
+
+export function insertedWindow(options: { top: number; height: number; rowHeight: number; count: number }): { from: number; to: number } {
+  const { top, height, rowHeight, count } = options;
+  if (count <= ALL_INSERTED || rowHeight <= 0) return { from: 0, to: count };
+  const chunk = (px: number) => Math.floor(px / rowHeight / CHUNK_ROWS) * CHUNK_ROWS;
+  const from = Math.min(Math.max(0, chunk(top - height)), count - 1 - ((count - 1) % CHUNK_ROWS));
+  return { from, to: Math.min(count, Math.max(from, chunk(top + height * 2)) + CHUNK_ROWS) };
+}
+
 export interface ChunkWindow {
   // Tramos que tocan lo visible: se montan ya, antes de pintar.
   visible: { from: number; to: number };

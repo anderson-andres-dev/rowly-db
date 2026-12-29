@@ -17,7 +17,7 @@
   import { numberFormat, t } from "$lib/i18n";
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
-  import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, shownRowAt, type ChunkWindow } from "$lib/results/gridWindow";
+  import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupWindow, initialColumnWidth, insertedWindow, rowAtVisual, shownRowAt, type ChunkWindow } from "$lib/results/gridWindow";
   import { bodyWidths, widestTexts } from "$lib/results/widestTexts";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
@@ -1774,7 +1774,7 @@
   function cellElement(row: number, col: number): HTMLTableCellElement | null {
     if (row >= rows.length) {
       const tbody = insertedEl?.querySelector("tbody");
-      return tbody?.rows[row - rows.length]?.cells[col] ?? null;
+      return tbody?.rows[row - rows.length - insertedShown.from]?.cells[col] ?? null;
     }
     const table = mountedTiles.get(Math.floor(row / CHUNK_ROWS))?.get(Math.floor(col / GROUP_COLS));
     return table?.tBodies[0]?.rows[row % CHUNK_ROWS]?.cells[col % GROUP_COLS] ?? null;
@@ -1784,7 +1784,7 @@
   // de fila (eliminada, oculta) van en todos.
   function rowElements(row: number): HTMLTableRowElement[] {
     if (row >= rows.length) {
-      const tr = insertedEl?.querySelector("tbody")?.rows[row - rows.length];
+      const tr = insertedEl?.querySelector("tbody")?.rows[row - rows.length - insertedShown.from];
       return tr ? [tr] : [];
     }
     const tiles = mountedTiles.get(Math.floor(row / CHUNK_ROWS));
@@ -1977,6 +1977,24 @@
 
   // Filas nuevas: pocas, asi que van con markup de Svelte comun.
   let insertedEl = $state<HTMLDivElement>();
+  // Lo desplazado, tal como lo vio el ultimo syncChunks.
+  const bodyHeight = $derived(visualRow(rows.length) * rowHeight);
+  let insertedView = $state.raw({ top: 0, height: 0 });
+  const insertedAt = $derived(insertedWindow({ top: insertedView.top - bodyHeight, height: insertedView.height, rowHeight, count: edits.inserted.length }));
+  // El mismo objeto mientras no cambie el tramo: mover la vista no repinta.
+  let insertedShown = $state.raw({ from: 0, to: 0 });
+  $effect.pre(() => {
+    const next = insertedAt;
+    const shown = untrack(() => insertedShown);
+    if (next.from === shown.from && next.to === shown.to) return;
+    // La fila con el foco se va: queda en el grid, que sigue desde ella.
+    if (insertedEl?.contains(document.activeElement)) {
+      const at = cellFromTarget(document.activeElement);
+      const row = at ? at.row - rows.length : -1;
+      if (row < next.from || row >= next.to) gridEl?.focus({ preventScroll: true });
+    }
+    insertedShown = next;
+  });
 
   function insertedLabel(value: CellValue, col: number): string {
     // Columna calculada por la consulta (no sale de la tabla): nada que
@@ -2034,7 +2052,6 @@
   let viewportWidth = 0;
   let fillFrame: number | null = null;
 
-  const bodyHeight = $derived(visualRow(rows.length) * rowHeight);
 
   function chunkTop(chunk: number): number {
     return visualRow(chunk * CHUNK_ROWS) * rowHeight;
@@ -2240,6 +2257,7 @@
   // scroll: si nada cambia (lo normal), no toca el DOM.
   function syncChunks() {
     if (!bodyEl) return;
+    if (viewportEl) insertedView = { top: viewportEl.scrollTop, height: viewportHeight || viewportEl.clientHeight };
     const range = currentWindow();
     const pinned = pinnedTiles();
     for (const [chunk, tiles] of [...mountedTiles]) {
@@ -2744,7 +2762,9 @@
               </div>
             {/each}
           </div>
-          {#each edits.inserted as _, index (index)}
+          {#if insertedShown.from > 0}<div style:height={`${insertedShown.from * rowHeight}px`}></div>{/if}
+          {#each edits.inserted.slice(insertedShown.from, insertedShown.to) as _, offset (insertedShown.from + offset)}
+            {@const index = insertedShown.from + offset}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="row-number inserted" class:selected={isRowSelected(rows.length + index)} onclick={(event) => selectRow(rows.length + index, event)}>
@@ -2773,6 +2793,8 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
               class="grid-body-rows"
+              style:height={`${edits.inserted.length * rowHeight}px`}
+              style:padding-top={`${insertedShown.from * rowHeight}px`}
               bind:this={insertedEl}
               onpointerdown={onBodyPointerDown}
               onpointerover={onBodyPointerOver}
@@ -2786,8 +2808,8 @@
                     <col style={`width:var(--col-${index})`} />
                   {/each}
                 </colgroup>
-                <tbody data-first-row={rows.length}>
-                  {#each edits.inserted as values, index (index)}
+                <tbody data-first-row={rows.length + insertedShown.from}>
+                  {#each edits.inserted.slice(insertedShown.from, insertedShown.to) as values, offset (insertedShown.from + offset)}
                     <tr class="row-inserted">
                       {#each values as value, col (col)}
                         {@const problem = insertedProblem(value, col)}
@@ -3063,6 +3085,10 @@
 
   /* Cuerpo por mosaicos (ver mountTile): el contenedor tiene el alto y el
      ancho de todo (los mosaicos van en absoluto y no le dan tamaño). */
+  .grid-body-rows {
+    box-sizing: border-box;
+  }
+
   .grid-body-rows.chunked {
     position: relative;
     width: var(--table-width);
