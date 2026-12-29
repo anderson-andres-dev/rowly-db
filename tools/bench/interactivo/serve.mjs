@@ -1,0 +1,4 @@
+// node serve.mjs <carpeta> <puerto>: estaticos sin cache, con index.html de respaldo.
+import http from "node:http"; import { readFile } from "node:fs/promises"; import { join, extname } from "node:path";
+const [dir, port] = process.argv.slice(2); const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm" };
+http.createServer(async (q, r) => { const p = decodeURIComponent(new URL(q.url, "http://x").pathname); const f = join(dir, p.includes("..") ? "/" : p); const body = await readFile(p === "/" ? join(dir, "index.html") : f).catch(() => null) ?? (extname(p) ? null : await readFile(join(dir, "index.html")).catch(() => null)); r.writeHead(body ? 200 : 404, { "content-type": T[extname(p)] ?? "text/html", "cache-control": "no-store" }); r.end(body ?? ""); }).listen(+port, "127.0.0.1");
