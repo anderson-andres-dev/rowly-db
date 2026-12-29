@@ -6,7 +6,7 @@
   import { columnIcon } from "$lib/results/columnIcon";
   import { motionOf, outOfOrder, type Motion } from "$lib/data/motion";
   import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
-  import { summarizeSelection, type SelectionSummary } from "$lib/results/gridSelectionSummary";
+  import { selectionSummarySteps, type SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { gridSettings } from "$lib/stores/gridSettings";
   import { hideTooltipFor, scheduleTooltipFor, tooltip } from "$lib/tooltip";
   import { typeProblem } from "$lib/results/cellTypes";
@@ -332,6 +332,7 @@
 
   // El resumen se calcula una vez por cuadro: arrastrar sobre miles de filas
   // no recorre la seleccion en cada movimiento del mouse.
+  const SUMMARY_BUDGET_MS = 5;
   let summaryFrame = 0;
   $effect(() => {
     const ranges = allSelections.map(normalized);
@@ -343,21 +344,30 @@
     editInfo;
     cancelAnimationFrame(summaryFrame);
     summaryFrame = requestAnimationFrame(() => {
-      onselectionsummary(
-        ranges.length === 0
-          ? null
-          : summarizeSelection({
-              ranges,
-              columnTypes: columns.map((column) => column.type),
-              isKey: (col) => {
-                const info = catalogInfoFor(columns[col].name);
-                return !!(info?.isPrimaryKey || info?.isForeignKey || editInfo?.columns[col]?.isPrimaryKey);
-              },
-              totalRows,
-              value: valueAt,
-              hidden: (row) => row < rows.length && !!hiddenRows?.has(row),
-            }),
-      );
+      if (ranges.length === 0) return onselectionsummary(null);
+      const steps = selectionSummarySteps({
+        ranges,
+        columnTypes: columns.map((column) => column.type),
+        isKey: (col) => {
+          const info = catalogInfoFor(columns[col].name);
+          return !!(info?.isPrimaryKey || info?.isForeignKey || editInfo?.columns[col]?.isPrimaryKey);
+        },
+        totalRows,
+        value: valueAt,
+        hidden: (row) => row < rows.length && !!hiddenRows?.has(row),
+      });
+      // Millones de celdas no caben en un cuadro: primero cuantas son y, al
+      // terminar, la suma.
+      let first = true;
+      const advance = () => {
+        const until = performance.now() + SUMMARY_BUDGET_MS;
+        let step = steps.next();
+        while (!step.done && performance.now() < until) step = steps.next();
+        if (step.done || first) onselectionsummary(step.value);
+        first = false;
+        if (!step.done) summaryFrame = requestAnimationFrame(advance);
+      };
+      advance();
     });
     return () => cancelAnimationFrame(summaryFrame);
   });
