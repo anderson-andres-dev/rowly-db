@@ -40,6 +40,13 @@ export function chunkAt(chunks: readonly TreeChunk<unknown>[], row: number): num
   return low;
 }
 
+// Los tramos entre dos filas; ninguno (`to` < `from`) si la lista queda fuera.
+export function chunksBetween(chunks: readonly TreeChunk<unknown>[], top: number, bottom: number): { from: number; to: number } {
+  const last = chunks[chunks.length - 1];
+  if (!last || bottom < 0 || top >= last.before + last.rows) return { from: 0, to: -1 };
+  return { from: chunkAt(chunks, top), to: chunkAt(chunks, bottom) };
+}
+
 // El elemento de ese tramo que ocupa la fila `row`, tambien si es una de las
 // desplegadas dentro.
 export function itemAt<T>(chunk: TreeChunk<T> | undefined, rowsOf: (item: T) => number, row: number): T | undefined {
@@ -49,9 +56,9 @@ export function itemAt<T>(chunk: TreeChunk<T> | undefined, rowsOf: (item: T) => 
 
 // Ademas de lo que se ve: el primero y el ultimo, a donde saltan Inicio y Fin,
 // y los vecinos del que tiene el foco, para que ↑ y ↓ encuentren su fila aunque
-// la vista se haya ido a otro lado.
-export function isPainted(index: number, count: number, view: { from: number; to: number }, focused: number | null): boolean {
-  if (index === 0 || index === count - 1) return true;
+// la vista se haya ido a otro lado. Sin `edges`, los extremos aun no hacen falta.
+export function isPainted(index: number, count: number, view: { from: number; to: number }, focused: number | null, edges = true): boolean {
+  if (edges && (index === 0 || index === count - 1)) return true;
   if (index >= view.from && index <= view.to) return true;
   return focused !== null && Math.abs(index - focused) <= 1;
 }

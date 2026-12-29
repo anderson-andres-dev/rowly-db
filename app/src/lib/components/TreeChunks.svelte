@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends { key: string }">
-  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { flushSync, onMount, tick, untrack, type Snippet } from "svelte";
   import { focusRow } from "$lib/treeKeys";
-  import { chunkAt, isPainted, itemAt, treeChunks } from "$lib/treeWindow";
+  import { chunkAt, chunksBetween, isPainted, itemAt, treeChunks } from "$lib/treeWindow";
 
   // Una lista larga del arbol: solo se pintan los tramos cerca de la vista; los
   // demas dejan un hueco de su alto exacto (treeWindow.ts).
@@ -19,7 +19,10 @@
   const chunks = $derived(treeChunks(items, rowsOf));
 
   let start = $state<HTMLLIElement>();
-  let view = $state.raw({ from: 0, to: 0 });
+  let view = $state.raw({ from: 0, to: -1 });
+  // Los extremos, a donde saltan Inicio y Fin, llegan tras el primer cuadro o
+  // con la primera tecla: con varias conexiones eran miles de nodos sin ver.
+  let edges = $state(false);
   // El elemento con el foco, por su clave: al refrescar puede cambiar de tramo.
   let focusedKey = $state.raw<string | null>(null);
   const focused = $derived.by(() => {
@@ -65,8 +68,7 @@
       const box = scroller!.getBoundingClientRect();
       const top = box.top - anchor.getBoundingClientRect().top;
       const height = rowHeight();
-      const from = chunkAt(chunks, (top - box.height / 2) / height);
-      const to = chunkAt(chunks, (top + box.height * 1.5) / height);
+      const { from, to } = chunksBetween(chunks, (top - box.height / 2) / height, (top + box.height * 1.5) / height);
       if (from !== view.from || to !== view.to) view = { from, to };
     }
     function onFocusIn(event: FocusEvent) {
@@ -76,6 +78,12 @@
       const at = Math.floor((target.getBoundingClientRect().top - anchor.getBoundingClientRect().top + 1) / rowHeight());
       focusedKey = itemAt(chunks[chunkAt(chunks, at)], rowsOf, at)?.key ?? null;
     }
+
+    const showEdges = () => {
+      if (!edges) flushSync(() => (edges = true));
+    };
+    const later = setTimeout(showEdges, 100);
+    scroller.addEventListener("keydown", showEdges, { capture: true });
 
     // Lo de encima tambien mueve la lista: otra conexion que se despliega.
     const sizes = new ResizeObserver(update);
@@ -87,6 +95,8 @@
     scroller.addEventListener(MOVED, update);
     update();
     return () => {
+      clearTimeout(later);
+      scroller.removeEventListener("keydown", showEdges, { capture: true });
       sizes.disconnect();
       scroller.removeEventListener("scroll", update, passive);
       scroller.removeEventListener("focusin", onFocusIn);
@@ -97,7 +107,7 @@
 
 <li role="none" bind:this={start}></li>
 {#each chunks as chunk, index (index)}
-  {#if isPainted(index, chunks.length, view, focused)}
+  {#if isPainted(index, chunks.length, view, focused, edges)}
     {#each chunk.items as item, offset (item.key)}
       {@render row(item, chunk.start + offset)}
     {/each}

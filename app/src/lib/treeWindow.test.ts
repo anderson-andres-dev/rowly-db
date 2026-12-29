@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ITEMS, chunkAt, isPainted, itemAt, treeChunks } from "./treeWindow";
+import { CHUNK_ITEMS, chunkAt, isPainted, itemAt, treeChunks, chunksBetween } from "./treeWindow";
 
 const items = Array.from({ length: CHUNK_ITEMS * 4 + 10 }, (_, index) => index);
 
@@ -50,4 +50,15 @@ it("itemAt encuentra el elemento de una fila, tambien dentro de uno desplegado",
   const chunks = treeChunks(items, rows);
   expect([20, 21, 25, 26].map((row) => itemAt(chunks[1], rows, row))).toEqual([20, 21, 21, 22]);
   expect(itemAt(undefined, rows, 0)).toBeUndefined();
+});
+
+it("una lista fuera de la vista no pinta nada hasta que hacen falta sus extremos", () => {
+  const chunks = treeChunks(Array.from({ length: 100 }, (_, index) => index), () => 1);
+  expect(chunksBetween(chunks, -50, -10)).toEqual({ from: 0, to: -1 });
+  expect(chunksBetween(chunks, 100, 140)).toEqual({ from: 0, to: -1 });
+  expect(chunksBetween(chunks, -10, 25)).toEqual({ from: 0, to: 1 });
+  expect(chunksBetween(chunks, 95, 140)).toEqual({ from: 4, to: 4 });
+  const painted = (edges: boolean) => chunks.map((_, index) => isPainted(index, chunks.length, { from: 0, to: -1 }, null, edges));
+  expect(painted(false)).toEqual([false, false, false, false, false]);
+  expect(painted(true)).toEqual([true, false, false, false, true]);
 });
