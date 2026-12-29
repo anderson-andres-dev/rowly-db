@@ -23,6 +23,7 @@
   import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import {
+    profileDatabase,
     addConnection,
     connectToProfile,
     connection,
@@ -1380,7 +1381,12 @@
   const executions = createExecutionFlow({
     profileId: (from) => profileOfResult(from) ?? homeId,
     connection: (key) => connectionIdOf(targetOfKey(key)),
-    target: (key) => (consoles.some((item) => item.id === consoleOfKey(key)) ? targetOfKey(key) : null),
+    target: (key) => {
+      if (!consoles.some((item) => item.id === consoleOfKey(key))) return null;
+      // Con la base: un perfil sin base fija puede pasar a otra.
+      const profile = profileFor(targetOfKey(key));
+      return profile ? `${profile.id}/${profileDatabase(profile)}` : null;
+    },
     textSettled: async (key) => {
       if (await fileSettled(consoleOfKey(key))) return true;
       notifyError($t("workspace.overwrite.message"));

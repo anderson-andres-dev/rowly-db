@@ -483,6 +483,8 @@ function textKey(id: string, kind: "sql" | "saved"): string {
   return kind === "sql" ? id : `${id}-saved`;
 }
 
+const ownerOf = (key: string) => get(queryConsoles).consoles.find((item) => key === textKey(item.id, "sql") || key === textKey(item.id, "saved"));
+
 function reportPersistFailure() {
   if (persistFailureShown) return;
   persistFailureShown = true;
@@ -504,10 +506,9 @@ function writeDiskTexts(): Promise<boolean> {
     const write: Promise<boolean> = (before ? before.then(send) : send())
       .then(() => {
         onDisk.set(key, Math.max(Date.now(), (onDisk.get(key) ?? 0) + 1));
-        const owner = get(queryConsoles).consoles.find((item) => key === textKey(item.id, "sql") || key === textKey(item.id, "saved"));
+        const owner = ownerOf(key);
         if (owner) {
-          savedSpaces.delete(owner.profileId);
-          partial.add(owner.profileId);
+          unsettle(owner.profileId);
           persistSoon();
         }
         return true;
@@ -515,6 +516,11 @@ function writeDiskTexts(): Promise<boolean> {
       .catch(() => {
         // No llego: que el proximo guardado lo intente otra vez.
         if (diskTexts.get(key) === contents) diskTexts.delete(key);
+        const owner = ownerOf(key);
+        if (owner) {
+          unsettle(owner.profileId);
+          unsaved = true;
+        }
         reportPersistFailure();
         return false;
       })
@@ -644,10 +650,15 @@ async function readLargeText(persisted: PersistedConsole) {
   }
   if (pendingPersisted.get(persisted.id) !== persisted) return;
   pendingPersisted.delete(persisted.id);
+  // Leer un texto no es un cambio: escribirlo pisaria lo que otra ventana haya
+  // guardado mientras tanto.
+  const space = get(queryConsoles).consoles.find((item) => item.id === persisted.id)?.profileId;
+  const clean = space !== undefined && isSaved(space);
   queryConsoles.update((state) => ({
     ...state,
     consoles: state.consoles.map((item) => (item.id === persisted.id && item.textPending ? { ...item, sql, savedSql, textPending: undefined } : item)),
   }));
+  if (clean) rememberSaved(space);
 }
 
 // Se guarda solo cuando cambia lo que se persiste, y a lo sumo una vez cada
@@ -657,6 +668,9 @@ async function readLargeText(persisted: PersistedConsole) {
 // muchas pestañas abiertas eso pesaba en cada consulta (uso de horas).
 const PERSIST_DELAY_MS = 300;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+// Algo no se pudo guardar: se vuelve a intentar al cerrar, aunque no se haya
+// escrito nada mas.
+let unsaved = false;
 let lastPersisted: Pick<QueryConsoleState, "consoles" | "activeByProfile" | "nextOrdinal"> | null = null;
 
 function persistSoon(): void {
@@ -668,6 +682,11 @@ const savedSpaces = new Map<string, { consoles: QueryConsole[]; active: string |
 
 // Los que esperan que un texto grande llegue al disco.
 const partial = new Set<string>();
+
+function unsettle(space: string): void {
+  savedSpaces.delete(space);
+  partial.add(space);
+}
 
 function consolesBySpace(consoles: readonly QueryConsole[]): Map<string, QueryConsole[]> {
   const spaces = new Map<string, QueryConsole[]>();
@@ -686,12 +705,19 @@ function rememberSaved(space: string): void {
   savedSpaces.set(space, { consoles: consolesBySpace(consoles).get(space) ?? [], active: activeByProfile[space] });
 }
 
+function isSaved(space: string): boolean {
+  const { consoles, activeByProfile } = get(queryConsoles);
+  const saved = savedSpaces.get(space);
+  const own = consolesBySpace(consoles).get(space) ?? [];
+  return !!saved && saved.active === activeByProfile[space] && saved.consoles.length === own.length && own.every((item, index) => item === saved.consoles[index]);
+}
+
 // false: algo no quedo guardado, y se repite.
 function writeSpaces(): boolean {
   const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
   const spaces = consolesBySpace(consoles);
   let complete = true;
-  for (const space of new Set([...spaces.keys(), ...savedSpaces.keys()])) {
+  for (const space of new Set([...spaces.keys(), ...savedSpaces.keys(), ...partial])) {
     const own = spaces.get(space) ?? [];
     const active = activeByProfile[space];
     const saved = savedSpaces.get(space);
@@ -706,8 +732,7 @@ function writeSpaces(): boolean {
       savedSpaces.set(space, { consoles: own, active });
       partial.delete(space);
     } else {
-      savedSpaces.delete(space);
-      partial.add(space);
+      unsettle(space);
       complete = false;
     }
   }
@@ -716,6 +741,7 @@ function writeSpaces(): boolean {
 
 function writeConsoles() {
   persistTimer = null;
+  unsaved = false;
   const { consoles } = get(queryConsoles);
   try {
     const legacy = localStorage.getItem(LEGACY_KEY);
@@ -725,18 +751,24 @@ function writeConsoles() {
       if (legacy === null) throw error;
       // No caben las dos copias: la de antes deja su lugar o, si aun asi no
       // alcanza, vuelve.
+      const before = new Set(storedSpaces().keys());
       localStorage.removeItem(LEGACY_KEY);
       try {
         writeSpaces();
       } catch (second) {
-        for (const space of storedSpaces().keys()) localStorage.removeItem(SPACE_PREFIX + space);
-        savedSpaces.clear();
+        // Solo lo de este intento: las que ya estaban son mas nuevas que esa.
+        for (const space of storedSpaces().keys()) {
+          if (before.has(space)) continue;
+          localStorage.removeItem(SPACE_PREFIX + space);
+          savedSpaces.delete(space);
+        }
         localStorage.setItem(LEGACY_KEY, legacy);
         throw second;
       }
     }
   } catch {
     // Una cuota llena no impide seguir editando durante esta sesion.
+    unsaved = true;
     reportPersistFailure();
   }
   // La copia de los textos grandes de consolas que ya se cerraron no hace
@@ -752,10 +784,13 @@ function writeConsoles() {
 
 // Lo que esperaba su retraso se guarda ya (al cerrar la ventana; en las
 // pruebas, antes de leer localStorage).
-export function flushConsolePersistence(): void {
-  if (persistTimer === null) return;
-  clearTimeout(persistTimer);
-  writeConsoles();
+// false: algo no se pudo guardar.
+export function flushConsolePersistence(): boolean {
+  if (persistTimer !== null || unsaved) {
+    if (persistTimer !== null) clearTimeout(persistTimer);
+    writeConsoles();
+  }
+  return !unsaved;
 }
 
 // Lo que otra ventana guarda de sus espacios se adopta; el abierto aqui solo lo

@@ -53,8 +53,8 @@ pub fn statement_shape(sql: &str) -> StatementShape {
     let mut words = sql.split_ascii_whitespace();
     let first = words.next().unwrap_or_default();
     let second = words.next().unwrap_or_default();
-    // Un comentario en medio puede tapar la palabra que decide.
-    if second.starts_with(['/', '-', '#']) {
+    // Un comentario en medio, o pegado, puede tapar la palabra que decide.
+    if ["/*", "--", "#"].iter().any(|mark| second.contains(mark)) {
         return StatementShape::Unknown;
     }
     let is = |list: &[&str]| list.iter().any(|word| first.eq_ignore_ascii_case(word));
@@ -122,6 +122,8 @@ mod tests {
             "SET -- nota\nSTATEMENT max_statement_time=1 FOR SELECT 1",
             "SHOW BINLOG EVENTS",
             "SHOW /*nota*/ BINLOG EVENTS",
+            "SET STATEMENT/*nota*/ max_statement_time=1 FOR SELECT 1",
+            "SHOW BINLOG/*nota*/ EVENTS",
         ] {
             assert_eq!(statement_shape(sql), Unknown, "{sql}");
         }

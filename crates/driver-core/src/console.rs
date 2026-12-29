@@ -140,22 +140,19 @@ impl<C: Send + 'static> SpareSession<C> {
         Some(session)
     }
 
-    /// Gasta la que hay lista en un encargo, sin esperar a la que se este
-    /// abriendo: para cancelar cuando el servidor no admite otra conexion.
-    /// `false` si no habia, fallo o no contesto en `limit`.
+    /// Gasta la que hay en un encargo: para cancelar cuando el servidor no
+    /// admite otra conexion. Si se esta abriendo la espera, que es la que ocupa
+    /// la ultima plaza. `false` si no hay, fallo o no contesto en `limit`.
     pub async fn spend<T, E>(
         &self,
         limit: Duration,
         send: impl AsyncFnOnce(&mut C) -> Result<T, E>,
     ) -> bool {
-        let ready = self.slot.try_lock().ok().and_then(|mut slot| slot.take());
-        let Some((mut session, _)) = ready else {
-            return false;
+        let errand = async {
+            let (mut session, _) = self.slot.lock().await.take()?;
+            send(&mut session).await.ok()
         };
-        matches!(
-            tokio::time::timeout(limit, send(&mut session)).await,
-            Ok(Ok(_))
-        )
+        matches!(tokio::time::timeout(limit, errand).await, Ok(Some(_)))
     }
 
     /// Abre una en segundo plano si no hay, con `limit` para lograrlo. Si falla

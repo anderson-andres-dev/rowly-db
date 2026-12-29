@@ -179,7 +179,7 @@ export interface ExecutionView {
   // La conexion elegida ahora en la consola de `key`: la de toda ejecucion
   // nueva. null = sin conectar.
   connection(key: string): number | null;
-  // El perfil al que apunta la consola de `key`; null = la consola ya no esta.
+  // El perfil y la base a los que apunta la consola de `key`; null = ya no esta.
   target(key: string): string | null;
   // Su texto es el que se ve: su archivo no se esta leyendo ni cambio al leerlo.
   textSettled(key: string): Promise<boolean>;

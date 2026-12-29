@@ -526,6 +526,13 @@ describe("queryConsoles: textos grandes fuera de localStorage", () => {
     mod.flushConsolePersistence();
     expect(stored("p1").consoles[0]).toMatchObject({ id, sql: "SELECT 'corto'" });
     expect(stored("p1").consoles[0].sqlOnDisk).toBeUndefined();
+    // Sin escribir nada mas, cerrar lo intenta de nuevo y no lo da por guardado.
+    expect(mod.flushConsolePersistence()).toBe(true);
+    expect(await mod.flushDiskTexts()).toBe(false);
+    // Cerrada y descartada, lo guardado de antes no vuelve.
+    mod.closeQueryConsole("p1", id);
+    mod.flushConsolePersistence();
+    expect(stored("p1").consoles.map((item: { id: string }) => item.id)).not.toContain(id);
     vi.useRealTimers();
   });
 
@@ -671,6 +678,40 @@ describe("queryConsoles: varias ventanas", () => {
     vi.resetModules();
     const again = await importQueryConsoles();
     expect(get(again.queryConsoles).consoles.map((item) => item.sql).sort()).toEqual(["A nuevo", "B nuevo"]);
+  });
+
+  it("si no cabe ni la segunda vez, lo que otra ventana ya paso al formato nuevo se queda", async () => {
+    const storage = createMemoryStorage([
+      [LEGACY, JSON.stringify({ consoles: [{ ...theirs, id: "a", profileId: "pg", sql: "viejo" }, theirs], activeByProfile: {}, nextOrdinal: 3 })],
+      [keyOf("pg"), JSON.stringify({ consoles: [{ ...theirs, id: "a", profileId: "pg", sql: "nuevo" }], activeByProfile: {}, nextOrdinal: 3 })],
+    ]);
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === keyOf("maria")) throw new Error("QuotaExceededError");
+      setItem(key, value);
+    };
+    vi.stubGlobal("localStorage", storage);
+    vi.resetModules();
+    const mod = await importQueryConsoles();
+    mod.createQueryConsole("maria");
+    expect(mod.flushConsolePersistence()).toBe(false);
+    expect(stored("pg").consoles[0].sql).toBe("nuevo");
+    expect(storage.getItem(LEGACY)).not.toBeNull();
+  });
+
+  it("leer los textos de otro espacio no vuelve a escribirlo", async () => {
+    vi.doMock("$lib/backend", () => ({ invoke: vi.fn((command: string) => Promise.resolve(command === "read_console_text" ? "grande" : null)) }));
+    const storage = createMemoryStorage([
+      [keyOf("maria"), JSON.stringify({ consoles: [{ id: "o", profileId: "maria", title: "consola_1", sqlOnDisk: true, savedSame: true, diskVersion: 5 }], activeByProfile: {}, nextOrdinal: 2 })],
+    ]);
+    vi.stubGlobal("localStorage", storage);
+    vi.resetModules();
+    const mod = await importQueryConsoles();
+    await vi.waitFor(() => expect(get(mod.queryConsoles).consoles[0].sql).toBe("grande"));
+    const setItem = vi.spyOn(storage, "setItem");
+    mod.createQueryConsole("pg");
+    mod.flushConsolePersistence();
+    expect(setItem.mock.calls.map(([key]) => key)).toEqual([keyOf("pg")]);
   });
 
   it("si las dos copias no caben al pasar al formato nuevo, no se pierde la de antes", async () => {

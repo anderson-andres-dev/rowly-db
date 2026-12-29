@@ -252,11 +252,11 @@
   async function leaveWindow() {
     for (;;) {
       flushConsoleTexts();
-      flushConsolePersistence();
+      const kept = flushConsolePersistence();
       const writing = flushDiskTexts();
-      if (!writing) break;
+      if (kept && !writing) break;
       const late = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000));
-      if (await Promise.race([writing, late])) continue;
+      if (kept && (await Promise.race([writing, late]))) continue;
       if (leavingAnyway) break;
       leavingAnyway = true;
       return notifyError($t("workspace.persistFailed"));
@@ -272,11 +272,11 @@
   onMount(() => {
     const unlisten = appWindow.onCloseRequested((event) => {
       flushConsoleTexts();
-      flushConsolePersistence();
+      const kept = flushConsolePersistence();
       flushQueryHistory();
       let leave = false;
       requestExit(() => (leave = true));
-      if (leave && !flushDiskTexts()) return;
+      if (leave && kept && !flushDiskTexts()) return;
       event.preventDefault();
       if (leave) void leaveWindow();
       // Al descartar lo pendiente de la grilla.

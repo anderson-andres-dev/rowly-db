@@ -1,5 +1,6 @@
 <script lang="ts" generics="T extends { key: string }">
   import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { focusRow } from "$lib/treeKeys";
   import { chunkAt, isPainted, itemAt, treeChunks } from "$lib/treeWindow";
 
   // Una lista larga del arbol: solo se pintan los tramos cerca de la vista; los
@@ -51,7 +52,8 @@
     const list = start?.parentElement;
     if (!list || document.activeElement !== document.body) return;
     const index = items.findIndex((item) => item.key === focusedKey);
-    list.querySelector<HTMLElement>(`:scope > [aria-posinset="${index + 1}"] .row`)?.focus({ preventScroll: true });
+    const row = list.querySelector<HTMLElement>(`:scope > [aria-posinset="${index + 1}"] .row`);
+    if (row) focusRow(row, false);
   }
 
   onMount(() => {

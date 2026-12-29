@@ -22,7 +22,7 @@ function itemOf(row: HTMLElement): HTMLElement | null {
   return row.closest<HTMLElement>('[role="treeitem"]');
 }
 
-function focusRow(row: HTMLElement | undefined, scroll = true) {
+export function focusRow(row: HTMLElement | undefined, scroll = true) {
   if (!row) return;
   // Las hojas (columnas, indices...) no son botones: se enfocan sin entrar
   // al orden del Tab.

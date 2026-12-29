@@ -502,7 +502,8 @@ impl DbConnector for PostgresConnector {
                 .await;
             self.spare
                 .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
-            if sent {
+            // Mientras tanto pudo terminar, y esa conexion ya corre otra.
+            if sent || cancel.request().is_none() {
                 return Ok(());
             }
         }
