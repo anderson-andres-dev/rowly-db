@@ -169,7 +169,11 @@ function flowFixture(
   let discard = true;
   let parameters: string | null | undefined;
   let tab = 0;
+  let target: string | null = "base-a";
+  let settled: () => Promise<boolean> = async () => true;
   const view: ExecutionView = {
+    target: () => target,
+    textSettled: () => settled(),
     profileId: () => `profile-${consoleId}`,
     connection: () => connection,
     ensureConnected: async () => true,
@@ -229,10 +233,33 @@ function flowFixture(
     state: (key = consoleId) => executionForConsole(get(queryConsoles), key),
     refuseDiscard: () => (discard = false),
     cancelParameters: () => (parameters = null),
+    // Lo que tarda en leerse su archivo, y a donde apunta la consola.
+    settling: (wait: () => Promise<boolean>) => (settled = wait),
+    retarget: (to: string | null) => (target = to),
   };
 }
 
 describe("createExecutionFlow", () => {
+  it("lo pedido para una base nunca corre en otra: cambiarla o cerrar mientras se espera lo cancela", async () => {
+    for (const to of ["base-b", null]) {
+      const fixture = flowFixture({ "INSERT INTO demo VALUES (7)": rows(1) });
+      let ready: (value: boolean) => void = () => {};
+      fixture.settling(() => new Promise((resolve) => (ready = resolve)));
+      const asked = fixture.flow.request(fixture.consoleId, "INSERT INTO demo VALUES (7)");
+      fixture.retarget(to);
+      ready(true);
+      await asked;
+      expect(fixture.executed).toEqual([]);
+    }
+  });
+
+  it("no corre un texto que cambio en el disco sin verse", async () => {
+    const fixture = flowFixture({ "SELECT 1": rows(1) });
+    fixture.settling(async () => false);
+    await fixture.flow.request(fixture.consoleId, "SELECT 1");
+    expect(fixture.executed).toEqual([]);
+  });
+
   it("runs one statement, logs it with its outcome, keeps it in the history and shows its rows", async () => {
     const fixture = flowFixture({ "SELECT id FROM t": rows(2) });
     await fixture.flow.request(fixture.consoleId, "SELECT id FROM t");

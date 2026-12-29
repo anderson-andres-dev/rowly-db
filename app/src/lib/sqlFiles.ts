@@ -89,23 +89,23 @@ async function mayOverwrite(item: QueryConsole, contents: string): Promise<boole
   return choice === "overwrite";
 }
 
-// Los que se estan leyendo ahora, por pestaña.
+// Los que se estan leyendo ahora, por pestaña: la ultima lectura es la que vale.
 const reading = new Map<string, Promise<void>>();
-
-// Antes de ejecutar `sql` de una pestaña: si su archivo se esta leyendo, se
-// espera. false si lo que se pidio ya no esta en el archivo: cambio en el disco
-// y quien ejecuta aun no lo ha visto. Un disco que no contesta no impide
-// ejecutar lo que se ve.
-export async function fileStillHas(id: string, sql: string): Promise<boolean> {
-  const read = reading.get(id);
-  if (!read) return true;
-  const before = currentQueryConsole(id)?.sql;
-  await Promise.race([read, new Promise((resolve) => setTimeout(resolve, READ_WAIT_MS))]);
-  const now = currentQueryConsole(id)?.sql;
-  return now === before || now === undefined || now.includes(sql);
-}
-
 const READ_WAIT_MS = 2000;
+
+// Antes de ejecutar algo de una pestaña: si su archivo se esta leyendo, se
+// espera. false si cambio en el disco: quien ejecuta aun no lo ha visto. Un
+// disco que no contesta no impide ejecutar lo que se ve.
+export async function fileSettled(id: string): Promise<boolean> {
+  if (!reading.has(id)) return true;
+  const onDisk = () => currentQueryConsole(id)?.savedSql;
+  const before = onDisk();
+  const limit = new Promise<void>((resolve) => setTimeout(resolve, READ_WAIT_MS));
+  let waiting = true;
+  void limit.then(() => (waiting = false));
+  while (waiting && reading.has(id)) await Promise.race([reading.get(id), limit]);
+  return onDisk() === before;
+}
 
 // Las pestañas sin cambios muestran lo que hay en el disco. Las que los tienen
 // se quedan como estan: al guardar se pregunta.
@@ -114,7 +114,7 @@ export async function refreshCleanFiles(ids: string[]): Promise<void> {
   // A la vez: el que se mira no espera a los de al lado.
   await Promise.all(
     shown.map((item) => {
-      const read = refreshFile(item).finally(() => {
+      const read: Promise<void> = refreshFile(item, () => reading.get(item.id) === read).finally(() => {
         if (reading.get(item.id) === read) reading.delete(item.id);
       });
       reading.set(item.id, read);
@@ -123,13 +123,13 @@ export async function refreshCleanFiles(ids: string[]): Promise<void> {
   );
 }
 
-async function refreshFile(item: QueryConsole): Promise<void> {
+async function refreshFile(item: QueryConsole, isLatest: () => boolean): Promise<void> {
   const disk = await readDisk(item.filePath!);
-  // Mientras se leia, el usuario pudo escribir, guardar o renombrarlo: entonces
-  // lo leido ya es viejo.
+  // Mientras se leia, el usuario pudo escribir, guardar o renombrarlo, o se
+  // volvio a leer: entonces lo leido ya es viejo.
   const now = currentQueryConsole(item.id);
   const untouched = now && now.sql === item.sql && now.savedSql === item.savedSql && now.filePath === item.filePath && now.encoding === item.encoding;
-  if (disk && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
+  if (disk && isLatest() && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
 }
 
 export async function saveConsoleAs(item: QueryConsole): Promise<boolean> {

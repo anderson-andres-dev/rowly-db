@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fileStillHas, overwritePrompt, refreshCleanFiles, reloadedFile } from "$lib/sqlFiles";
+  import { fileSettled, overwritePrompt, refreshCleanFiles, reloadedFile } from "$lib/sqlFiles";
   import { onePerFrame } from "$lib/onePerFrame";
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
@@ -1380,6 +1380,12 @@
   const executions = createExecutionFlow({
     profileId: (from) => profileOfResult(from) ?? homeId,
     connection: (key) => connectionIdOf(targetOfKey(key)),
+    target: (key) => (consoles.some((item) => item.id === consoleOfKey(key)) ? targetOfKey(key) : null),
+    textSettled: async (key) => {
+      if (await fileSettled(consoleOfKey(key))) return true;
+      notifyError($t("workspace.overwrite.message"));
+      return false;
+    },
     ensureConnected,
     isOpen: (from) => profileOfResult(from) !== null,
     schema: logSchema,
@@ -1431,10 +1437,6 @@
   const cancelling = executions.cancelling;
   const cancelExecution = executions.cancel;
   const requestExecution = executions.request;
-  async function runFromEditor(id: string, sql: string) {
-    if (await fileStillHas(id, sql)) return requestExecution(id, sql);
-    notifyError($t("workspace.overwrite.message"));
-  }
   const confirmPendingExecution = executions.confirmPending;
   const cancelPendingExecution = executions.cancelPending;
   const reloadResult = executions.reload;
@@ -2284,7 +2286,7 @@
                   // resultado; una ejecucion que termina sola no saca de la
                   // terminal.
                   terminalActive = false;
-                  void runFromEditor(editing.id, sql);
+                  void requestExecution(editing.id, sql);
                 }}
                 executing={tileExecution.isExecuting}
                 result={tileExecution.result}

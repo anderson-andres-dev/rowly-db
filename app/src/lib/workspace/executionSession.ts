@@ -179,6 +179,10 @@ export interface ExecutionView {
   // La conexion elegida ahora en la consola de `key`: la de toda ejecucion
   // nueva. null = sin conectar.
   connection(key: string): number | null;
+  // El perfil al que apunta la consola de `key`; null = la consola ya no esta.
+  target(key: string): string | null;
+  // Su texto es el que se ve: su archivo no se esta leyendo ni cambio al leerlo.
+  textSettled(key: string): Promise<boolean>;
   // La conecta si hace falta; false = no se pudo y no se ejecuta nada.
   ensureConnected(key: string): Promise<boolean>;
   // Sigue abierta en la ventana: lo que dio se puede volver a pedir.
@@ -558,8 +562,13 @@ export function createExecutionFlow(
     // reemplaza: confirmar ejecuta siempre lo ultimo que se pidio, nunca un
     // bloque anterior. Nada se confirma por si solo.
     async request(consoleId, requested) {
+      const target = view.target(consoleId);
+      if (!(await view.textSettled(consoleId))) return;
       // La conexion de la consola, conectandola si es la primera vez.
       if (!(await view.ensureConnected(consoleId))) return;
+      // Mientras se esperaba se cerro o paso a otra base: lo pedido era para la
+      // de antes, y nunca corre en otra.
+      if (target === null || view.target(consoleId) !== target) return;
       // Antes de preguntar nada: la base elegida al pedirlo.
       const connection = view.connection(consoleId);
       if (!(await view.confirmDiscard(view.replaceableKeys(consoleId)))) return;
