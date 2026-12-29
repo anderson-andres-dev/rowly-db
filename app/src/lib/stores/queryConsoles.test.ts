@@ -699,6 +699,32 @@ describe("queryConsoles: varias ventanas", () => {
     expect(storage.getItem(LEGACY)).not.toBeNull();
   });
 
+  it("un texto grande de la clave antigua no pisa el corto de la nueva", async () => {
+    vi.doMock("$lib/backend", () => ({ invoke: vi.fn((command: string) => Promise.resolve(command === "read_console_text" ? "viejo y largo" : null)) }));
+    const base = { id: "a", profileId: "pg", title: "consola_1" };
+    vi.stubGlobal("localStorage", createMemoryStorage([
+      [LEGACY, JSON.stringify({ consoles: [{ ...base, sqlOnDisk: true, savedSame: true }], activeByProfile: {}, nextOrdinal: 2 })],
+      [keyOf("pg"), JSON.stringify({ consoles: [{ ...base, sql: "nuevo", savedSame: true }], activeByProfile: {}, nextOrdinal: 2 })],
+    ]));
+    vi.resetModules();
+    const mod = await importQueryConsoles();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(get(mod.queryConsoles).consoles.map((item) => item.sql)).toEqual(["nuevo"]);
+  });
+
+  it("con textos en disco en las dos claves, manda lo que dice la nueva", async () => {
+    vi.doMock("$lib/backend", () => ({ invoke: vi.fn((command: string) => Promise.resolve(command === "read_console_text" ? "viejo y largo" : null)) }));
+    const base = { id: "a", profileId: "pg", title: "consola_1" };
+    vi.stubGlobal("localStorage", createMemoryStorage([
+      [LEGACY, JSON.stringify({ consoles: [{ ...base, sqlOnDisk: true, savedSame: true }], activeByProfile: {}, nextOrdinal: 2 })],
+      [keyOf("pg"), JSON.stringify({ consoles: [{ ...base, sql: "nuevo", savedOnDisk: true }], activeByProfile: {}, nextOrdinal: 2 })],
+    ]));
+    vi.resetModules();
+    const mod = await importQueryConsoles();
+    await vi.waitFor(() => expect(get(mod.queryConsoles).consoles[0].textPending).toBeUndefined());
+    expect(get(mod.queryConsoles).consoles[0].sql).toBe("nuevo");
+  });
+
   it("leer los textos de otro espacio no vuelve a escribirlo", async () => {
     vi.doMock("$lib/backend", () => ({ invoke: vi.fn((command: string) => Promise.resolve(command === "read_console_text" ? "grande" : null)) }));
     const storage = createMemoryStorage([

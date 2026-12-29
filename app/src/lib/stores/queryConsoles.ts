@@ -254,9 +254,15 @@ function parseConsole(value: unknown): QueryConsole | null {
 function loadState(): QueryConsoleState {
   if (!browser) return EMPTY_STATE;
   const spaces = storedSpaces();
-  const states = [...spaces.values()].map(parseState);
   const legacy = parseState(localStorage.getItem(LEGACY_KEY));
-  legacy.consoles = legacy.consoles.filter((item) => !spaces.has(item.profileId));
+  legacy.consoles = legacy.consoles.filter((item) => {
+    if (!spaces.has(item.profileId)) return true;
+    // Ni su texto en disco: el de la clave nueva es mas reciente.
+    pendingPersisted.delete(item.id);
+    lastStored.delete(item.id);
+    return false;
+  });
+  const states = [...spaces.values()].map(parseState);
   legacy.activeByProfile = Object.fromEntries(Object.entries(legacy.activeByProfile).filter(([space]) => !spaces.has(space)));
   const all = [legacy, ...states];
   return {
