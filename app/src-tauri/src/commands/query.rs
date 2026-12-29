@@ -103,7 +103,7 @@ pub(crate) struct StatementCheck {
     error: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn classify_statements(
     connection: Option<u64>,
     console: String,
@@ -150,7 +150,7 @@ pub(crate) fn check_statement(
 /// Diagnostics while typing (khipu_engine::diagnostics): syntax, and names
 /// checked against the loaded catalog. Never touches the database. One list
 /// per statement, positions relative to it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn analyze_sql(
     statements: Vec<String>,
     // Lo que crea el documento (CREATE [TEMPORARY] TABLE/VIEW): ver
@@ -377,7 +377,7 @@ pub async fn column_values(
 /// El filtro y el orden de la cuadricula escritos en la sentencia del editor
 /// (`rewrite::rewrite_select`). Solo arma texto: no ejecuta nada.
 #[allow(clippy::too_many_arguments)] // Los argumentos del comando.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rewrite_select(
     connection: Option<u64>,
     sql: String,

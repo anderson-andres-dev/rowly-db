@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 /// Tables and views of every loaded schema, for completion: adding a schema
 /// in the explorer also makes its tables completable.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_tables(
     connection: Option<u64>,
     window: tauri::Window,
@@ -21,7 +21,7 @@ pub fn list_tables(
 
 /// El explorador de `connection`, con la identidad que llevan los demas
 /// pedidos (`context.connection`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn database_explorer(
     connection: Option<u64>,
     window: tauri::Window,

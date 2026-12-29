@@ -11,7 +11,7 @@ use std::sync::Arc;
 /// Whether the rows of `sql` can be edited from the grid, and how each
 /// result column maps onto the source table. `Err` carries the reason
 /// shown to the user.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn result_edit_info(
     connection: Option<u64>,
     sql: String,
@@ -31,7 +31,7 @@ pub fn result_edit_info(
 }
 
 /// The exact SQL `apply_result_changes` would run, for the preview.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preview_result_changes(
     connection: Option<u64>,
     target: result_editing::EditTarget,
