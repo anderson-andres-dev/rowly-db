@@ -246,6 +246,25 @@
     });
   });
 
+  // Cierra cuando los textos grandes estan en el disco. Si no se pudo, avisa y
+  // se queda: se puede guardar en otro lado. Volver a cerrar ya cierra.
+  let leavingAnyway = false;
+  async function leaveWindow() {
+    for (;;) {
+      flushConsoleTexts();
+      flushConsolePersistence();
+      const writing = flushDiskTexts();
+      if (!writing) break;
+      const late = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000));
+      if (await Promise.race([writing, late])) continue;
+      if (leavingAnyway) break;
+      leavingAnyway = true;
+      return notifyError($t("workspace.persistFailed"));
+    }
+    // destroy no vuelve a pedir el cierre.
+    await appWindow.destroy();
+  }
+
   // Pasa por aqui todo cierre: el boton de la app y el del sistema. Lo que se
   // guarda con retraso (consolas, textos grandes, historial) sale antes, sin
   // depender de que el webview dispare pagehide. Las ediciones del grid no se
@@ -257,17 +276,11 @@
       flushQueryHistory();
       let leave = false;
       requestExit(() => (leave = true));
-      // Un texto grande recien editado termina de escribirse antes de cerrar.
-      const writing = flushDiskTexts();
-      if (leave && !writing) return;
+      if (leave && !flushDiskTexts()) return;
       event.preventDefault();
-      if (leave) {
-        const enough = new Promise((resolve) => setTimeout(resolve, 5000));
-        void Promise.race([writing, enough]).then(() => appWindow.destroy());
-        return;
-      }
-      // destroy no vuelve a pedir el cierre.
-      exitRequest.set(() => void appWindow.destroy());
+      if (leave) void leaveWindow();
+      // Al descartar lo pendiente de la grilla.
+      else exitRequest.set(() => void leaveWindow());
     });
     return () => void unlisten.then((stop) => stop());
   });

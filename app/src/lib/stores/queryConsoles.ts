@@ -8,7 +8,11 @@ import { invoke } from "$lib/backend";
 import { notifyError } from "$lib/stores/notifications";
 import type { DestructiveStatement, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
 
-const STORAGE_KEY = "khipu:query-consoles:v1";
+// Una clave por espacio: cada ventana escribe solo el suyo. Con una para todos,
+// dos ventanas que guardaban a la vez se borraban lo ultimo escrito.
+const SPACE_PREFIX = "khipu:query-consoles:v2:";
+// La de antes, con todos los espacios: se reparte al abrir.
+const LEGACY_KEY = "khipu:query-consoles:v1";
 
 export interface QueryConsole {
   id: string;
@@ -202,11 +206,17 @@ interface PersistedConsole extends Omit<QueryConsole, "sql" | "savedSql" | "text
   sqlOnDisk?: boolean;
   savedOnDisk?: boolean;
   savedSame?: boolean;
+  // Cambia con cada escritura: el texto va aparte, y sin esto otra ventana no
+  // se enteraria de que hay uno nuevo.
+  diskVersion?: number;
 }
 
 // Consolas cuyo texto quedo en disco, tal como se leyeron: mientras se
 // cargan se vuelven a guardar igual, sin pisar nada.
 const pendingPersisted = new Map<string, PersistedConsole>();
+
+// Como quedo guardada cada consola la ultima vez.
+const lastStored = new Map<string, PersistedConsole>();
 
 function parseConsole(value: unknown): QueryConsole | null {
   if (!value || typeof value !== "object") return null;
@@ -220,6 +230,7 @@ function parseConsole(value: unknown): QueryConsole | null {
   const sql = typeof candidate.sql === "string" ? candidate.sql : "";
   const pending = candidate.sqlOnDisk === true || candidate.savedOnDisk === true;
   if (pending) pendingPersisted.set(candidate.id, candidate);
+  lastStored.set(candidate.id, candidate);
   // Consolas de antes del nombre "consola_N" pasan al formato nuevo; las
   // renombradas a mano se respetan.
   const legacyOrdinal = /^Consola (\d+)$/.exec(candidate.title)?.[1];
@@ -238,14 +249,38 @@ function parseConsole(value: unknown): QueryConsole | null {
   };
 }
 
-function loadState(stored?: string | null): QueryConsoleState {
+// Lo guardado de cada espacio y, de la clave de antes, los que aun no tienen
+// la suya.
+function loadState(): QueryConsoleState {
   if (!browser) return EMPTY_STATE;
+  const spaces = storedSpaces();
+  const states = [...spaces.values()].map(parseState);
+  const legacy = parseState(localStorage.getItem(LEGACY_KEY));
+  legacy.consoles = legacy.consoles.filter((item) => !spaces.has(item.profileId));
+  legacy.activeByProfile = Object.fromEntries(Object.entries(legacy.activeByProfile).filter(([space]) => !spaces.has(space)));
+  const all = [legacy, ...states];
+  return {
+    consoles: all.flatMap((state) => state.consoles),
+    activeByProfile: Object.assign({}, ...all.map((state) => state.activeByProfile)),
+    nextOrdinal: Math.max(...all.map((state) => state.nextOrdinal)),
+    executionByConsole: {},
+  };
+}
 
+function storedSpaces(): Map<string, string> {
+  const spaces = new Map<string, string>();
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(SPACE_PREFIX)) spaces.set(key.slice(SPACE_PREFIX.length), localStorage.getItem(key) ?? "");
+  }
+  return spaces;
+}
+
+function parseState(raw: string | null): QueryConsoleState {
   try {
-    const raw = stored ?? localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_STATE;
+    if (!raw) return { ...EMPTY_STATE };
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return EMPTY_STATE;
+    if (!parsed || typeof parsed !== "object") return { ...EMPTY_STATE };
 
     const candidate = parsed as Partial<QueryConsoleState>;
     const consoles = Array.isArray(candidate.consoles)
@@ -269,7 +304,7 @@ function loadState(stored?: string | null): QueryConsoleState {
       executionByConsole: {},
     };
   } catch {
-    return EMPTY_STATE;
+    return { ...EMPTY_STATE };
   }
 }
 
@@ -437,7 +472,10 @@ const DISK_DELAY_MS = 1000;
 // reescribe. `pendingDisk` espera su retraso y `writing` va de camino.
 const diskTexts = new Map<string, string>();
 const pendingDisk = new Map<string, string>();
-const writing = new Map<string, Promise<void>>();
+const writing = new Map<string, Promise<boolean>>();
+// Las claves que el disco ya tiene, en alguna version: solo esas se pueden
+// nombrar en localStorage. Una marca sin su archivo abriria la consola vacia.
+const onDisk = new Map<string, number>();
 let diskTimer: ReturnType<typeof setTimeout> | null = null;
 let persistFailureShown = false;
 
@@ -451,8 +489,9 @@ function reportPersistFailure() {
   notifyError(translate("workspace.persistFailed"));
 }
 
-// Termina cuando todo lo mandado, tambien lo de antes, esta escrito.
-function writeDiskTexts(): Promise<unknown> {
+// Termina cuando todo lo mandado, tambien lo de antes, se escribio; false si
+// algo no llego.
+function writeDiskTexts(): Promise<boolean> {
   if (diskTimer !== null) clearTimeout(diskTimer);
   diskTimer = null;
   const batch = [...pendingDisk];
@@ -462,23 +501,34 @@ function writeDiskTexts(): Promise<unknown> {
     const send = () => invoke<void>("write_console_text", { key, contents });
     // De a una por clave: dos a la vez podrian terminar al reves.
     const before = writing.get(key);
-    const write: Promise<void> = (before ? before.then(send) : send())
+    const write: Promise<boolean> = (before ? before.then(send) : send())
+      .then(() => {
+        onDisk.set(key, Math.max(Date.now(), (onDisk.get(key) ?? 0) + 1));
+        const owner = get(queryConsoles).consoles.find((item) => key === textKey(item.id, "sql") || key === textKey(item.id, "saved"));
+        if (owner) {
+          savedSpaces.delete(owner.profileId);
+          partial.add(owner.profileId);
+          persistSoon();
+        }
+        return true;
+      })
       .catch(() => {
         // No llego: que el proximo guardado lo intente otra vez.
         if (diskTexts.get(key) === contents) diskTexts.delete(key);
         reportPersistFailure();
+        return false;
       })
       .finally(() => {
         if (writing.get(key) === write) writing.delete(key);
       });
     writing.set(key, write);
   }
-  return Promise.all(writing.values());
+  return Promise.all(writing.values()).then((results) => results.every(Boolean));
 }
 
 // Para no cerrar la ventana con un texto grande a medio escribir. null si no
 // hay nada que esperar.
-export function flushDiskTexts(): Promise<unknown> | null {
+export function flushDiskTexts(): Promise<boolean> | null {
   return pendingDisk.size > 0 || writing.size > 0 ? writeDiskTexts() : null;
 }
 
@@ -499,26 +549,42 @@ function asSaved({ surface: _surface, origin, ...item }: QueryConsole): QueryCon
   return origin ? { ...item, table: origin } : item;
 }
 
-function persistedConsole(item: QueryConsole): PersistedConsole {
+// null: su texto grande aun no llego al disco y no hay otra version guardada.
+// `settled` falso: se guardo la anterior, y se repite cuando llegue.
+function persistedConsole(item: QueryConsole): { stored: PersistedConsole | null; settled: boolean } {
   const pending = item.textPending ? pendingPersisted.get(item.id) : undefined;
-  if (pending) return pending;
+  if (pending) return { stored: pending, settled: true };
   const { sql, savedSql, textPending: _textPending, ...rest } = item;
   const persisted: PersistedConsole = { ...rest };
-  if (sql.length > LARGE_TEXT) {
-    persisted.sqlOnDisk = true;
+  let settled = true;
+  if (sql.length <= LARGE_TEXT) persisted.sql = sql;
+  else {
     queueDiskText(textKey(item.id, "sql"), sql);
-  } else {
-    persisted.sql = sql;
+    if (onDisk.has(textKey(item.id, "sql"))) persisted.sqlOnDisk = true;
+    else {
+      const last = lastStored.get(item.id);
+      if (!last) return { stored: null, settled: false };
+      persisted.sql = last.sql;
+      persisted.sqlOnDisk = last.sqlOnDisk;
+      settled = false;
+    }
   }
-  if (savedSql === sql) {
-    persisted.savedSame = true;
-  } else if (savedSql.length > LARGE_TEXT) {
-    persisted.savedOnDisk = true;
+  if (savedSql === sql) persisted.savedSame = true;
+  else if (savedSql.length <= LARGE_TEXT) persisted.savedSql = savedSql;
+  else {
     queueDiskText(textKey(item.id, "saved"), savedSql);
-  } else {
-    persisted.savedSql = savedSql;
+    if (onDisk.has(textKey(item.id, "saved"))) persisted.savedOnDisk = true;
+    else {
+      // Con cambios, mientras tanto: darla por guardada dejaria que lo del
+      // archivo pisara lo escrito.
+      persisted.savedSql = "";
+      settled = false;
+    }
   }
-  return persisted;
+  const version = Math.max(persisted.sqlOnDisk ? (onDisk.get(textKey(item.id, "sql")) ?? 0) : 0, persisted.savedOnDisk ? (onDisk.get(textKey(item.id, "saved")) ?? 0) : 0);
+  if (version > 0) persisted.diskVersion = version;
+  lastStored.set(item.id, persisted);
+  return { stored: persisted, settled };
 }
 
 // Al arrancar: los textos que quedaron en disco. Hasta tenerlos, esas
@@ -548,7 +614,7 @@ const consoleIds = (consoles: readonly { id: string }[]) => consoles.map((item) 
 // Las que otra ventana guardo y aqui aun no llegaron: su texto no se borra.
 function storedConsoleIds(): string[] {
   try {
-    return consoleIds(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").consoles ?? []);
+    return [localStorage.getItem(LEGACY_KEY), ...storedSpaces().values()].flatMap((raw) => consoleIds(JSON.parse(raw || "{}").consoles ?? []));
   } catch {
     return [];
   }
@@ -556,8 +622,10 @@ function storedConsoleIds(): string[] {
 
 async function readLargeText(persisted: PersistedConsole) {
   const read = async (key: string): Promise<string> => {
-    const text = (await invoke<string | null>("read_console_text", { key })) ?? "";
+    const text = await invoke<string | null>("read_console_text", { key });
+    if (text === null) return "";
     diskTexts.set(key, text);
+    onDisk.set(key, persisted.diskVersion ?? 0);
     return text;
   };
   let sql: string;
@@ -591,23 +659,94 @@ const PERSIST_DELAY_MS = 300;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let lastPersisted: Pick<QueryConsoleState, "consoles" | "activeByProfile" | "nextOrdinal"> | null = null;
 
+function persistSoon(): void {
+  persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
+}
+
+// Lo que hay guardado de cada espacio: solo se escribe el que cambio.
+const savedSpaces = new Map<string, { consoles: QueryConsole[]; active: string | undefined }>();
+
+// Los que esperan que un texto grande llegue al disco.
+const partial = new Set<string>();
+
+function consolesBySpace(consoles: readonly QueryConsole[]): Map<string, QueryConsole[]> {
+  const spaces = new Map<string, QueryConsole[]>();
+  for (const item of consoles) {
+    if (item.surface && !item.origin) continue;
+    const own = spaces.get(item.profileId);
+    if (own) own.push(item);
+    else spaces.set(item.profileId, [item]);
+  }
+  return spaces;
+}
+
+// Da por guardado lo que se acaba de leer.
+function rememberSaved(space: string): void {
+  const { consoles, activeByProfile } = get(queryConsoles);
+  savedSpaces.set(space, { consoles: consolesBySpace(consoles).get(space) ?? [], active: activeByProfile[space] });
+}
+
+// false: algo no quedo guardado, y se repite.
+function writeSpaces(): boolean {
+  const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
+  const spaces = consolesBySpace(consoles);
+  let complete = true;
+  for (const space of new Set([...spaces.keys(), ...savedSpaces.keys()])) {
+    const own = spaces.get(space) ?? [];
+    const active = activeByProfile[space];
+    const saved = savedSpaces.get(space);
+    if (saved && saved.active === active && saved.consoles.length === own.length && own.every((item, index) => item === saved.consoles[index])) continue;
+    // De la clave de antes, pero su ventana ya lo guardo aparte: vale lo suyo.
+    if (!saved && space !== ownSpace && !partial.has(space) && localStorage.getItem(SPACE_PREFIX + space) !== null) continue;
+    const written = own.map((item) => persistedConsole(asSaved(item)));
+    const stored = written.flatMap((item) => (item.stored ? [item.stored] : []));
+    // Sin consolas queda vacia, no se borra: la clave de antes no las devuelve.
+    localStorage.setItem(SPACE_PREFIX + space, JSON.stringify({ consoles: stored, activeByProfile: active ? { [space]: active } : {}, nextOrdinal }));
+    if (written.every((item) => item.settled)) {
+      savedSpaces.set(space, { consoles: own, active });
+      partial.delete(space);
+    } else {
+      savedSpaces.delete(space);
+      partial.add(space);
+      complete = false;
+    }
+  }
+  return complete;
+}
+
 function writeConsoles() {
   persistTimer = null;
-  const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
+  const { consoles } = get(queryConsoles);
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ consoles: consoles.filter((item) => !item.surface || item.origin).map((item) => persistedConsole(asSaved(item))), activeByProfile, nextOrdinal }),
-    );
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    try {
+      if (writeSpaces() && legacy !== null) localStorage.removeItem(LEGACY_KEY);
+    } catch (error) {
+      if (legacy === null) throw error;
+      // No caben las dos copias: la de antes deja su lugar o, si aun asi no
+      // alcanza, vuelve.
+      localStorage.removeItem(LEGACY_KEY);
+      try {
+        writeSpaces();
+      } catch (second) {
+        for (const space of storedSpaces().keys()) localStorage.removeItem(SPACE_PREFIX + space);
+        savedSpaces.clear();
+        localStorage.setItem(LEGACY_KEY, legacy);
+        throw second;
+      }
+    }
   } catch {
     // Una cuota llena no impide seguir editando durante esta sesion.
     reportPersistFailure();
   }
   // La copia de los textos grandes de consolas que ya se cerraron no hace
   // falta (sus archivos los borra prune_console_texts al abrir).
+  const open = new Set(consoleIds(consoles));
+  for (const id of lastStored.keys()) if (!open.has(id)) lastStored.delete(id);
   if (diskTexts.size > 0) {
     const keep = new Set(consoles.flatMap((item) => [textKey(item.id, "sql"), textKey(item.id, "saved")]));
     for (const key of diskTexts.keys()) if (!keep.has(key)) diskTexts.delete(key);
+    for (const key of onDisk.keys()) if (!keep.has(key)) onDisk.delete(key);
   }
 }
 
@@ -619,9 +758,8 @@ export function flushConsolePersistence(): void {
   writeConsoles();
 }
 
-// Cada ventana guarda todas las consolas: lo que otra escribe se adopta, salvo
-// lo del espacio abierto aqui, que manda el de esta. Sin esto, la ultima en
-// guardar borraria lo de las demas.
+// Lo que otra ventana guarda de sus espacios se adopta; el abierto aqui solo lo
+// escribe esta.
 let ownSpace: string | null = null;
 
 export function setOwnSpace(spaceId: string | null): void {
@@ -630,55 +768,31 @@ export function setOwnSpace(spaceId: string | null): void {
   if (spaceId !== null && pendingPersisted.size > 0) void hydrateLargeTexts();
 }
 
-// Mientras se adopta lo de otra ventana: ya esta guardado y no se reescribe.
-let adopting = false;
-
-// Las consolas del espacio propio, como se guardan; sin que importe el orden
-// de los campos, que cambia al leerlas.
-function ownStored(consoles: readonly QueryConsole[]): string {
-  const sorted = (_key: string, value: unknown) =>
-    value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
-  const own = consoles.filter((item) => item.profileId === ownSpace && (!item.surface || item.origin));
-  return JSON.stringify(own.map((item) => persistedConsole(asSaved(item))), sorted);
-}
-
-// Lo propio que ya se volvio a guardar porque otra ventana lo piso.
-let restored: string | null = null;
-
-export function adoptStored(raw: string): void {
-  const other = loadState(raw);
-  const mine = ownSpace === null ? null : ownStored(get(queryConsoles).consoles);
-  const overwritten = mine !== null && mine !== ownStored(other.consoles);
-  adopting = true;
+// `raw`: lo que otra ventana dejo guardado de ese espacio; null, nada.
+export function adoptStored(space: string, raw: string | null): void {
+  if (space === ownSpace) return;
+  const other = parseState(raw);
   queryConsoles.update((state) => {
-    const own = state.activeByProfile[ownSpace ?? ""];
+    const { [space]: _active, ...activeByProfile } = state.activeByProfile;
     return {
       ...state,
-      consoles: [
-        ...state.consoles.filter((item) => item.profileId === ownSpace),
-        ...other.consoles.filter((item) => item.profileId !== ownSpace),
-      ],
-      activeByProfile: { ...other.activeByProfile, ...(own ? { [ownSpace as string]: own } : {}) },
+      consoles: [...state.consoles.filter((item) => item.profileId !== space), ...other.consoles.filter((item) => item.profileId === space)],
+      activeByProfile: other.activeByProfile[space] ? { ...activeByProfile, [space]: other.activeByProfile[space] } : activeByProfile,
       nextOrdinal: Math.max(state.nextOrdinal, other.nextOrdinal),
     };
   });
-  adopting = false;
-  // Lo que se registro al leer consolas que aqui ya tienen su texto (o se
-  // cerraron): cargarlo despues pisaria lo escrito desde entonces.
+  // Ya esta guardado: no se reescribe.
+  rememberSaved(space);
+  // Lo que se registro de consolas que ya se cerraron.
   const waiting = new Set(consoleIds(get(queryConsoles).consoles.filter((item) => item.textPending)));
   for (const id of [...pendingPersisted.keys()]) if (!waiting.has(id)) pendingPersisted.delete(id);
-  // Las dos guardaron a la vez y quedo una version vieja de lo de aqui. Una vez
-  // por version: dos ventanas en desacuerdo no se lo devuelven sin fin.
-  if (overwritten && restored !== mine) {
-    restored = mine;
-    persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
-  }
 }
 
 if (browser) {
   globalThis.addEventListener?.("storage", (event) => {
-    if (event.key === STORAGE_KEY && event.newValue !== null) adoptStored(event.newValue);
+    if (event.key?.startsWith(SPACE_PREFIX)) adoptStored(event.key.slice(SPACE_PREFIX.length), event.newValue);
   });
+  for (const space of storedSpaces().keys()) rememberSaved(space);
   queryConsoles.subscribe((state) => {
     const { consoles, activeByProfile, nextOrdinal } = state;
     if (
@@ -690,7 +804,7 @@ if (browser) {
       return;
     }
     lastPersisted = { consoles, activeByProfile, nextOrdinal };
-    if (!adopting) persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
+    persistSoon();
   });
   if (pendingPersisted.size > 0) void hydrateLargeTexts();
   // Al cerrar, lo que esperaba su retraso sale ya. Tambien al ocultarse la
