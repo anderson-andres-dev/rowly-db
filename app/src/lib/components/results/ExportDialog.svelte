@@ -3,6 +3,7 @@
   import { tooltip } from "$lib/tooltip";
   import { tick, untrack } from "svelte";
   import { invoke } from "$lib/backend";
+  import { cancelQuery } from "$lib/queryExecution";
   import { downloadDir, join } from "@tauri-apps/api/path";
   import { save } from "@tauri-apps/plugin-dialog";
   import { FolderOpen } from "@lucide/svelte";
@@ -69,6 +70,9 @@
   let headers = $state(initialHeaders);
   let path = $state("");
   let exporting = $state(false);
+  let executionId = "";
+  let cancelling = $state(false);
+  let cancelled = $state(false);
   let error = $state<string | null>(null);
   let dialog = $state<HTMLDialogElement>();
 
@@ -135,16 +139,20 @@
     if (!path) return;
     exporting = true;
     error = null;
+    cancelled = false;
+    executionId = crypto.randomUUID();
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
-        request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path },
+        request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path, executionId },
       });
       onexported(summary);
       dialog?.close();
     } catch (cause) {
-      error = String(cause);
+      if (cancelling) cancelled = true;
+      else error = String(cause);
     } finally {
       exporting = false;
+      cancelling = false;
     }
   }
 
@@ -160,8 +168,12 @@
     }
   }
 
+  // Exportando, cancela la exportacion y deja el dialogo como estaba.
   function close() {
-    if (!exporting) dialog?.close();
+    if (!exporting) return dialog?.close();
+    if (cancelling) return;
+    cancelling = true;
+    void cancelQuery(executionId);
   }
 </script>
 
@@ -169,6 +181,12 @@
   class="export-dialog"
   tabindex="-1"
   bind:this={dialog}
+  onkeydown={(event) => {
+    // Un segundo Esc cierra el dialogo aunque oncancel lo impida (Chromium).
+    if (event.key !== "Escape" || !exporting) return;
+    event.preventDefault();
+    close();
+  }}
   oncancel={(event) => {
     event.preventDefault();
     close();
@@ -217,6 +235,8 @@
 
       {#if error}
         <p class="error" role="alert">{error}</p>
+      {:else if cancelled}
+        <p class="hint" role="status">{$t("results.export.cancelled")}</p>
       {/if}
     </div>
 
@@ -238,7 +258,7 @@
       {$t("results.export.copyPage")}
     </button>
     <span class="spacer"></span>
-    <button type="button" class="action-button secondary" disabled={exporting} onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button secondary" disabled={cancelling} onclick={close}>{$t(cancelling ? "results.cancellingQuery" : "common.cancel")}</button>
     <button type="button" class="action-button primary" disabled={exporting} onclick={() => void exportToFile()}>
       {exporting ? $t("results.export.exporting") : $t("results.export.toFile")}
     </button>

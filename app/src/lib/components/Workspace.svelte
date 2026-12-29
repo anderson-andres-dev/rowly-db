@@ -1155,7 +1155,9 @@
   // Solo mientras algo corre: asi Esc sigue su camino y el menu lo apaga.
   $effect(() => {
     const id = activeConsole?.id;
-    if (!id || !executionForConsole($queryConsoles, id).isExecuting) return;
+    if (!id) return;
+    const counting = Object.entries($queryConsoles.executionByConsole).some(([key, state]) => state.counting && consoleOfKey(key) === id);
+    if (!counting && !executionForConsole($queryConsoles, id).isExecuting) return;
     return registerCommand("cancel-query", "global", () => $pendingClose === null && cancelExecution(id));
   });
 
@@ -2434,6 +2436,7 @@
             sort={view.sort}
             onsort={(column, additive, direction) => void sortResult(key, column, additive, direction)}
             oncount={() => countTotalRows(key)}
+            oncancelcount={() => executions.cancelCount(key)}
             editInfo={edit.info ?? null}
             editBlockedReason={edit.blockedReason ?? null}
             edits={edit.edits ?? EMPTY_EDITS}

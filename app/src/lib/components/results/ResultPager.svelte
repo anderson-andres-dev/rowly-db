@@ -2,7 +2,7 @@
   import { settleTransitions } from "$lib/settleTransitions";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
-  import { Check, ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, LoaderCircle, Pin } from "@lucide/svelte";
+  import { Check, ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, LoaderCircle, Pin, X } from "@lucide/svelte";
   import type { ResultPage } from "$lib/types";
   import { numberFormat, t } from "$lib/i18n";
   import { MAX_PAGE_SIZE, PAGE_SIZE_OPTIONS, clampPageSize, defaultPageSize } from "$lib/stores/resultPaging";
@@ -18,6 +18,8 @@
     previousShortcut = "",
     onnavigate,
     oncount,
+    oncancelcount,
+    cancelShortcut = "",
   }: {
     page: ResultPage;
     // Filas de la pagina actual.
@@ -31,8 +33,10 @@
     nextShortcut?: string;
     previousShortcut?: string;
     onnavigate: (offset: number, pageSize: number) => void;
-    // Pide el COUNT(*); resuelve con el total, o null si fallo.
+    // Pide el COUNT(*); resuelve con el total, o null si fallo o se cancelo.
     oncount: () => Promise<number | null>;
+    oncancelcount: () => void;
+    cancelShortcut?: string;
   } = $props();
 
   const format = (value: number) => $numberFormat.format(value);
@@ -182,12 +186,17 @@
     <button
       type="button"
       class="total-button"
-      disabled={busy || counting}
-      onclick={() => void oncount()}
-      use:tooltip={{ label: $t("results.pager.countHint") }}
+      class:counting
+      disabled={busy && !counting}
+      aria-label={counting ? $t("results.pager.cancelCount") : undefined}
+      onclick={() => (counting ? oncancelcount() : void oncount())}
+      use:tooltip={counting
+        ? { label: $t("results.pager.cancelCount"), shortcut: cancelShortcut }
+        : { label: $t("results.pager.countHint") }}
     >
       {#if counting}
-        <LoaderCircle size={14} class="spin" aria-label={$t("results.pager.counting")} />
+        <LoaderCircle size={14} class="spin" aria-hidden="true" />
+        <X size={14} class="stop" aria-hidden="true" />
       {:else}
         {format(end)}+
       {/if}
@@ -322,6 +331,12 @@
 
   .range-button.open {
     background: var(--surface-hover);
+  }
+
+  /* Contando, el giro; al llegar al boton, lo que hace: cancelar. */
+  .total-button.counting:not(:hover, :focus-visible) :global(.stop),
+  .total-button.counting:is(:hover, :focus-visible) :global(.spin) {
+    display: none;
   }
 
   .total-button {

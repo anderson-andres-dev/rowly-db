@@ -113,6 +113,7 @@
     sort = [],
     onsort = () => {},
     oncount = async () => null,
+    oncancelcount = () => {},
     editInfo = null,
     editBlockedReason = null,
     edits = EMPTY_EDITS,
@@ -188,6 +189,7 @@
     sort?: SortKey[];
     onsort?: (column: number, additive: boolean, direction?: SortDirection) => void;
     oncount?: () => Promise<number | null>;
+    oncancelcount?: () => void;
     editInfo?: ResultEditInfo | null;
     editBlockedReason?: string | null;
     edits?: PendingEdits;
@@ -1293,6 +1295,8 @@
             previousShortcut={previousPageShortcut}
             {onnavigate}
             {oncount}
+            {oncancelcount}
+            cancelShortcut={cancelQueryKeys}
           />
         {/if}
         <!-- A la derecha: con mas de una celda, cuantas filas y celdas y, si

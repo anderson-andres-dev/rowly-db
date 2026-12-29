@@ -241,8 +241,10 @@ export interface ExecutionFlow {
   // `connection`: la de ese paso.
   table(key: string, sql: string, isolated?: boolean, connection?: number | null): Promise<string | null | undefined>;
   // El total de filas de la consulta del resultado (COUNT(*)), con su
-  // registro en la Salida; null si no se pudo.
+  // registro en la Salida; null si no se pudo o se cancelo (cancelCount, o
+  // cancel en su consola). Pedido otra vez mientras cuenta, es el mismo.
   count(key: string): Promise<number | null>;
+  cancelCount(key: string): void;
   // Los filtros del embudo de las columnas: en la base, de vuelta a la
   // primera pagina; si la consulta no se filtra ahi, solo se guardan (el
   // grid filtra lo cargado).
@@ -284,6 +286,7 @@ export function createExecutionFlow(
     sql: string,
     filters?: ColumnFilterRequest[],
     isolated?: boolean,
+    executionId?: string,
   ) => Promise<number> = countQueryRows,
   readValues: (
     connection: number | null,
@@ -293,7 +296,19 @@ export function createExecutionFlow(
     column: ColumnFilterRequest,
     isolated?: boolean,
   ) => Promise<ServerColumnValues> = columnValues,
+  cancelCounting: (executionId: string) => Promise<void> = cancelQuery,
 ): ExecutionFlow {
+  // Los conteos en curso, por pestaña.
+  const counts = new Map<string, { executionId: string; cancelled: boolean; total: Promise<number | null> }>();
+  function cancelCount(key: string): boolean {
+    const running = counts.get(key);
+    if (!running) return false;
+    if (!running.cancelled) {
+      running.cancelled = true;
+      void cancelCounting(running.executionId);
+    }
+    return true;
+  }
   const execution = (key: string) => executionForConsole(get(queryConsoles), key);
   const outcomeText = (result: QueryExecutionResult, offset: number, elapsedMs: number) =>
     describeOutcome(result, offset, elapsedMs, view.text, view.number);
@@ -559,7 +574,11 @@ export function createExecutionFlow(
 
   return {
     cancelling: session.cancelling,
-    cancel: session.cancel,
+    // Con una consulta esperando a que termine un conteo, los dos.
+    cancel(consoleId) {
+      const counted = [...counts.keys()].filter((key) => consoleOfKey(key) === consoleOfKey(consoleId)).map(cancelCount);
+      return session.cancel(consoleId) || counted.length > 0;
+    },
     firstPage,
 
     async external(consoleId, { source, sql, result, page, tab }) {
@@ -741,11 +760,13 @@ export function createExecutionFlow(
       return error;
     },
 
-    async count(key) {
+    count(key) {
+      const running = counts.get(key);
+      if (running) return running.total;
       const consoleId = consoleOfKey(key);
       const current = execution(key);
       const sql = current.resultSql;
-      if (!sql || !reachable(current.connection)) return null;
+      if (!sql || !reachable(current.connection)) return Promise.resolve(null);
       const filters = serverFilters(key);
       setQueryCounting(key, true);
       const started = performance.now();
@@ -754,26 +775,43 @@ export function createExecutionFlow(
         schema: view.schema(current.connection),
         text: `SELECT COUNT(*) FROM (${sql.trim()})${filters ? ` -- ${view.text("workspace.output.filteredSuffix")}` : ""}`,
       });
-      try {
-        const total = await countRows(current.connection, consoleId, sql, filters, current.isolated);
-        // Si mientras contaba cambiaron los filtros, el total es de otras filas.
-        if (execution(key).columnFilters === current.columnFilters) setQueryTotalRows(key, sql, total);
-        else setQueryCounting(key, false);
-        appendLog(consoleId, {
-          kind: "info",
-          text: view.text(total === 1 ? "workspace.output.totalOne" : "workspace.output.totalOther", {
-            count: view.number(total),
-            ms: formatMs(performance.now() - started, view.number),
-          }),
-        });
-        return total;
-      } catch (error) {
+      const entry = { executionId: crypto.randomUUID(), cancelled: false, total: Promise.resolve<number | null>(null) };
+      const read = async (): Promise<number | null> => {
+        try {
+          const total = await countRows(current.connection, consoleId, sql, filters, current.isolated, entry.executionId);
+          if (entry.cancelled) return stopped();
+          // Si mientras contaba cambiaron los filtros, el total es de otras filas.
+          if (execution(key).columnFilters === current.columnFilters) setQueryTotalRows(key, sql, total);
+          else setQueryCounting(key, false);
+          appendLog(consoleId, {
+            kind: "info",
+            text: view.text(total === 1 ? "workspace.output.totalOne" : "workspace.output.totalOther", {
+              count: view.number(total),
+              ms: formatMs(performance.now() - started, view.number),
+            }),
+          });
+          return total;
+        } catch (error) {
+          if (entry.cancelled) return stopped();
+          setQueryCounting(key, false);
+          appendLog(consoleId, { kind: "error", text: String(error) });
+          view.notifyError(error);
+          return null;
+        } finally {
+          counts.delete(key);
+        }
+      };
+      const stopped = () => {
         setQueryCounting(key, false);
-        appendLog(consoleId, { kind: "error", text: String(error) });
-        view.notifyError(error);
+        appendLog(consoleId, { kind: "info", text: view.text("workspace.output.cancelled") });
         return null;
-      }
+      };
+      counts.set(key, entry);
+      entry.total = read();
+      return entry.total;
     },
+
+    cancelCount: (key) => void cancelCount(key),
 
     // Desmarcar valores en el embudo. En la base es otra consulta (las mismas
     // filas filtradas), asi que el total se vuelve a calcular y se vuelve a
