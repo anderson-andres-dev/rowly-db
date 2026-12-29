@@ -1178,7 +1178,7 @@
     // Alt+Abajo abre el menu de la columna, como en una planilla.
     if (event.key === "ArrowDown" && event.altKey && !mod && !event.shiftKey) {
       event.preventDefault();
-      const header = gridEl?.querySelectorAll<HTMLElement>(".filter-button")[col]?.getBoundingClientRect();
+      const header = headerCells()[col]?.querySelector(".filter-button")?.getBoundingClientRect();
       if (header) onfilter(col, { left: header.left, top: header.bottom + 4, above: header.top - 4 });
       return;
     }
@@ -2168,9 +2168,15 @@
       margin: height,
       keep: height * 2,
     });
-    // En horizontal: lo visible a la derecha de la columna # (sticky).
+    const groupRange = currentGroups(el);
+    dressHeaders(groupRange);
+    return rowRange && groupRange ? { rows: rowRange, groups: groupRange } : null;
+  }
+
+  // En horizontal: lo visible a la derecha de la columna # (sticky).
+  function currentGroups(el: HTMLElement): ChunkWindow | null {
     const width = Math.max(0, (viewportWidth || el.clientWidth) - rowNumberWidth);
-    const groupRange = groupWindow({
+    return groupWindow({
       left: el.scrollLeft,
       width,
       lefts: columnLefts,
@@ -2178,8 +2184,34 @@
       margin: width / 2,
       keep: width * 1.5,
     });
-    return rowRange && groupRange ? { rows: rowRange, groups: groupRange } : null;
   }
+
+  // Con cientos de columnas, los botones e iconos de los encabezados son miles
+  // de elementos y retrasaban la primera pintura: se completan los que se ven
+  // y, en los cuadros sin nada que montar, los demas, que mientras tanto dejan
+  // su nombre. Por grupos de columnas, como las celdas.
+  const WIDE = 60;
+  let dressed = $state<Record<number, boolean>>({});
+  let nextToDress = 0;
+
+  function dressHeaders(groups: ChunkWindow | null) {
+    if (!groups || columns.length <= WIDE) return;
+    untrack(() => {
+      for (let group = groups.visible.from; group <= groups.visible.to; group++) dressed[group] ||= true;
+    });
+  }
+
+  // El siguiente grupo por completar; null si ya estan todos.
+  function nextUndressed(): number | null {
+    if (columns.length <= WIDE) return null;
+    const count = Math.ceil(columns.length / GROUP_COLS);
+    untrack(() => {
+      while (nextToDress < count && dressed[nextToDress]) nextToDress++;
+    });
+    return nextToDress < count ? nextToDress : null;
+  }
+
+  const isDressed = (index: number) => columns.length <= WIDE || dressed[Math.floor(index / GROUP_COLS)] === true;
 
   function publishMounted() {
     const list = [...mountedTiles.keys()].sort((a, b) => a - b);
@@ -2224,16 +2256,19 @@
 
   function scheduleFill(range: ReturnType<typeof currentWindow>) {
     fillRange = range;
-    if (fillFrame !== null || !range || nextMissing(range) === null) return;
+    if (fillFrame !== null || !range || (nextMissing(range) === null && nextUndressed() === null)) return;
     fillFrame = requestAnimationFrame(() => {
       fillFrame = null;
       const current = fillRange;
       if (!current) return;
       const until = performance.now() + FILL_BUDGET_MS;
-      for (let tile = nextMissing(current); tile; tile = nextMissing(current)) {
+      const missing = nextMissing(current);
+      for (let tile = missing; tile; tile = nextMissing(current)) {
         mountTile(tile.chunk, tile.group);
         if (performance.now() >= until) break;
       }
+      const group = missing ? null : nextUndressed();
+      if (group !== null) dressed[group] = true;
       publishMounted();
       scheduleFill(current);
     });
@@ -2400,6 +2435,10 @@
     const continues = origin;
     const sameColumns = untrack(() => keptWidths?.signature === columnSignature);
     untrack(() => {
+      if (!sameColumns) {
+        dressed = {};
+        nextToDress = 0;
+      }
       if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths.map((width, index) => continues?.widths.get(columns[index].name) ?? width) };
     });
     if (hadRows && !continues && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -2596,6 +2635,7 @@
                   class:selected={isColumnSelected(columnIndex)}
                   aria-sort={!sorted ? undefined : sorted.descending ? "descending" : "ascending"}
                 >
+                  {#if isDressed(columnIndex)}
                   <span class="column-header-content">
                     {#if freshColumns?.has(columnIndex)}
                       <Plus size={12} class="column-type-icon" aria-label={$t("data.newColumn")} />
@@ -2653,6 +2693,9 @@
                     onpointerdown={(event) => beginColumnResize(event, columnIndex)}
                     onclick={(event) => event.stopPropagation()}
                   ></div>
+                  {:else}
+                    <span class="column-header-content"><span class="column-header-label">{column.name}</span></span>
+                  {/if}
                 </th>
               {/each}
             </tr>
