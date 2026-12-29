@@ -61,11 +61,17 @@ pub(crate) struct RowConsent {
 
 const FILE: &str = "row-consent.json";
 
-fn read(dir: Option<&Path>) -> Remembered {
-    dir.and_then(|dir| std::fs::read(dir.join(FILE)).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        // Ilegible o ausente: nadie tiene permiso.
-        .unwrap_or_default()
+/// `Err`: el archivo esta, pero no se pudo leer, y no se sabe que recuerda.
+fn read(dir: Option<&Path>) -> std::io::Result<Remembered> {
+    let Some(dir) = dir else {
+        return Ok(Remembered::default());
+    };
+    match std::fs::read(dir.join(FILE)) {
+        // Un contenido que no se entiende no da permiso a nadie.
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Remembered::default()),
+        Err(error) => Err(error),
+    }
 }
 
 fn write(dir: Option<&Path>, remembered: &Remembered) -> std::io::Result<()> {
@@ -91,7 +97,9 @@ impl RowConsent {
             .expect("row consent mutex poisoned")
             .get(&session)
             .is_some_and(|granted| granted.contains(destination));
-        in_session || remembered_for(&read(dir), agent, destination)
+        // Si no se puede leer, no hay permiso.
+        in_session
+            || read(dir).is_ok_and(|remembered| remembered_for(&remembered, agent, destination))
     }
 
     /// `false`: no se pudo recordar, y vale solo para la sesion.
@@ -113,7 +121,10 @@ impl RowConsent {
             return !remember;
         };
         let _file = self.file.lock().expect("row consent file mutex poisoned");
-        let mut remembered = read(dir);
+        // Sin leerlo, escribir borraria lo recordado de las demas conexiones.
+        let Ok(mut remembered) = read(dir) else {
+            return false;
+        };
         let entry = remembered
             .connections
             .entry(profile.clone())
@@ -152,7 +163,7 @@ impl RowConsent {
             return Ok(());
         };
         let _file = self.file.lock().expect("row consent file mutex poisoned");
-        let mut remembered = read(dir);
+        let mut remembered = read(dir)?;
         if remembered.connections.remove(profile).is_none() {
             return Ok(());
         }
@@ -240,6 +251,23 @@ mod tests {
         assert!(!later.allowed(dir, 9, Agent::Claude, &edited));
         let text = std::fs::read_to_string(folder.0.join(FILE)).unwrap();
         assert!(!text.contains("otro-servidor"));
+    }
+
+    #[test]
+    fn revoking_fails_when_what_is_remembered_cannot_be_read() {
+        let folder = Folder::new("revoke-unread");
+        let dir = Some(folder.0.as_path());
+        let here = shop(Some("p1"), "db");
+        // Una carpeta con el nombre del archivo: existe y no se puede leer.
+        std::fs::create_dir(folder.0.join(FILE)).unwrap();
+        let consent = RowConsent::default();
+        assert!(!consent.grant(dir, 1, Agent::Codex, &here, true));
+        assert!(consent.allowed(dir, 1, Agent::Codex, &here));
+        assert!(consent.revoke(dir, &here).is_err());
+        // Lo de las sesiones abiertas se corta igual.
+        assert!(!consent.allowed(dir, 1, Agent::Codex, &here));
+        std::fs::remove_dir(folder.0.join(FILE)).unwrap();
+        assert!(consent.revoke(dir, &here).is_ok());
     }
 
     #[test]
