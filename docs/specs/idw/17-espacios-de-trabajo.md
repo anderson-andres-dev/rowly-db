@@ -152,7 +152,7 @@ El menú de la aplicación no depende de los espacios. Entre las fases 2 y 3, la
 ## Cuando algo falla o cambia
 
 - Un espacio con trabajo abre sin esperar a sus conexiones. La que no responde muestra el error en su raíz, con reintento. Solo un espacio de una conexión sin estrenar espera a que conecte.
-- Una carpeta se abre sin ninguna conexión. La primera que se añade la toman las consolas sin destino, salvo que sea de producción.
+- Una carpeta se abre sin ninguna conexión. Cuando tiene una sola, las consolas sin destino son de ella, también si es de producción.
 - El destino de un `.sql` se recuerda por espacio desde que se abre. Si esa conexión ya no está, no toma otra.
 - Quitar una conexión es definitivo: sus consolas quedan sin destino, sus tablas y resultados se cierran y se avisa de los cambios sin aplicar.
 - Dos pestañas de igual nombre y distinta conexión dicen el entorno o el nombre.

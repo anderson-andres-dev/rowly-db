@@ -128,13 +128,12 @@ export function followSpace(id: string, home: string): () => void {
         shared = connections.length > 1;
         void invoke<void>("set_window_shared", { shared }).catch(report);
       }
+      // En una carpeta con una sola conexion, sus consolas son de ella.
+      if (saved && connections.length === 1 && !get(connectionProfiles).some((profile) => profile.id === id)) {
+        adoptFirstConnection(id, connections[0]);
+      }
       if (saved && connections.join() === space.connections.join()) return;
       if (!saved && connections.length === 0) return;
-      // Una carpeta recibe su primera conexion. Si es de produccion, se elige a mano.
-      if (saved && space.connections.length === 0 && connections.length === 1) {
-        const first = get(connectionProfiles).find((profile) => profile.id === connections[0]);
-        if (first && first.environment !== "production") adoptFirstConnection(id, first.id);
-      }
       const next = { ...space, connections };
       space = next;
       writing = writing.then(() => saveSpace(next)).catch(report);
