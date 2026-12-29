@@ -25,6 +25,7 @@
   import { forgetProfileConsoles, queryConsoles, setSpaceHome, targetOf } from "$lib/stores/queryConsoles";
   import { loadSpaces, recentSpaces, removeSpace, requestedSpace, saveSpace, spaces, type Space } from "$lib/stores/spaces";
   import { closeSqlFolder, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
+  import { warmGrid } from "$lib/results/warmGrid";
   import { registerCommand } from "$lib/workspace/commands";
 
   // "Nueva conexion" abre primero el modal de motores (DriverPicker) y al
@@ -37,6 +38,13 @@
   let connectingId = $state<string | null>(null);
   let deletingProfile = $state<ConnectionProfile | null>(null);
   let deleteError = $state<string | null>(null);
+
+  // Mientras contesta el servidor, con la señal de espera ya pintada.
+  $effect(() => {
+    if (!$connection.connecting) return;
+    const timer = setTimeout(warmGrid, 50);
+    return () => clearTimeout(timer);
+  });
 
   function startConnection() {
     // Desde el inicio, la conexion nueva abre su propio espacio.
