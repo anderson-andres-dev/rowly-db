@@ -22,4 +22,5 @@ export const mariadb: EngineProfile = {
   reservedWords: new Set([...mysql.reservedWords, ...lineReservedWords(mariadbLines)]),
   editorDialect: MariaSQL,
   formatterDialect: "mariadb",
+  connectionUrl: { ...mysql.connectionUrl, aliases: ["mariadb"] },
 };
