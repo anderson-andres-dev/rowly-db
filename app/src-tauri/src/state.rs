@@ -77,7 +77,10 @@ pub(crate) async fn read_session_mode(
         let value = connector.read_setting(query).await.ok()?;
         return Some(mode(value.as_deref()));
     };
-    let options = QueryExecutionOptions::rows(1).in_session(session);
+    // Una fila, sin preguntar antes que devuelve: quien ejecuto espera a esto.
+    let options = QueryExecutionOptions::rows(1)
+        .in_session(session)
+        .limited_read(true);
     match connector.execute_query(query, options).await {
         QueryExecutionResult::ResultSet { rows, .. } => Some(mode(
             rows.first()

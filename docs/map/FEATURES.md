@@ -141,7 +141,7 @@ The driver contract: the connector trait, sessions and consoles, query cancel, c
 - Terms (es): conector, driver, sesión, consola, cancelar consulta, error de conexión, ensamblado de resultados
 - Terms (en): connector, driver, session, console, cancel query, connection error, result assembly
 - Files: `crates/driver-core/src/`
-- Tests: `crates/driver-core/src/assembly.rs`, `crates/driver-core/src/connection_error.rs`, `crates/driver-core/src/console.rs`, `crates/driver-core/src/lib.rs`, `crates/driver-core/src/message.rs`, `crates/driver-core/src/query_cancel.rs`, `crates/server-tests/tests/contract.rs`
+- Tests: `crates/driver-core/src/assembly.rs`, `crates/driver-core/src/connection_error.rs`, `crates/driver-core/src/console.rs`, `crates/driver-core/src/lib.rs`, `crates/driver-core/src/message.rs`, `crates/driver-core/src/query_cancel.rs`, `crates/driver-core/src/statement.rs`, `crates/server-tests/tests/contract.rs`
 - Related: [`driver-mysql`](#driver-mysql), [`driver-postgres`](#driver-postgres), [`engine-registration`](#engine-registration)
 - Docs: [ENGINE_GUIDE.md](../../ENGINE_GUIDE.md)
 

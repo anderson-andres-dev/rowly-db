@@ -134,6 +134,7 @@ async fn open<C: DbConnector + 'static>(
         available_schemas.push(default_schema.clone());
         available_schemas.sort();
     }
+    connector.warm_session();
     // Igual que los schemas: sin permiso para listarlas, solo la actual.
     let database = database.unwrap_or(None);
     let mut available_databases = databases.unwrap_or_default();

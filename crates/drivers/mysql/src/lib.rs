@@ -7,8 +7,9 @@ use futures_util::TryStreamExt;
 use khipu_driver_core::{
     ConnectionConfig, ConnectionErrorKind, ConsoleConnection, ConsoleSessions, DbConnector,
     DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
-    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity, TlsMode,
-    TlsStatus, TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
+    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
+    SpareSession, StatementShape, TlsMode, TlsStatus, TransactionError, TransactionStatement,
+    probe_tcp, row_bytes, sent_result, statement_shape,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
@@ -29,6 +30,7 @@ pub struct MySqlConnector {
     /// Where the console runs (see `ConsoleConnection`): a connection taken
     /// out of the pool, so it opens with the same options and session.
     consoles: ConsoleSessions<Console>,
+    spare: SpareSession<Console>,
     version: version::ServerVersion,
     /// What introspection reads, decided once on connect from the engine's
     /// active lines: a support pack installed later applies from the next
@@ -265,6 +267,7 @@ impl DbConnector for MySqlConnector {
         Ok(Self {
             pool,
             consoles: ConsoleSessions::default(),
+            spare: SpareSession::default(),
             capabilities: version.capabilities(),
             version,
             tls,
@@ -533,6 +536,10 @@ impl DbConnector for MySqlConnector {
         self.consoles.epoch(session)
     }
 
+    fn warm_session(&self) {
+        self.spare.refill(new_console(self.pool.clone()));
+    }
+
     fn close_console(&self, session: u64) {
         self.consoles.close(session);
     }
@@ -592,16 +599,18 @@ impl MySqlConnector {
     ) -> Result<khipu_driver_core::ConsoleGuard<'a, Console>, sqlx::Error> {
         session
             .lock(async || {
-                let mut connection = self.pool.acquire().await?.detach();
-                // Una sola vez, al abrir: no cambia mientras viva la conexion.
-                let server_id = connection
-                    .fetch_one(RawStatement("SELECT CONNECTION_ID()"))
-                    .await?
-                    .try_get_unchecked(0)?;
-                Ok(Console {
-                    server_id,
-                    connection,
-                })
+                let spare = self
+                    .spare
+                    .take_alive(PING_AFTER_IDLE, CONNECT_TIMEOUT, async |console| {
+                        console.connection.ping().await
+                    })
+                    .await;
+                let console = match spare {
+                    Some(console) => console,
+                    None => new_console(self.pool.clone()).await?,
+                };
+                self.spare.refill(new_console(self.pool.clone()));
+                Ok(console)
             })
             .await
     }
@@ -634,6 +643,19 @@ impl MySqlConnector {
             Err(error) => Err(failed(error)),
         }
     }
+}
+
+async fn new_console(pool: MySqlPool) -> Result<Console, sqlx::Error> {
+    let mut connection = pool.acquire().await?.detach();
+    // Una sola vez, al abrir: no cambia mientras viva la conexion.
+    let server_id = connection
+        .fetch_one(RawStatement("SELECT CONNECTION_ID()"))
+        .await?
+        .try_get_unchecked(0)?;
+    Ok(Console {
+        server_id,
+        connection,
+    })
 }
 
 fn cancelled_before_start() -> QueryExecutionResult {
@@ -688,6 +710,18 @@ async fn execute_on_connection(
 
     if options.limited_read {
         return read_result_set(conn, sql, None, options, drain, start).await;
+    }
+
+    match statement_shape(sql) {
+        StatementShape::Command => {
+            return run_without_columns(conn, sql, options, drain, start).await;
+        }
+        // Sin tocar `sql_select_limit`: ademas de los viajes, el SET borraba los
+        // avisos que pide SHOW WARNINGS. Se lee entero, que es corto.
+        StatementShape::Listing => {
+            return read_result_set(conn, sql, None, options, usize::MAX, start).await;
+        }
+        StatementShape::Unknown => {}
     }
 
     // describe() prepara la sentencia para saber si devuelve columnas. MySQL
@@ -935,6 +969,14 @@ async fn read_result_set(
         Some(columns) => columns,
         None => match conn.describe(sql).await {
             Ok(describe) => described_columns(&describe),
+            // SHOW WARNINGS sin avisos: no se deja preparar y no hay columnas.
+            Err(error) if is_unsupported_in_prepared_protocol(&error) => {
+                return QueryExecutionResult::Command {
+                    affected_rows: 0,
+                    execution_time_ms,
+                }
+                .into();
+            }
             Err(error) => return mysql_error_to_result(error).into(),
         },
     };

@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 207,
-    "tests": 1999,
-    "ignored": 43,
+    "files": 211,
+    "tests": 2033,
+    "ignored": 45,
     "byDecision": {
-      "keep": 207,
+      "keep": 210,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 199,
+      "pr": 202,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -1428,32 +1428,6 @@
       "durationMs": 137
     },
     {
-      "path": "app/src/lib/editor/schemaSource.test.ts",
-      "domain": "editor",
-      "owner": "app/src/lib/editor/schemaSource.ts",
-      "property": "Completar tablas y columnas da lo mismo que lang-sql con el catalogo entero, sin su coste con miles de tablas",
-      "risk": "P1",
-      "gate": "pr",
-      "decision": "keep",
-      "sqlEngineRows": [
-        "G5"
-      ],
-      "kind": "ts",
-      "tests": 20,
-      "ignored": 0,
-      "environment": "node",
-      "dependencies": [
-        "schemaSource"
-      ],
-      "external": [
-        "@codemirror/autocomplete",
-        "@codemirror/lang-sql",
-        "@codemirror/state",
-        "vitest"
-      ],
-      "durationMs": null
-    },
-    {
       "path": "app/src/lib/editor/configuration.dom.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/configuration.ts",
@@ -1837,6 +1811,32 @@
         "vitest"
       ],
       "durationMs": 6
+    },
+    {
+      "path": "app/src/lib/editor/schemaSource.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/schemaSource.ts",
+      "property": "Completar tablas y columnas da lo mismo que lang-sql con el catalogo entero, sin su coste con miles de tablas",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G5"
+      ],
+      "kind": "ts",
+      "tests": 20,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "schemaSource"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/lang-sql",
+        "@codemirror/state",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/search.dom.test.ts",
@@ -2702,26 +2702,6 @@
       "durationMs": 7
     },
     {
-      "path": "app/src/lib/results/widestTexts.test.ts",
-      "domain": "results",
-      "owner": "app/src/lib/results/widestTexts.ts",
-      "property": "Los textos mas anchos de cada columna son los mismos que sumando cada caracter",
-      "risk": "P1",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 2,
-      "ignored": 0,
-      "environment": "node",
-      "dependencies": [
-        "widestTexts"
-      ],
-      "external": [
-        "vitest"
-      ],
-      "durationMs": null
-    },
-    {
       "path": "app/src/lib/results/jsonHighlight.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/jsonHighlight.ts",
@@ -2823,6 +2803,26 @@
         "vitest"
       ],
       "durationMs": 2
+    },
+    {
+      "path": "app/src/lib/results/widestTexts.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/widestTexts.ts",
+      "property": "Los textos mas anchos de cada columna son los mismos que sumando cada caracter",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "widestTexts"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/scrollFade.dom.test.ts",
@@ -3886,7 +3886,7 @@
       ],
       "kind": "rust",
       "crate": "crates/driver-core",
-      "tests": 4,
+      "tests": 5,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -3942,6 +3942,25 @@
       "environment": "none",
       "env": [],
       "durationMs": 0
+    },
+    {
+      "path": "crates/driver-core/src/statement.rs",
+      "domain": "drivers",
+      "owner": "crates/driver-core/src/statement.rs",
+      "property": "Solo una orden o un listado sin `;` se salta la preparacion: un texto con dos sentencias nunca corre sin preguntar",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "D9"
+      ],
+      "kind": "rust",
+      "crate": "crates/driver-core",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
     },
     {
       "path": "crates/drivers/mysql/src/introspect.rs",
@@ -4385,8 +4404,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 19,
-      "ignored": 19,
+      "tests": 21,
+      "ignored": 21,
       "environment": "real-server",
       "env": [],
       "durationMs": null

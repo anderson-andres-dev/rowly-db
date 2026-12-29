@@ -792,6 +792,16 @@
         },
         {
           "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_statement_known_by_its_text_answers_the_same",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
           "name": "a_result_set_keeps_values_and_nulls",
           "scope": "real",
           "engines": [

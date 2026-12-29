@@ -1329,3 +1329,93 @@ fn shape(result: &QueryExecutionResult) -> String {
         other => error_text(other),
     }
 }
+
+/// Una orden o un listado corren sin prepararse antes: con las filas, los
+/// avisos y los errores de siempre, y sin dejar pasar una segunda sentencia.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_statement_known_by_its_text_answers_the_same() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        ok(
+            engine,
+            connector,
+            "CREATE TEMPORARY TABLE rowly_shape (id INT, tiny SMALLINT)",
+        )
+        .await;
+        ok(
+            engine,
+            connector,
+            "INSERT INTO rowly_shape VALUES (1, 1), (2, 2)",
+        )
+        .await;
+        match run(connector, "UPDATE rowly_shape SET tiny = 3").await {
+            QueryExecutionResult::Command { affected_rows, .. } => assert_eq!(affected_rows, 2),
+            other => panic!("{engine:?}: {other:?}"),
+        }
+        // Con dos sentencias en el texto no corre ninguna.
+        for sql in [
+            "BEGIN; DELETE FROM rowly_shape",
+            "UPDATE rowly_shape SET tiny = 4; DELETE FROM rowly_shape",
+        ] {
+            assert!(
+                matches!(
+                    run(connector, sql).await,
+                    QueryExecutionResult::Error { .. }
+                ),
+                "{engine:?}: {sql}"
+            );
+        }
+        match run(connector, "SELECT id FROM rowly_shape WHERE tiny = 3").await {
+            QueryExecutionResult::ResultSet { rows, .. } => assert_eq!(rows.len(), 2),
+            other => panic!("{engine:?}: {other:?}"),
+        }
+        assert!(matches!(
+            run(connector, "UPDATE rowly_shape SET missing = 1").await,
+            QueryExecutionResult::Error { code: Some(_), .. }
+        ));
+        if engine == Engine::Postgres {
+            match run(connector, "SHOW search_path").await {
+                QueryExecutionResult::ResultSet { rows, columns, .. } => {
+                    assert_eq!((rows.len(), columns[0].name.as_str()), (1, "search_path"));
+                }
+                other => panic!("{other:?}"),
+            }
+            // La posicion del error es la del texto escrito, aunque se repita.
+            for _ in 0..3 {
+                match run(connector, "SELECT id, missing FROM rowly_shape").await {
+                    QueryExecutionResult::Error { position, .. } => assert_eq!(position, Some(12)),
+                    other => panic!("{other:?}"),
+                }
+            }
+        } else {
+            ok(engine, connector, "SET sql_mode = ''").await;
+            ok(
+                engine,
+                connector,
+                "INSERT INTO rowly_shape VALUES (3, 99999)",
+            )
+            .await;
+            match run(connector, "SHOW WARNINGS").await {
+                QueryExecutionResult::ResultSet { rows, .. } => {
+                    assert_eq!(rows[0][1].as_deref(), Some("1264"), "{engine:?}");
+                }
+                other => panic!("{engine:?}: {other:?}"),
+            }
+            ok(engine, connector, "SET @a = 1").await;
+            let empty = run(connector, "SHOW WARNINGS").await;
+            assert!(
+                !matches!(empty, QueryExecutionResult::Error { .. }),
+                "{engine:?}: {empty:?}"
+            );
+            // Un listado sin filas conserva sus columnas.
+            match run(connector, "SHOW TABLES LIKE 'rowly_nothing'").await {
+                QueryExecutionResult::ResultSet { rows, columns, .. } => {
+                    assert_eq!((rows.len(), columns.len()), (0, 1));
+                }
+                other => panic!("{engine:?}: {other:?}"),
+            }
+        }
+    }
+}

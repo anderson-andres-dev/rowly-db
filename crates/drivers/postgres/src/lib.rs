@@ -7,8 +7,9 @@ use futures_util::TryStreamExt;
 use khipu_driver_core::{
     ConnectionConfig, ConnectionErrorKind, ConsoleConnection, ConsoleSessions, DbConnector,
     DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
-    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity, TlsMode,
-    TlsStatus, TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
+    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
+    SpareSession, StatementShape, TlsMode, TlsStatus, TransactionError, TransactionStatement,
+    probe_tcp, row_bytes, sent_result, statement_shape,
 };
 use sqlx::postgres::{
     PgColumn, PgConnectOptions, PgConnection, PgDatabaseError, PgErrorPosition, PgPoolOptions,
@@ -29,6 +30,7 @@ pub struct PostgresConnector {
     /// Where the console runs (see `ConsoleConnection`): a connection taken
     /// out of the pool, so it opens with the same options and session.
     consoles: ConsoleSessions<Console>,
+    spare: SpareSession<Console>,
     version: version::ServerVersion,
     /// What introspection reads, decided once on connect from the engine's
     /// active lines: a support pack installed later applies from the next
@@ -209,6 +211,7 @@ impl DbConnector for PostgresConnector {
         Ok(Self {
             pool,
             consoles: ConsoleSessions::default(),
+            spare: SpareSession::default(),
             capabilities: version.capabilities(),
             version,
             tls,
@@ -388,7 +391,9 @@ impl DbConnector for PostgresConnector {
                     .map_err(message)?;
                 conn
             };
-            let columns = columns_afresh(conn, sql).await.map_err(message)?;
+            let columns = columns_afresh(conn, sql)
+                .await
+                .map_err(|failure| message(failure.error))?;
             if columns.is_empty() {
                 return Err(Message::key("export.noRows"));
             }
@@ -538,6 +543,10 @@ impl DbConnector for PostgresConnector {
         self.consoles.epoch(session)
     }
 
+    fn warm_session(&self) {
+        self.spare.refill(new_console(self.pool.clone()));
+    }
+
     fn close_console(&self, session: u64) {
         self.consoles.close(session);
     }
@@ -620,21 +629,36 @@ impl PostgresConnector {
     ) -> Result<khipu_driver_core::ConsoleGuard<'a, Console>, sqlx::Error> {
         session
             .lock(async || {
-                let mut connection = self.pool.acquire().await?.detach();
-                // Se pide una sola vez, al abrir: dentro de una transaccion
-                // abortada el servidor rechaza cualquier consulta, y sin el id
-                // no se podria ejecutar ni el ROLLBACK.
-                let backend_id = connection
-                    .fetch_one(RawStatement("SELECT pg_backend_pid()"))
-                    .await?
-                    .try_get(0)?;
-                Ok(Console {
-                    backend_id,
-                    connection,
-                })
+                let spare = self
+                    .spare
+                    .take_alive(PING_AFTER_IDLE, CONNECT_TIMEOUT, async |console| {
+                        console.connection.ping().await
+                    })
+                    .await;
+                let console = match spare {
+                    Some(console) => console,
+                    None => new_console(self.pool.clone()).await?,
+                };
+                self.spare.refill(new_console(self.pool.clone()));
+                Ok(console)
             })
             .await
     }
+}
+
+async fn new_console(pool: PgPool) -> Result<Console, sqlx::Error> {
+    let mut connection = pool.acquire().await?.detach();
+    // Se pide una sola vez, al abrir: dentro de una transaccion abortada el
+    // servidor rechaza cualquier consulta, y sin el id no se podria ejecutar ni
+    // el ROLLBACK.
+    let backend_id = connection
+        .fetch_one(RawStatement("SELECT pg_backend_pid()"))
+        .await?
+        .try_get(0)?;
+    Ok(Console {
+        backend_id,
+        connection,
+    })
 }
 
 fn cancelled_before_start() -> QueryExecutionResult {
@@ -684,15 +708,51 @@ impl From<QueryExecutionResult> for ExecutionOutcome {
 /// plan must not change result type" (0A000), y dentro de una transaccion la
 /// aborta.
 ///
+/// Vaciar lo preparado antes de cada una es un viaje mas al servidor: cada vez
+/// se prepara con otro margen delante, que nunca esta en la cache, y se vacia
+/// solo de tanto en tanto.
+///
 /// `prepare` y no `describe`: ese averigua ademas la nulabilidad, que nadie
 /// usa aqui, con otra consulta y un `EXPLAIN` (varios viajes al servidor).
 async fn columns_afresh(
     conn: &mut PgConnection,
     sql: &str,
-) -> Result<Vec<QueryColumn>, sqlx::Error> {
-    conn.clear_cached_statements().await?;
-    let statement = Executor::prepare(&mut *conn, sql).await?;
+) -> Result<Vec<QueryColumn>, PrepareError> {
+    let failed = |error, margin| PrepareError { error, margin };
+    if conn.cached_statements_size() >= MAX_PREPARED {
+        conn.clear_cached_statements()
+            .await
+            .map_err(|error| failed(error, 0))?;
+    }
+    // Espacios y un salto de linea: dos textos distintos no dan nunca el mismo.
+    let margin = conn.cached_statements_size() + 1;
+    let padded = format!("{:>margin$}{sql}", '\n');
+    let statement = Executor::prepare(&mut *conn, &padded)
+        .await
+        .map_err(|error| failed(error, margin as u64))?;
     Ok(query_columns(statement.columns()))
+}
+
+const MAX_PREPARED: usize = 50;
+
+struct PrepareError {
+    error: sqlx::Error,
+    /// Lo que se puso delante de la sentencia.
+    margin: u64,
+}
+
+impl From<PrepareError> for QueryExecutionResult {
+    fn from(PrepareError { error, margin }: PrepareError) -> Self {
+        let mut result = postgres_error_to_result(error);
+        if let QueryExecutionResult::Error {
+            position: Some(position),
+            ..
+        } = &mut result
+        {
+            *position = position.saturating_sub(margin).max(1);
+        }
+        result
+    }
 }
 
 fn query_columns(columns: &[PgColumn]) -> Vec<QueryColumn> {
@@ -726,13 +786,15 @@ async fn execute_on_connection(
 
     // Lo que la app ya limito es una lectura: se ejecuta sin preguntar antes
     // que devuelve, y sus columnas llegan con la primera fila.
-    let mut columns = if options.limited_read {
-        None
-    } else {
-        match columns_afresh(conn, sql).await {
+    // Igual lo que por su texto se sabe que es una orden o un listado.
+    let mut columns = match statement_shape(sql) {
+        _ if options.limited_read => None,
+        StatementShape::Listing => None,
+        StatementShape::Command => Some(Vec::new()),
+        StatementShape::Unknown => match columns_afresh(conn, sql).await {
             Ok(columns) => Some(columns),
-            Err(error) => return postgres_error_to_result(error).into(),
-        }
+            Err(error) => return QueryExecutionResult::from(error).into(),
+        },
     };
 
     if columns.as_ref().is_some_and(Vec::is_empty) {
@@ -815,7 +877,7 @@ async fn execute_on_connection(
         known => match (columns_afresh(conn, sql).await, known) {
             (Ok(columns), _) => columns,
             (Err(_), Some(columns)) => columns,
-            (Err(error), None) => return postgres_error_to_result(error).into(),
+            (Err(error), None) => return QueryExecutionResult::from(error).into(),
         },
     };
 

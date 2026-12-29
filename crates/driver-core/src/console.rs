@@ -12,8 +12,10 @@
 //! cierres: quien la usa sabe asi que la sesion cambio (`session_lost`).
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Si entre dos lecturas de `epoch` se cerro una sesion que existia. La
 /// consola empieza cerrada en 0 y cada apertura o cierre suma uno: par es
@@ -101,6 +103,59 @@ impl<C> ConsoleSessions<C> {
     }
 }
 
+/// Una sesion abierta de antemano para la proxima consola: abrirla (o tomar
+/// una del pool) son varios viajes al servidor, que si no esperaria la primera
+/// sentencia de cada una.
+///
+/// Mientras se abre, su hueco esta tomado: quien la pide espera a esa en vez de
+/// abrir otra desde el principio.
+pub struct SpareSession<C> {
+    slot: Arc<tokio::sync::Mutex<Option<(C, Instant)>>>,
+}
+
+impl<C> Default for SpareSession<C> {
+    fn default() -> Self {
+        Self {
+            slot: Arc::new(tokio::sync::Mutex::new(None)),
+        }
+    }
+}
+
+impl<C: Send + 'static> SpareSession<C> {
+    /// La que hay lista, si sigue viva: tras un rato quieta (`idle`) la red o el
+    /// servidor pudieron cortarla, y `ping` tiene `limit` para contestar.
+    pub async fn take_alive<E>(
+        &self,
+        idle: Duration,
+        limit: Duration,
+        ping: impl AsyncFnOnce(&mut C) -> Result<(), E>,
+    ) -> Option<C> {
+        let (mut session, since) = self.slot.lock().await.take()?;
+        if since.elapsed() > idle {
+            tokio::time::timeout(limit, ping(&mut session))
+                .await
+                .ok()?
+                .ok()?;
+        }
+        Some(session)
+    }
+
+    /// Abre una en segundo plano si no hay. Si falla se queda sin ella: la
+    /// consola abrira la suya y dira el error.
+    pub fn refill<E>(&self, open: impl Future<Output = Result<C, E>> + Send + 'static) {
+        // Tomado: ya se esta abriendo.
+        let Ok(mut slot) = Arc::clone(&self.slot).try_lock_owned() else {
+            return;
+        };
+        if slot.is_some() {
+            return;
+        }
+        tokio::spawn(async move {
+            *slot = open.await.ok().map(|session| (session, Instant::now()));
+        });
+    }
+}
+
 pub struct ConsoleGuard<'a, C> {
     slot: tokio::sync::MutexGuard<'a, Option<C>>,
     epoch: &'a AtomicU64,
@@ -125,6 +180,35 @@ impl<C> ConsoleGuard<'_, C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_spare_session_is_handed_out_once_and_only_one_is_opened() {
+        let spare = SpareSession::<u8>::default();
+        let hour = Duration::from_secs(3600);
+        let take = async || {
+            spare
+                .take_alive(hour, hour, async |_| Ok::<_, ()>(()))
+                .await
+        };
+        assert_eq!(take().await, None);
+        spare.refill(async {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            Ok::<_, ()>(1)
+        });
+        spare.refill(async { Ok::<_, ()>(2) });
+        // Aun se abre: se espera a esa.
+        assert_eq!(take().await, Some(1));
+        assert_eq!(take().await, None);
+        // Un fallo no la deja a medias: se puede volver a intentar.
+        spare.refill(async { Err::<u8, _>(()) });
+        assert_eq!(take().await, None);
+        spare.refill(async { Ok::<_, ()>(3) });
+        assert_eq!(take().await, Some(3));
+        // Y la que ya no contesta no se entrega.
+        spare.refill(async { Ok::<_, ()>(4) });
+        let dead = spare.take_alive(Duration::ZERO, hour, async |_| Err(()));
+        assert_eq!(dead.await, None);
+    }
 
     #[tokio::test]
     async fn the_same_connection_serves_every_statement_until_it_is_discarded() {

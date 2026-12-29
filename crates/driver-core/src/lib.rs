@@ -3,6 +3,7 @@ mod connection_error;
 mod console;
 mod message;
 mod query_cancel;
+mod statement;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -10,9 +11,10 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub use connection_error::{ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind};
-pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, session_lost};
+pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, SpareSession, session_lost};
 pub use message::Message;
 pub use query_cancel::QueryCancel;
+pub use statement::{StatementShape, statement_shape};
 
 /// How a connection negotiates TLS. Chosen per connection profile.
 ///
@@ -593,6 +595,10 @@ pub trait DbConnector: Send + Sync {
     fn console_epoch(&self, _session: u64) -> u64 {
         0
     }
+
+    /// Opens ahead of time, in the background, the session the next console
+    /// will use, so its first statement does not wait for it.
+    fn warm_session(&self) {}
 
     /// Closes console session `session`; the server rolls back what it had
     /// open. The next statement with that number starts clean.
