@@ -89,6 +89,7 @@ function compare(before: Page, after: Page): Transition | null {
   // Otro nombre y los mismos valores: es la misma columna.
   const renamedColumns: number[] = [];
   for (const index of addedColumns) {
+    if (isConstant(after, index, rowFrom)) continue;
     const same = [...old].find(([, was]) => sameValues(before, was, after, index, rowFrom));
     if (!same) continue;
     renamedColumns.push(index);
@@ -111,12 +112,11 @@ function compare(before: Page, after: Page): Transition | null {
 }
 
 // Con un solo valor repetido, dos columnas distintas coinciden por casualidad.
+function isConstant(after: Page, now: number, rowFrom: readonly number[]): boolean {
+  const first = rowFrom.findIndex((from) => from >= 0);
+  return first < 0 || rowFrom.every((from, index) => from < 0 || after.rows[index][now] === after.rows[first][now]);
+}
+
 function sameValues(before: Page, was: number, after: Page, now: number, rowFrom: readonly number[]): boolean {
-  const seen = new Set<unknown>();
-  for (const [index, from] of rowFrom.entries()) {
-    if (from < 0) continue;
-    if (before.rows[from][was] !== after.rows[index][now]) return false;
-    seen.add(after.rows[index][now]);
-  }
-  return seen.size > 1;
+  return rowFrom.every((from, index) => from < 0 || before.rows[from][was] === after.rows[index][now]);
 }

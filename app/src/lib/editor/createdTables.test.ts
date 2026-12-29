@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Text } from "@codemirror/state";
 import { createdTables } from "$lib/editor/createdTables";
 
@@ -28,6 +28,23 @@ describe("tablas que crea el documento", () => {
 
   it("el nombre en la linea siguiente", () => {
     expect(created("CREATE TEMPORARY TABLE\n  tmp_x AS SELECT 1;")).toEqual(["tmp_x"]);
+  });
+
+  it("tras editar en cualquier sitio da lo mismo que leyendolo entero, y sin volver a leerlo", () => {
+    let seed = 7;
+    const random = (limit: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % limit;
+    const lines = ["SELECT 1;", "CREATE TABLE", "  tmp_a (id INT);", "create view v_b as", "", "DROP TABLE x;"];
+    let doc = Text.of(Array.from({ length: 3000 }, () => lines[random(lines.length)]));
+    for (let round = 0; round < 60; round++) {
+      const from = random(doc.length);
+      const to = Math.min(doc.length, from + random(200));
+      doc = doc.replace(from, to, Text.of(["", `CREATE TABLE nueva_${round}`, lines[random(lines.length)]]));
+      expect(createdTables(doc)).toEqual(created(doc.toString()));
+    }
+    const read = vi.spyOn(Object.getPrototypeOf(Text.of([""])), "iterLines");
+    createdTables(doc.replace(10, 11, Text.of(["y"])));
+    expect(read.mock.calls.length).toBeLessThan(4);
+    read.mockRestore();
   });
 
   it("sin CREATE, nada", () => {
