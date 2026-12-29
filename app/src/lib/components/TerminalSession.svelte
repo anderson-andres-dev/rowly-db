@@ -63,8 +63,11 @@
   // la confirmacion al backend sigue ocurriendo solo despues de que xterm lo
   // proceso, asi que conserva la contrapresion del PTY.
   // Un lote grande hace que el parser de xterm ocupe el hilo principal por
-  // cientos de milisegundos con productores continuos como `yes`.
-  const OUTPUT_BATCH = 16 * 1024;
+  // cientos de milisegundos con productores continuos como `yes`: crece solo
+  // mientras le sobre tiempo del cuadro.
+  const MIN_BATCH = 16 * 1024;
+  const MAX_BATCH = 256 * 1024;
+  let batchSize = MIN_BATCH;
   let outputQueue: Uint8Array[] = [];
   let queuedBytes = 0;
   let outputWriting = false;
@@ -80,7 +83,7 @@
   function flushOutput() {
     outputFrame = null;
     if (destroyed || outputWriting || !term || queuedBytes === 0) return;
-    const size = Math.min(queuedBytes, OUTPUT_BATCH);
+    const size = Math.min(queuedBytes, batchSize);
     const batch = new Uint8Array(size);
     let at = 0;
     while (at < size) {
@@ -93,8 +96,12 @@
       else outputQueue[0] = chunk.subarray(take);
     }
     outputWriting = true;
+    const started = performance.now();
     term.write(batch, () => {
       outputWriting = false;
+      const took = performance.now() - started;
+      if (took > 8) batchSize = Math.max(MIN_BATCH, batchSize / 2);
+      else if (size === batchSize && took < 4) batchSize = Math.min(MAX_BATCH, batchSize * 2);
       written(size);
       if (task.kind === "agent" && onasksfolder) watchFolder.set(undefined);
       if (queuedBytes && !destroyed) outputFrame = requestAnimationFrame(flushOutput);
