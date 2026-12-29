@@ -101,6 +101,30 @@ describe("cuantas filas hay en lo que llego cortado", () => {
     expect(count).toHaveBeenCalledOnce();
   });
 
+  it("deshacer retoma la cuenta que se corto al pedir otros datos", async () => {
+    const { create, answers, count, now, surfaces } = setup();
+    answers.set("2026-01", cut());
+    count.mockImplementationOnce(() => new Promise(() => {}));
+    await create();
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    surfaces.undo("s1");
+    await surfaces.counted("s1");
+    expect(now().data.clients.total).toBe(1240);
+  });
+
+  it("quien la espera puede dejarlo sin cortarla", async () => {
+    const { create, answers, count, surfaces } = setup();
+    answers.set("2026-01", cut());
+    count.mockImplementation(() => new Promise(() => {}));
+    await create();
+    const waiting = new AbortController();
+    const left = surfaces.counted("s1", waiting.signal);
+    waiting.abort();
+    await left;
+    await surfaces.counted("s1", waiting.signal);
+    expect(count.mock.calls[0][2].aborted).toBe(false);
+  });
+
   it("cerrarla o pedir otros datos cancela la cuenta", async () => {
     const { create, answers, count, surfaces } = setup();
     answers.set("2026-01", cut());

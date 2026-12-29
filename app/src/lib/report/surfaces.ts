@@ -658,7 +658,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     change(id, { saved: saved && stored ? { id: saved.id, version: saved.version, profile: saved.profile, key: contentKey(stored) } : null });
   }
 
-  // Deshacer y rehacer vuelven a lo que se vio, con sus datos: no consultan.
+  // Deshacer y rehacer vuelven a lo que se vio, con sus datos: solo consultan
+  // el total que no llego a saberse.
   function travel(id: string, from: "past" | "future", to: "past" | "future") {
     const surface = find(id);
     const target = surface?.[from].at(-1);
@@ -675,6 +676,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       selected: target.definition.nodes.some((node) => node.id === surface.selected) ? surface.selected : null,
     });
     if (target.definition.title !== surface.definition.title) tabs.rename(id, target.definition.title);
+    countRows(id);
   }
 
   // Desde un mes sin datos: al ultimo que los tuvo o, recien creado, al
@@ -700,7 +702,12 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     subscribe: store.subscribe as Readable<Record<string, Surface>>["subscribe"],
     find,
     // Cuando ya se sabe cuantas filas hay en lo que llego cortado.
-    counted: async (id: string) => counts.get(id)?.done,
+    // `signal` deja de esperar; el usuario sigue viendo llegar el total.
+    counted: async (id: string, signal?: AbortSignal) => {
+      const done = counts.get(id)?.done;
+      if (!done || signal?.aborted) return;
+      await (signal ? untilAborted(done, signal).catch(() => {}) : done);
+    },
     lexical: (connection?: string | null) => from.lexical(connection),
     create,
     update,
