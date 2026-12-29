@@ -782,6 +782,16 @@
         },
         {
           "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_limited_read_answers_the_same_as_any_other",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
           "name": "a_result_set_keeps_values_and_nulls",
           "scope": "real",
           "engines": [
