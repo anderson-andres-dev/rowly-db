@@ -89,21 +89,47 @@ async function mayOverwrite(item: QueryConsole, contents: string): Promise<boole
   return choice === "overwrite";
 }
 
+// Los que se estan leyendo ahora, por pestaña.
+const reading = new Map<string, Promise<void>>();
+
+// Antes de ejecutar `sql` de una pestaña: si su archivo se esta leyendo, se
+// espera. false si lo que se pidio ya no esta en el archivo: cambio en el disco
+// y quien ejecuta aun no lo ha visto. Un disco que no contesta no impide
+// ejecutar lo que se ve.
+export async function fileStillHas(id: string, sql: string): Promise<boolean> {
+  const read = reading.get(id);
+  if (!read) return true;
+  const before = currentQueryConsole(id)?.sql;
+  await Promise.race([read, new Promise((resolve) => setTimeout(resolve, READ_WAIT_MS))]);
+  const now = currentQueryConsole(id)?.sql;
+  return now === before || now === undefined || now.includes(sql);
+}
+
+const READ_WAIT_MS = 2000;
+
 // Las pestañas sin cambios muestran lo que hay en el disco. Las que los tienen
 // se quedan como estan: al guardar se pregunta.
 export async function refreshCleanFiles(ids: string[]): Promise<void> {
   const shown = get(queryConsoles).consoles.filter((item) => ids.includes(item.id) && item.filePath && !item.textPending && item.sql === item.savedSql);
   // A la vez: el que se mira no espera a los de al lado.
   await Promise.all(
-    shown.map(async (item) => {
-      const disk = await readDisk(item.filePath!);
-      // Mientras se leia, el usuario pudo escribir, guardar o renombrarlo:
-      // entonces lo leido ya es viejo.
-      const now = currentQueryConsole(item.id);
-      const untouched = now && now.sql === item.sql && now.savedSql === item.savedSql && now.filePath === item.filePath && now.encoding === item.encoding;
-      if (disk && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
+    shown.map((item) => {
+      const read = refreshFile(item).finally(() => {
+        if (reading.get(item.id) === read) reading.delete(item.id);
+      });
+      reading.set(item.id, read);
+      return read;
     }),
   );
+}
+
+async function refreshFile(item: QueryConsole): Promise<void> {
+  const disk = await readDisk(item.filePath!);
+  // Mientras se leia, el usuario pudo escribir, guardar o renombrarlo: entonces
+  // lo leido ya es viejo.
+  const now = currentQueryConsole(item.id);
+  const untouched = now && now.sql === item.sql && now.savedSql === item.savedSql && now.filePath === item.filePath && now.encoding === item.encoding;
+  if (disk && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
 }
 
 export async function saveConsoleAs(item: QueryConsole): Promise<boolean> {

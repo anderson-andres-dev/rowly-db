@@ -130,7 +130,7 @@ SQL files and folders: open, save and watch .sql files, the file tree, the text 
 - Terms (es): archivos SQL, carpetas, guardar consola, abrir archivo, codificación, árbol de archivos, texto de la consola
 - Terms (en): SQL files, folders, save console, open file, encoding, file tree
 - Files: `app/src/lib/components/FileTree.svelte`, `app/src/lib/components/EncodingPicker.svelte`, `app/src/lib/workspace/consoleFiles.ts`, `app/src/lib/sqlFiles.ts`, `app/src/lib/stores/queryConsoles.ts`, `app/src/lib/stores/sqlFolders.ts`, `app/src/lib/textEncoding.ts`, `app/src-tauri/src/services/sql_files.rs`, `app/src-tauri/src/services/console_texts.rs`, `app/src-tauri/src/commands/files.rs`, `app/src-tauri/src/text_encoding.rs`
-- Tests: `app/src-tauri/src/services/console_texts.rs`, `app/src-tauri/src/services/sql_files.rs`, `app/src-tauri/src/text_encoding.rs`, `app/src/lib/stores/queryConsoles.test.ts`, `app/src/lib/workspace/consoleFiles.test.ts`
+- Tests: `app/src-tauri/src/services/console_texts.rs`, `app/src-tauri/src/services/sql_files.rs`, `app/src-tauri/src/text_encoding.rs`, `app/src/lib/sqlFiles.test.ts`, `app/src/lib/stores/queryConsoles.test.ts`, `app/src/lib/workspace/consoleFiles.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles)
 
 ## driver-core

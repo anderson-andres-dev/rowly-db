@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 211,
-    "tests": 2033,
+    "files": 212,
+    "tests": 2037,
     "ignored": 45,
     "byDecision": {
-      "keep": 210,
+      "keep": 211,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 202,
+      "pr": 203,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -2908,6 +2908,28 @@
         "vitest"
       ],
       "durationMs": 12
+    },
+    {
+      "path": "app/src/lib/sqlFiles.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/sqlFiles.ts",
+      "property": "Ejecutar espera a la lectura del archivo y no corre lo que ya no esta en el",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 4,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "sqlFiles",
+        "stores/queryConsoles"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/sqlMixedCorpus.test.ts",
