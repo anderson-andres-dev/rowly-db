@@ -220,7 +220,7 @@
                   <span class="space-members">
                     {#each members as member (member.id)}
                       <span class="row-driver">
-                        <DriverLogo driver={member.driver} size={14} />
+                        <DriverLogo driver={member.driver} color={member.color} size={15} tile />
                         {members.length === 1 ? getDriver(member.driver).name : member.name}
                         {#if member.environment === "production"}<EnvironmentBadge environment="production" />{/if}
                       </span>
@@ -272,7 +272,10 @@
                     use:focusIfLast={profile.id}
                     onclick={() => onconnect(profile)}
                   >
-                    <ConnectionAvatar name={profile.name} color={profile.color} size={32} />
+                    <span class="portrait">
+                      <ConnectionAvatar name={profile.name} color={profile.color} size={32} />
+                      <span class="portrait-driver"><DriverLogo driver={profile.driver} color={profile.color} size={15} /></span>
+                    </span>
                     <!-- Dos lineas: nombre, y motor · base@host. El entorno va
                          como icono. -->
                     <span class="card-text">
@@ -325,7 +328,7 @@
                       {/if}
                     </span>
                     <span class="row-driver">
-                      <DriverLogo driver={profile.driver} size={14} />
+                      <DriverLogo driver={profile.driver} color={profile.color} size={15} tile />
                       {driver.name}
                     </span>
                     <span class="row-database">{profile.database || $t("connections.form.databaseAll")}</span>
@@ -665,6 +668,26 @@
     font-size: 0.8rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* El motor, en la esquina del avatar: no le quita ancho al texto. */
+  .portrait {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .portrait-driver {
+    position: absolute;
+    right: -8px;
+    bottom: -8px;
+    display: grid;
+    width: 1.375rem;
+    height: 1.375rem;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--surface-elevated);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent);
   }
 
   /* Las acciones aparecen al pasar el mouse o al llegar a ellas con Tab,

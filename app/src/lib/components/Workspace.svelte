@@ -11,7 +11,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { ChartBar, CircleCheck, Plus, TriangleAlert, Workflow, X } from "@lucide/svelte";
+  import { CircleCheck, Plus, TriangleAlert, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -1678,6 +1678,7 @@
         id: item.id,
         title: consoleDisplayTitle(item.title, $t),
         icon: item.surface ? ("result" as const) : item.filePath ? ("file" as const) : ("console" as const),
+        engine: profileFor(targetOf(item)),
       }));
   });
 
@@ -2134,6 +2135,7 @@
           >
             {#each mine as item (item.id)}
               {@const dirty = isQueryConsoleDirty(item)}
+              {@const own = profileFor(targetOf(item))}
               {@const title = consoleDisplayTitle(item.title, $t)}
               <div
                 class="result-tab closable console-tab"
@@ -2169,22 +2171,12 @@
                   >
                     {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
                       <Loader size={12} label={$t("report.querying")} />
-                    {:else if item.surface === "report"}
-                      <ChartBar size={12} aria-hidden="true" />
-                    {:else if item.surface}
-                      <Workflow size={12} aria-hidden="true" />
-                    {:else if item.filePath}
-                      <WorkIcon kind="file" />
+                    {:else if own}
+                      <span class="tab-engine" use:tooltip={own.name}>
+                        <DriverLogo driver={own.driver} color={own.color} size={15} tile />
+                      </span>
                     {:else}
-                      <WorkIcon kind="console" />
-                    {/if}
-                    {#if many}
-                      {@const own = profileFor(targetOf(item))}
-                      {#if own}
-                        <span class="tab-engine" style:--identity={own.color} use:tooltip={own.name}>
-                          <DriverLogo driver={own.driver} size={11} />
-                        </span>
-                      {/if}
+                      <WorkIcon kind={item.filePath ? "file" : "console"} />
                     {/if}
                     <span
                       class="console-tab-title"

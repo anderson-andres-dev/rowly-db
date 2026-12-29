@@ -24,8 +24,8 @@
   <button type="button" role="tab" class="tab-select" aria-selected="false" use:tooltip={hint} onclick={onselect}>
     <WorkIcon kind={kind === "result" ? "table" : kind} />
     {#if engine}
-      <span class="tab-engine" style:--identity={engine.color} use:tooltip={engine.name}>
-        <DriverLogo driver={engine.driver} size={11} />
+      <span class="tab-engine" use:tooltip={engine.name}>
+        <DriverLogo driver={engine.driver} color={engine.color} size={15} tile />
       </span>
     {/if}
     <span>{label}</span>

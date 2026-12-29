@@ -1,7 +1,13 @@
+import type { ConnectionDriver } from "$lib/connections";
 import type { Component } from "svelte";
+import type { ConnectionEnvironment } from "$lib/stores/connectionProfiles";
 
 export interface ContextMenuItem {
+  // El logo de un motor, en vez del icono.
+  engine?: { driver: ConnectionDriver; color?: string };
   label: string;
+  // El entorno de una conexion, junto a su nombre.
+  environment?: ConnectionEnvironment;
   action: () => void | Promise<void>;
   disabled?: boolean;
   separatorBefore?: boolean;

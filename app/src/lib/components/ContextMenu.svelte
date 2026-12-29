@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { Check } from "@lucide/svelte";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
 
@@ -122,8 +124,9 @@
       disabled={item.disabled}
       onclick={() => run(item)}
     >
-      {#if Icon}<Icon size={14} aria-hidden="true" />{/if}
+      {#if item.engine}<DriverLogo driver={item.engine.driver} color={item.engine.color} size={13} tile />{:else if Icon}<Icon size={14} aria-hidden="true" />{/if}
       <span class="ui-menu-label">{item.label}</span>
+      {#if item.environment}<EnvironmentBadge environment={item.environment} />{/if}
       {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
       {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>

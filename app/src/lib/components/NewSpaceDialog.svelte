@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
   import { untrack } from "svelte";
   import { open as pickPath } from "@tauri-apps/plugin-dialog";
   import { FolderOpen, X } from "@lucide/svelte";
@@ -81,8 +82,10 @@
       <legend>{$t("connections.spaces.pick")}</legend>
       <div class="picks">
         {#each profiles as profile (profile.id)}
+          {#snippet mark()}<DriverLogo driver={profile.driver} color={profile.color} size={13} tile />{/snippet}
           <Checkbox
             label={profile.name}
+            {mark}
             bind:checked={
               () => chosen.includes(profile.id),
               (checked) => (chosen = checked ? [...chosen, profile.id] : chosen.filter((id) => id !== profile.id))

@@ -3,8 +3,6 @@
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
-  import { NEUTRAL_IDENTITY_COLOR } from "$lib/connectionColors";
-  import { ENVIRONMENT_ICONS } from "$lib/connections/environmentIcons";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
@@ -55,7 +53,8 @@
       return [
         {
           label: option.name,
-          icon: option.environment === "production" ? ENVIRONMENT_ICONS.production : undefined,
+          engine: { driver: option.driver, color: option.color },
+          environment: option.environment === "production" ? option.environment : undefined,
           checked: profileId === target,
           action: () => void choose(profileId),
         },
@@ -79,7 +78,6 @@
       type="button"
       class="target-select"
       class:production
-      style:--identity={profile?.color ?? NEUTRAL_IDENTITY_COLOR}
       aria-haspopup="menu"
       aria-expanded={menu !== null}
       use:tooltip={{ label: $t("connections.target.label"), shortcut: keys }}
@@ -90,7 +88,7 @@
       }}
     >
       {#if profile}
-        <span class="target-engine"><DriverLogo driver={profile.driver} size={11} /></span>
+        <DriverLogo driver={profile.driver} color={profile.color} size={15} tile />
         <span class="target-name">{profile.name}</span>
         {#if production}<EnvironmentBadge environment="production" />{/if}
       {:else}
@@ -143,17 +141,6 @@
   .target-select:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
-  }
-
-  .target-engine {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 1rem;
-    height: 1rem;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--identity) 26%, transparent);
   }
 
   .target-name {

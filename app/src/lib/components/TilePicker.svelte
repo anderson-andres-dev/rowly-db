@@ -1,8 +1,12 @@
 <script module lang="ts">
+  import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+
   export interface PickerItem {
     id: string;
     title: string;
     icon: "console" | "file" | "output" | "result" | "pinned";
+    // El motor de una consola: su logo va en vez del icono.
+    engine?: Pick<ConnectionProfile, "driver" | "color">;
   }
 </script>
 
@@ -10,6 +14,7 @@
   import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { Pin, Plus, Search } from "@lucide/svelte";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { t } from "$lib/i18n";
 
@@ -140,7 +145,9 @@
           <Plus size={14} aria-hidden="true" />
           <span class="title">{newLabel}</span>
         {:else}
-          {#if item.icon === "file"}
+          {#if item.engine}
+            <DriverLogo driver={item.engine.driver} color={item.engine.color} size={15} tile />
+          {:else if item.icon === "file"}
             <WorkIcon kind="file" />
           {:else if item.icon === "result"}
             <WorkIcon kind="table" />

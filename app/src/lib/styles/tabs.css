@@ -265,14 +265,8 @@
   flex-shrink: 0;
 }
 
-/* La conexion de una pestaña, cuando el espacio tiene varias. */
+/* El motor de una pestaña (su ficha es de DriverLogo). */
 .tab-engine {
   display: inline-flex;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--identity, var(--text-secondary)) 24%, transparent);
 }

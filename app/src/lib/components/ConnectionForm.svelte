@@ -403,9 +403,9 @@
     <span class="portrait">
       {#if name.trim()}
         <ConnectionAvatar {name} {color} size={40} />
-        <span class="portrait-driver"><DriverLogo {driver} size={14} /></span>
+        <span class="portrait-driver"><DriverLogo {driver} {color} size={15} /></span>
       {:else}
-        <DriverLogo {driver} size={32} />
+        <DriverLogo {driver} {color} size={32} />
       {/if}
     </span>
     <div class="dialog-title">

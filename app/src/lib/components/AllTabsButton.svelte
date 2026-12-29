@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ConnectionDriver } from "$lib/connections";
   import { ChevronsRight } from "@lucide/svelte";
   import { tick } from "svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
@@ -30,6 +31,12 @@
     };
   });
 
+  // El mismo logo que lleva la pestaña.
+  function engineOf(tab: HTMLElement) {
+    const logo = tab.querySelector<HTMLElement>(".driver-logo")?.dataset;
+    return logo?.driver ? { driver: logo.driver as ConnectionDriver, color: logo.color } : undefined;
+  }
+
   async function toggle() {
     const box = button!.getBoundingClientRect();
     const tabs = [...(strip()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
@@ -39,7 +46,8 @@
       x: box.left,
       y: box.bottom + 4,
       items: tabs.map((tab) => ({
-        label: tab.querySelector("span:last-of-type")?.textContent?.trim() ?? "",
+        engine: engineOf(tab),
+        label: tab.querySelector(":scope > span:last-of-type")?.textContent?.trim() ?? "",
         checked: tab.getAttribute("aria-selected") === "true",
         action: () => tab.click(),
       })),

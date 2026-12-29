@@ -56,7 +56,6 @@
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { getDriver } from "$lib/connections";
-  import { NEUTRAL_IDENTITY_COLOR } from "$lib/connectionColors";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 
   // Una conexion del espacio.
@@ -426,7 +425,12 @@
   let addMenuAt = $state<{ x: number; y: number } | null>(null);
   let addButton = $state<HTMLButtonElement>();
   const addItems = $derived.by((): ContextMenuItem[] => [
-    ...others.map((profile) => ({ label: profile.name, action: () => onadd(profile.id) })),
+    ...others.map((profile) => ({
+      label: profile.name,
+      engine: { driver: profile.driver, color: profile.color },
+      environment: profile.environment === "production" ? profile.environment : undefined,
+      action: () => onadd(profile.id),
+    })),
     { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: others.length > 0, action: onnew },
   ]);
 
@@ -704,8 +708,8 @@
               oncontextmenu={(event) => openRootMenu(event, id)}
             >
               {@render chevron(rootOpen)}
-              <span class="engine" style:--identity={root.profile.color ?? NEUTRAL_IDENTITY_COLOR}>
-                <DriverLogo driver={root.profile.driver} size={11} />
+              <span class="engine">
+                <DriverLogo driver={root.profile.driver} color={root.profile.color} size={15} tile />
                 <span class="sr-only">{getDriver(root.profile.driver).name}</span>
                 {#if explorer}<span class="connected" role="img" aria-label={$t("explorer.connected")}></span>{/if}
               </span>
@@ -1095,12 +1099,6 @@
     position: relative;
     display: inline-flex;
     flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 1.0625rem;
-    height: 1.0625rem;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--identity) 26%, transparent);
   }
 
   .sr-only {

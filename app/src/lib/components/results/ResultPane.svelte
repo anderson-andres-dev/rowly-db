@@ -1083,8 +1083,8 @@
               <WorkIcon kind="table" />
             {/if}
             {#if tab.engine}
-              <span class="tab-engine" style:--identity={tab.engine.color} use:tooltip={tab.engine.name}>
-                <DriverLogo driver={tab.engine.driver} size={11} />
+              <span class="tab-engine" use:tooltip={tab.engine.name}>
+                <DriverLogo driver={tab.engine.driver} color={tab.engine.color} size={15} tile />
               </span>
             {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
@@ -1347,8 +1347,8 @@
             </div>
           {/if}
           {#if from && !reviewing}
-            <span class="from" style:--identity={from.color} use:tooltip={$t("connections.target.result", { name: from.name })}>
-              <span class="from-engine"><DriverLogo driver={from.driver} size={10} /></span>
+            <span class="from" use:tooltip={$t("connections.target.result", { name: from.name })}>
+              <DriverLogo driver={from.driver} color={from.color} size={13} tile />
               <span class="from-name">{from.name}</span>
               {#if from.environment === "production"}<EnvironmentBadge environment="production" />{/if}
             </span>
@@ -1659,17 +1659,6 @@
     min-width: 0;
     align-items: center;
     gap: var(--space-1);
-  }
-
-  .from-engine {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 0.9375rem;
-    height: 0.9375rem;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--identity, var(--text-secondary)) 26%, transparent);
   }
 
   .from-name {
