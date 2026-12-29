@@ -2,12 +2,18 @@
 //! rows spent one round trip per row; both protocols take several statements
 //! in one message and answer each on its own, so the statements, the row that
 //! failed and how many rows each one touched stay exactly the same.
+//!
+//! Only statements whose error is the one way to fail travel together: the
+//! server stops there by itself. One that must touch exactly one row is judged
+//! here, so it goes alone: nothing after it may run before its answer is known
+//! (a table without transactions would keep it).
 
 use crate::{TransactionError, TransactionStatement};
 
-/// Well under any server's packet limit (`max_allowed_packet`): only a
-/// statement that is larger on its own goes over it, as it always did.
-const MAX_BATCH_BYTES: usize = 256 * 1024;
+/// Under the packet limit (`max_allowed_packet`) even of a server that lowers it
+/// to 64 KiB: only a statement that is larger on its own goes over it, as it
+/// always did.
+const MAX_BATCH_BYTES: usize = 60 * 1024;
 /// How much is lost at most when a statement fails early.
 const MAX_BATCH_STATEMENTS: usize = 500;
 
@@ -24,12 +30,16 @@ pub fn transaction_batches(
 ) -> impl Iterator<Item = TransactionBatch> + '_ {
     let mut first = 0;
     std::iter::from_fn(move || {
-        let mut sql = statements.get(first)?.sql.clone();
+        let own = statements.get(first)?;
+        let mut sql = own.sql.clone();
         let mut len = 1;
         for next in statements[first + 1..]
             .iter()
             .take(MAX_BATCH_STATEMENTS - 1)
         {
+            if own.expect_one_row || next.expect_one_row {
+                break;
+            }
             if sql.len() + next.sql.len() + 2 > MAX_BATCH_BYTES {
                 break;
             }
@@ -132,18 +142,22 @@ mod tests {
 
     #[test]
     fn a_failure_names_its_own_statement() {
-        let all = statements(4, "UPDATE t SET a = 1;", true);
+        let all = statements(4, "INSERT INTO t VALUES (1);", false);
         let batch = transaction_batches(&all).next().unwrap();
         assert_eq!(batch.check(&all, &[1, 1, 1, 1], None).unwrap(), 4);
-        // The row someone else deleted comes before the error of a later one.
-        let gone = batch.check(
-            &all,
-            &[1, 0, 1],
-            Some(TransactionError::unexpected_rows(0, 9)),
-        );
-        assert_eq!(gone.unwrap_err().statement_index, Some(1));
         let failed = batch.check(&all, &[1, 1], Some(TransactionError::unexpected_rows(0, 9)));
         assert_eq!(failed.unwrap_err().statement_index, Some(2));
         assert!(batch.check(&all, &[1, 1], None).is_err());
+    }
+
+    #[test]
+    fn a_statement_that_must_touch_one_row_is_answered_before_the_next_leaves() {
+        let mut all = statements(2, "UPDATE t SET a = 1;", true);
+        all.extend(statements(3, "INSERT INTO t VALUES (1);", false));
+        let batches: Vec<_> = transaction_batches(&all).collect();
+        let shape: Vec<_> = batches.iter().map(|b| (b.first, b.len)).collect();
+        assert_eq!(shape, [(0, 1), (1, 1), (2, 3)]);
+        let gone = batches[1].check(&all, &[0], None).unwrap_err();
+        assert_eq!(gone.statement_index, Some(1));
     }
 }

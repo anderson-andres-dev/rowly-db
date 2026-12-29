@@ -1525,5 +1525,22 @@ async fn a_large_transaction_keeps_the_failing_row_and_leaves_nothing() {
             "{engine:?}"
         );
         ok(engine, &*connector, "DROP TABLE batch_rows").await;
+
+        // Sin transacciones no hay vuelta atras: tras una fila que ya no esta,
+        // la siguiente no llega a correr.
+        if engine != Engine::Postgres {
+            for sql in [
+                "CREATE TABLE batch_rows (id INT PRIMARY KEY, note VARCHAR(40)) ENGINE=MyISAM",
+                "INSERT INTO batch_rows VALUES (2, 'a')",
+            ] {
+                ok(engine, &*connector, sql).await;
+            }
+            let edits = [update(1), update(2)];
+            let error = connector.execute_in_transaction(&edits).await.unwrap_err();
+            assert_eq!(error.statement_index, Some(0), "{engine:?}: {error:?}");
+            let kept = run(&*connector, "SELECT note FROM batch_rows").await;
+            assert_eq!(rows(engine, kept)[0][0].as_deref(), Some("a"), "{engine:?}");
+            ok(engine, &*connector, "DROP TABLE batch_rows").await;
+        }
     }
 }
