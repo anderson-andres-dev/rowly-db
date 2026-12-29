@@ -85,6 +85,25 @@ it("descarta los resultados si la conexion se cierra durante el refresh", async 
   expect(get(explorerLoading)).toBe(false);
 });
 
+it("dos refrescos seguidos van de a uno: el que leyo antes no repone lo viejo", async () => {
+  const answers: ((value: unknown) => void)[] = [];
+  invoke.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  const first = refreshCatalog();
+  const later = refreshCatalog();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  answers[0](oldExplorer);
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1](oldTables);
+  await first;
+  await vi.waitFor(() => expect(answers).toHaveLength(3));
+  answers[2](newExplorer);
+  await vi.waitFor(() => expect(answers).toHaveLength(4));
+  answers[3](newTables);
+  await later;
+  expect(get(catalogTables)).toBe(newTables);
+  expect(get(explorerLoading)).toBe(false);
+});
+
 it("publica juntos el explorador y las tablas si ambos pedidos terminan", async () => {
   invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
   await refreshCatalog();

@@ -40,6 +40,13 @@ export function chunkAt(chunks: readonly TreeChunk<unknown>[], row: number): num
   return low;
 }
 
+// El elemento de ese tramo que ocupa la fila `row`, tambien si es una de las
+// desplegadas dentro.
+export function itemAt<T>(chunk: TreeChunk<T> | undefined, rowsOf: (item: T) => number, row: number): T | undefined {
+  let next = chunk?.before ?? 0;
+  return chunk?.items.find((item) => row < (next += rowsOf(item)));
+}
+
 // Ademas de lo que se ve: el primero y el ultimo, a donde saltan Inicio y Fin,
 // y los vecinos del que tiene el foco, para que ↑ y ↓ encuentren su fila aunque
 // la vista se haya ido a otro lado.

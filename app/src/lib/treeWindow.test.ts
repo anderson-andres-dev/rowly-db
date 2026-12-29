@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ITEMS, chunkAt, isPainted, treeChunks } from "./treeWindow";
+import { CHUNK_ITEMS, chunkAt, isPainted, itemAt, treeChunks } from "./treeWindow";
 
 const items = Array.from({ length: CHUNK_ITEMS * 4 + 10 }, (_, index) => index);
 
@@ -43,4 +43,11 @@ describe("isPainted", () => {
   it("con el foco lejos de la vista, su tramo y los vecinos siguen: las flechas parten de ahi", () => {
     expect(painted({ from: 5, to: 6 }, 12)).toEqual([0, 5, 6, 11, 12, 13, 19]);
   });
+});
+
+it("itemAt encuentra el elemento de una fila, tambien dentro de uno desplegado", () => {
+  const rows = (item: number) => (item === 21 ? 5 : 1);
+  const chunks = treeChunks(items, rows);
+  expect([20, 21, 25, 26].map((row) => itemAt(chunks[1], rows, row))).toEqual([20, 21, 21, 22]);
+  expect(itemAt(undefined, rows, 0)).toBeUndefined();
 });

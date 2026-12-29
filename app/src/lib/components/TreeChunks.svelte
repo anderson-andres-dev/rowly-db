@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends { key: string }">
-  import { onMount, type Snippet } from "svelte";
-  import { chunkAt, isPainted, treeChunks } from "$lib/treeWindow";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { chunkAt, isPainted, itemAt, treeChunks } from "$lib/treeWindow";
 
   // Una lista larga del arbol: solo se pintan los tramos cerca de la vista; los
   // demas dejan un hueco de su alto exacto (treeWindow.ts).
@@ -19,9 +19,40 @@
 
   let start = $state<HTMLLIElement>();
   let view = $state.raw({ from: 0, to: 0 });
-  let focused = $state.raw<number | null>(null);
+  // El elemento con el foco, por su clave: al refrescar puede cambiar de tramo.
+  let focusedKey = $state.raw<string | null>(null);
+  const focused = $derived.by(() => {
+    if (focusedKey === null) return null;
+    const index = chunks.findIndex((chunk) => chunk.items.some((item) => item.key === focusedKey));
+    return index < 0 ? null : index;
+  });
 
   const rowHeight = () => ROW_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+  // Cambiar de tramo vuelve a crear la fila, y el foco se perderia con ella.
+  let hadFocus = false;
+  $effect.pre(() => {
+    void chunks;
+    hadFocus = !!start?.parentElement?.contains(document.activeElement);
+  });
+  // Lo que cambia en una lista mueve las de debajo, aunque el alto total siga
+  // igual: se avisa a todas.
+  const MOVED = "treemoved";
+  $effect(() => {
+    void chunks;
+    untrack(() => {
+      start?.closest(".tree-scroll")?.dispatchEvent(new Event(MOVED));
+      if (hadFocus && focused !== null) void keepFocus();
+    });
+  });
+
+  async function keepFocus() {
+    await tick();
+    const list = start?.parentElement;
+    if (!list || document.activeElement !== document.body) return;
+    const index = items.findIndex((item) => item.key === focusedKey);
+    list.querySelector<HTMLElement>(`:scope > [aria-posinset="${index + 1}"] .row`)?.focus({ preventScroll: true });
+  }
 
   onMount(() => {
     const anchor = start!;
@@ -39,9 +70,9 @@
     function onFocusIn(event: FocusEvent) {
       const list = anchor.parentElement;
       const target = event.target as HTMLElement;
-      focused = list?.contains(target)
-        ? chunkAt(chunks, Math.floor((target.getBoundingClientRect().top - anchor.getBoundingClientRect().top + 1) / rowHeight()))
-        : null;
+      if (!list?.contains(target)) return void (focusedKey = null);
+      const at = Math.floor((target.getBoundingClientRect().top - anchor.getBoundingClientRect().top + 1) / rowHeight());
+      focusedKey = itemAt(chunks[chunkAt(chunks, at)], rowsOf, at)?.key ?? null;
     }
 
     // Lo de encima tambien mueve la lista: otra conexion que se despliega.
@@ -51,11 +82,13 @@
     const passive = { capture: true, passive: true } as const;
     scroller.addEventListener("scroll", update, passive);
     scroller.addEventListener("focusin", onFocusIn);
+    scroller.addEventListener(MOVED, update);
     update();
     return () => {
       sizes.disconnect();
       scroller.removeEventListener("scroll", update, passive);
       scroller.removeEventListener("focusin", onFocusIn);
+      scroller.removeEventListener(MOVED, update);
     };
   });
 </script>

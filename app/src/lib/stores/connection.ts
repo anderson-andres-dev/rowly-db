@@ -292,7 +292,27 @@ export function forgetSessionContext(consoleId: string): void {
   );
 }
 
-async function reload(profileId: string, names: string[], refresh: boolean): Promise<DatabaseExplorer | null> {
+// De a una por conexion: dos a la vez pueden terminar al reves, y la que leyo
+// antes de un cambio repondria lo viejo.
+const reloading = new Map<string, Promise<unknown>>();
+
+function reload(profileId: string, names: () => string[] | null, refresh: boolean): Promise<DatabaseExplorer | null> {
+  const run = async () => {
+    const wanted = names();
+    return wanted && loadSchemas(profileId, wanted, refresh);
+  };
+  // Lo que quedo a medias en una conexion cerrada no hace esperar a la nueva.
+  const key = `${profileId}/${attempts.get(profileId) ?? 0}`;
+  const before = reloading.get(key);
+  const mine = before ? before.then(run, run) : run();
+  const settled = mine.catch(() => {}).finally(() => {
+    if (reloading.get(key) === settled) reloading.delete(key);
+  });
+  reloading.set(key, settled);
+  return mine;
+}
+
+async function loadSchemas(profileId: string, names: string[], refresh: boolean): Promise<DatabaseExplorer | null> {
   const connectionOf = connectionIdOf(profileId);
   if (connectionOf === null) return null;
   const attempt = attempts.get(profileId) ?? 0;
@@ -319,7 +339,7 @@ function shownProfileId(): string | null {
 // refresca el arbol y el autocompletado, que tambien ve los schemas nuevos.
 export async function setVisibleSchemas(schemas: string[], profileId = shownProfileId()): Promise<void> {
   if (!profileId) return;
-  const explorer = await reload(profileId, schemas, false);
+  const explorer = await reload(profileId, () => schemas, false);
   if (!explorer) return;
   saveVisibleSchemas(
     visibleSchemasKey(profileId),
@@ -331,8 +351,8 @@ export async function setVisibleSchemas(schemas: string[], profileId = shownProf
 // mismo pool.
 export async function refreshCatalog(profileId = shownProfileId()): Promise<void> {
   if (!profileId) return;
-  const current = openConnection(profileId)?.explorer;
-  if (current) await reload(profileId, current.schemas.map((objects) => objects.schema), true);
+  // Los visibles cuando le toca, no cuando se pidio.
+  await reload(profileId, () => openConnection(profileId)?.explorer?.schemas.map((objects) => objects.schema) ?? null, true);
 }
 
 export interface ConnectionConfig {
