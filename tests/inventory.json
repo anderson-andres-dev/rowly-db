@@ -3409,6 +3409,26 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/treeWindow.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/treeWindow.ts",
+      "property": "De una lista larga del explorador solo se pintan los tramos cercanos, y el sitio de los demas es exacto",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "treeWindow"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/workspace/appMenu.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/workspace/appMenu.ts",

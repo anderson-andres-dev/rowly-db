@@ -55,6 +55,8 @@
   import { writeClipboard } from "$lib/clipboard";
   import { tableReferences } from "$lib/connections/tableReferences";
   import TableCard from "$lib/components/TableCard.svelte";
+  import TreeChunks from "$lib/components/TreeChunks.svelte";
+  import { LONG_LIST } from "$lib/treeWindow";
   import { pinnedTables, tableInSight, togglePinnedTable } from "$lib/stores/pinnedTables";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
@@ -353,6 +355,12 @@
     return filtering ? !!node.openOnFilter : !!node.defaultOpen;
   }
 
+  // Filas que ocupa un nodo con lo que tenga desplegado.
+  function rowsOf(profileId: string, node: ExplorerNode): number {
+    if (!node.children?.length || !isOpen(profileId, node)) return 1;
+    return node.children.reduce((sum, child) => sum + rowsOf(profileId, child), 1);
+  }
+
   // Sin conectar, la raiz no tiene nada que mostrar.
   function isRootOpen(root: Root): boolean {
     return !!root.explorer && (expanded.get(rootKey(root.profile.id)) ?? true);
@@ -532,11 +540,12 @@
   <ChevronRight size={14} class={open ? "chevron open" : "chevron"} aria-hidden="true" />
 {/snippet}
 
-{#snippet treeNode(profileId: string, node: ExplorerNode, depth: number)}
+<!-- place: su lugar en una lista larga, que no esta entera en el DOM. -->
+{#snippet treeNode(profileId: string, node: ExplorerNode, depth: number, place?: { index: number; size: number })}
   {@const Icon = ICONS[node.icon]}
   {@const hasChildren = !!node.children && node.children.length > 0}
   {@const open = hasChildren && isOpen(profileId, node)}
-  <li role="treeitem" aria-expanded={hasChildren ? open : undefined} aria-selected="false">
+  <li role="treeitem" aria-expanded={hasChildren ? open : undefined} aria-selected="false" aria-posinset={place && place.index + 1} aria-setsize={place?.size}>
     <div class="row-wrap" class:relation={!!node.relation} class:in-sight={inSight(profileId, node)}>
     {#if hasChildren}
       <button
@@ -596,10 +605,19 @@
     </div>
 
     {#if open}
+      {@const children = node.children ?? []}
       <ul role="group" transition:unfold>
-        {#each node.children ?? [] as child (child.key)}
-          {@render treeNode(profileId, child, depth + 1)}
-        {/each}
+        {#if children.length > LONG_LIST}
+          <TreeChunks items={children} rowsOf={(child) => rowsOf(profileId, child)}>
+            {#snippet row(child, index)}
+              {@render treeNode(profileId, child, depth + 1, { index, size: children.length })}
+            {/snippet}
+          </TreeChunks>
+        {:else}
+          {#each children as child (child.key)}
+            {@render treeNode(profileId, child, depth + 1)}
+          {/each}
+        {/if}
       </ul>
     {/if}
   </li>
