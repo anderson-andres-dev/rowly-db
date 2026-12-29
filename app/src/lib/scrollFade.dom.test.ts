@@ -1,6 +1,18 @@
 // @vitest-environment happy-dom
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { edgeFade, scrollFade } from "./scrollFade";
+
+// Como el navegador: observar avisa de la primera medida.
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    constructor(private notify: () => void) {}
+    observe() {
+      this.notify();
+    }
+    disconnect() {}
+  },
+);
 
 function box(size: { clientHeight: number; scrollHeight: number; clientWidth?: number; scrollWidth?: number }) {
   const parent = document.createElement("div");

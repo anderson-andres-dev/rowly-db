@@ -58,6 +58,8 @@
 
   // Pintar decenas de miles de filas de golpe traba; buscar acota.
   const MAX_SHOWN = 500;
+  // Al abrir, las que caben y algo mas; el resto, segun se acerca el final.
+  const STEP = 40;
   // Con pocos valores se eligen de un vistazo: sin buscador ni encabezado.
   const FEW_VALUES = 8;
 
@@ -107,7 +109,8 @@
     return [...found.filter((item) => item.count > 0), ...found.filter((item) => item.count === 0)];
   });
   const total = $derived($numberFormat.format(visible.length) + (complete ? "" : "+"));
-  const shown = $derived(visible.slice(0, MAX_SHOWN));
+  let reached = $state(STEP);
+  const shown = $derived(visible.slice(0, Math.min(reached, MAX_SHOWN)));
   const allState = $derived(headState(values, filter, visible, searching));
 
   // Se marco o desmarco algo de lo que muestra esta busqueda.
@@ -135,7 +138,13 @@
     confirming = true;
   }
 
+  function onListScroll(event: Event) {
+    const list = event.currentTarget as HTMLElement;
+    if (reached < MAX_SHOWN && list.scrollTop + 2 * list.clientHeight > list.scrollHeight) reached += STEP;
+  }
+
   function onSearchInput() {
+    reached = STEP;
     locked ??= popover?.offsetHeight ?? null;
     picked = false;
     confirming = false;
@@ -164,7 +173,7 @@
     if (popover && !popover.contains(target) && !target.closest?.(".filter-button")) onclose();
   }
 
-  function onKeydown(event: KeyboardEvent) {
+  async function onKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -173,8 +182,15 @@
     }
     if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
     event.preventDefault();
-    const stops = [...popover!.querySelectorAll<HTMLElement>("button:not(:disabled):not(.only), input")];
+    const findStops = () => [...popover!.querySelectorAll<HTMLElement>("button:not(:disabled):not(.only), input")];
+    let stops = findStops();
     const at = stops.indexOf(document.activeElement as HTMLElement);
+    // Subir desde arriba da la vuelta al final: tiene que estar pintado.
+    if (event.key === "ArrowUp" && at <= 0 && reached < MAX_SHOWN) {
+      reached = MAX_SHOWN;
+      await tick();
+      stops = findStops();
+    }
     stops[(at + (event.key === "ArrowDown" ? 1 : -1) + stops.length) % stops.length]?.focus();
   }
 
@@ -267,7 +283,7 @@
     <span class="count" use:tooltip={{ label: $t("grid.filter.values", { count: total }), placement: "above" }}>{total}</span>
   </div>
   {/if}
-  <div class="list" class:unique role="group" use:scrollFade>
+  <div class="list" class:unique role="group" use:scrollFade onscroll={onListScroll}>
     {#each shown as item (item.key)}
       {@const checked = passes(filter, item.key)}
       {@const [before, hit, after] = matchOf(label(item.value))}
@@ -286,8 +302,8 @@
     {:else}
       <p class="empty">{$t("grid.filter.noValues")}</p>
     {/each}
-    {#if visible.length > shown.length}
-      <p class="more">{$t("grid.filter.more", { count: $numberFormat.format(visible.length - shown.length) })}</p>
+    {#if visible.length > MAX_SHOWN}
+      <p class="more">{$t("grid.filter.more", { count: $numberFormat.format(visible.length - MAX_SHOWN) })}</p>
     {/if}
   </div>
   {#if isActive(filter)}

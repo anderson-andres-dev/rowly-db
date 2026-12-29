@@ -18,7 +18,7 @@
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
   import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
-  import { widestTexts } from "$lib/results/widestTexts";
+  import { bodyWidths, widestTexts } from "$lib/results/widestTexts";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
   import { NAVIGATION_KEYS, focusBeyond, navigationTarget, type GridBounds, type GridCell } from "$lib/results/gridNavigation";
@@ -973,6 +973,8 @@
     const context = measuringContext();
     if (!context) return measuredColumns.map(() => 0);
     const fonts = gridFonts();
+    const known = bodyWidths.get(measuredRows);
+    if (known && known.font === fonts.body && known.widths.length === measuredColumns.length) return known.widths;
     context.font = fonts.body;
     const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => context.measureText(character).width);
     const textWidths = widest.map((candidates) =>
@@ -983,9 +985,11 @@
     );
     context.font = fonts.nullValue;
     const nullWidth = context.measureText("NULL").width;
-    return textWidths.map((width, index) =>
+    const widths = textWidths.map((width, index) =>
       Math.ceil(Math.max(width, hasNull[index] ? nullWidth : 0) + CELL_CHROME_WIDTH),
     );
+    bodyWidths.set(measuredRows, { font: fonts.body, widths });
+    return widths;
   });
 
   const naturalHeaderWidths = $derived.by(() => {

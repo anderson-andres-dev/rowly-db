@@ -29,8 +29,9 @@ function watch(node: HTMLElement, show: (side: Side, more: boolean) => void) {
   const children = new MutationObserver(observeChildren);
   children.observe(node, { childList: true });
   observeChildren();
+  // La primera medida la da el ResizeObserver, antes de pintar: hacerla aqui
+  // obligaria a calcular el layout de toda la ventana a mitad de un montaje.
   node.addEventListener("scroll", update, { passive: true });
-  update();
   return () => {
     sizes.disconnect();
     children.disconnect();

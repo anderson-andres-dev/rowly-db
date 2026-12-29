@@ -8,6 +8,10 @@ export interface Candidate {
   text: string;
 }
 
+// Los anchos ya calculados de cada pagina de filas (que no cambia una vez
+// recibida): volver a la pestaña de un resultado no lo mide de nuevo.
+export const bodyWidths = new WeakMap<readonly unknown[], { font: string; widths: number[] }>();
+
 const CANDIDATES = 3;
 const SPACE = 32;
 
