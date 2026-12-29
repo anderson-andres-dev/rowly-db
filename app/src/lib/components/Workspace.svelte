@@ -292,8 +292,10 @@
   // Clave cuyo estado se muestra (con la Salida elegida, la normal).
   const viewKey = $derived(selectedTab === OUTPUT_TAB ? (panelId ?? "") : selectedTab);
   const resultProfile = (key: string) => profileFor(profileOfResult(resultOrigin(key)) ?? targetOfKey(key));
-  // Con varias conexiones, dos pestañas pueden llamarse igual: llevan su marca.
-  const tabEngine = (key: string) => (many ? (resultProfile(key) ?? undefined) : undefined);
+  // Con varias conexiones, dos pestañas pueden llamarse igual: el globo dice
+  // de cual es cada una (el pie de la grilla tambien lo dice).
+  const tabHint = (key: string, hint?: string) =>
+    [hint, many ? resultProfile(key)?.name : undefined].filter(Boolean).join(", ") || undefined;
   // Tabla principal (primer FROM) de la consulta que produjo el resultado
   // vigente — no la del texto actual del editor, que puede haber cambiado
   // desde la ejecucion. Solo resuelve el caso simple (sin JOIN); con varias
@@ -334,18 +336,17 @@
     const consoleId = panelId;
     const tabs: ResultTab[] = pinnedTabs.map((item) => {
       const key = resultKey(consoleId, item.id);
-      return { key, label: labelForKey(key) ?? $t("workspace.result"), pinned: item.pinned, engine: tabEngine(key) };
+      return { key, label: labelForKey(key) ?? $t("workspace.result"), pinned: item.pinned, hint: tabHint(key) };
     });
     if (liveExecution.result?.type === "resultSet") {
-      tabs.push({ key: consoleId, label: labelForKey(consoleId) ?? $t("workspace.result"), pinned: false, engine: tabEngine(consoleId) });
+      tabs.push({ key: consoleId, label: labelForKey(consoleId) ?? $t("workspace.result"), pinned: false, hint: tabHint(consoleId) });
     }
     for (const item of gridConsoles) {
       tabs.push({
         key: item.id,
         label: consoleDisplayTitle(item.title, $t),
-        hint: item.table ? `${item.table.schema}.${item.table.name}` : undefined,
+        hint: tabHint(item.id, item.table ? `${item.table.schema}.${item.table.name}` : undefined),
         pinned: false,
-        engine: tabEngine(item.id),
         busy: ($liveTabs[item.id]?.loading ?? false) || !!$surfaces[item.id]?.busy || !!$surfaces[item.id]?.pending,
       });
     }
@@ -2478,7 +2479,7 @@
       {/snippet}
       {#snippet resultTabStrip()}
         {#each resultTabs as tab (tab.key)}
-          <StripTab kind="result" label={tab.label} hint={tab.hint} engine={tab.engine} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
+          <StripTab kind="result" label={tab.label} hint={tab.hint} onselect={() => leaveTerminalTo(tab.key)} onclose={() => void closeResultTab(tab.key)} />
         {/each}
       {/snippet}
       {#snippet terminalDock()}

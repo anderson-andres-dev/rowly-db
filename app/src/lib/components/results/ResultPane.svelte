@@ -1082,11 +1082,6 @@
             {:else}
               <WorkIcon kind="table" />
             {/if}
-            {#if tab.engine}
-              <span class="tab-engine" use:tooltip={tab.engine.name}>
-                <DriverLogo driver={tab.engine.driver} color={tab.engine.color} size={15} tile />
-              </span>
-            {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
             <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>
           </button>
