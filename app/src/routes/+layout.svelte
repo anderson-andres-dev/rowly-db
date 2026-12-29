@@ -307,9 +307,15 @@
 
   const handleRefreshTables = () => whileRefreshing(shownProfileId, reloadExplorer);
 
-  // Otra base en el explorador (#105), para un perfil sin base fija.
-  const handleDatabaseChange = (id: string, database: string) =>
-    whileRefreshing(id, (profile) => switchDatabase(profile, database));
+  // Otra base en el explorador (#105), para un perfil sin base fija. Es otra
+  // conexion: las sesiones de sus consolas se sueltan.
+  async function askDatabase(id: string, database: string) {
+    if (await rollsBack(consolesOn(id))) leaving = { action: "database", id, name: database, rollback: true, pending: false };
+    else changeDatabase(id, database);
+  }
+
+  const changeDatabase = (id: string, database: string) =>
+    void whileRefreshing(id, (profile) => switchDatabase(profile, database));
 
   // Abrir una raiz: si no responde, el error se queda en ella y el resto del
   // espacio sigue. Solo una sin contraseña guardada abre el formulario.
@@ -347,16 +353,19 @@
     removeConnection(id);
   }
 
-  // Desconectar o quitar avisa antes de revertir una transaccion abierta.
-  let leaving = $state<{ id: string; name: string; remove: boolean; rollback: boolean; pending: boolean } | null>(null);
+  // Desconectar, quitar o cambiar de base avisa antes de revertir una
+  // transaccion abierta. `name`: la conexion o, al cambiar, la base nueva.
+  let leaving = $state<{ action: "disconnect" | "remove" | "database"; id: string; name: string; rollback: boolean; pending: boolean } | null>(null);
+
+  const consolesOn = (id: string) => $queryConsoles.consoles.filter((item) => item.profileId === spaceId && targetOf(item) === id);
+  const rollsBack = async (consoles: { id: string }[]) => (await Promise.all(consoles.map((item) => consoleInTransaction(item.id)))).includes(true);
 
   async function askLeave(id: string, remove: boolean) {
-    const consoles = $queryConsoles.consoles.filter((item) => item.profileId === spaceId && targetOf(item) === id);
-    const open = await Promise.all(consoles.map((item) => consoleInTransaction(item.id)));
-    const rollback = open.includes(true);
+    const consoles = consolesOn(id);
+    const rollback = await rollsBack(consoles);
     const pending = remove && resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0);
     if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
-    leaving = { id, name: profileOf(id)?.name ?? "", remove, rollback, pending };
+    leaving = { action: remove ? "remove" : "disconnect", id, name: profileOf(id)?.name ?? "", rollback, pending };
   }
 
   // Buscar con el sidebar como zona activa (foco o ultimo clic, nunca el
@@ -700,7 +709,7 @@
           onquerytable={queryTable}
           onask={(about) => agentQuestion.set(about)}
           onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
-          ondatabasechange={handleDatabaseChange}
+          ondatabasechange={(id, database) => void askDatabase(id, database)}
           onconnect={(id) => void openRoot(id)}
           ondisconnect={(id) => void askLeave(id, false)}
           onremove={(id) => void askLeave(id, true)}
@@ -784,18 +793,19 @@
     {@const prompt = leaving}
     <ConfirmDialog
       tone={prompt.pending ? "danger" : "warning"}
-      title={prompt.rollback && !prompt.remove
-        ? $t("connections.disconnect.title", { name: prompt.name })
-        : $t("connections.remove.title", { name: prompt.name })}
-      message={prompt.rollback
-        ? $t("connections.disconnect.message")
-        : `${$t("connections.remove.message")}${prompt.pending ? ` ${$t("connections.remove.pending")}` : ""}`}
-      confirmLabel={prompt.rollback ? $t("connections.disconnect.confirm") : $t("connections.remove.confirm")}
+      title={$t(`connections.${prompt.action}.title`, { name: prompt.name })}
+      message={prompt.action === "database"
+        ? $t("connections.database.message")
+        : prompt.rollback
+          ? $t("connections.disconnect.message")
+          : `${$t("connections.remove.message")}${prompt.pending ? ` ${$t("connections.remove.pending")}` : ""}`}
+      confirmLabel={$t(prompt.action === "database" ? "connections.database.confirm" : prompt.rollback ? "connections.disconnect.confirm" : "connections.remove.confirm")}
       onconfirm={() => {
         // Se lee antes de cerrar: prompt sigue a leaving y quedaria en null.
-        const { id, remove } = prompt;
+        const { action, id, name } = prompt;
         leaving = null;
-        if (remove) removeFromSpace(id);
+        if (action === "database") changeDatabase(id, name);
+        else if (action === "remove") removeFromSpace(id);
         else disconnect(id);
       }}
       oncancel={() => (leaving = null)}
