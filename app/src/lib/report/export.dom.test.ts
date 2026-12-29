@@ -15,6 +15,7 @@ async function surfaceOf(kind: "report" | "explanation", content: object, trunca
   const surfaces = createSurfaces(
     {
       connect: () => ({
+        count: async () => null,
         source: 1,
         read: async (sql) =>
           sql.includes("monthly")

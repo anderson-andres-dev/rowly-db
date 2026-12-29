@@ -107,6 +107,7 @@ pub fn run() {
             commands::query::column_values,
             commands::query::rewrite_select,
             commands::report::read_report_dataset,
+            commands::report::count_report_dataset,
             commands::artifacts::list_saved_reports,
             commands::artifacts::read_saved_report,
             commands::artifacts::save_report,

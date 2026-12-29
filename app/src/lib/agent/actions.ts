@@ -46,7 +46,7 @@ export interface AgentWorkspace {
   // Abre sin guardar un .sql de la carpeta del espacio, ya comprobado.
   proposeFile(path: string, contents: string, exists: boolean): Promise<void>;
   // Los reportes y explicaciones abiertos.
-  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update" | "beginUpdate">;
+  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update" | "beginUpdate" | "counted">;
   // El dibujo de los graficos, que se descarga la primera vez.
   loadCharts(): Promise<unknown>;
   // Las filas de las grillas: pasos, resaltado y cambios propuestos.

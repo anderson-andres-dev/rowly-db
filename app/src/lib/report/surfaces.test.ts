@@ -18,9 +18,10 @@ function setup() {
     return answers.get(from.value.slice(0, 7)) ?? clients("100");
   });
   const connection = { id: 1 };
+  const count = vi.fn(async (_sql: string, _params: Record<string, BoundValue>, _signal: AbortSignal): Promise<number | null> => 1240);
   const tabs = { open: vi.fn(() => "s1"), close: vi.fn(), rename: vi.fn() };
-  const surfaces = createSurfaces({ connect: () => ({ source: connection.id, read }), lexical: () => STANDARD_LEXICAL }, tabs, () => 1000);
-  return { answers, connection, read, tabs, surfaces, create: () => surfaces.create(readDefinition("report", reportContent(), STANDARD_LEXICAL)), now: () => surfaces.find("s1")! };
+  const surfaces = createSurfaces({ connect: () => ({ source: connection.id, read, count }), lexical: () => STANDARD_LEXICAL }, tabs, () => 1000);
+  return { answers, connection, count, read, tabs, surfaces, create: () => surfaces.create(readDefinition("report", reportContent(), STANDARD_LEXICAL)), now: () => surfaces.find("s1")! };
 }
 const months = (read: ReturnType<typeof setup>["read"]) =>
   read.mock.calls.flatMap(([sql, params]) => (sql.includes("pay") ? [(params.month_from as { value: string }).value.slice(0, 7)] : []));
@@ -64,6 +65,52 @@ describe("crear", () => {
     surfaces.forget("s1");
     expect(surfaces.find("s1")).toBeUndefined();
     expect(tabs.open).toHaveBeenCalledOnce();
+  });
+});
+
+describe("cuantas filas hay en lo que llego cortado", () => {
+  const cut = (): Dataset => ({ ...clients("100"), truncated: true });
+
+  it("se ve sin esperar la cuenta, y la cuenta no cambia los datos dibujados", async () => {
+    const { create, answers, count, now, surfaces } = setup();
+    const data = cut();
+    answers.set("2026-01", data);
+    let answer!: (total: number) => void;
+    count.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await create();
+    expect(now().busy).toBeNull();
+    expect(now().data.clients.total).toBeNull();
+    const before = now();
+    answer(1240);
+    await surfaces.counted("s1");
+    expect(now()).not.toBe(before);
+    expect(now().data.clients).toBe(data);
+    expect(now().data.clients.total).toBe(1240);
+    expect(count).toHaveBeenCalledOnce();
+    expect(count.mock.calls[0][1]).toMatchObject({ month_from: { value: "2026-01-01" } });
+  });
+
+  it("si no se pudo contar no se insiste con cada cambio", async () => {
+    const { create, answers, count, surfaces } = setup();
+    answers.set("2026-01", cut());
+    count.mockResolvedValue(null);
+    await create();
+    await surfaces.counted("s1");
+    await surfaces.update("s1", [{ op: "setTitle", title: "Caja" }]);
+    await surfaces.counted("s1");
+    expect(count).toHaveBeenCalledOnce();
+  });
+
+  it("cerrarla o pedir otros datos cancela la cuenta", async () => {
+    const { create, answers, count, surfaces } = setup();
+    answers.set("2026-01", cut());
+    count.mockImplementation(() => new Promise(() => {}));
+    await create();
+    await surfaces.setValues("s1", { values: { month: "2026-02" } });
+    expect(count.mock.calls[0][2].aborted).toBe(true);
+    await surfaces.setValues("s1", { values: { month: "2026-01" } });
+    surfaces.forget("s1");
+    expect(count.mock.calls.at(-1)![2].aborted).toBe(true);
   });
 });
 

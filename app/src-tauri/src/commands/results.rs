@@ -1,8 +1,8 @@
 //! Lo que se hace con un resultado: editar sus filas desde el grid y
 //! exportarlo a un archivo.
 
-use crate::commands::query::read_only;
 use crate::services::export;
+use crate::services::query_execution::read_only;
 use crate::services::result_editing;
 use crate::state::{AppState, Wanted, with_connection};
 use khipu_driver_core::Message;
@@ -150,7 +150,7 @@ pub async fn export_query_to_file(
     let path = export::validated_path(&path)?;
     let (connector, export_sql, dialect, session) =
         with_connection(&window, &state, Wanted::Connection(connection), |active| {
-            // El guard decide, con las opciones de la sesion (commands::query::read_only).
+            // El guard decide, con las opciones de la sesion (query_execution::read_only).
             let session = (!isolated).then(|| active.session(&console, &state.generations));
             let options = active.guard_options(Some(&console));
             if !read_only(&sql, active.dialect, active.production, options)? {

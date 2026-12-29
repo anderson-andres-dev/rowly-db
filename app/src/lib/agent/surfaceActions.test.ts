@@ -12,7 +12,7 @@ const read: ReadDataset = async (text) =>
 
 function setup(reader: ReadDataset = read) {
   const tabs = [{ id: "c1", title: "consola_1", table: null }] as QueryConsole[];
-  const surfaces = createSurfaces({ connect: () => ({ source: 1, read: reader }), lexical: () => STANDARD_LEXICAL }, {
+  const surfaces = createSurfaces({ connect: () => ({ source: 1, read: reader, count: async () => 1240 }), lexical: () => STANDARD_LEXICAL }, {
     open: (definition) => (tabs.push({ id: "s1", title: definition.title, table: null, surface: definition.kind } as QueryConsole), "s1"),
     close: () => void tabs.pop(),
     rename: () => {},

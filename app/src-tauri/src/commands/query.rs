@@ -2,7 +2,7 @@
 //! se escribe, cancelar y contar filas.
 
 use crate::services::query_execution::{
-    self, AGENT_LIMITS, ExecuteQueryResponse, Origin, PageRequest,
+    self, AGENT_LIMITS, ExecuteQueryResponse, Origin, PageRequest, read_only,
 };
 use crate::state::{AppState, Wanted, with_connection};
 use khipu_driver_core::{
@@ -45,25 +45,6 @@ pub async fn execute_query(
         }
     };
     Ok(query_execution::execute(&state, window.label(), &sql, page, origin).await)
-}
-
-/// Lo que se vuelve a leer del servidor sin que el usuario lo ejecute de nuevo
-/// (contar filas, exportar): solo una lectura, y lo decide el guard con las
-/// opciones de la sesion (NO_BACKSLASH_ESCAPES incluido), como en
-/// execute_query. `Err`: el guard no lo pudo leer.
-pub(crate) fn read_only(
-    sql: &str,
-    dialect: Dialect,
-    production: bool,
-    options: GuardOptions,
-) -> Result<bool, Message> {
-    match classify_sql_with(sql, dialect, production, options) {
-        Ok(DestructiveClassification::NotDestructive) => {
-            Ok(khipu_engine::pagination::is_read_only_query(sql, dialect))
-        }
-        Ok(DestructiveClassification::RequiresConfirmation(_)) => Ok(false),
-        Err(error) => Err(error.to_string().into()),
-    }
 }
 
 /// Una lectura derivada de un resultado, donde corrio el: la sesion de la

@@ -13,8 +13,9 @@ use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, OUTCOME_UNKNOWN, QueryCancel, QueryExecutionOptions,
     QueryExecutionResult,
 };
+use khipu_engine::Dialect;
 use khipu_engine::execution_guard::{
-    DestructiveClassification, DestructiveStatement, classify_sql_with,
+    DestructiveClassification, DestructiveStatement, GuardOptions, classify_sql_with,
 };
 use khipu_engine::pagination::ColumnFilter;
 use khipu_engine::proposed_sql::{Access, access};
@@ -553,6 +554,25 @@ enum Run<'a> {
         cancel: Option<&'a CancellationToken>,
         execution_id: Option<String>,
     },
+}
+
+/// Lo que se vuelve a leer del servidor sin que el usuario lo ejecute de nuevo
+/// (contar filas, exportar): solo una lectura, y lo decide el guard con las
+/// opciones de la sesion (NO_BACKSLASH_ESCAPES incluido), como en
+/// execute_query. `Err`: el guard no lo pudo leer.
+pub(crate) fn read_only(
+    sql: &str,
+    dialect: Dialect,
+    production: bool,
+    options: GuardOptions,
+) -> Result<bool, Message> {
+    match classify_sql_with(sql, dialect, production, options) {
+        Ok(DestructiveClassification::NotDestructive) => {
+            Ok(khipu_engine::pagination::is_read_only_query(sql, dialect))
+        }
+        Ok(DestructiveClassification::RequiresConfirmation(_)) => Ok(false),
+        Err(error) => Err(error.to_string().into()),
+    }
 }
 
 /// Ejecuta con plazo. Al vencer o al cancelar se le pide al servidor que

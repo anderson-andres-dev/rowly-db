@@ -95,6 +95,7 @@ const OWNERS: Record<string, string> = {
   prune_console_texts: "lib/stores/queryConsoles.ts",
   read_console_text: "lib/stores/queryConsoles.ts",
   read_report_dataset: "lib/report/reports.ts",
+  count_report_dataset: "lib/report/reports.ts",
   list_saved_reports: "lib/report/saved.ts",
   read_saved_report: "lib/report/saved.ts",
   save_report: "lib/report/saved.ts",
