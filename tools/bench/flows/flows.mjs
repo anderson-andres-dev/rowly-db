@@ -174,8 +174,8 @@ function close() {
 }
 
 // PSS en MB de cada proceso de la app tras recolectar y, salvo con millones de
-// celdas (el volcado no termina), el heap de JavaScript que queda vivo.
-async function memory(withHeap = true) {
+// celdas o un esquema enorme (el volcado no termina), el heap de JavaScript que queda vivo.
+async function memory(withHeap = TABLES <= 5000) {
   const heap = withHeap ? await liveHeap(page) : (await page.send("Heap.gc"), null);
   await sleep(1500);
   const parents = new Map();
