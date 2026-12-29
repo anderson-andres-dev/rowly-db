@@ -20,7 +20,7 @@
 
 <script lang="ts">
   import { edgeFade } from "$lib/scrollFade";
-  import { tick, type Snippet } from "svelte";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import { Check, ChevronDown, Copy } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
@@ -58,13 +58,25 @@
     if (el) stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   }
 
+  // Lo que se pinta, una vez por cuadro: un script agrega varias lineas en
+  // cada uno, y seguir el final calcula el layout de toda la app.
+  // svelte-ignore state_referenced_locally
+  let shown = $state.raw({ entries, running });
+  let frame = 0;
   $effect(() => {
-    entries.length;
-    running;
-    if (!stickToBottom) return;
-    void tick().then(() => {
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
+    const next = { entries, running };
+    if (next.entries !== untrack(() => shown.entries) || next.running !== untrack(() => shown.running)) {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        shown = { entries, running };
+      });
+    }
+  });
+  onDestroy(() => cancelAnimationFrame(frame));
+
+  $effect(() => {
+    void shown;
+    if (stickToBottom && scroller) scroller.scrollTop = scroller.scrollHeight;
   });
 
   // --- Copiar ---------------------------------------------------------------
@@ -114,10 +126,10 @@
 
 <div class="output">
   <div class="output-log selectable" role="log" aria-live="polite" use:edgeFade bind:this={scroller} onscroll={onScroll}>
-    {#if entries.length === 0 && !running}
+    {#if shown.entries.length === 0 && !shown.running}
       <p class="empty">{$t("results.output.empty")}</p>
     {/if}
-    {#each entries as entry (entry.id)}
+    {#each shown.entries as entry (entry.id)}
       <div class="entry">
         <span class="time">[{formatTimestamp(entry.at)}]</span>
         {#if entry.kind === "query"}
@@ -130,7 +142,7 @@
         {/if}
       </div>
     {/each}
-    {#if running}
+    {#if shown.running}
       <div class="entry">
         <span class="time"></span>
         <span class="text running"

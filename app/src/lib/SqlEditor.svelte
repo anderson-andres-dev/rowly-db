@@ -183,6 +183,7 @@
   function executeRange(range: { from: number; to: number }): boolean {
     const sql = commands.execute(range);
     if (sql === null) return true;
+    forgetMarks();
     awaitingResult = { result };
     onexecute?.(sql);
     return true;
@@ -317,16 +318,33 @@
   // historial), no hace nada.
   export function markStatement(index: number, outcome: "running" | QueryExecutionResult) {
     if (!view || !awaitingResult) return;
-    const part = executionPart(view.state, index);
-    if (!part) return;
-    const next =
-      outcome === "running" ? { status: "running" as const } : executionStatus(markerFromResult(part.from, part.to, outcome));
-    view.dispatch({
-      effects: [
-        setPartStatus.of({ index, part: next }),
-        addDiagnostics.of(outcome === "running" ? [] : diagnosticFor(part.from, part.to, outcome)),
-      ],
+    marks.set(index, outcome);
+    marksFrame ||= requestAnimationFrame(applyMarks);
+  }
+
+  // Un script de sentencias cortas termina varias por cuadro: cada una por
+  // separado costaba mas que ejecutarla.
+  const marks = new Map<number, "running" | QueryExecutionResult>();
+  let marksFrame = 0;
+
+  function forgetMarks() {
+    cancelAnimationFrame(marksFrame);
+    marksFrame = 0;
+    marks.clear();
+  }
+
+  function applyMarks() {
+    const effects = [...marks].flatMap(([index, outcome]) => {
+      const part = view && executionPart(view.state, index);
+      if (!part) return [];
+      const running = outcome === "running";
+      return [
+        setPartStatus.of({ index, part: running ? { status: "running" } : executionStatus(markerFromResult(part.from, part.to, outcome)) }),
+        addDiagnostics.of(running ? [] : diagnosticFor(part.from, part.to, outcome)),
+      ];
     });
+    forgetMarks();
+    if (effects.length > 0) view?.dispatch({ effects });
   }
 
   // Vuelve al editor con el cursor donde estaba (CodeMirror conserva la
@@ -489,6 +507,7 @@
     }
 
     if (!isExecuting && current && current !== awaitingResult.result) {
+      if (marks.size > 0) applyMarks();
       awaitingResult = null;
       view.dispatch({
         effects: [
@@ -574,6 +593,7 @@
   });
 
   onDestroy(() => {
+    forgetMarks();
     counter.destroy();
     flushText();
     unregisterTextFlush();
