@@ -276,8 +276,8 @@
                       <ConnectionAvatar name={profile.name} color={profile.color} size={32} />
                       <span class="portrait-driver"><DriverLogo driver={profile.driver} color={profile.color} size={15} /></span>
                     </span>
-                    <!-- Dos lineas: nombre, y motor · base@host. El entorno va
-                         como icono. -->
+                    <!-- Dos lineas: nombre y base@host. El motor lo dice su logo
+                         y el entorno va como icono. -->
                     <span class="card-text">
                       <span class="card-name">
                         <strong>{profile.name}</strong>
@@ -286,7 +286,7 @@
                         {/if}
                       </span>
                       <span class="meta">
-                        {driver.name}, {profile.database || $t("connections.form.databaseAll")}@{shortEndpoint(profile)}
+                        {profile.database || $t("connections.form.databaseAll")}@{shortEndpoint(profile)}
                       </span>
                     </span>
                   </button>
@@ -725,7 +725,6 @@
   .list {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
@@ -747,6 +746,8 @@
     gap: var(--space-3);
     padding: 9px 4rem 9px var(--space-3);
     border: 0;
+    /* La de la lista menos su borde: el anillo de foco la sigue. */
+    border-radius: calc(var(--radius-md) - 1px);
     background: transparent;
     color: var(--text-primary);
     font: inherit;
@@ -759,6 +760,7 @@
     content: "";
     position: absolute;
     inset: 0;
+    border-radius: inherit;
     background: linear-gradient(90deg, color-mix(in srgb, var(--identity) 18%, transparent), transparent 55%);
     opacity: 0;
     pointer-events: none;
@@ -781,7 +783,7 @@
 
   .row-main:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+    outline-offset: -1px;
   }
 
   .row-main:disabled {

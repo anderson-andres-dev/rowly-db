@@ -165,7 +165,7 @@
   <div class="hints">
     <span><span class="ui-keys"><kbd>Enter</kbd></span> {$t("mosaic.picker.right")}</span>
     <span><span class="ui-keys"><kbd>Shift</kbd><kbd>Enter</kbd></span> {$t("mosaic.picker.below")}</span>
-    <span><span class="ui-keys"><kbd>Ctrl</kbd></span> {$t("mosaic.picker.whole")}</span>
+    <span><span class="ui-keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></span> {$t("mosaic.picker.whole")}</span>
     <span><span class="ui-keys"><kbd>Esc</kbd></span> {$t("history.close")}</span>
   </div>
 </div>

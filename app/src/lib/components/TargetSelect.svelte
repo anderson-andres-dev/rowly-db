@@ -28,8 +28,12 @@
   let anchor = $state<HTMLElement>();
   let menu = $state<{ x: number; y: number } | null>(null);
 
+  // A quien devolver el foco: con el atajo, el boton puede no estar a la vista.
+  let opener: HTMLElement | null = null;
+
   function open() {
     if (!anchor) return;
+    opener = document.activeElement as HTMLElement | null;
     window.dispatchEvent(new Event("khipu:context-menu"));
     const box = anchor.getBoundingClientRect();
     menu = { x: box.right, y: box.bottom + 4 };
@@ -37,7 +41,7 @@
 
   function close() {
     menu = null;
-    anchor?.querySelector("button")?.focus({ preventScroll: true });
+    (anchor?.querySelector("button") ?? opener)?.focus({ preventScroll: true });
   }
 
   async function choose(next: string) {

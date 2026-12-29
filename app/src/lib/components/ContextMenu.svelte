@@ -47,6 +47,9 @@
       return;
     }
 
+    // Tab sale del menu: se cierra y el recorrido sigue desde quien lo abrio.
+    if (event.key === "Tab") return onclose();
+
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];

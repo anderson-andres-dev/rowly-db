@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import { untrack } from "svelte";
   import { open as pickPath } from "@tauri-apps/plugin-dialog";
@@ -83,9 +84,11 @@
       <div class="picks">
         {#each profiles as profile (profile.id)}
           {#snippet mark()}<DriverLogo driver={profile.driver} color={profile.color} size={13} tile />{/snippet}
+          {#snippet trail()}{#if profile.environment === "production"}<EnvironmentBadge environment="production" />{/if}{/snippet}
           <Checkbox
             label={profile.name}
             {mark}
+            {trail}
             bind:checked={
               () => chosen.includes(profile.id),
               (checked) => (chosen = checked ? [...chosen, profile.id] : chosen.filter((id) => id !== profile.id))
@@ -93,6 +96,7 @@
           />
         {/each}
       </div>
+      {#if chosen.length === 0}<p class="hint">{$t("connections.spaces.needsOne")}</p>{/if}
     </fieldset>
 
     <footer>
@@ -200,7 +204,16 @@
     cursor: pointer;
   }
 
-  input:focus-visible,
+  /* Como los demas campos de la app (.ui-field). */
+  input:focus-visible {
+    border-color: var(--focus-ring);
+    outline: none;
+  }
+
+  .hint {
+    margin: 0;
+  }
+
   .folder:focus-visible,
   .ghost:focus-visible {
     outline: 2px solid var(--focus-ring);

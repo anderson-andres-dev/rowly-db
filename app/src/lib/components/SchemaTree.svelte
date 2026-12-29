@@ -1131,6 +1131,18 @@
     display: none;
   }
 
+  /* Abierta, cuelgan sobre la fila de su primer schema, que va casi vacia:
+     asi el nombre y la marca de produccion no se recortan al llegar. */
+  li[aria-expanded="true"] > .connection-row.many > .schema-picker {
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    right: 0;
+    padding: 2px 0;
+    border-radius: 999px;
+    background: var(--surface);
+  }
+
   li + li > .connection-row {
     margin-top: var(--space-1);
   }

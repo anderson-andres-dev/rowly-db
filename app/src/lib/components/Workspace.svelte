@@ -2376,7 +2376,7 @@
             resultAt={view.resultAt}
             sourceLabel={labelForKey(key)}
             quoteString={engineOfResult(key)?.quoteString}
-            from={many && view.result ? resultProfile(key) : undefined}
+            from={view.result && (many || resultProfile(key)?.environment === "production") ? resultProfile(key) : undefined}
             columnCatalogInfo={columnInfoFor(key)}
             page={view.page}
             totalRows={view.totalRows}
@@ -2718,7 +2718,8 @@
 
   [data-agent-side="bottom"] > .agent-card {
     max-width: none;
-    max-height: 60%;
+    /* En una ventana baja la grilla conserva filas y su pie. */
+    max-height: max(7rem, min(60%, 100% - 24rem));
   }
 
   [data-agent-side="left"] > .agent-card {
@@ -2986,6 +2987,16 @@
     flex: 1;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  /* Con el agente debajo, quien cede alto es el editor: a los resultados les
+     quedan la barra, unas filas y el pie. */
+  [data-agent-side="bottom"] .workspace-body:not(.reading) > .editor-pane {
+    flex-shrink: 1;
+  }
+
+  [data-agent-side="bottom"] .workspace-body:not(.reading) > .result-region:not(.sliding, .leaving) {
+    min-height: 16rem;
   }
 
   /* Sin grupos (una tabla o un reporte arriba), la tarjeta es el panel. */

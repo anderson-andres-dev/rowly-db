@@ -5,11 +5,13 @@
 
   // La unica casilla de la app (styles/controls.css .ui-checkbox): la del
   // navegador cambia de aspecto en cada motor.
-  let { checked = $bindable(false), label, mark }: {
+  let { checked = $bindable(false), label, mark, trail }: {
     checked?: boolean;
     label: string;
     // Lo que va antes del texto: el logo de una conexion.
     mark?: Snippet;
+    // Lo que va despues: su entorno.
+    trail?: Snippet;
   } = $props();
 </script>
 
@@ -19,4 +21,5 @@
   </span>
   {@render mark?.()}
   <span>{label}</span>
+  {@render trail?.()}
 </button>

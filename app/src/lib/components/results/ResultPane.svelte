@@ -1346,7 +1346,7 @@
               {/if}
             </div>
           {/if}
-          {#if from && !reviewing}
+          {#if from}
             <span class="from" use:tooltip={$t("connections.target.result", { name: from.name })}>
               <DriverLogo driver={from.driver} color={from.color} size={13} tile />
               <span class="from-name">{from.name}</span>
