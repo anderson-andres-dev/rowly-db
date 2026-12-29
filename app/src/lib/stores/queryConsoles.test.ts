@@ -491,6 +491,94 @@ describe("queryConsoles: textos grandes fuera de localStorage", () => {
     expect(invoke).toHaveBeenCalledWith("read_console_text", { key: "c1" });
   });
 
+  it("deshacer hasta lo que ya esta en disco no deja escrito lo deshecho", async () => {
+    vi.useFakeTimers();
+    const disk = new Map<string, string>();
+    const invoke = vi.fn(async (command: string, args: { key: string; contents: string }) => {
+      if (command === "write_console_text") disk.set(args.key, args.contents);
+      return null;
+    });
+    vi.doMock("$lib/backend", () => ({ invoke }));
+    const mod = await freshQueryConsoles();
+    const id = mod.createQueryConsole("p1");
+    const before = "SELECT 1;\n".repeat(40_000);
+    const save = (sql: string) => {
+      mod.updateQueryConsoleSql(id, sql);
+      mod.flushConsolePersistence();
+    };
+    save(before);
+    await vi.advanceTimersByTimeAsync(1000);
+    save(`${before}DELETE`);
+    save(before);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(disk.get(id)).toBe(before);
+    vi.useRealTimers();
+  });
+
+  it("dos escrituras del mismo texto llegan en orden, y cerrar espera a la ultima", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    const finish: (() => void)[] = [];
+    const invoke = vi.fn((command: string, args: { contents: string }) => {
+      if (command !== "write_console_text") return Promise.resolve(null);
+      sent.push(args.contents.slice(-1));
+      return new Promise<void>((resolve) => finish.push(resolve));
+    });
+    vi.doMock("$lib/backend", () => ({ invoke }));
+    const mod = await freshQueryConsoles();
+    const id = mod.createQueryConsole("p1");
+    const big = "SELECT 1;\n".repeat(40_000);
+    mod.updateQueryConsoleSql(id, `${big}A`);
+    mod.flushConsolePersistence();
+    await vi.advanceTimersByTimeAsync(1000);
+    mod.updateQueryConsoleSql(id, `${big}B`);
+    mod.flushConsolePersistence();
+    let closed = false;
+    void mod.flushDiskTexts()!.then(() => (closed = true));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(sent).toEqual(["A"]);
+    finish[0]();
+    await vi.advanceTimersByTimeAsync(10);
+    expect([sent, closed]).toEqual([["A", "B"], false]);
+    finish[1]();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(closed).toBe(true);
+    expect(mod.flushDiskTexts()).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("si el disco falla al leer, la consola sigue esperando y no se guarda vacia", async () => {
+    const invoke = vi.fn((command: string) => (command === "read_console_text" ? Promise.reject(new Error("disco")) : Promise.resolve(null)));
+    vi.doMock("$lib/backend", () => ({ invoke, backendText: String }));
+    vi.resetModules();
+    vi.stubGlobal("localStorage", createMemoryStorage());
+    localStorage.setItem(
+      "khipu:query-consoles:v1",
+      JSON.stringify({ consoles: [{ id: "c1", profileId: "p1", title: "consola_1", sqlOnDisk: true, savedSame: true, filePath: null, table: null }], activeByProfile: {}, nextOrdinal: 2 }),
+    );
+    const mod = await importQueryConsoles();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("prune_console_texts", { keep: expect.arrayContaining(["c1"]) }));
+    expect(get(mod.queryConsoles).consoles[0].textPending).toBe(true);
+    mod.createQueryConsole("p1");
+    mod.flushConsolePersistence();
+    expect(JSON.parse(localStorage.getItem("khipu:query-consoles:v1")!).consoles[0].sqlOnDisk).toBe(true);
+  });
+
+  it("leer los textos de otra ventana no pisa lo que se escribio aqui", async () => {
+    const invoke = vi.fn((command: string) => Promise.resolve(command === "read_console_text" ? "viejo" : null));
+    vi.doMock("$lib/backend", () => ({ invoke }));
+    const mod = await freshQueryConsoles();
+    mod.setOwnSpace("pg");
+    const mine = mod.createQueryConsole("pg");
+    const big = "SELECT 1;\n".repeat(40_000);
+    mod.updateQueryConsoleSql(mine, big);
+    const marked = { title: "consola_1", sqlOnDisk: true, savedSame: true, filePath: null, table: null };
+    mod.adoptStored(JSON.stringify({ consoles: [{ ...marked, id: mine, profileId: "pg" }, { ...marked, id: "o", profileId: "maria" }], activeByProfile: {}, nextOrdinal: 3 }));
+    mod.setOwnSpace("maria");
+    await vi.waitFor(() => expect(get(mod.queryConsoles).consoles.find((item) => item.id === "o")?.sql).toBe("viejo"));
+    expect(get(mod.queryConsoles).consoles.find((item) => item.id === mine)?.sql).toBe(big);
+  });
+
   it("flushConsoleTexts pide el texto a los editores abiertos", async () => {
     const mod = await freshQueryConsoles();
     const id = mod.createQueryConsole("p1");
@@ -538,11 +626,36 @@ describe("queryConsoles: varias ventanas", () => {
     mod.setOwnSpace("pg");
     mod.createQueryConsole("pg");
     mod.flushConsolePersistence();
+    const [mine] = JSON.parse(localStorage.getItem("khipu:query-consoles:v1")!).consoles;
     const setItem = vi.spyOn(localStorage, "setItem");
     const other = { id: "o", profileId: "maria", title: "consola_1", sql: "SELECT 1", savedSql: "" };
-    mod.adoptStored(JSON.stringify({ consoles: [other], activeByProfile: { maria: "o" }, nextOrdinal: 2 }));
+    // La otra ya tenia lo de aqui, con los campos en otro orden.
+    const same = Object.fromEntries(Object.entries(mine).reverse());
+    mod.adoptStored(JSON.stringify({ consoles: [other, same], activeByProfile: { maria: "o" }, nextOrdinal: 2 }));
     vi.advanceTimersByTime(3000);
     expect(setItem).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("si las dos guardan a la vez, lo pisado de aqui se vuelve a guardar una sola vez", async () => {
+    vi.useFakeTimers();
+    const mod = await freshQueryConsoles();
+    mod.setOwnSpace("pg");
+    const mine = mod.createQueryConsole("pg");
+    mod.updateQueryConsoleSql(mine, "SELECT 'nuevo'");
+    mod.flushConsolePersistence();
+    const setItem = vi.spyOn(localStorage, "setItem");
+    const other = { id: "o", profileId: "maria", title: "consola_1", sql: "SELECT 1", savedSql: "" };
+    const stale = JSON.stringify({ consoles: [other, { ...other, id: mine, profileId: "pg", sql: "viejo" }], activeByProfile: {}, nextOrdinal: 2 });
+    mod.adoptStored(stale);
+    vi.advanceTimersByTime(3000);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    const stored = JSON.parse(localStorage.getItem("khipu:query-consoles:v1")!).consoles;
+    expect(stored.map((item: { sql: string }) => item.sql)).toEqual(["SELECT 'nuevo'", "SELECT 1"]);
+    // Una ventana que insiste con lo viejo no provoca un ida y vuelta.
+    mod.adoptStored(stale);
+    vi.advanceTimersByTime(3000);
+    expect(setItem).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 });

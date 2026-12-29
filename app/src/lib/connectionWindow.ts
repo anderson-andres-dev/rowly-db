@@ -28,8 +28,17 @@ export async function focusSpaceWindow(id: string): Promise<boolean> {
   return found;
 }
 
-export async function openSpaceWindow(space: { id: string; name: string }): Promise<void> {
-  if (!(await focusSpaceWindow(space.id))) await openWindow(`/?space=${encodeURIComponent(space.id)}`, `${space.name} · Rowly DB`);
+// Un doble clic no abre dos: el segundo espera a la del primero.
+const opening = new Map<string, Promise<void>>();
+
+export function openSpaceWindow(space: { id: string; name: string }): Promise<void> {
+  const known = opening.get(space.id);
+  if (known) return known;
+  const attempt = (async () => {
+    if (!(await focusSpaceWindow(space.id))) await openWindow(`/?space=${encodeURIComponent(space.id)}`, `${space.name} · Rowly DB`);
+  })().finally(() => opening.delete(space.id));
+  opening.set(space.id, attempt);
+  return attempt;
 }
 
 const FOCUS_REPLY_MS = 200;

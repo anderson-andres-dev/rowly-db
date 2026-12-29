@@ -92,15 +92,18 @@ async function mayOverwrite(item: QueryConsole, contents: string): Promise<boole
 // Las pestañas sin cambios muestran lo que hay en el disco. Las que los tienen
 // se quedan como estan: al guardar se pregunta.
 export async function refreshCleanFiles(ids: string[]): Promise<void> {
-  for (const item of get(queryConsoles).consoles) {
-    if (!ids.includes(item.id) || !item.filePath || item.textPending || item.sql !== item.savedSql) continue;
-    const disk = await readDisk(item.filePath);
-    // Mientras se leia, el usuario pudo escribir o guardar: entonces lo leido
-    // ya es viejo.
-    const now = currentQueryConsole(item.id);
-    const untouched = now && now.sql === item.sql && now.savedSql === item.savedSql;
-    if (disk && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
-  }
+  const shown = get(queryConsoles).consoles.filter((item) => ids.includes(item.id) && item.filePath && !item.textPending && item.sql === item.savedSql);
+  // A la vez: el que se mira no espera a los de al lado.
+  await Promise.all(
+    shown.map(async (item) => {
+      const disk = await readDisk(item.filePath!);
+      // Mientras se leia, el usuario pudo escribir, guardar o renombrarlo:
+      // entonces lo leido ya es viejo.
+      const now = currentQueryConsole(item.id);
+      const untouched = now && now.sql === item.sql && now.savedSql === item.savedSql && now.filePath === item.filePath && now.encoding === item.encoding;
+      if (disk && untouched && disk.contents !== now.savedSql) reload(item.id, disk);
+    }),
+  );
 }
 
 export async function saveConsoleAs(item: QueryConsole): Promise<boolean> {

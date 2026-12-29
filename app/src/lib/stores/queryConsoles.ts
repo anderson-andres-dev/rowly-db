@@ -433,9 +433,11 @@ export const queryConsoles = writable<QueryConsoleState>(loadState());
 export const LARGE_TEXT = 256 * 1024;
 const DISK_DELAY_MS = 1000;
 
-// Lo ultimo escrito (o leido) por clave; el mismo string no se reescribe.
+// Lo ultimo mandado a escribir (o leido) por clave; el mismo string no se
+// reescribe. `pendingDisk` espera su retraso y `writing` va de camino.
 const diskTexts = new Map<string, string>();
 const pendingDisk = new Map<string, string>();
+const writing = new Map<string, Promise<void>>();
 let diskTimer: ReturnType<typeof setTimeout> | null = null;
 let persistFailureShown = false;
 
@@ -449,24 +451,48 @@ function reportPersistFailure() {
   notifyError(translate("workspace.persistFailed"));
 }
 
-function writeDiskTexts() {
+// Termina cuando todo lo mandado, tambien lo de antes, esta escrito.
+function writeDiskTexts(): Promise<unknown> {
+  if (diskTimer !== null) clearTimeout(diskTimer);
   diskTimer = null;
   const batch = [...pendingDisk];
   pendingDisk.clear();
   for (const [key, contents] of batch) {
-    void invoke("write_console_text", { key, contents }).then(
-      () => diskTexts.set(key, contents),
-      () => reportPersistFailure(),
-    );
+    diskTexts.set(key, contents);
+    const send = () => invoke<void>("write_console_text", { key, contents });
+    // De a una por clave: dos a la vez podrian terminar al reves.
+    const before = writing.get(key);
+    const write: Promise<void> = (before ? before.then(send) : send())
+      .catch(() => {
+        // No llego: que el proximo guardado lo intente otra vez.
+        if (diskTexts.get(key) === contents) diskTexts.delete(key);
+        reportPersistFailure();
+      })
+      .finally(() => {
+        if (writing.get(key) === write) writing.delete(key);
+      });
+    writing.set(key, write);
   }
+  return Promise.all(writing.values());
+}
+
+// Para no cerrar la ventana con un texto grande a medio escribir. null si no
+// hay nada que esperar.
+export function flushDiskTexts(): Promise<unknown> | null {
+  return pendingDisk.size > 0 || writing.size > 0 ? writeDiskTexts() : null;
 }
 
 function queueDiskText(key: string, contents: string) {
-  if (diskTexts.get(key) === contents || pendingDisk.get(key) === contents) return;
+  if ((pendingDisk.get(key) ?? diskTexts.get(key)) === contents) return;
+  // Se deshizo hasta lo que ya esta en el disco: lo que esperaba no va.
+  if (diskTexts.get(key) === contents) {
+    pendingDisk.delete(key);
+    return;
+  }
   pendingDisk.set(key, contents);
   // Tras la pausa: mandar 30 MB al backend mientras se escribe se notaria.
   if (diskTimer !== null) clearTimeout(diskTimer);
-  diskTimer = setTimeout(writeDiskTexts, DISK_DELAY_MS);
+  diskTimer = setTimeout(() => void writeDiskTexts(), DISK_DELAY_MS);
 }
 
 function asSaved({ surface: _surface, origin, ...item }: QueryConsole): QueryConsole {
@@ -506,35 +532,54 @@ function hydrateLargeTexts(): Promise<void> {
 }
 
 async function readLargeTexts() {
-  const read = async (key: string): Promise<string> => {
-    try {
-      const text = (await invoke<string | null>("read_console_text", { key })) ?? "";
-      diskTexts.set(key, text);
-      return text;
-    } catch (error) {
-      notifyError(error);
-      return "";
-    }
-  };
-  await Promise.all(
-    [...pendingPersisted.values()].map(async (persisted) => {
-      const sql = persisted.sqlOnDisk ? await read(textKey(persisted.id, "sql")) : (persisted.sql ?? "");
-      const savedSql = persisted.savedOnDisk
-        ? await read(textKey(persisted.id, "saved"))
-        : persisted.savedSame || typeof persisted.savedSql !== "string"
-          ? sql
-          : persisted.savedSql;
-      pendingPersisted.delete(persisted.id);
-      queryConsoles.update((state) => ({
-        ...state,
-        consoles: state.consoles.map((item) =>
-          item.id === persisted.id ? { ...item, sql, savedSql, textPending: undefined } : item,
-        ),
-      }));
-    }),
-  );
-  const keep = get(queryConsoles).consoles.flatMap((item) => [textKey(item.id, "sql"), textKey(item.id, "saved")]);
+  // Mientras se lee pueden llegar mas, o una version nueva de los mismos.
+  const tried = new Set<PersistedConsole>();
+  const next = () => [...pendingPersisted.values()].filter((persisted) => !tried.has(persisted));
+  for (let batch = next(); batch.length > 0; batch = next()) {
+    for (const persisted of batch) tried.add(persisted);
+    await Promise.all(batch.map(readLargeText));
+  }
+  const keep = [...consoleIds(get(queryConsoles).consoles), ...storedConsoleIds()].flatMap((id) => [textKey(id, "sql"), textKey(id, "saved")]);
   void invoke("prune_console_texts", { keep }).catch(() => {});
+}
+
+const consoleIds = (consoles: readonly { id: string }[]) => consoles.map((item) => item.id);
+
+// Las que otra ventana guardo y aqui aun no llegaron: su texto no se borra.
+function storedConsoleIds(): string[] {
+  try {
+    return consoleIds(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").consoles ?? []);
+  } catch {
+    return [];
+  }
+}
+
+async function readLargeText(persisted: PersistedConsole) {
+  const read = async (key: string): Promise<string> => {
+    const text = (await invoke<string | null>("read_console_text", { key })) ?? "";
+    diskTexts.set(key, text);
+    return text;
+  };
+  let sql: string;
+  let savedSql: string;
+  try {
+    sql = persisted.sqlOnDisk ? await read(textKey(persisted.id, "sql")) : (persisted.sql ?? "");
+    savedSql = persisted.savedOnDisk
+      ? await read(textKey(persisted.id, "saved"))
+      : persisted.savedSame || typeof persisted.savedSql !== "string"
+        ? sql
+        : persisted.savedSql;
+  } catch (error) {
+    // Sigue esperando su texto: mostrarla vacia la guardaria vacia.
+    notifyError(error);
+    return;
+  }
+  if (pendingPersisted.get(persisted.id) !== persisted) return;
+  pendingPersisted.delete(persisted.id);
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => (item.id === persisted.id && item.textPending ? { ...item, sql, savedSql, textPending: undefined } : item)),
+  }));
 }
 
 // Se guarda solo cuando cambia lo que se persiste, y a lo sumo una vez cada
@@ -588,8 +633,22 @@ export function setOwnSpace(spaceId: string | null): void {
 // Mientras se adopta lo de otra ventana: ya esta guardado y no se reescribe.
 let adopting = false;
 
+// Las consolas del espacio propio, como se guardan; sin que importe el orden
+// de los campos, que cambia al leerlas.
+function ownStored(consoles: readonly QueryConsole[]): string {
+  const sorted = (_key: string, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+  const own = consoles.filter((item) => item.profileId === ownSpace && (!item.surface || item.origin));
+  return JSON.stringify(own.map((item) => persistedConsole(asSaved(item))), sorted);
+}
+
+// Lo propio que ya se volvio a guardar porque otra ventana lo piso.
+let restored: string | null = null;
+
 export function adoptStored(raw: string): void {
   const other = loadState(raw);
+  const mine = ownSpace === null ? null : ownStored(get(queryConsoles).consoles);
+  const overwritten = mine !== null && mine !== ownStored(other.consoles);
   adopting = true;
   queryConsoles.update((state) => {
     const own = state.activeByProfile[ownSpace ?? ""];
@@ -604,6 +663,16 @@ export function adoptStored(raw: string): void {
     };
   });
   adopting = false;
+  // Lo que se registro al leer consolas que aqui ya tienen su texto (o se
+  // cerraron): cargarlo despues pisaria lo escrito desde entonces.
+  const waiting = new Set(consoleIds(get(queryConsoles).consoles.filter((item) => item.textPending)));
+  for (const id of [...pendingPersisted.keys()]) if (!waiting.has(id)) pendingPersisted.delete(id);
+  // Las dos guardaron a la vez y quedo una version vieja de lo de aqui. Una vez
+  // por version: dos ventanas en desacuerdo no se lo devuelven sin fin.
+  if (overwritten && restored !== mine) {
+    restored = mine;
+    persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
+  }
 }
 
 if (browser) {
@@ -635,10 +704,7 @@ if (browser) {
   globalThis.addEventListener?.("pagehide", () => {
     flushConsoleTexts();
     flushConsolePersistence();
-    if (diskTimer !== null) {
-      clearTimeout(diskTimer);
-      writeDiskTexts();
-    }
+    if (diskTimer !== null) void writeDiskTexts();
   });
 }
 

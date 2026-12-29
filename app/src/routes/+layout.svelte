@@ -88,7 +88,7 @@
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
   import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
@@ -257,8 +257,15 @@
       flushQueryHistory();
       let leave = false;
       requestExit(() => (leave = true));
-      if (leave) return;
+      // Un texto grande recien editado termina de escribirse antes de cerrar.
+      const writing = flushDiskTexts();
+      if (leave && !writing) return;
       event.preventDefault();
+      if (leave) {
+        const enough = new Promise((resolve) => setTimeout(resolve, 5000));
+        void Promise.race([writing, enough]).then(() => appWindow.destroy());
+        return;
+      }
       // destroy no vuelve a pedir el cierre.
       exitRequest.set(() => void appWindow.destroy());
     });
