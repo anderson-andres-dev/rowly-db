@@ -18,6 +18,7 @@
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
   import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
+  import { widestTexts } from "$lib/results/widestTexts";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
   import { NAVIGATION_KEYS, focusBeyond, navigationTarget, type GridBounds, type GridCell } from "$lib/results/gridNavigation";
@@ -928,7 +929,7 @@
   //
   // Ni siquiera se mide cada texto: measureText cuesta ~10us en WebKitGTK
   // (21.500 llamadas = ~200ms). Se estima cada texto sumando el ancho de sus
-  // caracteres (cacheado: hay pocos distintos) y solo los 3 candidatos mas
+  // caracteres (results/widestTexts.ts) y solo los 3 candidatos mas
   // anchos de cada columna se miden de verdad (kerning incluido). El
   // resultado es el mayor de ambos, asi que nunca se queda corto.
   const MIN_COLUMN_WIDTH = 40;
@@ -957,82 +958,42 @@
     };
   }
 
-  // white-space:nowrap colapsa saltos de linea/tabs/espacios repetidos en
-  // un solo espacio al dibujar; medirlos sin colapsar sobreestima el ancho.
-  function displayedText(value: string): string {
-    return /\s\s|[\t\n\r]/.test(value) ? value.replace(/\s+/g, " ") : value;
+  // El cuerpo solo se vuelve a medir con otras filas o columnas: al ejecutar
+  // cambian el estado y `sortable`, y medir ahi el resultado que ya se va
+  // retrasaba la salida de la consulta. Un derivado igual no avisa a nadie.
+  const measuredRows = $derived(rows);
+  const measuredColumns = $derived(columns);
+
+  function measuringContext() {
+    textMeasureContext ??= document.createElement("canvas").getContext("2d");
+    return textMeasureContext;
   }
 
-  const naturalWidths = $derived.by(() => {
-    textMeasureContext ??= document.createElement("canvas").getContext("2d");
-    const context = textMeasureContext;
-    if (!context) {
-      return { header: columns.map(() => MIN_COLUMN_WIDTH), body: columns.map(() => 0) };
-    }
+  const naturalBodyWidths = $derived.by(() => {
+    const context = measuringContext();
+    if (!context) return measuredColumns.map(() => 0);
     const fonts = gridFonts();
-
     context.font = fonts.body;
-    const charWidths = new Map<string, number>();
-    const charWidth = (character: string) => {
-      let width = charWidths.get(character);
-      if (width === undefined) {
-        width = context.measureText(character).width;
-        charWidths.set(character, width);
-      }
-      return width;
-    };
-
-    const CANDIDATES = 3;
-    const widest = columns.map(() => [] as { estimate: number; text: string }[]);
-    const hasNull = columns.map(() => false);
-    for (const row of rows) {
-      for (let index = 0; index < columns.length; index++) {
-        const value = row[index];
-        if (value === null || value === undefined) {
-          hasNull[index] = true;
-          continue;
-        }
-        if (value === "") continue;
-        const text = displayedText(value);
-        let estimate = 0;
-        for (const character of text) estimate += charWidth(character);
-        const candidates = widest[index];
-        if (candidates.length < CANDIDATES) {
-          candidates.push({ estimate, text });
-        } else {
-          let smallest = 0;
-          for (let i = 1; i < candidates.length; i++) {
-            if (candidates[i].estimate < candidates[smallest].estimate) smallest = i;
-          }
-          if (estimate > candidates[smallest].estimate) candidates[smallest] = { estimate, text };
-        }
-      }
-    }
+    const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => context.measureText(character).width);
     const textWidths = widest.map((candidates) =>
       candidates.reduce(
         (max, candidate) => Math.max(max, candidate.estimate, context.measureText(candidate.text).width),
         0,
       ),
     );
-
     context.font = fonts.nullValue;
     const nullWidth = context.measureText("NULL").width;
-    const body = textWidths.map((width, index) =>
+    return textWidths.map((width, index) =>
       Math.ceil(Math.max(width, hasNull[index] ? nullWidth : 0) + CELL_CHROME_WIDTH),
     );
+  });
 
-    context.font = fonts.header;
-    const header = columns.map((column) =>
-      Math.ceil(
-        context.measureText(column.name).width +
-          HEADER_ICON_WIDTH +
-          (sortable ? HEADER_SORT_WIDTH : 0) +
-          HEADER_FILTER_WIDTH +
-          CELL_CHROME_WIDTH,
-      ),
-    );
-
-    return { header, body };
+  const naturalHeaderWidths = $derived.by(() => {
+    const context = measuringContext();
+    if (!context) return measuredColumns.map(() => MIN_COLUMN_WIDTH);
+    context.font = gridFonts().header;
+    const extra = HEADER_ICON_WIDTH + (sortable ? HEADER_SORT_WIDTH : 0) + HEADER_FILTER_WIDTH + CELL_CHROME_WIDTH;
+    return measuredColumns.map((column) => Math.ceil(context.measureText(column.name).width + extra));
   });
 
   // Anchos ESTABLES mientras las columnas sean las mismas. Ordenar,
@@ -1044,7 +1005,7 @@
   // columnas distintas (otra consulta) vuelven a medir.
   const columnSignature = $derived(columns.map((column) => `${column.name}\u0000${column.type}`).join("\u0001"));
   const naturalColumnWidths = $derived(
-    naturalWidths.header.map((headerWidth, index) => initialColumnWidth(headerWidth, naturalWidths.body[index], MIN_COLUMN_WIDTH, columns.length === 1)),
+    naturalHeaderWidths.map((headerWidth, index) => initialColumnWidth(headerWidth, naturalBodyWidths[index], MIN_COLUMN_WIDTH, columns.length === 1)),
   );
   let keptWidths = $state.raw<{ signature: string; widths: number[] } | null>(null);
 
@@ -1077,7 +1038,7 @@
     columnWidths
       .map((width, index) =>
         // Cada mosaico tiene solo las columnas de su grupo (ver mountTile).
-        width < (naturalWidths.body[index] ?? 0)
+        width < (naturalBodyWidths[index] ?? 0)
           ? `#${viewportId} .grid-body-table table.g${Math.floor(index / GROUP_COLS)} td:nth-child(${(index % GROUP_COLS) + 1})`
           : null,
       )
@@ -2462,7 +2423,7 @@
       if (viewportEl && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
     });
 
-    // Los anchos ya vienen calculados (naturalWidths); solo falta medir
+    // Los anchos ya vienen calculados (naturalBodyWidths); solo falta medir
     // header/filas/scrollbars una vez que el DOM nuevo esta puesto.
     // untrack: el render solo debe depender de columns/rows (y de que
     // bodyEl exista). Adentro se leen los cambios pendientes para pintarlos

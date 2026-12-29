@@ -996,6 +996,7 @@
           "app/src/lib/results/gridSelectionSummary.ts",
           "app/src/lib/results/gridStage.ts",
           "app/src/lib/results/gridWindow.ts",
+          "app/src/lib/results/widestTexts.ts",
           "app/src/lib/results/jsonHighlight.ts",
           "app/src/lib/stores/gridSettings.ts"
         ],

@@ -2702,6 +2702,26 @@
       "durationMs": 7
     },
     {
+      "path": "app/src/lib/results/widestTexts.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/widestTexts.ts",
+      "property": "Los textos mas anchos de cada columna son los mismos que sumando cada caracter",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "widestTexts"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/results/jsonHighlight.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/jsonHighlight.ts",
