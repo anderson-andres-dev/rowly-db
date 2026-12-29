@@ -5,7 +5,7 @@
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
-  import { finder } from "$lib/stores/connectionFlow";
+  import { addMenu } from "$lib/stores/connectionFlow";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { notifyError } from "$lib/stores/notifications";
   import { targetOf, type QueryConsole } from "$lib/stores/queryConsoles";
@@ -57,6 +57,12 @@
     if (blocked) notifyError($t(`connections.target.${blocked}`));
   }
 
+  function add() {
+    if (!anchor) return;
+    const box = anchor.getBoundingClientRect();
+    addMenu.set({ x: box.right, y: box.top - 4, above: true, console: item.id });
+  }
+
   const items = $derived.by((): ContextMenuItem[] => [
     ...$spaceConnections.flatMap(({ profileId }) => {
       const option = $connectionProfiles.find((candidate) => candidate.id === profileId);
@@ -71,7 +77,7 @@
         },
       ];
     }),
-    { label: `${$t("explorer.connection.add")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: () => finder.set({ mode: "add", console: item.id }) },
+    { label: `${$t("explorer.connection.add")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: add },
   ]);
 
   $effect(() => {

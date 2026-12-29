@@ -19,6 +19,8 @@
     Copy,
     Eye,
     Folder,
+    EllipsisVertical,
+    FileCode,
     FolderOpen,
     Grid2x2,
     Key,
@@ -35,7 +37,7 @@
     Trash2,
     PinOff,
     LockOpen,
-    Minus,
+    PanelLeftClose,
     RefreshCw,
     Search,
     SquareCode,
@@ -94,6 +96,7 @@
     onedit,
     onopenwindow,
     onadd,
+    adding,
   }: {
     roots: Root[];
     // La conexion con la que se abrio la ventana: no se quita, y es la unica
@@ -128,7 +131,9 @@
     onedit: (profileId: string) => void;
     onopenwindow: (profileId: string) => void;
     // Elegir otra conexion para el espacio.
-    onadd: () => void;
+    // Donde abrir el menu de añadir, y si esta abierto.
+    onadd: (place: { x: number; y: number }) => void;
+    adding: boolean;
   } = $props();
 
   const rootOf = (profileId: string) => roots.find((root) => root.profile.id === profileId);
@@ -140,11 +145,12 @@
   // Menu del boton de carpeta, anclado debajo del boton.
   let openMenuAt = $state<{ x: number; y: number } | null>(null);
 
-  function openMenu(event: MouseEvent) {
+  // Bajo su boton. Un clic con el menu abierto solo lo cierra.
+  function placeUnder(event: MouseEvent) {
     event.stopPropagation();
     window.dispatchEvent(new Event("khipu:context-menu"));
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    openMenuAt = { x: rect.left, y: rect.bottom + 4 };
+    return { x: rect.left, y: rect.bottom + 4 };
   }
 
   const ICONS: Record<ExplorerIcon, IconComponent> = {
@@ -404,6 +410,13 @@
     ),
   );
 
+  const panelItems = $derived([
+    { label: anyOpen ? $t("explorer.collapseAll") : $t("explorer.expandAll"), icon: anyOpen ? ChevronsDownUp : ChevronsUpDown, action: () => setAll(!anyOpen) },
+    { label: $t("explorer.open.file"), icon: FileCode, separatorBefore: true, action: onopenfile },
+    { label: $t("explorer.open.folder"), icon: FolderOpen, action: onopenfolder },
+    { label: $t("explorer.hide.label"), icon: PanelLeftClose, separatorBefore: true, shortcut: hideShortcut || undefined, action: onhide },
+  ]);
+
   function setAll(open: boolean) {
     if (!open) filter = "";
     const next = new Map<string, boolean>();
@@ -496,10 +509,8 @@
   <ContextMenu
     x={openMenuAt.x}
     y={openMenuAt.y}
-    items={[
-      { label: $t("explorer.open.file"), action: onopenfile },
-      { label: $t("explorer.open.folder"), action: onopenfolder },
-    ]}
+    label={$t("explorer.more")}
+    items={panelItems}
     onclose={() => (openMenuAt = null)}
   />
 {/if}
@@ -636,34 +647,11 @@
         class="action"
         use:tooltip={$t("explorer.connection.add")}
         aria-label={$t("explorer.connection.add")}
-        aria-haspopup="dialog"
-        onclick={onadd}
-      >
-        <Plus size={14} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class="action"
-        use:tooltip={$t("explorer.open.label")}
-        aria-label={$t("explorer.open.label")}
         aria-haspopup="menu"
-        aria-expanded={openMenuAt !== null}
-        onclick={openMenu}
+        aria-expanded={adding}
+        onclick={(event) => onadd(placeUnder(event))}
       >
-        <FolderOpen size={14} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class="action"
-        use:tooltip={anyOpen ? $t("explorer.collapseAll") : $t("explorer.expandAll")}
-        aria-label={anyOpen ? $t("explorer.collapseAll") : $t("explorer.expandAll")}
-        onclick={() => setAll(!anyOpen)}
-      >
-        {#if anyOpen}
-          <ChevronsDownUp size={14} aria-hidden="true" />
-        {:else}
-          <ChevronsUpDown size={14} aria-hidden="true" />
-        {/if}
+        <Plus size={15} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -679,11 +667,13 @@
       <button
         type="button"
         class="action"
-        use:tooltip={hideShortcut ? $t("explorer.hide.withShortcut", { shortcut: hideShortcut }) : $t("explorer.hide")}
-        aria-label={$t("explorer.hide.label")}
-        onclick={onhide}
+        use:tooltip={$t("explorer.more")}
+        aria-label={$t("explorer.more")}
+        aria-haspopup="menu"
+        aria-expanded={openMenuAt !== null}
+        onclick={(event) => (openMenuAt = placeUnder(event))}
       >
-        <Minus size={14} aria-hidden="true" />
+        <EllipsisVertical size={15} aria-hidden="true" />
       </button>
     </div>
   </header>
@@ -708,7 +698,7 @@
     hideCard();
   }}>
     {#if roots.length === 0}
-      <button type="button" class="add-first" onclick={onadd}>{$t("explorer.connection.add")}</button>
+      <button type="button" class="add-first" onclick={(event) => onadd(placeUnder(event))}>{$t("explorer.connection.add")}</button>
     {/if}
     {#if roots.length > 0 && shownRoots.length === 0}<p class="empty">{$t("explorer.tree.noMatches")}</p>{/if}
     <ul class="tree" role="tree" use:treeKeys>
@@ -904,7 +894,7 @@
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 0;
+    gap: var(--space-1);
     opacity: 0;
     transition: opacity var(--duration-fast) ease;
   }
@@ -921,7 +911,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.375rem;
+    width: 1.5rem;
     height: 1.5rem;
     padding: 0;
     border: 0;

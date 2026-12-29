@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Database, Ellipsis } from "@lucide/svelte";
   import { getAllWebviewWindows } from "@tauri-apps/api/webviewWindow";
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
@@ -16,13 +17,14 @@
     spaceConnections,
   } from "$lib/stores/connection";
   import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
-  import type { ConnectionDriver } from "$lib/connections";
+  import { connectionDrivers, type ConnectionDriver } from "$lib/connections";
   import type { ConnectionUrl } from "$lib/connections/connectionUrl";
   import type { ConnectionFailure } from "$lib/types";
   import AllConnections from "$lib/components/AllConnections.svelte";
   import ConnectionFinder from "$lib/components/ConnectionFinder.svelte";
   import ConnectionForm, { type SavedConnection } from "$lib/components/ConnectionForm.svelte";
   import ConnectionLanding from "$lib/components/ConnectionLanding.svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import SpaceEditor from "$lib/components/SpaceEditor.svelte";
   import Workspace from "$lib/components/Workspace.svelte";
@@ -32,7 +34,7 @@
   import { openNewSpaceWindow, focusSpaceWindow } from "$lib/connectionWindow";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { pendingCount } from "$lib/results/resultEditing";
-  import { finder, isUnnamed, offerSave, savePrompt, type Finder } from "$lib/stores/connectionFlow";
+  import { addMenu, finder, isUnnamed, offerSave, savePrompt, type AddMenu, type Finder } from "$lib/stores/connectionFlow";
   import { notifyError } from "$lib/stores/notifications";
   import { consoleOfKey } from "$lib/stores/pinnedResults";
   import { forgetProfileConsoles, queryConsoles, setSpaceHome, targetOf } from "$lib/stores/queryConsoles";
@@ -103,8 +105,10 @@
     profile?: ConnectionProfile;
     error?: ConnectionFailure | null;
     intent: "connect" | "save" | "switch" | "edit";
-    // Desde donde se abrio, para volver al cancelar.
+    // El selector desde el que se abrio, para volver al cancelar.
     from?: Finder;
+    // La consola que pasa a la conexion nueva.
+    console?: string;
   }
   let form = $state<FormRequest | null>(null);
 
@@ -127,7 +131,7 @@
     } else if (closed.intent === "switch") {
       void askLeave(() => void openSaved(saved)).catch(reportError);
     } else if (closed.intent === "connect" && connected) {
-      if (closed.from?.console) void aim(closed.from.console, saved.profile.id);
+      if (closed.console) void aim(closed.console, saved.profile.id);
       offerSave();
     }
   }
@@ -223,6 +227,41 @@
   async function switchTo(item: StartItem) {
     if (await openElsewhere(item.id)) return;
     await askLeave(() => openItem(item));
+  }
+
+  // Añadir supone una conexion nueva; otra que ya existe es la ultima opcion.
+  // Con un catalogo largo, los mas usados; el resto, en el formulario.
+  const MENU_ENGINES = 8;
+  const menuEngines = $derived.by(() => {
+    if (connectionDrivers.length <= MENU_ENGINES) return connectionDrivers;
+    const uses = (id: ConnectionDriver) => $connectionProfiles.filter((profile) => profile.driver === id).length;
+    return [...connectionDrivers].sort((a, b) => uses(b.id) - uses(a.id)).slice(0, MENU_ENGINES);
+  });
+  const addItems = $derived([
+    ...menuEngines.map((driver) => ({
+      label: driver.name,
+      engine: { driver: driver.id },
+      action: () => startConnection({ driver: driver.id, console: adding?.console }),
+    })),
+    ...(menuEngines.length < connectionDrivers.length
+      ? [{ label: `${$t("connections.engine.other")}…`, icon: Ellipsis, action: () => startConnection({ console: adding?.console }) }]
+      : []),
+    ...(addable.length > 0
+      ? [{ label: `${$t("explorer.connection.addExisting")}…`, icon: Database, separatorBefore: true, action: () => finder.set({ mode: "add", console: adding?.console }) }]
+      : []),
+  ]);
+  // El menu se cierra antes de que corra lo elegido: aqui queda para quien era.
+  let adding: AddMenu | null = null;
+  let addOpener: HTMLElement | null = null;
+  $effect(() => {
+    if (!$addMenu) return;
+    adding = $addMenu;
+    addOpener = document.activeElement as HTMLElement | null;
+  });
+
+  function closeAdd() {
+    addMenu.set(null);
+    if (addOpener?.isConnected) addOpener.focus({ preventScroll: true });
   }
 
   async function aim(consoleId: string, id: string) {
@@ -442,6 +481,19 @@
     {/await}
   {/if}
 
+  {#if connected && $addMenu}
+    <ContextMenu
+      x={$addMenu.x}
+      y={$addMenu.y}
+      above={$addMenu.above}
+      align={$addMenu.above ? "end" : "start"}
+      head={{ title: $t("connections.newConnection") }}
+      label={$t("explorer.connection.add")}
+      items={addItems}
+      onclose={closeAdd}
+    />
+  {/if}
+
   {#if connected && $finder}
     {@const request = $finder}
     <ConnectionFinder
@@ -461,7 +513,7 @@
       onnew={(query) => {
         const from = { ...request, query };
         finder.set(null);
-        form = { intent: from.mode === "switch" ? "switch" : "connect", from };
+        form = { intent: "switch", from };
       }}
       onsavespace={isUnnamed($windowSpace, $spaceConnections.length)
         ? () => {

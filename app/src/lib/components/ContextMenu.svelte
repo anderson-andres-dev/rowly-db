@@ -149,7 +149,7 @@
       <input type="text" bind:value={query} placeholder={search} aria-label={search} autocomplete="off" spellcheck="false" />
     </div>
   {/if}
-  <div class="items" class:scrolls={search !== undefined}>
+  <div class="items" class:scrolls={search !== undefined} class:engines={items.some((item) => item.engine)}>
   {#each shown as item}
     {@const Icon = item.icon}
     {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
@@ -195,6 +195,11 @@
 
   .items {
     display: contents;
+  }
+
+  /* Los iconos ocupan lo que la ficha de un motor: los textos quedan alineados. */
+  .engines .ui-menu-item > :global(svg:first-child) {
+    width: 18px;
   }
 
   .items.scrolls {

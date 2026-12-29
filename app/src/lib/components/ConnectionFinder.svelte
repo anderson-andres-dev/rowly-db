@@ -34,7 +34,7 @@
   // Lo elegido corre cuando el dialogo termino de cerrarse: nunca hay dos.
   let chosen: (() => void) | null = null;
 
-  const title = $derived($t(mode === "switch" ? "connections.finder.switch" : "explorer.connection.add"));
+  const title = $derived($t(mode === "switch" ? "connections.finder.switch" : "explorer.connection.addExisting"));
   const found = $derived(items.switchable.filter((item) => matchesItem(item, query) && (mode === "switch" || (item.profile && items.addable.includes(item.id)))));
   const spaces = $derived(found.filter((item) => !item.profile));
   const rows = $derived([...spaces, ...found.filter((item) => item.profile)]);
@@ -138,7 +138,9 @@
     {#if rows.length === 0}<p>{$t("connections.search.none")}</p>{/if}
   </div>
   <footer>
-    <button type="button" class="start-quiet" onclick={() => finish(() => onnew(query))}><Plus size={14} aria-hidden="true" />{$t("connections.newConnection")}</button>
+    {#if mode === "switch"}
+      <button type="button" class="start-quiet" onclick={() => finish(() => onnew(query))}><Plus size={14} aria-hidden="true" />{$t("connections.newConnection")}</button>
+    {/if}
     {#if mode === "switch" && onsavespace}
       <button type="button" class="start-quiet" onclick={() => onsavespace && finish(onsavespace)}><Layers size={14} aria-hidden="true" />{$t("connections.spaces.saveAs")}</button>
     {/if}

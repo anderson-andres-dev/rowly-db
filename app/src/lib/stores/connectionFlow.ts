@@ -1,5 +1,5 @@
 // Lo que la barra, el explorador y las consolas le piden a la pagina: abrir el
-// selector de conexiones y ofrecer guardar las reunidas como espacio.
+// selector de conexiones, añadir una y ofrecer guardar las reunidas como espacio.
 
 import { get, writable } from "svelte/store";
 import { spaceConnections } from "$lib/stores/connection";
@@ -15,6 +15,18 @@ export interface Finder {
 }
 
 export const finder = writable<Finder | null>(null);
+
+// El menu de añadir: una conexion nueva por su motor, o una que ya existe.
+export interface AddMenu {
+  x: number;
+  y: number;
+  // Desde el pie de una consola: hacia arriba y pegado a su derecha.
+  above?: boolean;
+  // La consola que pasa a la conexion que se añada.
+  console?: string;
+}
+
+export const addMenu = writable<AddMenu | null>(null);
 
 // La pregunta de guardar como espacio, a la vista.
 export const savePrompt = writable(false);

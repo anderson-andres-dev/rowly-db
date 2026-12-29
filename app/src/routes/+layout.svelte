@@ -49,7 +49,7 @@
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
-  import { finder } from "$lib/stores/connectionFlow";
+  import { addMenu } from "$lib/stores/connectionFlow";
   import { followSpace, windowSpace } from "$lib/stores/spaces";
   import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
@@ -704,7 +704,8 @@
             const profile = profileOf(id);
             if (profile) void openSpaceWindow(profile).catch(notifyError);
           }}
-          onadd={() => finder.set({ mode: "add" })}
+          onadd={(place) => addMenu.set(place)}
+          adding={$addMenu !== null && !$addMenu.console}
         />
         <SavedReports connections={$spaceConnections.map((item) => item.profileId)} {spaceId} />
         </div>
