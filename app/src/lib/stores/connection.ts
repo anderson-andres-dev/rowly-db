@@ -16,7 +16,7 @@ import { forgetQueryHistory } from "./queryHistory";
 import { getDriver, type ConnectionDriver } from "$lib/connections";
 import { forgetConnectionPassword, loadConnectionPassword } from "$lib/credentials";
 import type { ClientTarget } from "$lib/terminal";
-import { connectionProfiles, removeConnectionProfile, type ConnectionProfile } from "./connectionProfiles";
+import { connectionProfiles, followStoredProfiles, removeConnectionProfile, type ConnectionProfile } from "./connectionProfiles";
 import { forgetProfileConsoles } from "./queryConsoles";
 import { closeSqlFolder } from "./sqlFolders";
 import { forgetPinnedTables } from "./pinnedTables";
@@ -66,6 +66,7 @@ export interface OpenConnection {
 }
 
 export const spaceConnections = writable<OpenConnection[]>([]);
+followStoredProfiles((id) => get(spaceConnections).some((item) => item.profileId === id));
 
 // La conexion de la consola a la vista; null = la de la ventana.
 export const targetProfileId = writable<string | null>(null);

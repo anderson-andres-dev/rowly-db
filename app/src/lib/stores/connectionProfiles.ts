@@ -124,12 +124,34 @@ function loadProfiles(): ConnectionProfile[] {
 
 export const connectionProfiles = writable<ConnectionProfile[]>(loadProfiles());
 
+let adopting = false;
+
 if (browser) {
   connectionProfiles.subscribe((profiles) => {
+    if (adopting) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
     } catch {
       // La falta de almacenamiento no debe impedir conectar.
+    }
+  });
+}
+
+// Lo que otra ventana guarda se adopta: esta escribe la lista entera, y sin eso
+// borraria lo suyo. Los que se usan aqui no desaparecen, que de ellos salen el
+// nombre y el aviso de produccion.
+export function followStoredProfiles(inUse: (id: string) => boolean): void {
+  globalThis.addEventListener?.("storage", (event) => {
+    if (event.key !== STORAGE_KEY || event.newValue === null) return;
+    const stored = loadProfiles();
+    adopting = true;
+    try {
+      connectionProfiles.update((current) => [
+        ...stored,
+        ...current.filter((profile) => inUse(profile.id) && !stored.some((item) => item.id === profile.id)),
+      ]);
+    } finally {
+      adopting = false;
     }
   });
 }
