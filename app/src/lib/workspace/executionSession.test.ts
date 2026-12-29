@@ -170,9 +170,11 @@ function flowFixture(
   let parameters: string | null | undefined;
   let tab = 0;
   let target: string | null = "base-a";
+  let database: string | null = null;
   let settled: () => Promise<boolean> = async () => true;
   const view: ExecutionView = {
     target: () => target,
+    openDatabase: () => database,
     textSettled: () => settled(),
     profileId: () => `profile-${consoleId}`,
     connection: () => connection,
@@ -236,6 +238,7 @@ function flowFixture(
     // Lo que tarda en leerse su archivo, y a donde apunta la consola.
     settling: (wait: () => Promise<boolean>) => (settled = wait),
     retarget: (to: string | null) => (target = to),
+    reopen: (to: string | null) => (database = to),
   };
 }
 
@@ -251,6 +254,25 @@ describe("createExecutionFlow", () => {
       await asked;
       expect(fixture.executed).toEqual([]);
     }
+  });
+
+  it("otra ventana ya eligio la base nueva: cuenta la de la conexion abierta", async () => {
+    for (const [from, to, runs] of [["a", "b", 0], ["a", "a", 1], [null, "b", 1]] as const) {
+      const fixture = flowFixture({ "SELECT 1": rows(1) });
+      fixture.reopen(from);
+      fixture.settling(async () => (fixture.reopen(to), true));
+      await fixture.flow.request(fixture.consoleId, "SELECT 1");
+      expect(fixture.executed).toHaveLength(runs);
+    }
+  });
+
+  it("cancelar tarde un CREATE que el servidor si hizo relee el catalogo", async () => {
+    const fixture: ReturnType<typeof flowFixture> = flowFixture({
+      "CREATE TABLE a (id int);": () => (fixture.flow.cancel(fixture.consoleId), command(0)),
+    });
+    await fixture.flow.request(fixture.consoleId, "CREATE TABLE a (id int); SELECT 1");
+    expect(fixture.executed).toHaveLength(1);
+    expect(fixture.refreshed).toEqual(["catalog"]);
   });
 
   it("no corre un texto que cambio en el disco sin verse", async () => {

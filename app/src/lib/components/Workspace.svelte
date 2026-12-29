@@ -28,6 +28,7 @@
     connectToProfile,
     connection,
     connectionIdOf,
+    openConnection,
     databaseExplorer,
     engineOf,
     explorerFor,
@@ -1387,6 +1388,7 @@
       const profile = profileFor(targetOfKey(key));
       return profile ? `${profile.id}/${profileDatabase(profile)}` : null;
     },
+    openDatabase: (key) => openConnection(targetOfKey(key))?.explorer?.database ?? null,
     textSettled: async (key) => {
       if (await fileSettled(consoleOfKey(key))) return true;
       notifyError($t("workspace.overwrite.message"));

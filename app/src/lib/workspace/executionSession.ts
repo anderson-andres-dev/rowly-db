@@ -181,6 +181,9 @@ export interface ExecutionView {
   connection(key: string): number | null;
   // El perfil y la base a los que apunta la consola de `key`; null = ya no esta.
   target(key: string): string | null;
+  // La base de la conexion abierta; null sin conectar. La elegida puede ser ya
+  // otra: la cambia tambien otra ventana.
+  openDatabase?(key: string): string | null;
   // Su texto es el que se ve: su archivo no se esta leyendo ni cambio al leerlo.
   textSettled(key: string): Promise<boolean>;
   // La conecta si hace falta; false = no se pudo y no se ejecuta nada.
@@ -304,14 +307,15 @@ export function createExecutionFlow(
     return false;
   }
 
-  function changesCatalog(sql: string, result: QueryExecutionResult, cancelled: boolean, key: string): boolean {
-    if (cancelled || result.type === "error") return false;
+  // Cancelar tarde no la deshace: cuenta lo que contesto el servidor.
+  function changesCatalog(sql: string, result: QueryExecutionResult, key: string): boolean {
+    if (result.type === "error") return false;
     const first = sqlTokens(sql, view.lexical(key)).find((token) => token.kind === "word");
     return !!first && CATALOG_DDL.has(first.text);
   }
 
-  async function refreshAfterDdl(sql: string, result: QueryExecutionResult, cancelled: boolean, connection: number | null, key: string) {
-    if (changesCatalog(sql, result, cancelled, key)) await refreshCatalog(connection);
+  async function refreshAfterDdl(sql: string, result: QueryExecutionResult, connection: number | null, key: string) {
+    if (changesCatalog(sql, result, key)) await refreshCatalog(connection);
   }
 
   async function refreshCatalog(connection: number | null) {
@@ -435,7 +439,7 @@ export function createExecutionFlow(
     if (response.type === "completed") {
       view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
       if (moving && !cancelled && response.result.type === "resultSet") view.headersChanged?.(key);
-      await refreshAfterDdl(sql, response.result, cancelled, connection, key);
+      await refreshAfterDdl(sql, response.result, connection, key);
     }
   }
 
@@ -510,7 +514,7 @@ export function createExecutionFlow(
           ? view.text("workspace.output.cancelled")
           : outcomeText(result, page?.offset ?? 0, performance.now() - statementStarted),
       });
-      catalogChanged ||= changesCatalog(statement, result, cancelled, consoleId);
+      catalogChanged ||= changesCatalog(statement, result, consoleId);
 
       const stopped = result.type === "error" || cancelled;
       if (stopped || index === statements.length - 1) {
@@ -564,7 +568,7 @@ export function createExecutionFlow(
         const shown = view.shownTab(consoleId);
         if (shown === OUTPUT_TAB || execution(shown).result?.type !== "resultSet") view.showTab(consoleId, key);
       }
-      await refreshAfterDdl(sql, result, false, connection, consoleId);
+      await refreshAfterDdl(sql, result, connection, consoleId);
       if (result.type === "command") view.dataChanged?.(sql, connection);
     },
 
@@ -574,12 +578,14 @@ export function createExecutionFlow(
     // bloque anterior. Nada se confirma por si solo.
     async request(consoleId, requested) {
       const target = view.target(consoleId);
+      const database = view.openDatabase?.(consoleId) ?? null;
       if (!(await view.textSettled(consoleId))) return;
       // La conexion de la consola, conectandola si es la primera vez.
       if (!(await view.ensureConnected(consoleId))) return;
       // Mientras se esperaba se cerro o paso a otra base: lo pedido era para la
       // de antes, y nunca corre en otra.
       if (target === null || view.target(consoleId) !== target) return;
+      if (database !== null && view.openDatabase?.(consoleId) !== database) return;
       // Antes de preguntar nada: la base elegida al pedirlo.
       const connection = view.connection(consoleId);
       if (!(await view.confirmDiscard(view.replaceableKeys(consoleId)))) return;
