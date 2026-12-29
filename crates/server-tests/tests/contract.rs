@@ -5,6 +5,7 @@
 use khipu_driver_core::{
     ConnectionConfig, ConnectionErrorKind, DbConnector, DriverError, ParameterMode,
     QueryExecutionOptions, QueryExecutionResult, RelationKind, RoutineKind, TlsMode,
+    TransactionStatement,
 };
 use rowly_server_tests::*;
 
@@ -1464,5 +1465,65 @@ async fn a_statement_known_by_its_text_answers_the_same() {
                 other => panic!("{engine:?}: {other:?}"),
             }
         }
+    }
+}
+
+/// Miles de filas viajan juntas: cada sentencia responde por si misma, un
+/// fallo dice cual fue y no queda nada de lo anterior.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_large_transaction_keeps_the_failing_row_and_leaves_nothing() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        ok(engine, &*connector, "DROP TABLE IF EXISTS batch_rows").await;
+        ok(
+            engine,
+            &*connector,
+            "CREATE TABLE batch_rows (id INT PRIMARY KEY, note VARCHAR(40))",
+        )
+        .await;
+        let insert = |id: usize| TransactionStatement {
+            sql: format!("INSERT INTO batch_rows (id, note)\nVALUES ({id}, 'a;b''c {id}');"),
+            expect_one_row: false,
+        };
+        let update = |id: usize| TransactionStatement {
+            sql: format!("UPDATE batch_rows SET note = 'x' WHERE id = {id};"),
+            expect_one_row: true,
+        };
+        let count = async || {
+            let counted = run(&*connector, "SELECT COUNT(*) FROM batch_rows").await;
+            rows(engine, counted)[0][0].clone().unwrap()
+        };
+
+        let all: Vec<_> = (0..1200).map(insert).collect();
+        // Repetida en medio de un lote: falla esa y no queda ninguna.
+        let mut repeated = all.clone();
+        repeated[777] = insert(3);
+        let error = connector
+            .execute_in_transaction(&repeated)
+            .await
+            .unwrap_err();
+        assert_eq!(error.statement_index, Some(777), "{engine:?}: {error:?}");
+        assert!(error.code.is_some(), "{engine:?}: {error:?}");
+        assert_eq!(count().await, "0", "{engine:?}");
+
+        assert_eq!(connector.execute_in_transaction(&all).await.unwrap(), 1200);
+        assert_eq!(count().await, "1200", "{engine:?}");
+
+        // Una fila que ya no esta, aunque las siguientes si entren.
+        let edits = [update(1), update(5000), update(2)];
+        let error = connector.execute_in_transaction(&edits).await.unwrap_err();
+        assert_eq!(error.statement_index, Some(1), "{engine:?}: {error:?}");
+        let untouched = run(
+            &*connector,
+            "SELECT COUNT(*) FROM batch_rows WHERE note = 'x'",
+        )
+        .await;
+        assert_eq!(
+            rows(engine, untouched)[0][0].as_deref(),
+            Some("0"),
+            "{engine:?}"
+        );
+        ok(engine, &*connector, "DROP TABLE batch_rows").await;
     }
 }

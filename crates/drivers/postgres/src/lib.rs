@@ -9,12 +9,12 @@ use khipu_driver_core::{
     DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
     SpareSession, StatementShape, TlsMode, TlsStatus, TransactionError, TransactionStatement,
-    probe_tcp, row_bytes, sent_result, statement_shape,
+    probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches,
 };
 use sqlx::postgres::{
     PgColumn, PgConnectOptions, PgConnection, PgDatabaseError, PgErrorPosition, PgPoolOptions,
 };
-use sqlx::{Column, Connection, Executor, PgPool, Row, Statement, TypeInfo};
+use sqlx::{Column, Connection, Either, Executor, PgPool, Row, Statement, TypeInfo};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -443,22 +443,31 @@ impl DbConnector for PostgresConnector {
                 TransactionError::from_result(None, postgres_error_to_result(error))
             })?;
             let mut total = 0;
-            for (index, statement) in statements.iter().enumerate() {
-                match Executor::execute(&mut *tx, RawStatement(&statement.sql)).await {
-                    Ok(done) => {
-                        let affected = done.rows_affected();
-                        if statement.expect_one_row && affected != 1 {
-                            let _ = tx.rollback().await;
-                            return Err(TransactionError::unexpected_rows(index, affected));
+            for batch in transaction_batches(statements) {
+                let mut affected = Vec::with_capacity(batch.len);
+                let mut failure = None;
+                {
+                    let mut answers = Executor::fetch_many(&mut *tx, RawStatement(&batch.sql));
+                    loop {
+                        match answers.try_next().await {
+                            Ok(Some(Either::Left(done))) => affected.push(done.rows_affected()),
+                            Ok(Some(Either::Right(_))) => {}
+                            Ok(None) => break,
+                            Err(error) => {
+                                failure = Some(TransactionError::from_result(
+                                    None,
+                                    postgres_error_to_result(error),
+                                ));
+                                break;
+                            }
                         }
-                        total += affected;
                     }
+                }
+                match batch.check(statements, &affected, failure) {
+                    Ok(rows) => total += rows,
                     Err(error) => {
                         let _ = tx.rollback().await;
-                        return Err(TransactionError::from_result(
-                            Some(index),
-                            postgres_error_to_result(error),
-                        ));
+                        return Err(error);
                     }
                 }
             }

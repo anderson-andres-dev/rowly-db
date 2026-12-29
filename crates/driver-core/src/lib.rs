@@ -4,6 +4,7 @@ mod console;
 mod message;
 mod query_cancel;
 mod statement;
+mod transaction_batch;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,7 @@ pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, SpareSession
 pub use message::Message;
 pub use query_cancel::QueryCancel;
 pub use statement::{StatementShape, statement_shape};
+pub use transaction_batch::{TransactionBatch, transaction_batches};
 
 /// How a connection negotiates TLS. Chosen per connection profile.
 ///
