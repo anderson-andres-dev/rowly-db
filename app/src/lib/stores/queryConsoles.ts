@@ -752,7 +752,11 @@ function writeConsoles() {
   try {
     const legacy = localStorage.getItem(LEGACY_KEY);
     try {
-      if (writeSpaces() && legacy !== null) localStorage.removeItem(LEGACY_KEY);
+      if (writeSpaces()) {
+        // Otro fallo mas adelante se vuelve a avisar.
+        persistFailureShown = false;
+        if (legacy !== null) localStorage.removeItem(LEGACY_KEY);
+      }
     } catch (error) {
       if (legacy === null) throw error;
       // No caben las dos copias: la de antes deja su lugar o, si aun asi no

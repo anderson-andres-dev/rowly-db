@@ -247,8 +247,9 @@
   });
 
   // Cierra cuando los textos grandes estan en el disco. Si no se pudo, avisa y
-  // se queda: se puede guardar en otro lado. Volver a cerrar ya cierra.
-  let leavingAnyway = false;
+  // se queda: se puede guardar en otro lado. Volver a cerrar ya cierra, salvo
+  // que se haya escrito algo mas: de eso no se aviso.
+  let warnedAbout: unknown = null;
   async function leaveWindow() {
     for (;;) {
       flushConsoleTexts();
@@ -257,8 +258,8 @@
       if (kept && !writing) break;
       const late = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000));
       if (kept && (await Promise.race([writing, late]))) continue;
-      if (leavingAnyway) break;
-      leavingAnyway = true;
+      if (warnedAbout === $queryConsoles.consoles) break;
+      warnedAbout = $queryConsoles.consoles;
       return notifyError($t("workspace.persistFailed"));
     }
     // destroy no vuelve a pedir el cierre.
