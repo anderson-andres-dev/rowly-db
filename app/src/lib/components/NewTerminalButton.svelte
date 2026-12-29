@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { activeProfile } from "$lib/stores/connection";
   import { tick } from "svelte";
   import { Database, Plus } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
@@ -33,7 +34,7 @@
     x={menu.x}
     y={menu.y}
     items={[
-      { label: $t("workspace.terminal.database"), icon: Database, shortcut: keysOf("new-database-terminal"), action: () => onnew({ kind: "database" }) },
+      { label: $t("workspace.terminal.database"), icon: Database, disabled: !$activeProfile, shortcut: keysOf("new-database-terminal"), action: () => onnew({ kind: "database" }) },
       // El primero es el del usuario: el que abre el atajo.
       ...(menu.shells.length > 0 ? menu.shells : [undefined]).map((shell, index) => ({
         label: shell ?? $t("workspace.terminal.title"),

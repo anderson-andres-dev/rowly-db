@@ -342,11 +342,13 @@ function fileTargets(): Record<string, string> {
 
 const fileKey = (spaceId: string, filePath: string) => JSON.stringify([spaceId, filePath]);
 
-// La recordada, si sigue siendo del espacio.
+// La recordada. "" si ya no es del espacio (hay que elegirla: no se pone otra
+// en su lugar); undefined si nunca hubo una.
 function rememberedTarget(spaceId: string, filePath: string): string | undefined {
   const target = fileTargets()[fileKey(spaceId, filePath)];
   const members = spaceMembers.get(spaceId);
-  return target !== undefined && (!members || members.includes(target)) ? target : undefined;
+  if (target === undefined) return undefined;
+  return !members || members.includes(target) ? target : "";
 }
 
 function rememberFileTarget(spaceId: string, filePath: string, target: string): void {
@@ -836,8 +838,17 @@ export function createQueryConsole(profileId: string, target?: string): string {
   return created.id;
 }
 
+// La ultima consola SQL de cada espacio, para volver a ella al cerrar una tabla.
+const lastSql = new Map<string, string>();
+
+function rememberSql(state: QueryConsoleState, profileId: string): void {
+  const active = state.consoles.find((item) => item.id === state.activeByProfile[profileId]);
+  if (active && !active.table) lastSql.set(profileId, active.id);
+}
+
 export function activateQueryConsole(profileId: string, id: string): void {
   queryConsoles.update((state) => {
+    rememberSql(state, profileId);
     if (!state.consoles.some((item) => item.id === id && item.profileId === profileId)) return state;
     return { ...state, activeByProfile: { ...state.activeByProfile, [profileId]: id } };
   });
@@ -856,6 +867,23 @@ export function updateQueryConsoleSql(id: string, sql: string): void {
       ? withExecution(next, id, { pendingConfirmation: null })
       : next;
   });
+}
+
+// El disco cambio y la pestaña no tenia nada propio: toma lo del disco.
+export function reloadQueryConsoleFile(id: string, contents: string): void {
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => (item.id === id ? { ...item, sql: contents, savedSql: contents } : item)),
+  }));
+}
+
+// La primera conexion de un espacio que no tenia ninguna: la toman las
+// consolas que nunca tuvieron. Las que la perdieron (destino "") siguen sin ella.
+export function adoptFirstConnection(spaceId: string, connectionId: string): void {
+  spaceHomes.set(spaceId, connectionId);
+  for (const item of get(queryConsoles).consoles) {
+    if (item.profileId === spaceId && item.target === undefined && !item.table) setQueryConsoleTarget(item.id, connectionId);
+  }
 }
 
 // Un archivo tiene cambios sin guardar si su texto difiere de lo que hay en
@@ -903,6 +931,7 @@ export function openTableConsole(
     tableOpened.set({ id: existing.id });
     return existing.id;
   }
+  rememberSql(state, profileId);
   const item: QueryConsole = {
     id: createId(),
     profileId,
@@ -986,6 +1015,11 @@ export function markQueryConsoleSaved(id: string, filePath: string, sql: string,
 // El archivo cambio de ruta (renombrado desde la pestaña o desde el arbol
 // de archivos): toda pestaña que lo tuviera abierto sigue apuntandolo.
 export function retargetQueryConsoleFile(oldPath: string, newPath: string): void {
+  // Su conexion recordada sigue al archivo, en cada espacio.
+  for (const [key, target] of Object.entries(fileTargets())) {
+    const [spaceId, filePath] = JSON.parse(key) as [string, string];
+    if (filePath === oldPath) rememberFileTarget(spaceId, newPath, target);
+  }
   queryConsoles.update((state) => ({
     ...state,
     consoles: state.consoles.map((item) =>
@@ -1030,6 +1064,9 @@ export function openSqlFileConsole(
     savedEncoding: encoding,
     table: null,
   };
+  // Desde la primera vez: al reabrirlo no puede heredar otra.
+  const target = targetOf(item);
+  if (spaceMembers.get(profileId)?.includes(target)) rememberFileTarget(profileId, filePath, target);
   queryConsoles.set({
     ...state,
     consoles: [...state.consoles, item],
@@ -1089,7 +1126,9 @@ export function closeQueryConsole(profileId: string, id: string, returnTo?: stri
 
   const currentActive = state.activeByProfile[profileId];
   const nextActive = currentActive === id
-    ? (remaining.find((item) => item.id === returnTo) ?? remaining[Math.min(closedIndex, remaining.length - 1)]).id
+    ? (remaining.find((item) => item.id === returnTo) ??
+        (profileConsoles[closedIndex].table ? remaining.find((item) => item.id === lastSql.get(profileId)) : undefined) ??
+        remaining[Math.min(closedIndex, remaining.length - 1)]).id
     : currentActive;
   queryConsoles.set({
     ...state,

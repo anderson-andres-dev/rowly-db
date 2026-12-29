@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overwritePrompt } from "$lib/sqlFiles";
   import { onePerFrame } from "$lib/onePerFrame";
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
@@ -992,8 +993,9 @@
     return true;
   }
 
-  function openReportSql(sql: string) {
-    updateQueryConsoleSql(createQueryConsole(spaceId, homeId), sql);
+  // Con la conexion de la que salio; si ya no esta, se elige.
+  function openReportSql(sql: string, target: string) {
+    updateQueryConsoleSql(createQueryConsole(spaceId, openFor(target) ? target : ""), sql);
   }
 
   function closeTerminal() {
@@ -2039,7 +2041,7 @@
     inserting={edit.edits.inserted.length}
     busy={executionForConsole($queryConsoles, key).isExecuting || $applyingChanges}
     onstep={(index) => void goToStep(key, index)}
-    onsql={openReportSql}
+    onsql={(sql) => openReportSql(sql, profileOfResult(resultOrigin(key)) ?? targetOfKey(key))}
     onrow={(row) => void gridPane(key)?.reveal({ minRow: row, maxRow: row, minCol: 0, maxCol: Number.MAX_SAFE_INTEGER })}
     onunmark={() => liveData.unmark(key)}
     oncomplete={() => {
@@ -2231,7 +2233,7 @@
           {@const surface = $surfaces[item.id]}
           {#if surface}
             {#key item.id}
-              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={profileFor(targetOf(item))?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={engineOf(openFor(targetOf(item))?.explorer ?? null)} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={openReportSql} />
+              <ReportSurface {surface} saveKeys={shortcutKeys("save-query-console")} connection={profileFor(targetOf(item))?.name ?? ""} onsave={() => saveReport(item.id)} onrefer={referForAgent} onask={askAboutPiece} profile={engineOf(openFor(targetOf(item))?.explorer ?? null)} onexplain={(text) => insertForAgent(text) || void showAgent()} onopensql={(sql) => openReportSql(sql, targetOf(item))} />
             {/key}
           {/if}
         {:else if !item.textPending}
@@ -2675,6 +2677,18 @@
     title={$t("connections.rollback.title", { title: prompt.title })}
     message={$t("connections.rollback.message")}
     confirmLabel={$t("connections.rollback.confirm")}
+    onconfirm={() => prompt.resolve(true)}
+    oncancel={() => prompt.resolve(false)}
+  />
+{/if}
+
+{#if $overwritePrompt}
+  {@const prompt = $overwritePrompt}
+  <ConfirmDialog
+    tone="warning"
+    title={$t("workspace.overwrite.title", { name: prompt.name })}
+    message={$t("workspace.overwrite.message")}
+    confirmLabel={$t("workspace.overwrite.confirm")}
     onconfirm={() => prompt.resolve(true)}
     oncancel={() => prompt.resolve(false)}
   />

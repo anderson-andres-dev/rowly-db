@@ -43,7 +43,9 @@
 
   function close() {
     menu = null;
-    (anchor?.querySelector("button") ?? opener)?.focus({ preventScroll: true });
+    // Con el atajo se vuelve a donde se escribia; con el raton, al boton.
+    const back = opener?.isConnected && opener !== document.body ? opener : anchor?.querySelector("button");
+    back?.focus({ preventScroll: true });
   }
 
   async function choose(next: string) {
@@ -66,7 +68,7 @@
         },
       ];
     }),
-    { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: true, action: () => void runCommand("new-connection", null) },
+    { label: `${$t("connections.newConnection")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: () => void runCommand("new-connection", null) },
   ]);
 
   $effect(() => {

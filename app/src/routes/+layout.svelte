@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { connectionIdOf } from "$lib/stores/connection";
+  import { consoleOfKey, removePinnedTab } from "$lib/stores/pinnedResults";
+  import { clearQueryResult } from "$lib/stores/queryConsoles";
+  import { editStateFor, resultEdits } from "$lib/stores/resultEdits";
+  import { pendingCount } from "$lib/results/resultEditing";
+  import { pinnedIdOf } from "$lib/workspace/resultTabs";
   import { get } from "svelte/store";
   import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { tooltip } from "$lib/tooltip";
@@ -301,20 +307,38 @@
     void openRoot(id);
   }
 
+  // Las pestañas de este espacio cuyo resultado dio esa conexion.
+  function resultKeys(id: string): string[] {
+    const open = connectionIdOf(id);
+    if (open === null) return [];
+    const own = new Set($queryConsoles.consoles.filter((item) => item.profileId === spaceId).map((item) => item.id));
+    return Object.entries($queryConsoles.executionByConsole)
+      .filter(([key, execution]) => execution.connection === open && own.has(consoleOfKey(key)))
+      .map(([key]) => key);
+  }
+
   function removeFromSpace(id: string) {
+    // Sin la conexion, sus filas quedarian en pantalla sin decir de donde son.
+    for (const key of resultKeys(id)) {
+      const pin = pinnedIdOf(key);
+      clearQueryResult(key);
+      forgetResultEdits(key);
+      if (pin !== null) removePinnedTab(consoleOfKey(key), pin);
+    }
     for (const table of dropQueryConsoleTarget(spaceId, id)) forgetResultEdits(table);
     removeConnection(id);
   }
 
   // Desconectar o quitar avisa antes de revertir una transaccion abierta.
-  let leaving = $state<{ id: string; name: string; remove: boolean; rollback: boolean } | null>(null);
+  let leaving = $state<{ id: string; name: string; remove: boolean; rollback: boolean; pending: boolean } | null>(null);
 
   async function askLeave(id: string, remove: boolean) {
     const consoles = $queryConsoles.consoles.filter((item) => item.profileId === spaceId && targetOf(item) === id);
     const open = await Promise.all(consoles.map((item) => consoleInTransaction(item.id)));
     const rollback = open.includes(true);
+    const pending = remove && resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0);
     if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
-    leaving = { id, name: profileOf(id)?.name ?? "", remove, rollback };
+    leaving = { id, name: profileOf(id)?.name ?? "", remove, rollback, pending };
   }
 
   // Buscar con el sidebar como zona activa (foco o ultimo clic, nunca el
@@ -673,7 +697,7 @@
           onadd={addToSpace}
           onnew={() => void runCommand("new-connection", null)}
         />
-        <SavedReports connections={$spaceConnections.length > 0 ? $spaceConnections.map((item) => item.profileId) : [homeId]} {spaceId} />
+        <SavedReports connections={$spaceConnections.map((item) => item.profileId)} {spaceId} />
         </div>
         {#if sqlFolder}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -738,11 +762,13 @@
   {#if leaving}
     {@const prompt = leaving}
     <ConfirmDialog
-      tone="warning"
+      tone={prompt.pending ? "danger" : "warning"}
       title={prompt.rollback && !prompt.remove
         ? $t("connections.disconnect.title", { name: prompt.name })
         : $t("connections.remove.title", { name: prompt.name })}
-      message={prompt.rollback ? $t("connections.disconnect.message") : $t("connections.remove.message")}
+      message={prompt.rollback
+        ? $t("connections.disconnect.message")
+        : `${$t("connections.remove.message")}${prompt.pending ? ` ${$t("connections.remove.pending")}` : ""}`}
       confirmLabel={prompt.rollback ? $t("connections.disconnect.confirm") : $t("connections.remove.confirm")}
       onconfirm={() => {
         // Se lee antes de cerrar: prompt sigue a leaving y quedaria en null.

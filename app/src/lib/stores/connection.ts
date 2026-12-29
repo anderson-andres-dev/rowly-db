@@ -28,6 +28,8 @@ import { forgetPinnedTables } from "./pinnedTables";
 // la que se abrio la ventana (`homeExplorer`).
 
 export interface ConnectionState {
+  // Se entro al espacio con sus conexiones ya puestas (enterSpace).
+  entered?: boolean;
   // true = hay un espacio de trabajo abierto en la ventana.
   connected: boolean;
   // El intento de conexion del formulario, con su error.
@@ -363,6 +365,11 @@ export async function connect(
       profileId,
       fresh: !get(connection).connected,
     });
+    // Quitada o cerrada mientras abria: se suelta, o quedaria viva sin raiz.
+    if (!isCurrent(key, attempt)) {
+      void releaseBackendConnection(opened.connection);
+      return null;
+    }
     const explorer = await invoke<DatabaseExplorer | null>("database_explorer", { connection: opened.connection });
     const tables = await invoke<CatalogTable[]>("list_tables", { connection: opened.connection });
     if (!isCurrent(key, attempt)) return null;
@@ -378,6 +385,7 @@ export async function connect(
     );
     return opened.tableCount;
   } catch (e) {
+    if (!isCurrent(key, attempt)) return null;
     const failure = toConnectionFailure(e);
     connection.update((state) => ({ ...state, error: failure }));
     patch(key, () => ({ connecting: false, error: failure }));
@@ -400,9 +408,12 @@ export function completeConnection(tableCount: number, profileId: string): void 
 // se ven aunque un servidor no responda. `home` es la de la ventana, o el id
 // del espacio si no tiene ninguna.
 export function enterSpace(home: string, members: string[]): void {
+  // Lo que se estuviera abriendo era para lo de antes.
+  for (const id of attempts.keys()) nextAttempt(id);
+  connecting.clear();
   spaceConnections.set(members.map(closed));
   targetProfileId.set(null);
-  connection.set({ ...initialState, connected: true, profileId: home });
+  connection.set({ ...initialState, connected: true, profileId: home, entered: true });
 }
 
 // Ultimo perfil al que se conecto con exito. La pantalla de conexiones lo
@@ -432,6 +443,8 @@ function saveLastProfileId(profileId: string | null): void {
 type ConnectResult =
   | { ok: true }
   | { ok: false; reason: "no-password" }
+  // Se quito o se cerro mientras abria: no hay nada que avisar.
+  | { ok: false; reason: "cancelled" }
   | { ok: false; reason: "connect-failed"; error: ConnectionFailure };
 
 // Dos pedidos a la misma vez (desplegar la raiz y ejecutar en ella) comparten
@@ -451,12 +464,14 @@ export function connectToProfile(profile: ConnectionProfile): Promise<ConnectRes
 }
 
 async function openProfile(profile: ConnectionProfile): Promise<ConnectResult> {
+  const before = attempts.get(profile.id) ?? 0;
   let password: string | null;
   try {
     password = await loadConnectionPassword(profile.id, profile.passwordPolicy);
   } catch {
     password = null;
   }
+  if (!isCurrent(profile.id, before)) return { ok: false, reason: "cancelled" };
   if (password === null) {
     patch(profile.id, () => ({ error: "no-password" }));
     return { ok: false, reason: "no-password" };
@@ -473,7 +488,8 @@ async function openProfile(profile: ConnectionProfile): Promise<ConnectResult> {
     caCertificatePath: profile.caCertificatePath,
   }, profile.environment === "production", profile.id);
   if (tableCount === null) {
-    return { ok: false, reason: "connect-failed", error: get(connection).error ?? { kind: "other", detail: "" } };
+    const error = get(connection).error;
+    return error ? { ok: false, reason: "connect-failed", error } : { ok: false, reason: "cancelled" };
   }
 
   completeConnection(tableCount, profile.id);

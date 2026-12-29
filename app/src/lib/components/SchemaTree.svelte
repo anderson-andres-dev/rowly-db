@@ -42,6 +42,7 @@
     SquareFunction,
     Table,
     TriangleAlert,
+    RotateCw,
     X,
     Zap,
   } from "@lucide/svelte";
@@ -704,6 +705,9 @@
     closePicker();
     hideCard();
   }}>
+    {#if roots.length === 0}
+      <button type="button" class="add-first" onclick={openAddMenu}>{$t("explorer.connection.add")}</button>
+    {/if}
     <ul class="tree" role="tree" use:treeKeys>
       {#each roots as root (root.profile.id)}
         {@const id = root.profile.id}
@@ -749,8 +753,7 @@
 
             {#if !explorer && root.error && !root.connecting}
               <button type="button" class="retry" use:tooltip={failureTitle(root)} onclick={() => onconnect(id)}>
-                <TriangleAlert size={12} aria-hidden="true" />
-                {$t("explorer.connection.retry")}
+                <RotateCw size={12} aria-label={$t("explorer.connection.retry")} />
               </button>
             {/if}
             {#if explorer && (canSwitchDatabase(root) || explorer.availableSchemas.length > 1)}
@@ -1158,6 +1161,24 @@
   .retry:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -1px;
+  }
+
+  .add-first {
+    display: block;
+    margin: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .add-first:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
   }
 
   .connect-hint {

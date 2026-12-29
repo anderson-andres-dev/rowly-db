@@ -86,7 +86,7 @@
         <dd class="environment"><EnvironmentBadge environment={profile.environment} />{$t(`connections.environment.${profile.environment}`)}</dd>
       {/if}
       <dt>{$t("connections.target.server")}</dt>
-      <dd>{profile.host}:{profile.port}{server ? `, ${server}` : ""}</dd>
+      <dd>{profile.host}:{profile.port}{profile.database ? ` / ${profile.database}` : ""}{server ? `, ${server}` : ""}</dd>
     </dl>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

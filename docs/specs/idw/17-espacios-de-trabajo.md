@@ -149,6 +149,15 @@ La copia permite volver a la versión anterior con el estado previo a la migraci
 
 El menú de la aplicación no depende de los espacios. Entre las fases 2 y 3, las conexiones añadidas a una ventana no se conservan al cerrarla. El agente trabaja con todas las conexiones abiertas del espacio y nombra la de cada operación.
 
+## Cuando algo falla o cambia
+
+- Un espacio con trabajo abre sin esperar a sus conexiones. La que no responde muestra el error en su raíz, con reintento. Solo un espacio de una conexión sin estrenar espera a que conecte.
+- Una carpeta se abre sin ninguna conexión. La primera que se añade la toman las consolas sin destino, salvo que sea de producción.
+- El destino de un `.sql` se recuerda por espacio desde que se abre. Si esa conexión ya no está, no toma otra.
+- Quitar una conexión es definitivo: sus consolas quedan sin destino, sus tablas y resultados se cierran y se avisa de los cambios sin aplicar.
+- Dos pestañas de igual nombre y distinta conexión dicen el entorno o el nombre.
+- Antes de guardar un `.sql` que cambió en disco se pregunta.
+
 ## Criterios de aceptación
 
 - Abrir una conexión guardada requiere los mismos pasos que hoy.

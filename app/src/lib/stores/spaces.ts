@@ -9,7 +9,7 @@ import { backendText, invoke } from "$lib/backend";
 import { addConnection, connection, spaceConnections } from "$lib/stores/connection";
 import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
 import { notifyError } from "$lib/stores/notifications";
-import { setSpaceHome, setSpaceMembers } from "$lib/stores/queryConsoles";
+import { adoptFirstConnection, setSpaceHome, setSpaceMembers } from "$lib/stores/queryConsoles";
 
 export interface Space {
   version: 1;
@@ -37,13 +37,13 @@ export function spaceName(space: Pick<Space, "id" | "name">, profiles: Connectio
   return profiles.find((profile) => profile.id === space.id)?.name ?? space.name;
 }
 
-// Los que se pueden abrir, el mas reciente primero. El de una carpeta puede no
-// tener conexiones; si las tenia y ninguna existe (el propio de un perfil
-// borrado), no hay nada que abrir.
+// Los que se pueden abrir, el mas reciente primero. Un espacio creado se abre
+// aunque no le quede conexion (tiene su carpeta y sus consolas); el propio de
+// un perfil borrado, no.
 export function recentSpaces(all: Space[], profiles: ConnectionProfile[]): Space[] {
   const known = new Set(profiles.map((profile) => profile.id));
   return all
-    .filter((space) => space.connections.length === 0 || space.connections.some((id) => known.has(id)))
+    .filter((space) => space.connections.some((id) => known.has(id)) || !space.connections.includes(space.id))
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || spaceName(a, profiles).localeCompare(spaceName(b, profiles)));
 }
 
@@ -105,8 +105,10 @@ export function followSpace(id: string, home: string): () => void {
     const saved = (await invoke<Space[]>("list_spaces")).find((space) => space.id === id);
     if (stopped) return;
     const profiles = get(connectionProfiles);
-    for (const connection of saved?.connections ?? []) {
-      if (profiles.some((profile) => profile.id === connection)) addConnection(connection);
+    // Con las conexiones ya puestas, volver a sumarlas devolveria una que se
+    // quito mientras esto leia.
+    for (const member of get(connection).entered ? [] : (saved?.connections ?? [])) {
+      if (profiles.some((profile) => profile.id === member)) addConnection(member);
     }
     // Abrirlo lo pone primero en Recientes.
     if (saved) writing = writing.then(() => saveSpace({ ...saved, lastOpenedAt: Date.now() })).catch(report);
@@ -128,6 +130,11 @@ export function followSpace(id: string, home: string): () => void {
       }
       if (saved && connections.join() === space.connections.join()) return;
       if (!saved && connections.length === 0) return;
+      // Una carpeta recibe su primera conexion. Si es de produccion, se elige a mano.
+      if (saved && space.connections.length === 0 && connections.length === 1) {
+        const first = get(connectionProfiles).find((profile) => profile.id === connections[0]);
+        if (first && first.environment !== "production") adoptFirstConnection(id, first.id);
+      }
       const next = { ...space, connections };
       space = next;
       writing = writing.then(() => saveSpace(next)).catch(report);

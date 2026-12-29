@@ -155,7 +155,7 @@
       <span class="brand-mark"><RowlyMark /></span>
       <h1 id="connection-state-title">{$t("connections.landing.emptyTitle")}</h1>
       <Button type="button" variant="primary" onclick={onnewconnection}>{$t("connections.newConnection")}</Button>
-      <Button type="button" onclick={onopenfolder}>{$t("connections.spaces.openFolder")}</Button>
+      <Button type="button" variant="secondary" onclick={onopenfolder}>{$t("connections.spaces.openFolder")}</Button>
     </div>
   {:else}
     <div class="home">

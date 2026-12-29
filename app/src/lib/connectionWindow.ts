@@ -11,18 +11,22 @@ export function openNewWindow({ creating = false } = {}): Promise<void> {
   return openWindow(creating ? "/?new" : "/", "Rowly DB");
 }
 
-// Un espacio no se abre dos veces: se enfoca la ventana que lo tiene y, si
-// ninguna contesta, se abre una.
-export async function openSpaceWindow(space: { id: string; name: string }): Promise<void> {
+// Un espacio no se abre dos veces: se enfoca la ventana que lo tiene. false si
+// ninguna contesta.
+export async function focusSpaceWindow(id: string): Promise<boolean> {
   const request = crypto.randomUUID();
   let found = false;
   const stop = await listen<string>("space:focused", ({ payload }) => {
     if (payload === request) found = true;
   });
-  await emit("space:focus", { id: space.id, request });
+  await emit("space:focus", { id, request });
   await new Promise((resolve) => setTimeout(resolve, FOCUS_REPLY_MS));
   stop();
-  if (!found) await openWindow(`/?space=${encodeURIComponent(space.id)}`, `${space.name} · Rowly DB`);
+  return found;
+}
+
+export async function openSpaceWindow(space: { id: string; name: string }): Promise<void> {
+  if (!(await focusSpaceWindow(space.id))) await openWindow(`/?space=${encodeURIComponent(space.id)}`, `${space.name} · Rowly DB`);
 }
 
 const FOCUS_REPLY_MS = 200;

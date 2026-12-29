@@ -56,17 +56,22 @@ export function visibleTab(
 // etiqueta: por su entorno si las distingue, y si no por su nombre.
 export function distinctLabels<T extends { key: string; label: string }>(
   tabs: T[],
-  placeOf: (key: string) => { name: string; environment?: string | null } | undefined,
+  placeOf: (key: string) => { id?: string; name: string; host?: string; environment?: string | null } | undefined,
   environmentName: (environment: string) => string,
 ): T[] {
   return tabs.map((tab) => {
     const own = placeOf(tab.key);
     const others = tabs.filter((other) => other.label === tab.label).map((other) => placeOf(other.key));
-    if (!own || !others.some((other) => other && other.name !== own.name)) return tab;
-    const environments = new Map(others.flatMap((other) => (other ? [[other.name, other.environment]] : [])));
-    const byEnvironment =
-      [...environments.values()].every(Boolean) && new Set(environments.values()).size === environments.size;
-    const place = byEnvironment ? environmentName(own.environment!) : own.name;
+    const idOf = (place: { id?: string; name: string }) => place.id ?? place.name;
+    if (!own || !others.some((other) => other && idOf(other) !== idOf(own))) return tab;
+    const places = [...new Map(others.flatMap((other) => (other ? [[idOf(other), other] as const] : []))).values()];
+    const distinct = (value: (place: (typeof places)[number]) => unknown) => new Set(places.map(value)).size === places.length;
+    const byEnvironment = places.every((place) => place.environment) && distinct((place) => place.environment);
+    const place = byEnvironment
+      ? environmentName(own.environment!)
+      : distinct((other) => other.name) || !own.host
+        ? own.name
+        : `${own.name}, ${own.host}`;
     return { ...tab, label: `${tab.label} (${place})` };
   });
 }

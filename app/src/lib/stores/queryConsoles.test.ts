@@ -559,4 +559,19 @@ describe("destinos dentro de un espacio", () => {
     expect(mod.dropQueryConsoleTarget("uno", "prod")).toHaveLength(1);
     expect(targets(mod)).toEqual([""]);
   });
+
+  it("al reabrir un archivo conserva su destino; si se quito, no toma otro", async () => {
+    const mod = await import("./queryConsoles");
+    mod.setSpaceMembers("uno", ["dev", "prod"]);
+    mod.createQueryConsole("uno", "dev");
+    const open = () => mod.openSqlFileConsole("uno", "/a.sql", "SELECT 1");
+    const targetOfFile = (id: string) => mod.targetOf(get(mod.queryConsoles).consoles.find((item) => item.id === id)!);
+    mod.closeQueryConsole("uno", open());
+    mod.createQueryConsole("uno", "prod");
+    const again = open();
+    expect(targetOfFile(again)).toBe("dev");
+    mod.closeQueryConsole("uno", again);
+    mod.setSpaceMembers("uno", ["prod"]);
+    expect(targetOfFile(open())).toBe("");
+  });
 });

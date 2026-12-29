@@ -12,7 +12,7 @@ const invoke = vi.fn();
 vi.mock("$lib/backend", () => ({ invoke, backendText: String }));
 const connection = writable<{ connected: boolean; profileId: string | null }>({ connected: false, profileId: null });
 vi.mock("$lib/stores/connection", () => ({ connection, spaceConnections, addConnection }));
-vi.mock("$lib/stores/queryConsoles", () => ({ setSpaceHome: vi.fn(), setSpaceMembers: vi.fn() }));
+vi.mock("$lib/stores/queryConsoles", () => ({ setSpaceHome: vi.fn(), setSpaceMembers: vi.fn(), adoptFirstConnection: vi.fn() }));
 vi.mock("$lib/stores/connectionProfiles", () => ({
   connectionProfiles: writable([
     { id: "pg", name: "Tienda PG" },
@@ -121,10 +121,10 @@ describe("espacios", () => {
   it("recientes: el mas nuevo primero y ninguno con todas sus conexiones borradas", () => {
     const space = (id: string, connections: string[], lastOpenedAt: number) =>
       ({ version: 1 as const, id, name: id, connections, lastOpenedAt });
-    const all = [space("a", ["pg"], 1), space("b", ["maria", "borrado"], 5), space("c", ["borrado"], 9)];
+    const all = [space("a", ["pg"], 1), space("b", ["maria", "borrado"], 5), space("borrado", ["borrado"], 9)];
     expect(recentSpaces(all, profiles).map((item) => item.id)).toEqual(["b", "a"]);
     // El de una carpeta, sin ninguna, tambien se puede abrir.
-    expect(recentSpaces([space("carpeta", [], 1)], profiles)).toHaveLength(1);
+    expect(recentSpaces([space("carpeta", [], 1), space("creado", ["borrado"], 1)], profiles)).toHaveLength(2);
   });
 
   it("el de la ventana es el pedido o el de su conexion, y ninguno sin conectar", () => {

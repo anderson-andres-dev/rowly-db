@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { refreshCleanFiles } from "$lib/sqlFiles";
+  import { getAllWebviewWindows } from "@tauri-apps/api/webviewWindow";
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { trashAllSaved } from "$lib/report/saved";
@@ -20,7 +22,7 @@
   import { open as pickPath } from "@tauri-apps/plugin-dialog";
   import NewSpaceDialog from "$lib/components/NewSpaceDialog.svelte";
   import { backendText } from "$lib/backend";
-  import { openNewSpaceWindow } from "$lib/connectionWindow";
+  import { openNewSpaceWindow, focusSpaceWindow } from "$lib/connectionWindow";
   import { notifyError } from "$lib/stores/notifications";
   import { forgetProfileConsoles, queryConsoles, setSpaceHome, targetOf } from "$lib/stores/queryConsoles";
   import { loadSpaces, recentSpaces, removeSpace, requestedSpace, saveSpace, spaces, type Space } from "$lib/stores/spaces";
@@ -57,9 +59,12 @@
   // puede no tener ninguna. Con trabajo dentro se abre sin esperar a nadie; uno
   // de una sola conexion sin estrenar espera a que conecte, y si falla sale el
   // formulario, que es donde se arregla.
-  function openSpace(space: Space) {
+  async function openSpace(space: Space) {
+    // Dos ventanas con el mismo espacio se pisarian las consolas.
+    if ((await getAllWebviewWindows()).length > 1 && (await focusSpaceWindow(space.id))) return;
     const profiles = get(connectionProfiles);
     const find = (id: string) => profiles.find((profile) => profile.id === id);
+    await refreshCleanFiles(space.id);
     const members = space.connections.filter((id) => find(id));
     const { consoles, activeByProfile } = get(queryConsoles);
     const active = consoles.find((item) => item.id === activeByProfile[space.id]);
@@ -95,7 +100,7 @@
       return;
     }
     if (data.folder) setSqlFolder(space.id, data.folder);
-    openSpace(space);
+    void openSpace(space);
   }
 
   // Una carpeta que ya es de un espacio abre ese; si no, se crea uno sin
@@ -105,7 +110,7 @@
     if (typeof folder !== "string") return;
     const folders = get(sqlFolders).folderByProfile;
     const existing = recentSpaces(get(spaces), get(connectionProfiles)).find((space) => folders[space.id] === folder);
-    if (existing) openSpace(existing);
+    if (existing) void openSpace(existing);
     else await createSpace({ name: folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder, folder, connections: [] });
   }
 
@@ -168,7 +173,7 @@
   // ninguno, el suyo.
   function handleConnect(profile: ConnectionProfile) {
     const space = recentSpaces(get(spaces), get(connectionProfiles)).find((item) => item.connections.includes(profile.id));
-    if (space) openSpace(space);
+    if (space) void openSpace(space);
     else openOwn(profile);
   }
 
@@ -227,7 +232,7 @@
         .then(() => {
           const space = get(spaces).find((candidate) => candidate.id === spaceId);
           const own = get(connectionProfiles).find((candidate) => candidate.id === spaceId);
-          if (space) openSpace(space);
+          if (space) void openSpace(space);
           else if (own) openOwn(own);
         })
         .catch(reportError);
@@ -263,7 +268,7 @@
       error={deleteError}
       spaces={recentSpaces($spaces, $connectionProfiles)}
       folders={$sqlFolders.folderByProfile}
-      onopenspace={openSpace}
+      onopenspace={(space) => void openSpace(space).catch(reportError)}
       onremovespace={(space) => (removingSpace = space)}
       onnewspace={() => (newSpace = { folder: null })}
       onopenfolder={() => void openFolderSpace().catch(reportError)}
