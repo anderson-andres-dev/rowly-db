@@ -28,7 +28,7 @@
   import { standardSql, type SqlProfile } from "$lib/engines";
   import { notifySuccess } from "$lib/stores/notifications";
   import DiagnosticPopup from "$lib/components/DiagnosticPopup.svelte";
-  import { onMount, onDestroy, untrack } from "svelte";
+  import { onMount, onDestroy, untrack, type Snippet } from "svelte";
   import { get } from "svelte/store";
   import { basicSetup, EditorView } from "codemirror";
   import { redo, selectAll, undo } from "@codemirror/commands";
@@ -81,6 +81,7 @@
     result = null,
     onopentabledefinition,
     onreset,
+    target,
     explorer = null,
     tables: catalog = [],
   }: {
@@ -95,6 +96,8 @@
     // Volver a la sentencia que habia antes de filtrar u ordenar: `base` es la
     // consulta de la cuadricula.
     onreset?: (base: string, original: string) => void;
+    // Contra que conexion corre, al pie.
+    target?: Snippet;
     // La conexion de ESTA consola: su catalogo, motor y modo de sesion.
     explorer?: DatabaseExplorer | null;
     tables?: CatalogTable[];
@@ -621,6 +624,7 @@
     style:right={`${scrollbarWidth + 10}px`}
     style:--problems-background={$editorPalette.background}
   >
+    {@render target?.()}
     {#if serverContext}
       {@const support = serverContext.support}
       <span
@@ -736,9 +740,11 @@
     position: absolute;
     z-index: 5;
     display: inline-flex;
+    max-width: calc(100% - 2 * var(--space-4));
     align-items: center;
     gap: 2px;
     padding: 1px 2px 1px 6px;
+    white-space: nowrap;
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--problems-background) 88%, transparent);
     color: var(--danger);

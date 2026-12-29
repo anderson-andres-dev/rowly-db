@@ -47,6 +47,8 @@
   .driver-logo > span {
     width: var(--mark);
     height: var(--mark);
+    translate: var(--logo-shift, 0);
+    scale: var(--logo-scale, 1);
     background: var(--tone);
     -webkit-mask: var(--logo) center / contain no-repeat;
     mask: var(--logo) center / contain no-repeat;

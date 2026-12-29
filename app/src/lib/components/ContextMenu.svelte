@@ -9,6 +9,7 @@
     x,
     y,
     align = "start",
+    above = false,
     head = null,
     label,
     search,
@@ -17,6 +18,8 @@
   }: {
     // El borde del menu que cae en x: el derecho si sale de un boton.
     align?: "start" | "end";
+    // `y` es su borde de abajo: para lo que esta al pie.
+    above?: boolean;
     x: number;
     y: number;
     head?: ContextMenuHead | null;
@@ -46,7 +49,7 @@
     if (!menu) return;
     const bounds = menu.getBoundingClientRect();
     left = Math.max(8, Math.min(align === "end" ? requestedX - bounds.width : requestedX, window.innerWidth - bounds.width - 8));
-    top = Math.max(8, Math.min(requestedY, window.innerHeight - bounds.height - 8));
+    top = Math.max(8, Math.min(above ? requestedY - bounds.height : requestedY, window.innerHeight - bounds.height - 8));
   }
 
   function handleKeydown(event: KeyboardEvent) {

@@ -2256,9 +2256,6 @@
           >
             <Plus size={14} aria-hidden="true" />
           </button>
-          {#each mine.filter((item) => item.id === chosen && !item.surface) as shown (shown.id)}
-            <TargetSelect console={shown} active={shown.id === activeId} />
-          {/each}
         </div>
       {/snippet}
       {#snippet consoleBody(group: string)}
@@ -2301,7 +2298,11 @@
                 destination={targetOf(editing)}
                 onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: connectionIdOf(targetOf(editing)) })}
                 onreset={(base, original) => void resetStatement(editing.id, base, original)}
-              />
+              >
+                {#snippet target()}
+                  <TargetSelect console={editing} active={editing.id === activeId} />
+                {/snippet}
+              </SqlEditor>
             {/each}
           </div>
 
