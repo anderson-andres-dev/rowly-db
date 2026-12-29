@@ -1,5 +1,7 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow, WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { get } from "svelte/store";
+import { shellPalette } from "$lib/theming/theme";
 
 // Ventanas nuevas de Rowly DB. El backend guarda las conexiones por ventana
 // (AppState en src-tauri/src/state.rs), asi que cada una trabaja contra las
@@ -70,6 +72,8 @@ function openWindow(url: string, title: string): Promise<void> {
     // la dibuja la app.
     decorations: false,
     shadow: false,
+    // Sin el, sale en blanco hasta la primera pintura.
+    backgroundColor: get(shellPalette).frame,
     focus: true,
   });
 

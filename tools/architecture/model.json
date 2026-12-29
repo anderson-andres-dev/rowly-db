@@ -1716,6 +1716,7 @@
           "app/src-tauri/src/state.rs",
           "app/src-tauri/src/desktop_portal.rs",
           "app/src-tauri/src/webkit_env.rs",
+          "app/src-tauri/src/window_background.rs",
           "app/src-tauri/src/engine_context.rs",
           "app/src-tauri/src/commands/mod.rs",
           "app/src-tauri/src/services/mod.rs",

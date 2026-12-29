@@ -11,6 +11,7 @@ mod terminal;
 mod text_encoding;
 mod updates;
 mod webkit_env;
+mod window_background;
 
 use state::AppState;
 use tauri::Manager;
@@ -46,6 +47,7 @@ pub fn run() {
             // GTK ya registro la aplicacion: si el portal la hizo esperar, se dice.
             desktop_portal::report_slow_start(started.elapsed());
             support::activate_installed(app.handle());
+            window_background::apply(app);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -66,6 +68,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            window_background::remember_window_background,
             commands::agent::agent_status,
             commands::agent::agent_row_access,
             commands::agent::revoke_agent_rows,

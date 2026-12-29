@@ -1,5 +1,6 @@
 import { writable, derived, type Readable, type Writable } from 'svelte/store';
 import { browser } from '$app/environment';
+import { invoke } from '$lib/backend';
 import {
 	THEME_FAMILIES,
 	resolveScheme,
@@ -170,6 +171,7 @@ export function initThemeEffects(): () => void {
 		})
 	);
 
+	let background = '';
 	const unsubscribe = combined.subscribe(({ choice, scheme, palette, editor }) => {
 		const root = document.documentElement;
 
@@ -192,6 +194,13 @@ export function initThemeEffects(): () => void {
 		// atributo, no prefers-color-scheme: el usuario puede elegir claro con
 		// el sistema en oscuro.
 		root.dataset.scheme = scheme;
+
+		// La ventana sale con este color antes de la primera pintura del proximo
+		// arranque (window_background.rs).
+		if (palette.frame !== background) {
+			background = palette.frame;
+			void invoke("remember_window_background", { color: background }).catch(() => {});
+		}
 
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(choice));

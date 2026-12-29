@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 212,
-    "tests": 2037,
-    "ignored": 45,
+    "files": 213,
+    "tests": 2039,
+    "ignored": 46,
     "byDecision": {
-      "keep": 211,
+      "keep": 212,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 203,
+      "pr": 204,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -571,6 +571,22 @@
       "environment": "none",
       "env": [],
       "durationMs": 0
+    },
+    {
+      "path": "app/src-tauri/src/window_background.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/window_background.rs",
+      "property": "El color guardado para el arranque es un #RRGGBB o no se usa",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/agent/actions.test.ts",
@@ -4426,8 +4442,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 21,
-      "ignored": 21,
+      "tests": 22,
+      "ignored": 22,
       "environment": "real-server",
       "env": [],
       "durationMs": null
