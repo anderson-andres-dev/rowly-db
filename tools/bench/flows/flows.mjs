@@ -124,7 +124,8 @@ const write = async (sql) => {
   await page.evaluate(`((${paste(JSON.stringify(sql))})(), true)`);
   await sleep(500);
 };
-const cell = (text) => `[...document.querySelectorAll('[role="grid"] td')].slice(0, 4).some((td) => td.textContent === ${JSON.stringify(text)})`;
+// En la grilla a la vista: las de otras consolas pueden seguir montadas.
+const cell = (text) => `[...document.querySelectorAll('[role="grid"]')].some((grid) => grid.offsetParent && [...grid.querySelectorAll("td")].slice(0, 4).some((td) => td.textContent === ${JSON.stringify(text)}))`;
 const query = async (sql, first) => {
   await write(sql);
   return timed(RUN, cell(first));
@@ -252,9 +253,26 @@ const summary = (runs) => {
   return { median: round(sorted[sorted.length >> 1]), worst: round(sorted.at(-1)), n: runs.length };
 };
 
-const TABS = `document.querySelectorAll('[role="tab"]').length`;
+const TABS = `document.querySelectorAll('.console-strip [role="tab"]').length`;
 const TREE = `document.querySelector('[role="tree"]').textContent`;
 const NEW_CONSOLE = `() => (document.activeElement ?? document.body).dispatchEvent(${key("n", "KeyN", true)})`;
+
+const newConsole = async () => {
+  const before = await page.evaluate(TABS);
+  const took = await timed(NEW_CONSOLE, `${TABS} > ${before}`);
+  await sleep(250);
+  return took;
+};
+// Un reporte guardado cuyo unico dataset llega cortado y tarda en contarse.
+const REPORT = {
+  definition: {
+    schemaVersion: 1, kind: "report", title: "Cortado", empty: "Nada", parameters: [],
+    datasets: [{ id: "all", sql: "SELECT a.c0 AS name, a.id AS total FROM ancha a CROSS JOIN ancha b" }],
+    nodes: [{ id: "rank", type: "barList", label: "Filas", dataset: "all", category: "name", value: "total" }],
+  },
+  values: {}, compare: false, sources: {},
+};
+const saveReport = () => page.evaluate(`window.__TAURI_INTERNALS__.invoke("save_report", { request: { id: crypto.randomUUID(), kind: "report", title: "Cortado", profile: "bench", baseVersion: 0, content: ${JSON.stringify(REPORT)} } }).then(() => true)`);
 
 const scenarios = {
   async results(record) {
@@ -298,17 +316,11 @@ const scenarios = {
     record("reload explorer", summary(await repeat(3, async () => (await sleep(300), timed(`() => ${REFRESH}.click()`, `!document.querySelector(".spinning")`)))));
   },
   async consoles(record) {
-    record("new console", summary(await repeat(20, async () => {
-      const before = await page.evaluate(TABS);
-      const took = await timed(NEW_CONSOLE, `${TABS} > ${before}`);
-      await sleep(250);
-      return took;
-    })));
+    record("new console", summary(await repeat(20, newConsole)));
   },
   async script(record) {
     const statements = Array.from({ length: 200 }, (_, n) => `INSERT INTO guion VALUES (${n});`).join("\n");
     await write(`${statements}\nSELECT count(*)::text || ' filas' FROM guion;`);
-    await page.evaluate(`((${paste(JSON.stringify(`TRUNCATE guion;`))}), true)`);
     // Ctrl+Shift+Enter: todo el archivo.
     const all = RUN.replace("ctrlKey: true", "ctrlKey: true, shiftKey: true");
     record("script 200 inserts", summary([await timed(all, cell("200 filas"))]));
@@ -328,6 +340,45 @@ const scenarios = {
     await server.up();
     await sleep(300);
     record("query, server back", summary([await query("SELECT 'vuelve' AS x", "vuelve")]));
+  },
+  async report(record) {
+    const row = `[...document.querySelectorAll(".saved .row")].find((item) => item.textContent.includes("Cortado"))`;
+    await until("el reporte guardado", `!!${row}`);
+    const text = `document.querySelector("main").innerText`;
+    // La primera barra ya dibujada; despues, cuantas filas hay.
+    record("open report, truncated", summary([await timed(`() => ${row}.click()`, `/Filas/.test(${text}) && /[0-9a-f]{32}/.test(${text})`)]));
+    const started = Date.now();
+    await until("el total", `/25[.,\\s]?000[.,\\s]?000/.test(${text})`);
+    record("total of rows, after it", summary([Date.now() - started]));
+  },
+  // Varias consolas con su resultado: lo que cuesta cada una y volver a ellas.
+  async tabs(record) {
+    record("memory 1 console", await memory(false));
+    await repeat(15, async (n) => {
+      if (n > 0) await newConsole();
+      await query(`SELECT 't${n}' AS k, * FROM ancha ORDER BY id`, `t${n}`);
+    });
+    record("memory 15 results 5000x42", await memory(false));
+    const tab = (n) => `() => document.querySelectorAll('.console-strip [role="tab"]')[${n}].click()`;
+    record("switch console", summary(await repeat(14, async (n) => (await sleep(200), timed(tab(n), cell(`t${n}`))))));
+  },
+  // Una sesion larga: ni mas lenta ni mas pesada al final.
+  async session(record) {
+    const before = await memory();
+    const runs = await repeat(80, async (n) => {
+      const sql = n % 4 === 0 ? `SELECT 's${n}' AS k, * FROM ancha ORDER BY id` : n % 4 === 1 ? `SELECT 's${n}' AS k, nope FROM ancha` : `SELECT 's${n}' AS k`;
+      if (n % 4 !== 1) return query(sql, `s${n}`);
+      await write(sql);
+      await page.evaluate(`((${RUN})(), true)`);
+      await sleep(150);
+      return null;
+    });
+    const small = runs.filter((_, n) => n % 4 > 1);
+    record("small query, first 10", summary(small.slice(0, 10)));
+    record("small query, last 10", summary(small.slice(-10)));
+    const after = await memory();
+    record("memory before session", before);
+    record("memory after 80 queries", after);
   },
   async memory(record) {
     record("memory connected", await memory());
@@ -364,6 +415,7 @@ for (const name of chosen) {
   server = await proxy();
   try {
     startup.push(await open(profileDir, name === "wide" ? 10000 : 5000));
+    if (name === "report") await saveReport();
     connecting.push(await connect());
     await sleep(2000);
     await scenarios[name]((label, value) => ((results[label] = value), show(label, value)));
