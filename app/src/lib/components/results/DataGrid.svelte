@@ -1925,6 +1925,13 @@
     untrack(applyFindToDom);
   });
 
+  // Las filas nuevas que entran a la vista las pinta Svelte, sin resaltar. Con
+  // tick: aqui todavia estan las del tramo anterior.
+  $effect(() => {
+    insertedShown;
+    if (untrack(() => findMatches.length) > 0) void tick().then(applyFindToDom);
+  });
+
   // Lo resaltado por el agente, igual: solo esas filas, y se vuelve a poner al
   // montar un mosaico.
   let markPatched = new Set<HTMLTableRowElement>();

@@ -25,6 +25,8 @@
   let edges = $state(false);
   // El elemento con el foco, por su clave: al refrescar puede cambiar de tramo.
   let focusedKey = $state.raw<string | null>(null);
+  // Y cual de sus filas: una columna de una tabla abierta.
+  let focusedRow = 0;
   const focused = $derived.by(() => {
     if (focusedKey === null) return null;
     const index = chunks.findIndex((chunk) => chunk.items.some((item) => item.key === focusedKey));
@@ -55,7 +57,8 @@
     const list = start?.parentElement;
     if (!list || document.activeElement !== document.body) return;
     const index = items.findIndex((item) => item.key === focusedKey);
-    const row = list.querySelector<HTMLElement>(`:scope > [aria-posinset="${index + 1}"] .row`);
+    const rows = list.querySelectorAll<HTMLElement>(`:scope > [aria-posinset="${index + 1}"] .row`);
+    const row = rows[focusedRow] ?? rows[0];
     if (row) focusRow(row, false);
   }
 
@@ -77,6 +80,8 @@
       if (!list?.contains(target)) return void (focusedKey = null);
       const at = Math.floor((target.getBoundingClientRect().top - anchor.getBoundingClientRect().top + 1) / rowHeight());
       focusedKey = itemAt(chunks[chunkAt(chunks, at)], rowsOf, at)?.key ?? null;
+      const own = [...list.children].find((child) => child.contains(target));
+      focusedRow = Math.max(0, [...(own?.querySelectorAll(".row") ?? [])].findIndex((row) => row.contains(target)));
     }
 
     const showEdges = () => {
