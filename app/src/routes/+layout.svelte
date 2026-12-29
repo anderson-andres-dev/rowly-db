@@ -575,7 +575,6 @@
       >
         <RowlyMark size="1.5rem" mono />
       </button>
-      <AppMenu bind:open={menuOpen} />
       <SpaceSwitcher />
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
@@ -593,6 +592,7 @@
           <PanelLeftOpen size={16} aria-hidden="true" />
         </button>
       {/if}
+      <AppMenu bind:open={menuOpen} />
     {/if}
     {#if !$connection.connected}
       <span class="topbar-brand">
@@ -846,7 +846,7 @@
     align-items: center;
     min-height: 2.625rem;
     box-sizing: border-box;
-    gap: var(--space-3);
+    gap: var(--space-1);
     padding: var(--space-1) var(--space-3);
     border-bottom: 1px solid transparent;
   }

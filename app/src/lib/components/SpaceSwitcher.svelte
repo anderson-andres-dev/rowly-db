@@ -127,7 +127,7 @@
   .space-switcher {
     display: inline-flex;
     min-width: 0;
-    max-width: 20rem;
+    max-width: 17rem;
     height: 1.75rem;
     align-items: center;
     gap: var(--space-2);
