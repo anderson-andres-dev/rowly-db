@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
 
-pub use connection_error::{ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind};
+pub use connection_error::{
+    ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind, unless_refused,
+};
 pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, SpareSession, session_lost};
 pub use message::Message;
 pub use query_cancel::QueryCancel;

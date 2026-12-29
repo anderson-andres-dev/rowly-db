@@ -3,7 +3,7 @@
 
 use crate::drivers::with_current;
 use crate::state::{AppState, DatabaseExplorer, Wanted, connection_of, with_connection};
-use khipu_driver_core::{Message, SchemaObjects};
+use khipu_driver_core::{DriverError, Message, SchemaObjects};
 use khipu_engine::catalog::CatalogTable;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -86,6 +86,10 @@ pub async fn set_visible_schemas(
     let (available, databases, unreachable) = if refresh.unwrap_or(false) {
         let (schemas, databases) =
             tokio::join!(connector.list_schemas(), connector.list_databases());
+        // Ya no hay servidor: leer cada schema seria esperar lo mismo otra vez.
+        if let Err(error @ DriverError::Connection { .. }) = &schemas {
+            return Err(Message::key("introspect.schema").with("error", error));
+        }
         let unreachable = schemas.is_err();
         // Como al conectar: sin permiso para listarlas, solo la actual.
         (

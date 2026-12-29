@@ -114,6 +114,46 @@ pub async fn probe_tcp(host: &str, port: u16, timeout: Duration) -> Result<(), D
     }
 }
 
+/// How long a wait goes on before asking whether the server is still there,
+/// and between the two answers it takes to give up.
+const REFUSED_AFTER: Duration = Duration::from_millis(300);
+
+/// Waits for `work` (a connection from the pool, a catalog read), but stops
+/// as soon as the server's port is closed: the pool would keep retrying for
+/// its whole timeout (see `probe_tcp`). Two refusals in a row, so a server
+/// that is restarting gets a second chance. Any other answer leaves `work`
+/// alone, however long it takes.
+///
+/// Never for a statement of the user: one already running may still finish.
+pub async fn unless_refused<T>(
+    host: &str,
+    port: u16,
+    work: impl Future<Output = T>,
+) -> Result<T, std::io::Error> {
+    let refused = async {
+        for last in [false, true] {
+            tokio::time::sleep(REFUSED_AFTER).await;
+            match TcpStream::connect((host, port)).await {
+                Err(error) if error.kind() == ErrorKind::ConnectionRefused => {
+                    if last {
+                        return error;
+                    }
+                }
+                _ => break,
+            }
+        }
+        std::future::pending().await
+    };
+    if host.starts_with('/') {
+        return Ok(work.await);
+    }
+    tokio::select! {
+        biased;
+        done = work => Ok(done),
+        error = refused => Err(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +225,34 @@ mod tests {
             probe_tcp("127.0.0.1", port, Duration::from_secs(5))
                 .await
                 .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_wait_ends_when_the_port_is_closed_and_not_before() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let slow = async {
+            tokio::time::sleep(REFUSED_AFTER * 4).await;
+            "done"
+        };
+        assert_eq!(
+            unless_refused("127.0.0.1", port, slow).await.unwrap(),
+            "done"
+        );
+        drop(listener);
+        let started = std::time::Instant::now();
+        let error = unless_refused("127.0.0.1", port, std::future::pending::<()>())
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::ConnectionRefused);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        // Lo que ya esta listo no espera a nadie.
+        assert_eq!(
+            unless_refused("127.0.0.1", port, async { 1 })
+                .await
+                .unwrap(),
+            1
         );
     }
 
