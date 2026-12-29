@@ -237,12 +237,7 @@
     gap: var(--space-3);
   }
 
-  .tiles .start-tile {
-    --logos-ring: color-mix(in srgb, var(--accent) 6%, var(--surface-content));
-  }
-
   .tiles .latest {
-    --logos-ring: var(--surface-elevated);
     background: var(--surface-elevated);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
   }

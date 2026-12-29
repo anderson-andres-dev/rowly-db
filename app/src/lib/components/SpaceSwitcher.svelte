@@ -120,7 +120,6 @@
 
 <style>
   .anchor {
-    --logos-ring: var(--frame);
     display: inline-flex;
     min-width: 0;
   }
@@ -168,7 +167,6 @@
   }
 
   .save {
-    --logos-ring: var(--surface-elevated);
     position: absolute;
     z-index: 900;
     top: calc(100% + var(--space-1));

@@ -21,7 +21,7 @@
   const definition = $derived(getDriver(driver));
   const tone = $derived(connectionTone(color ?? definition.tint, $effectiveScheme));
   const box = $derived(tile ? size + 5 : size);
-  const mark = $derived(tile ? box - 2 * definition.tileInset : size);
+  const mark = $derived(tile ? box - 2 * Math.round((box * (1 - definition.tileFill)) / 2) : size);
 </script>
 
 <span

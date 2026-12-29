@@ -16,19 +16,27 @@
     const other = profiles.find((profile) => profile.driver !== first?.driver) ?? profiles[1];
     return [first, other].filter((profile) => profile !== undefined);
   });
+
+  // Una al lado de la otra: montadas, la de atras quedaba cortada.
+  const large = $derived(size > 30);
+  const dots = $derived(large ? 18 : 12);
+  // La bolita se separa con un hueco, no con un borde del color de detras.
+  const cut = $derived.by(() => {
+    const radius = dots / 2 + (large ? 2 : 1);
+    return `radial-gradient(circle at ${size + 5 - dots / 2}px ${size + 4 - dots / 2}px, transparent ${radius - 0.5}px, #000 ${radius + 0.5}px)`;
+  });
 </script>
 
-<span class="logos" class:large={size > 30} aria-hidden="true">
-  {#each shown as profile (profile.id)}
-    <span class="logo"><DriverLogo driver={profile.driver} color={profile.color} size={size - 5} tile /></span>
+<span class="logos" style:gap={large ? "4px" : "2px"} style:--dots={`${dots}px`} aria-hidden="true">
+  {#each shown as profile, index (profile.id)}
+    <span class="logo" style:mask-image={index === 1 && profiles.length > 2 ? cut : undefined}><DriverLogo driver={profile.driver} color={profile.color} size={size - 5} tile /></span>
   {/each}
   {#if profiles.length > 2}
-    <span class="more"><Ellipsis size={size > 30 ? 12 : 9} /></span>
+    <span class="more"><Ellipsis size={large ? 12 : 9} /></span>
   {/if}
 </span>
 
 <style>
-  /* --logos-ring: el fondo sobre el que van, para separarlos. */
   .logos {
     position: relative;
     display: inline-flex;
@@ -38,17 +46,6 @@
 
   .logo {
     display: inline-flex;
-    border-radius: 20%;
-  }
-
-  .logo + .logo {
-    margin-left: -6px;
-    box-shadow: 0 0 0 2px var(--logos-ring, var(--surface-content));
-  }
-
-  .large .logo + .logo {
-    margin-left: -12px;
-    box-shadow: 0 0 0 3px var(--logos-ring, var(--surface-content));
   }
 
   .more {
@@ -56,17 +53,11 @@
     right: -5px;
     bottom: -4px;
     display: grid;
-    width: 12px;
-    height: 12px;
+    width: var(--dots);
+    height: var(--dots);
     place-items: center;
     border-radius: 50%;
     background: var(--text-secondary);
-    box-shadow: 0 0 0 2px var(--logos-ring, var(--surface-content));
     color: var(--surface-content);
-  }
-
-  .large .more {
-    width: 18px;
-    height: 18px;
   }
 </style>

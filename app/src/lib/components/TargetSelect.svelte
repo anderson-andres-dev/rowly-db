@@ -2,7 +2,6 @@
   import { ChevronDown, Plus } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
@@ -102,7 +101,7 @@
       {#if profile}
         <DriverLogo driver={profile.driver} color={profile.color} size={15} tile />
         <span class="target-name">{profile.name}</span>
-        {#if production}<EnvironmentBadge environment="production" />{/if}
+        {#if production}<span class="environment">{$t("connections.environment.production")}</span>{/if}
         {#if offline}<span class="offline">{$t("connections.target.offline")}</span>{/if}
       {:else}
         <span class="target-name">{$t("connections.target.none")}</span>
@@ -152,8 +151,12 @@
   }
 
   .target-select.production {
-    background: color-mix(in srgb, var(--danger) 16%, transparent);
-    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+  }
+
+  .environment {
+    color: var(--danger);
+    font-size: 0.6875rem;
   }
 
   .target-select:focus-visible {

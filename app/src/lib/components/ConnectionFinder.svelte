@@ -28,7 +28,9 @@
   let input = $state<HTMLInputElement>();
   let list = $state<HTMLElement>();
   let query = $state(untrack(() => initialQuery));
-  let marked = $state(0);
+  // Al abrir no hay ninguna; al buscar, la primera que coincide.
+  const first = () => (query.trim() ? 0 : -1);
+  let marked = $state(untrack(first));
   // Lo elegido corre cuando el dialogo termino de cerrarse: nunca hay dos.
   let chosen: (() => void) | null = null;
 
@@ -60,7 +62,7 @@
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) {
       event.preventDefault();
-      marked = Math.max(0, Math.min(rows.length - 1, at + step));
+      marked = Math.min(rows.length - 1, Math.max(0, at + step));
       await tick();
       list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter" && rows[at]) {
@@ -111,12 +113,12 @@
       role="combobox"
       aria-expanded="true"
       aria-controls="finder-list"
-      aria-activedescendant={rows.length > 0 ? `finder-${at}` : undefined}
+      aria-activedescendant={at >= 0 ? `finder-${at}` : undefined}
       aria-label={title}
       placeholder={title}
       autocomplete="off"
       spellcheck="false"
-      oninput={() => (marked = 0)}
+      oninput={() => (marked = first())}
       onkeydown={onKeydown}
     />
   </div>
@@ -181,7 +183,6 @@
   }
 
   .row {
-    --logos-ring: var(--surface-elevated);
     display: flex;
     align-items: center;
     border-radius: var(--radius-sm);

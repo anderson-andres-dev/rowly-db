@@ -2,7 +2,6 @@
   import { onMount, tick } from "svelte";
   import { Check, Search } from "@lucide/svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
 
@@ -161,7 +160,7 @@
     >
       {#if item.engine}<DriverLogo driver={item.engine.driver} color={item.engine.color} size={13} tile />{:else if Icon}<Icon size={14} aria-hidden="true" />{/if}
       <span class="ui-menu-label">{item.label}</span>
-      {#if item.environment}<EnvironmentBadge environment={item.environment} />{/if}
+      {#if item.environment}<span class="environment" class:production={item.environment === "production"}>{$t(`connections.environment.${item.environment}`)}</span>{/if}
       {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
       {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>
@@ -174,6 +173,16 @@
     position: fixed;
     z-index: 1000;
     min-width: 12rem;
+  }
+
+  .environment {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
+  }
+
+  .environment.production {
+    color: var(--danger);
   }
 
   .search {

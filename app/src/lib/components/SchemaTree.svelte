@@ -734,8 +734,8 @@
                 {#if explorer}<span class="connected" role="img" aria-label={$t("explorer.connected")}></span>{/if}
               </span>
               <span class="label strong">{root.profile.name}</span>
-              {#if root.profile.environment === "production"}
-                <EnvironmentBadge environment="production" />
+              {#if root.profile.environment}
+                <EnvironmentBadge environment={root.profile.environment} />
               {/if}
               {#if explorer?.tls.encrypted === false}
                 <span

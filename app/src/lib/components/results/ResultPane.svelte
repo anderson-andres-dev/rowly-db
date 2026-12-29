@@ -1349,7 +1349,7 @@
             <span class="from" use:tooltip={$t("connections.target.result", { name: from.name })}>
               <DriverLogo driver={from.driver} color={from.color} size={13} tile />
               <span class="from-name">{from.name}</span>
-              {#if from.environment === "production"}<EnvironmentBadge environment="production" />{/if}
+              {#if from.environment}<EnvironmentBadge environment={from.environment} />{/if}
             </span>
           {/if}
           {#if fileEncoding && !reviewing}
