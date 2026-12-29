@@ -5,7 +5,8 @@
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { browser } from "$app/environment";
   import { Database, FolderOpen, Layers, LayoutGrid, List, LoaderCircle, Pencil, Trash2 } from "@lucide/svelte";
-  import { spaceName, type Space } from "$lib/stores/spaces";
+  import type { Space } from "$lib/stores/spaces";
+  import SpaceBrowser from "$lib/components/SpaceBrowser.svelte";
   import Button from "$lib/components/Button.svelte";
   import { getDriver } from "$lib/connections";
   import ConnectionAvatar from "$lib/components/ConnectionAvatar.svelte";
@@ -50,8 +51,6 @@
   let chosenTab = $state<"spaces" | "connections" | null>(null);
   const tab = $derived(chosenTab ?? (spaces.length > 0 ? "spaces" : "connections"));
 
-  const byId = (id: string) => profiles.find((profile) => profile.id === id);
-  const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
 
   type View = "cards" | "list";
   const VIEW_KEY = "khipu:connections-view:v1";
@@ -100,10 +99,6 @@
 
   function focusIfLast(node: HTMLButtonElement, profileId: string) {
     if (profileId === lastProfileId) node.focus();
-  }
-
-  function focusFirst(node: HTMLButtonElement, index: number) {
-    if (index === 0) node.focus();
   }
 
   function identityStyle(profile: ConnectionProfile): string {
@@ -202,47 +197,7 @@
         {#if spaces.length === 0}
           <p>{$t("connections.spaces.empty")}</p>
         {:else}
-          <div class="list" role="list">
-            {#each spaces as space, index (space.id)}
-              {@const title = spaceName(space, profiles)}
-              {@const members = space.connections.map(byId).filter((profile) => profile !== undefined)}
-              <div class="row" role="listitem" style={members[0] ? identityStyle(members[0]) : ""}>
-                <button
-                  class="row-main space-main"
-                  type="button"
-                  aria-label={$t("connections.spaces.open", { name: title })}
-                  disabled={busy}
-                  use:focusFirst={index}
-                  onclick={() => onopenspace(space)}
-                >
-                  <ConnectionAvatar name={title} color={members[0]?.color} size={24} />
-                  <span class="row-name"><strong>{title}</strong></span>
-                  <span class="space-members">
-                    {#each members as member (member.id)}
-                      <span class="row-driver">
-                        <DriverLogo driver={member.driver} color={member.color} size={15} tile />
-                        {member.name === title ? getDriver(member.driver).name : member.name}
-                        {#if member.environment === "production"}<EnvironmentBadge environment="production" />{/if}
-                      </span>
-                    {/each}
-                  </span>
-                  <span class="row-database">{folders[space.id] ? baseName(folders[space.id]) : ""}</span>
-                </button>
-                {#if !byId(space.id)}
-                  <div class="row-corner">
-                    <button
-                      class="corner-button danger"
-                      type="button"
-                      aria-label={$t("connections.spaces.remove", { name: title })}
-                      onclick={() => onremovespace(space)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                {/if}
-              </div>
-            {/each}
-          </div>
+          <SpaceBrowser {spaces} {profiles} {folders} {busy} onopen={onopenspace} onremove={onremovespace} />
         {/if}
       {:else}
       {#each sections as section (section.title ?? "")}
@@ -428,17 +383,6 @@
 
   .tabs button {
     padding-inline: var(--space-3);
-  }
-
-  .row-main.space-main {
-    grid-template-columns: 1.5rem minmax(6rem, 1fr) minmax(0, 2fr) minmax(0, max-content);
-  }
-
-  .space-members {
-    display: flex;
-    min-width: 0;
-    gap: var(--space-3);
-    overflow: hidden;
   }
 
   .landing-header {
@@ -725,16 +669,11 @@
   .list {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    gap: 2px;
   }
 
   .row {
     position: relative;
-  }
-
-  .row + .row {
-    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   }
 
   .row-main {
@@ -746,8 +685,7 @@
     gap: var(--space-3);
     padding: 9px 4rem 9px var(--space-3);
     border: 0;
-    /* La de la lista menos su borde: el anillo de foco la sigue. */
-    border-radius: calc(var(--radius-md) - 1px);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-primary);
     font: inherit;
@@ -783,7 +721,7 @@
 
   .row-main:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: -1px;
+    outline-offset: -2px;
   }
 
   .row-main:disabled {

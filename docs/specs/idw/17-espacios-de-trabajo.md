@@ -158,6 +158,12 @@ El menú de la aplicación no depende de los espacios. Entre las fases 2 y 3, la
 - Dos pestañas de igual nombre y distinta conexión dicen el entorno o el nombre.
 - Antes de guardar un `.sql` que cambió en disco se pregunta.
 
+## Recientes
+
+- La lista muestra solo el nombre del espacio y cuántas conexiones tiene; a su lado, el elegido con su carpeta, sus conexiones en vertical y «Abrir».
+- Flechas recorren, Enter abre, Tab pasa al detalle. Con el ratón, un clic elige y dos abren.
+- El buscador filtra por nombre.
+
 ## Criterios de aceptación
 
 - Abrir una conexión guardada requiere los mismos pasos que hoy.

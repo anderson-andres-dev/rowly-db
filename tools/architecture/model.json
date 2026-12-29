@@ -563,6 +563,7 @@
         "entry": [
           "app/src/lib/components/ConnectionForm.svelte",
           "app/src/lib/components/ConnectionLanding.svelte",
+          "app/src/lib/components/SpaceBrowser.svelte",
           "app/src/lib/components/TargetSelect.svelte",
           "app/src/lib/workspace/consoleTarget.ts",
           "app/src/lib/components/ConnectionAvatar.svelte",
