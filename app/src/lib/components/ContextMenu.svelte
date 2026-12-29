@@ -77,11 +77,16 @@
 
   onMount(() => {
     const close = () => onclose();
+    // La rueda, y no cualquier desplazamiento: la salida de una terminal o una
+    // pestaña que se acomoda tambien lo son, y cerraban el menu recien abierto.
+    const wheel = (event: WheelEvent) => {
+      if (!menu.contains(event.target as Node)) onclose();
+    };
     document.addEventListener("pointerdown", close);
     document.addEventListener("contextmenu", close);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("wheel", wheel, { capture: true, passive: true });
     window.addEventListener("khipu:context-menu", close);
     void placeMenu().then(() => menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
 
@@ -90,7 +95,7 @@
       document.removeEventListener("contextmenu", close);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("wheel", wheel, true);
       window.removeEventListener("khipu:context-menu", close);
     };
   });
