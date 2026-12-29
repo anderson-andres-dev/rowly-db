@@ -32,8 +32,24 @@ const MAX_CELLS = 2000;
 
 const nameOf = (column: QueryColumn) => column.name.toLowerCase();
 
+// La ultima de cada pagina: despedir lo anterior, mostrar lo nuevo y elegir como
+// se mueve preguntan lo mismo, y con cientos de columnas son millones de celdas.
+// La anterior, sin retenerla: son sus filas enteras.
+const known = new WeakMap<readonly QueryRow[], { from: WeakRef<readonly QueryRow[]>; shape: string; change: Transition | null }>();
+
+const shapeOf = (...pages: Page[]) => JSON.stringify(pages.map(({ columns, truncated }) => [columns.map(nameOf), !!truncated]));
+
 // null: no tienen nada en comun, es otra cosa.
 export function transition(before: Page, after: Page): Transition | null {
+  const last = known.get(after.rows);
+  const shape = shapeOf(before, after);
+  if (last?.from.deref() === before.rows && last.shape === shape) return last.change;
+  const change = compare(before, after);
+  known.set(after.rows, { from: new WeakRef(before.rows), shape, change });
+  return change;
+}
+
+function compare(before: Page, after: Page): Transition | null {
   const old = new Map(before.columns.map((column, index) => [nameOf(column), index]));
   const kept: [number, number][] = [];
   const addedColumns: number[] = [];
@@ -64,10 +80,9 @@ export function transition(before: Page, after: Page): Transition | null {
     const was = previous.get(id);
     rowFrom.push(was ?? -1);
     if (was === undefined) addedRows.push(index);
-    else if (key) {
-      for (const [a, b] of kept) {
-        if (changedCells.length < MAX_CELLS && before.rows[was][a] !== row[b]) changedCells.push({ row: index, col: b });
-      }
+    else if (key && changedCells.length < MAX_CELLS) {
+      const old = before.rows[was];
+      for (const [a, b] of kept) if (old[a] !== row[b] && changedCells.length < MAX_CELLS) changedCells.push({ row: index, col: b });
     }
   });
   const removedRows = before.rows.flatMap((row, index) => (seen.has(keyOf(row, 0)) ? [] : [index]));
