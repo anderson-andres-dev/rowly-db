@@ -106,6 +106,11 @@ describe("fillCells: escribir con varias celdas seleccionadas", () => {
     expect([0, 1, 2].map((row) => edits.updates.get(row)?.get(1))).toEqual([value, value, value]);
   });
 
+  it("eliminar un rango no marca las filas ocultas por el filtro", () => {
+    const edits = deleteRows(EMPTY_EDITS, 4, { minRow: 0, maxRow: 2, minCol: 0, maxCol: 1 }, new Set([1]));
+    expect([...edits.deleted]).toEqual([0, 2]);
+  });
+
   it("salta las columnas de solo lectura o generadas y las filas a eliminar", () => {
     const deleted = deleteRows(EMPTY_EDITS, rows.length, { minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 });
     const edits = fillCells(deleted, info, rows, [{ minRow: 0, maxRow: 2, minCol: 0, maxCol: 2 }], value);

@@ -178,10 +178,11 @@ export interface RowRange {
 }
 
 // Marca como eliminadas las filas del rango. Las nuevas, directamente se
-// quitan (nunca existieron en la base).
-export function deleteRows(edits: PendingEdits, rowCount: number, range: RowRange): PendingEdits {
+// quitan (nunca existieron en la base). Las ocultas por "Filtrar filas" no se
+// tocan: quien elige el rango no las ve.
+export function deleteRows(edits: PendingEdits, rowCount: number, range: RowRange, hidden: ReadonlySet<number> | null = null): PendingEdits {
   const deleted = new Set(edits.deleted);
-  for (let row = range.minRow; row <= Math.min(range.maxRow, rowCount - 1); row++) deleted.add(row);
+  for (let row = range.minRow; row <= Math.min(range.maxRow, rowCount - 1); row++) if (!hidden?.has(row)) deleted.add(row);
   const inserted = edits.inserted.filter((_, index) => {
     const row = rowCount + index;
     return row < range.minRow || row > range.maxRow;

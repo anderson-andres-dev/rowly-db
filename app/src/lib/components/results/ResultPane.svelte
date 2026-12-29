@@ -395,7 +395,7 @@
       return;
     }
     // Todas ya marcadas: se les quita la marca, sin tocar sus otros cambios.
-    const chosen = ranges.flatMap(({ minRow, maxRow }) => Array.from({ length: maxRow - minRow + 1 }, (_, index) => minRow + index));
+    const chosen = ranges.flatMap(({ minRow, maxRow }) => Array.from({ length: maxRow - minRow + 1 }, (_, index) => minRow + index)).filter((row) => !hiddenRows?.has(row));
     if (chosen.every((row) => edits.deleted.has(row))) {
       const deleted = new Set([...edits.deleted].filter((row) => !chosen.includes(row)));
       onedits({ ...edits, deleted }, { minRow: Math.min(...chosen), maxRow: Math.max(...chosen), minCol: 0, maxCol: lastCol });
@@ -407,7 +407,7 @@
     // De abajo hacia arriba: quitar una fila nueva no corre los indices de
     // las que quedan por procesar.
     const ordered = [...fullRanges].sort((a, b) => b.minRow - a.minRow);
-    const next = ordered.reduce((current, range) => deleteRows(current, rows.length, range), edits);
+    const next = ordered.reduce((current, range) => deleteRows(current, rows.length, range, hiddenRows), edits);
     const at = {
       minRow: Math.min(...fullRanges.map((range) => range.minRow)),
       maxRow: Math.max(...fullRanges.map((range) => range.maxRow)),
