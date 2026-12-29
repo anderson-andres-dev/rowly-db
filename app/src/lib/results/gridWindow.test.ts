@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual } from "./gridWindow";
+import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual, shownRowAt } from "./gridWindow";
 
 function prefix(rowCount: number, hidden: Set<number>): Int32Array {
   const out = new Int32Array(rowCount + 1);
@@ -124,4 +124,11 @@ it("con un filtro disperso solo se montan los tramos con alguna fila", () => {
   const chunks = Array.from({ length: Math.ceil(rowCount / CHUNK_ROWS) }, (_, chunk) => chunk).filter((chunk) => chunkHasRows(chunk, rowCount, hiddenBefore));
   expect(chunks).toEqual([0, Math.floor((rowCount - 1) / CHUNK_ROWS)]);
   expect(chunkHasRows(3, rowCount, null)).toBe(true);
+});
+
+it("la fila de un lugar en pantalla nunca es una oculta", () => {
+  const hidden = prefix(20, new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+  expect([0, 1, 11, 12, -1].map((visual) => shownRowAt(visual, 20, hidden))).toEqual([8, 9, 19, null, null]);
+  expect(shownRowAt(0, 2, prefix(2, new Set([0, 1])))).toBeNull();
+  expect(shownRowAt(3, 20, null)).toBe(3);
 });

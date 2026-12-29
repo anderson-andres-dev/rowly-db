@@ -17,7 +17,7 @@
   import { numberFormat, t } from "$lib/i18n";
   import { detectJsonColumns, escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
   import type { FindMatch } from "$lib/results/gridFind";
-  import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, type ChunkWindow } from "$lib/results/gridWindow";
+  import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupWindow, initialColumnWidth, rowAtVisual, shownRowAt, type ChunkWindow } from "$lib/results/gridWindow";
   import { bodyWidths, widestTexts } from "$lib/results/widestTexts";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
@@ -1258,7 +1258,11 @@
     if (!NAVIGATION_KEYS.has(event.key) || event.altKey) return;
     event.preventDefault();
     const scrollTop = viewportEl?.scrollTop ?? 0;
-    const row = Math.min(rowAtVisual(Math.ceil(scrollTop / rowHeight), rows.length, hiddenBefore), totalRows - 1);
+    // Pasadas las que se ven, la primera nueva; sin ella, la ultima a la vista.
+    const shown = visualRow(rows.length);
+    const visual = Math.ceil(scrollTop / rowHeight);
+    const row = shownRowAt(visual, rows.length, hiddenBefore) ?? (totalRows > rows.length ? rows.length : shownRowAt(shown - 1, rows.length, hiddenBefore));
+    if (row === null) return;
     const scrollLeft = viewportEl?.scrollLeft ?? 0;
     const col = Math.max(0, columnLefts.findIndex((left) => left >= scrollLeft));
     void moveTo({ row, col }, false);
@@ -1355,6 +1359,8 @@
   }
 
   function requestEdit(row: number, col: number, typed?: string) {
+    // Un filtro oculto la fila elegida: el editor saldria sobre otra.
+    if (row < rows.length && hiddenRows?.has(row)) return;
     const blocked = editableColumn(row, col);
     if (blocked) {
       oneditblocked(blocked);
@@ -2257,14 +2263,14 @@
 
   function scheduleFill(range: ReturnType<typeof currentWindow>) {
     fillRange = range;
-    if (fillFrame !== null || !range || (nextMissing(range) === null && nextUndressed() === null)) return;
+    if (fillFrame !== null || ((!range || nextMissing(range) === null) && nextUndressed() === null)) return;
     fillFrame = requestAnimationFrame(() => {
       fillFrame = null;
+      // null: sin filas a la vista solo quedan encabezados.
       const current = fillRange;
-      if (!current) return;
       const until = performance.now() + FILL_BUDGET_MS;
-      const missing = nextMissing(current);
-      for (let tile = missing; tile; tile = nextMissing(current)) {
+      const missing = current && nextMissing(current);
+      for (let tile = missing; current && tile; tile = nextMissing(current)) {
         mountTile(tile.chunk, tile.group);
         if (performance.now() >= until) break;
       }

@@ -21,6 +21,14 @@ export function rowAtVisual(visual: number, rowCount: number, hiddenBefore: Int3
   return low;
 }
 
+// La fila que ocupa un lugar en pantalla, nunca una oculta: la anterior a la
+// primera del lugar siguiente. null si no hay ninguna ahi.
+export function shownRowAt(visual: number, rowCount: number, hiddenBefore: Int32Array | null): number | null {
+  const shown = hiddenBefore ? rowCount - hiddenBefore[rowCount] : rowCount;
+  if (visual < 0 || visual >= shown) return null;
+  return rowAtVisual(visual + 1, rowCount, hiddenBefore) - 1;
+}
+
 export interface ChunkWindow {
   // Tramos que tocan lo visible: se montan ya, antes de pintar.
   visible: { from: number; to: number };
@@ -51,10 +59,7 @@ export function chunkWindow(options: {
   const range = (fromPx: number, toPx: number) => {
     const firstVisual = Math.min(visibleCount - 1, Math.max(0, Math.floor(fromPx / rowHeight)));
     const lastVisual = Math.min(visibleCount - 1, Math.max(firstVisual, Math.ceil(toPx / rowHeight)));
-    // La fila (no oculta) que ocupa un lugar visual: la anterior a la
-    // primera del lugar siguiente.
-    const rowIn = (visual: number) =>
-      Math.min(rowCount - 1, Math.max(0, rowAtVisual(visual + 1, rowCount, hiddenBefore) - 1));
+    const rowIn = (visual: number) => shownRowAt(visual, rowCount, hiddenBefore) ?? 0;
     const firstRow = rowIn(firstVisual);
     const lastRow = Math.max(firstRow, rowIn(lastVisual));
     return {
