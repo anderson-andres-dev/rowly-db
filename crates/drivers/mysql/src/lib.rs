@@ -15,7 +15,7 @@ use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
 };
 use sqlx::pool::PoolConnection;
-use sqlx::{Column, Connection, Either, Executor, MySql, MySqlPool, Row, TypeInfo};
+use sqlx::{Column, ConnectOptions, Connection, Either, Executor, MySql, MySqlPool, Row, TypeInfo};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -435,11 +435,9 @@ impl DbConnector for MySqlConnector {
         statements: &'a [TransactionStatement],
     ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>> {
         Box::pin(async move {
-            let mut tx = answered(&self.pool, self.pool.begin())
-                .await
-                .map_err(|error| {
-                    TransactionError::from_result(None, mysql_error_to_result(error))
-                })?;
+            let failed = |error| TransactionError::from_result(None, mysql_error_to_result(error));
+            let mut conn = acquire(&self.pool).await.map_err(failed)?;
+            let mut tx = conn.begin().await.map_err(failed)?;
             let mut total = 0;
             for batch in transaction_batches(statements) {
                 let mut affected = Vec::with_capacity(batch.len);
@@ -691,24 +689,31 @@ impl MySqlConnector {
     }
 }
 
-/// `work` on the pool, or why not if the server is gone (`unless_refused`).
-async fn answered<T>(
-    pool: &MySqlPool,
-    work: impl Future<Output = Result<T, sqlx::Error>>,
-) -> Result<T, sqlx::Error> {
-    let options = pool.connect_options();
-    unless_refused(options.get_host(), options.get_port(), work)
+/// A connection from the pool, or why not if the server is gone
+/// (`unless_refused`).
+async fn acquire(pool: &MySqlPool) -> Result<PoolConnection<MySql>, sqlx::Error> {
+    let refusal = || {
+        let options = pool.connect_options();
+        async move {
+            let connection = match options.connect().await {
+                Ok(connection) => connection,
+                Err(sqlx::Error::Io(error))
+                    if error.kind() == std::io::ErrorKind::ConnectionRefused =>
+                {
+                    return Some(error);
+                }
+                Err(_) => return None,
+            };
+            let _ = connection.close().await;
+            None
+        }
+    };
+    unless_refused(refusal, pool.acquire())
         .await
         .unwrap_or_else(|error| Err(error.into()))
 }
 
-async fn acquire(pool: &MySqlPool) -> Result<PoolConnection<MySql>, sqlx::Error> {
-    answered(pool, pool.acquire()).await
-}
-
-/// The connection for a catalog read, or the cause the app can explain. Only
-/// the wait is watched, never the read: each check opens a bare TCP connection,
-/// and MySQL blocks a host that leaves too many of those.
+/// The connection for a catalog read, or the cause the app can explain.
 async fn acquire_for_catalog(pool: &MySqlPool) -> Result<PoolConnection<MySql>, DriverError> {
     acquire(pool).await.map_err(|error| match error {
         sqlx::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
