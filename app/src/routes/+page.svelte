@@ -38,7 +38,7 @@
   import { forgetProfileConsoles, queryConsoles, setSpaceHome, targetOf } from "$lib/stores/queryConsoles";
   import { editStateFor, forgetResultEdits, resultEdits } from "$lib/stores/resultEdits";
   import {
-    forgetConnection,
+    forgetConnection, homeOf,
     loadSpaces,
     removeSpace,
     requestedSpace,
@@ -152,18 +152,15 @@
   });
 
   // --- Abrir ------------------------------------------------------------------
-  // La conexion principal es la del propio perfil; en un espacio creado, la de
-  // su consola activa y, sin ella, la primera que exista. El de una carpeta
-  // puede no tener ninguna. Con trabajo dentro se abre sin esperar a nadie; uno
-  // de una sola conexion sin estrenar espera a que conecte, y si falla sale el
-  // formulario, que es donde se arregla.
+  // Con trabajo dentro se abre sin esperar a nadie, aunque no tenga ninguna
+  // conexion; uno de una sola sin estrenar espera a que conecte, y si falla sale
+  // el formulario, que es donde se arregla.
   function openSpace(space: Space) {
     const profiles = get(connectionProfiles);
-    const find = (id: string) => profiles.find((profile) => profile.id === id);
-    const members = space.connections.filter((id) => find(id));
+    const members = space.connections.filter((id) => profiles.some((profile) => profile.id === id));
     const { consoles, activeByProfile } = get(queryConsoles);
     const active = consoles.find((item) => item.id === activeByProfile[space.id]);
-    const home = find(space.id) ?? (active && find(targetOf(active))) ?? find(members[0] ?? "");
+    const home = homeOf(space, profiles, active && targetOf(active));
     const homeId = home?.id ?? space.id;
     requestedSpace.set(space.id === homeId ? null : space.id);
     // Antes de abrir: la primera consola ya nace con su destino.

@@ -125,6 +125,14 @@ export function spacesFromGroups(profiles: ConnectionProfile[], existing: Space[
     .filter((space) => !existing.some((item) => item.id === space.id));
 }
 
+// Con que conexion se abre un espacio: la de su propio perfil; en uno creado, la
+// de su consola activa si sigue en el, y si no la primera que exista.
+export function homeOf(space: Space, profiles: ConnectionProfile[], activeTarget?: string): ConnectionProfile | undefined {
+  const find = (id: string) => profiles.find((profile) => profile.id === id);
+  const members = space.connections.filter((id) => find(id));
+  return find(space.id) ?? find(activeTarget && members.includes(activeTarget) ? activeTarget : (members[0] ?? ""));
+}
+
 export async function saveSpace(space: Space): Promise<void> {
   await invoke<void>("save_space", { space });
   spaces.update((all) => [...all.filter((item) => item.id !== space.id), space]);
@@ -169,13 +177,18 @@ export async function saveWindowAsSpace(name: string): Promise<void> {
   const connections = get(spaceConnections).map((item) => item.profileId);
   const space: Space = { version: 1, id: crypto.randomUUID(), name, connections, lastOpenedAt: Date.now() };
   await saveSpace(space);
-  const own = get(spaces).find((item) => item.id === from);
-  if (own) await saveSpace({ ...own, connections: [from] });
+  // Mientras se guardaba se paso a otra cosa: lo de antes queda como estaba.
+  if (get(windowSpace) !== from || get(connection).profileId !== home) {
+    await removeSpace(space.id);
+    return;
+  }
   setSpaceHome(space.id, home);
   moveSpaceConsoles(from, space.id);
   moveEditorGroups(from, space.id);
   moveSqlFolder(from, space.id);
   requestedSpace.set(space.id);
+  const own = get(spaces).find((item) => item.id === from);
+  if (own) await saveSpace({ ...own, connections: [from] });
 }
 
 // Restaura las conexiones del espacio `id`, abierto con la conexion `home`, y

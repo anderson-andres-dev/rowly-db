@@ -4,8 +4,9 @@ import { get } from "svelte/store";
 const files: Record<string, unknown> = {};
 vi.mock("$lib/backend", () => ({
   backendText: String,
-  invoke: vi.fn(async (command: string, args: { space?: { id: string } }) => {
+  invoke: vi.fn(async (command: string, args: { id?: string; space?: { id: string } }) => {
     if (command === "save_space" && args.space) files[args.space.id] = args.space;
+    if (command === "remove_space" && args.id) delete files[args.id];
     return command === "list_spaces" ? Object.values(files) : undefined;
   }),
 }));
@@ -13,7 +14,7 @@ vi.mock("$lib/backend", () => ({
 const { addConnection, connection, enterSpace, spaceConnections } = await import("./connection");
 const { connectionProfiles } = await import("./connectionProfiles");
 const { createQueryConsole, queryConsoles, setQueryConsoleTarget, targetOf, updateQueryConsoleSql } = await import("./queryConsoles");
-const { requestedSpace, saveWindowAsSpace, spaces, windowSpace } = await import("./spaces");
+const { homeOf, requestedSpace, saveWindowAsSpace, spaces, windowSpace } = await import("./spaces");
 const { setSqlFolder, sqlFolders } = await import("./sqlFolders");
 
 // Con los stores de verdad: el texto escrito no puede perderse ni cambiar de base.
@@ -42,5 +43,30 @@ describe("guardar lo abierto como espacio", () => {
     // Lo abierto sigue: no se solto ninguna conexion.
     expect(get(connection).profileId).toBe("pg");
     expect(get(spaceConnections).map((item) => item.profileId)).toEqual(["pg", "maria"]);
+  });
+
+  it("si mientras tanto se abre otra conexion, no toca nada", async () => {
+    requestedSpace.set(null);
+    enterSpace("pg", ["pg", "maria"]);
+    const own = createQueryConsole("pg", "pg");
+    const before = Object.keys(files);
+    const saving = saveWindowAsSpace("Tarde");
+    enterSpace("maria", ["maria"]);
+    await saving;
+
+    expect(get(windowSpace)).toBe("maria");
+    expect(get(queryConsoles).consoles.find((item) => item.id === own)?.profileId).toBe("pg");
+    expect(Object.keys(files)).toEqual(before);
+  });
+});
+
+describe("homeOf", () => {
+  const profiles = [{ id: "dev" }, { id: "prod" }] as never;
+  const space = { version: 1, id: "team", name: "Equipo", connections: ["dev"], lastOpenedAt: 0 } as const;
+
+  it("no abre la conexion de la consola activa si ya no esta en el espacio", () => {
+    expect(homeOf({ ...space, connections: ["dev"] }, profiles, "prod")?.id).toBe("dev");
+    expect(homeOf({ ...space, connections: ["dev", "prod"] }, profiles, "prod")?.id).toBe("prod");
+    expect(homeOf({ ...space, connections: [] }, profiles, "prod")).toBeUndefined();
   });
 });
