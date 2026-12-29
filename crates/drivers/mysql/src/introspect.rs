@@ -307,7 +307,7 @@ fn trigger_row(row: &MySqlRow) -> Result<TriggerEventRow, DriverError> {
 async fn read_routines(pool: &MySqlPool, schema: &str) -> Result<Vec<RoutineInfo>, DriverError> {
     // MariaDB in Oracle mode also lists PACKAGE / PACKAGE BODY here; only
     // procedures and functions are routines in the explorer's sense.
-    let routine_rows = fetch(
+    let routines = fetch(
         pool,
         "SELECT specific_name AS id, routine_name AS name, routine_type AS kind, \
                 dtd_identifier AS returns \
@@ -315,11 +315,10 @@ async fn read_routines(pool: &MySqlPool, schema: &str) -> Result<Vec<RoutineInfo
          WHERE routine_schema = ? AND routine_type IN ('PROCEDURE', 'FUNCTION') \
          ORDER BY routine_name",
         schema,
-    )
-    .await?;
+    );
 
     // Ordinal 0 is a function's return value, not an argument.
-    let parameter_rows = fetch(
+    let parameters = fetch(
         pool,
         "SELECT specific_name AS id, parameter_mode AS mode, parameter_name AS name, \
                 dtd_identifier AS type \
@@ -327,8 +326,8 @@ async fn read_routines(pool: &MySqlPool, schema: &str) -> Result<Vec<RoutineInfo
          WHERE specific_schema = ? AND ordinal_position > 0 \
          ORDER BY specific_name, ordinal_position",
         schema,
-    )
-    .await?;
+    );
+    let (routine_rows, parameter_rows) = futures_util::try_join!(routines, parameters)?;
 
     let mut arguments: HashMap<String, Vec<String>> = HashMap::new();
     let mut parameters: HashMap<String, Vec<RoutineParameter>> = HashMap::new();

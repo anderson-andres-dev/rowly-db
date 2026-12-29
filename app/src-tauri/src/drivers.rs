@@ -1,3 +1,5 @@
+use crate::engine_context::SessionMode;
+use crate::state::read_session_mode;
 use khipu_driver_core::{
     ConnectionConfig, DbConnector, DriverError, QueryExecutionOptions, QueryExecutionResult,
     SchemaObjects, ServerIdentity, TlsStatus,
@@ -47,6 +49,8 @@ pub struct ConnectedDatabase {
     pub database: Option<String>,
     pub available_databases: Vec<String>,
     pub default_objects: SchemaObjects,
+    /// The pool's mode, which every console session starts with.
+    pub session_mode: SessionMode,
 }
 
 /// What "Probar conexión" shows (and copies to the clipboard).
@@ -100,28 +104,39 @@ pub async fn connect(
 ) -> Result<ConnectedDatabase, DriverError> {
     match kind {
         DatabaseKind::MySql | DatabaseKind::MariaDb => {
-            open(MySqlConnector::connect(config).await?).await
+            open(MySqlConnector::connect(config).await?, kind.dialect()).await
         }
-        DatabaseKind::Postgres => open(PostgresConnector::connect(config).await?).await,
+        DatabaseKind::Postgres => {
+            open(PostgresConnector::connect(config).await?, kind.dialect()).await
+        }
     }
 }
 
-async fn open<C: DbConnector + 'static>(connector: C) -> Result<ConnectedDatabase, DriverError> {
+async fn open<C: DbConnector + 'static>(
+    connector: C,
+    dialect: Dialect,
+) -> Result<ConnectedDatabase, DriverError> {
     let default_schema = connector.current_schema().await?;
-    let default_objects = connector.introspect_schema(&default_schema).await?;
+    // Lecturas independientes, a la vez: en serie, cada una sumaba sus viajes
+    // al servidor a la espera de quien se conecta.
+    let (default_objects, schemas, database, databases, session_mode) = tokio::join!(
+        connector.introspect_schema(&default_schema),
+        connector.list_schemas(),
+        connector.current_database(),
+        connector.list_databases(),
+        read_session_mode(&connector, dialect, None),
+    );
+    let default_objects = default_objects?;
     // Sin permiso para listar schemas, el selector ofrece solo el actual en
     // vez de impedir la conexion.
-    let mut available_schemas = connector
-        .list_schemas()
-        .await
-        .unwrap_or_else(|_| Vec::new());
+    let mut available_schemas = schemas.unwrap_or_default();
     if !available_schemas.contains(&default_schema) {
         available_schemas.push(default_schema.clone());
         available_schemas.sort();
     }
     // Igual que los schemas: sin permiso para listarlas, solo la actual.
-    let database = connector.current_database().await.unwrap_or(None);
-    let mut available_databases = connector.list_databases().await.unwrap_or_default();
+    let database = database.unwrap_or(None);
+    let mut available_databases = databases.unwrap_or_default();
     if let Some(current) = &database
         && !available_databases.contains(current)
     {
@@ -138,6 +153,7 @@ async fn open<C: DbConnector + 'static>(connector: C) -> Result<ConnectedDatabas
         database,
         available_databases,
         default_objects,
+        session_mode: session_mode.unwrap_or_default(),
     })
 }
 

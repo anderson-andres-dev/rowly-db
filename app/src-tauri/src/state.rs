@@ -7,8 +7,8 @@ use crate::engine_context::{ConnectionEngineContext, SessionMode};
 use crate::services::agent_privacy::Destination;
 use crate::services::catalog;
 use khipu_driver_core::{
-    DbConnector, IsolatedAccess, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult,
-    SchemaObjects, TlsStatus,
+    DbConnector, Message, QueryCancel, QueryExecutionOptions, QueryExecutionResult, SchemaObjects,
+    TlsStatus,
 };
 use khipu_engine::Dialect;
 use khipu_engine::catalog::SchemaCatalog;
@@ -68,33 +68,22 @@ pub(crate) async fn read_session_mode(
     let Some(query) = dialect.definition().sql_mode_query else {
         return Some(SessionMode::default());
     };
-    let options = QueryExecutionOptions::rows(1);
-    let result = match session {
-        Some(session) => {
-            connector
-                .execute_query(query, options.in_session(session))
-                .await
-        }
-        // Al conectar: en una conexion propia, sin abrir ninguna sesion.
-        None => {
-            connector
-                .execute_isolated(
-                    query,
-                    IsolatedAccess::ReadOnly,
-                    options,
-                    &QueryCancel::default(),
-                )
-                .await
-        }
+    let mode = |mode: Option<&str>| SessionMode {
+        no_backslash_escapes: mode
+            .is_some_and(|mode| mode.to_ascii_uppercase().contains("NO_BACKSLASH_ESCAPES")),
     };
-    match result {
-        QueryExecutionResult::ResultSet { rows, .. } => Some(SessionMode {
-            no_backslash_escapes: rows
-                .first()
+    // Al conectar: el de una sesion nueva, sin abrir ninguna.
+    let Some(session) = session else {
+        let value = connector.read_setting(query).await.ok()?;
+        return Some(mode(value.as_deref()));
+    };
+    let options = QueryExecutionOptions::rows(1).in_session(session);
+    match connector.execute_query(query, options).await {
+        QueryExecutionResult::ResultSet { rows, .. } => Some(mode(
+            rows.first()
                 .and_then(|row| row.first())
-                .and_then(|mode| mode.as_deref())
-                .is_some_and(|mode| mode.to_ascii_uppercase().contains("NO_BACKSLASH_ESCAPES")),
-        }),
+                .and_then(|mode| mode.as_deref()),
+        )),
         _ => None,
     }
 }

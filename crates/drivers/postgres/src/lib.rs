@@ -35,7 +35,14 @@ pub struct PostgresConnector {
     /// connection, never halfway through this one.
     capabilities: version::Capabilities,
     tls: TlsStatus,
+    /// `current_schema()` and `current_database()` of a new session.
+    schema: Option<String>,
+    database: String,
 }
+
+/// How long a pooled connection can sit idle and still be taken without
+/// checking it first.
+const PING_AFTER_IDLE: Duration = Duration::from_secs(5);
 
 /// How long the pool waits for a connection before giving up. sqlx's default
 /// (30 s) leaves the app hanging too long on a host that doesn't answer.
@@ -76,13 +83,22 @@ async fn open_pool(config: &ConnectionConfig, mode: TlsMode) -> Result<PgPool, s
         .database(database);
     PgPoolOptions::new()
         .acquire_timeout(CONNECT_TIMEOUT)
+        // Un ping antes de cada uso es un viaje mas al servidor en cada
+        // lectura: solo si llevaba un rato sin usarse (pudo cortarse).
+        .test_before_acquire(false)
+        .before_acquire(|conn, meta| {
+            Box::pin(async move {
+                if meta.idle_for > PING_AFTER_IDLE {
+                    conn.ping().await?;
+                }
+                Ok(true)
+            })
+        })
         .after_connect(|conn, _meta| {
             Box::pin(async move {
                 // A server without these catalogs (a Postgres-compatible
                 // one) keeps sqlx's UTC rather than refusing to connect.
-                let _ = sqlx::query(RESTORE_SERVER_TIME_ZONE)
-                    .execute(&mut *conn)
-                    .await;
+                let _ = Executor::execute(&mut *conn, RawStatement(RESTORE_SERVER_TIME_ZONE)).await;
                 Ok(())
             })
         })
@@ -170,12 +186,25 @@ impl DbConnector for PostgresConnector {
             }
             Err(error) => return Err(tls::connection_error(error, config.tls_mode)),
         };
-        let raw_version: String =
-            sqlx::query_scalar("SELECT current_setting('server_version_num')")
-                .fetch_one(&pool)
-                .await
-                .map_err(|e| DriverError::connection(ConnectionErrorKind::Other, e.to_string()))?;
-        let tls = tls::read_status(&pool, fell_back).await;
+        // Todo en la misma conexion, sin soltarla (volver al pool es un ping, y
+        // mientras tanto se abriria otra) y sin preparar, que es otro viaje.
+        let failed =
+            |e: sqlx::Error| DriverError::connection(ConnectionErrorKind::Other, e.to_string());
+        let mut conn = pool.acquire().await.map_err(failed)?;
+        let row = Executor::fetch_one(
+            &mut *conn,
+            RawStatement(
+                "SELECT current_setting('server_version_num'), current_schema()::text, \
+                 current_database()::text",
+            ),
+        )
+        .await
+        .map_err(failed)?;
+        let raw_version: String = row.try_get(0).map_err(failed)?;
+        let schema = row.try_get(1).map_err(failed)?;
+        let database = row.try_get(2).map_err(failed)?;
+        let tls = tls::read_status(&mut conn, fell_back).await;
+        drop(conn);
         let version = version::ServerVersion::parse(&raw_version);
         Ok(Self {
             pool,
@@ -183,6 +212,8 @@ impl DbConnector for PostgresConnector {
             capabilities: version.capabilities(),
             version,
             tls,
+            schema,
+            database,
         })
     }
 
@@ -224,21 +255,13 @@ impl DbConnector for PostgresConnector {
     }
 
     async fn current_database(&self) -> Result<Option<String>, DriverError> {
-        sqlx::query_scalar("SELECT current_database()::text")
-            .fetch_one(&self.pool)
-            .await
-            .map(Some)
-            .map_err(|e| DriverError::Query(e.to_string()))
+        Ok(Some(self.database.clone()))
     }
 
     // current_schema() es NULL si ningun schema del search_path existe; en
     // ese caso se cae a "public", el default de toda base nueva.
     async fn current_schema(&self) -> Result<String, DriverError> {
-        let schema: Option<String> = sqlx::query_scalar("SELECT current_schema()::text")
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|e| DriverError::Query(e.to_string()))?;
-        Ok(schema.unwrap_or_else(|| "public".to_string()))
+        Ok(self.schema.clone().unwrap_or_else(|| "public".to_string()))
     }
 
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError> {
@@ -601,9 +624,10 @@ impl PostgresConnector {
                 // Se pide una sola vez, al abrir: dentro de una transaccion
                 // abortada el servidor rechaza cualquier consulta, y sin el id
                 // no se podria ejecutar ni el ROLLBACK.
-                let backend_id = sqlx::query_scalar("SELECT pg_backend_pid()")
-                    .fetch_one(&mut connection)
-                    .await?;
+                let backend_id = connection
+                    .fetch_one(RawStatement("SELECT pg_backend_pid()"))
+                    .await?
+                    .try_get(0)?;
                 Ok(Console {
                     backend_id,
                     connection,

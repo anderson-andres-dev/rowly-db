@@ -561,6 +561,31 @@ pub trait DbConnector: Send + Sync {
         cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>>;
 
+    /// First cell of a read of the server's own state (a variable) as a new
+    /// session sees it. A driver with a pool answers from it in a single
+    /// trip; the default opens a connection of its own.
+    async fn read_setting(&self, sql: &str) -> Result<Option<String>, DriverError> {
+        let result = self
+            .execute_isolated(
+                sql,
+                IsolatedAccess::ReadOnly,
+                QueryExecutionOptions::rows(1),
+                &QueryCancel::default(),
+            )
+            .await;
+        match result {
+            QueryExecutionResult::ResultSet { rows, .. } => Ok(rows
+                .into_iter()
+                .next()
+                .and_then(|row| row.into_iter().next())
+                .flatten()),
+            QueryExecutionResult::Error { message, .. } => {
+                Err(DriverError::Query(message.to_string()))
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// Rises each time the connection of console session `session`
     /// (`ConsoleSessions`) opens or closes: `execute_query`, `stream_query` and
     /// what they leave in the session run on it. A driver without one stays

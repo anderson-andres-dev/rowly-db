@@ -2,7 +2,7 @@
 
 use crate::engine_context::ConnectionEngineContext;
 use crate::services::agent_privacy::Destination;
-use crate::state::{ActiveConnection, AppState, build_catalog, read_session_mode};
+use crate::state::{ActiveConnection, AppState, build_catalog};
 use crate::{credentials, drivers};
 use khipu_driver_core::{ConnectionConfig, ConnectionErrorKind, DriverError, Message};
 use serde::Serialize;
@@ -56,10 +56,7 @@ pub async fn connect(
     let mut schemas = BTreeMap::new();
     schemas.insert(connected.default_schema.clone(), connected.default_objects);
     let catalog = build_catalog(&schemas);
-    // El modo del pool, con el que empieza cada sesion de consola.
-    let session_mode = read_session_mode(&*connected.connector, kind.dialect(), None)
-        .await
-        .unwrap_or_default();
+    let session_mode = connected.session_mode;
     let profile = profile_id.clone();
     let destination = Destination::new(
         profile_id,

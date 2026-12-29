@@ -35,7 +35,13 @@ pub struct MySqlConnector {
     /// connection, never halfway through this one.
     capabilities: version::Capabilities,
     tls: TlsStatus,
+    /// The profile's database, as the server names it; `None` without one.
+    selected: Option<String>,
 }
+
+/// How long a pooled connection can sit idle and still be taken without
+/// checking it first.
+const PING_AFTER_IDLE: Duration = Duration::from_secs(5);
 
 /// How long the pool waits for a connection before giving up. sqlx's default
 /// (30 s) leaves the app hanging too long on a host that doesn't answer.
@@ -80,6 +86,17 @@ async fn open_pool(config: &ConnectionConfig, mode: TlsMode) -> Result<MySqlPool
     let options = session_options(options);
     MySqlPoolOptions::new()
         .acquire_timeout(CONNECT_TIMEOUT)
+        // Un ping antes de cada uso es un viaje mas al servidor en cada
+        // lectura: solo si llevaba un rato sin usarse (pudo cortarse).
+        .test_before_acquire(false)
+        .before_acquire(|conn, meta| {
+            Box::pin(async move {
+                if meta.idle_for > PING_AFTER_IDLE {
+                    conn.ping().await?;
+                }
+                Ok(true)
+            })
+        })
         .after_connect(|conn, _meta| {
             Box::pin(async move {
                 Executor::execute(&mut *conn, SESSION_DEFAULTS).await?;
@@ -229,12 +246,21 @@ impl DbConnector for MySqlConnector {
             }
             Err(error) => return Err(tls::connection_error(error, config.tls_mode)),
         };
-        let raw_version = sqlx::query("SELECT VERSION()")
-            .fetch_one(&pool)
+        // Todo en la misma conexion, sin soltarla (volver al pool es un ping, y
+        // mientras tanto se abriria otra) y sin preparar, que es otro viaje.
+        let failed =
+            |e: sqlx::Error| DriverError::connection(ConnectionErrorKind::Other, e.to_string());
+        let mut conn = pool.acquire().await.map_err(failed)?;
+        let row = Executor::fetch_one(&mut *conn, RawStatement("SELECT VERSION(), DATABASE()"))
             .await
-            .map_err(|e| DriverError::connection(ConnectionErrorKind::Other, e.to_string()))
-            .and_then(|row| text_column(&row, 0))?;
-        let tls = tls::read_status(&pool, fell_back).await;
+            .map_err(failed)?;
+        let raw_version = text_column(&row, 0)?;
+        let selected = row
+            .try_get_unchecked::<Option<Vec<u8>>, _>(1)
+            .map_err(failed)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let tls = tls::read_status(&mut conn, fell_back).await;
+        drop(conn);
         let version = version::ServerVersion::parse(&raw_version);
         Ok(Self {
             pool,
@@ -242,6 +268,7 @@ impl DbConnector for MySqlConnector {
             capabilities: version.capabilities(),
             version,
             tls,
+            selected,
         })
     }
 
@@ -254,8 +281,10 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
-        sqlx::query("SELECT schema_name FROM information_schema.schemata ORDER BY schema_name")
-            .fetch_all(&self.pool)
+        self.pool
+            .fetch_all(RawStatement(
+                "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name",
+            ))
             .await
             .map_err(|e| DriverError::Query(e.to_string()))?
             .into_iter()
@@ -264,15 +293,8 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn current_schema(&self) -> Result<String, DriverError> {
-        let row = sqlx::query("SELECT DATABASE()")
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|e| DriverError::Query(e.to_string()))?;
-        let selected: Option<Vec<u8>> = row
-            .try_get_unchecked(0)
-            .map_err(|e| DriverError::Query(e.to_string()))?;
-        if let Some(bytes) = selected {
-            return Ok(String::from_utf8_lossy(&bytes).into_owned());
+        if let Some(selected) = &self.selected {
+            return Ok(selected.clone());
         }
 
         // Perfil sin base: se toma el primer schema de usuario, igual que
@@ -284,6 +306,17 @@ impl DbConnector for MySqlConnector {
             .or_else(|| schemas.first())
             .cloned()
             .unwrap_or_else(|| "information_schema".to_string()))
+    }
+
+    async fn read_setting(&self, sql: &str) -> Result<Option<String>, DriverError> {
+        let failed = |e: sqlx::Error| DriverError::Query(e.to_string());
+        let row = self
+            .pool
+            .fetch_one(RawStatement(sql))
+            .await
+            .map_err(failed)?;
+        let value: Option<Vec<u8>> = row.try_get_unchecked(0).map_err(failed)?;
+        Ok(value.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError> {
@@ -561,9 +594,10 @@ impl MySqlConnector {
             .lock(async || {
                 let mut connection = self.pool.acquire().await?.detach();
                 // Una sola vez, al abrir: no cambia mientras viva la conexion.
-                let server_id = sqlx::query_scalar("SELECT CONNECTION_ID()")
-                    .fetch_one(&mut connection)
-                    .await?;
+                let server_id = connection
+                    .fetch_one(RawStatement("SELECT CONNECTION_ID()"))
+                    .await?
+                    .try_get_unchecked(0)?;
                 Ok(Console {
                     server_id,
                     connection,
