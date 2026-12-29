@@ -2588,6 +2588,7 @@ dependencies = [
  "khipu-driver-mysql",
  "khipu-driver-postgres",
  "khipu-engine",
+ "libc",
  "minisign-verify",
  "portable-pty",
  "rand 0.10.5",
