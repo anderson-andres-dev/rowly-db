@@ -304,10 +304,17 @@ export function createExecutionFlow(
     return false;
   }
 
-  async function refreshAfterDdl(sql: string, result: QueryExecutionResult, cancelled: boolean, connection: number | null, key: string) {
-    if (cancelled || result.type === "error") return;
+  function changesCatalog(sql: string, result: QueryExecutionResult, cancelled: boolean, key: string): boolean {
+    if (cancelled || result.type === "error") return false;
     const first = sqlTokens(sql, view.lexical(key)).find((token) => token.kind === "word");
-    if (!first || !CATALOG_DDL.has(first.text)) return;
+    return !!first && CATALOG_DDL.has(first.text);
+  }
+
+  async function refreshAfterDdl(sql: string, result: QueryExecutionResult, cancelled: boolean, connection: number | null, key: string) {
+    if (changesCatalog(sql, result, cancelled, key)) await refreshCatalog(connection);
+  }
+
+  async function refreshCatalog(connection: number | null) {
     try {
       await view.refreshCatalog(connection);
     } catch (error) {
@@ -479,6 +486,9 @@ export function createExecutionFlow(
     let outcome: HistoryOutcome = "ok";
     let lastResultTab: string | null = null;
     let resultTabs = 0;
+    // El catalogo se vuelve a leer una vez, al terminar: leerlo tras cada
+    // CREATE hacia esperar a la sentencia siguiente.
+    let catalogChanged = false;
 
     for (let index = 0; index < statements.length; index += 1) {
       const statement = statements[index].trim();
@@ -500,7 +510,7 @@ export function createExecutionFlow(
           ? view.text("workspace.output.cancelled")
           : outcomeText(result, page?.offset ?? 0, performance.now() - statementStarted),
       });
-      await refreshAfterDdl(statement, result, cancelled, connection, consoleId);
+      catalogChanged ||= changesCatalog(statement, result, cancelled, consoleId);
 
       const stopped = result.type === "error" || cancelled;
       if (stopped || index === statements.length - 1) {
@@ -530,6 +540,7 @@ export function createExecutionFlow(
 
     recordQuery(view.profileId(connection), { sql, at: startedAt, durationMs: performance.now() - started, outcome });
     view.showTab(consoleId, outcome === "error" || !lastResultTab ? OUTPUT_TAB : lastResultTab);
+    if (catalogChanged) await refreshCatalog(connection);
   }
 
   return {

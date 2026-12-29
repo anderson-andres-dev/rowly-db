@@ -349,6 +349,22 @@ describe("createExecutionFlow", () => {
     expect(fixture.shown).toEqual([OUTPUT_TAB]);
   });
 
+  it("a script reads the catalog once, after its last statement, even if it stops halfway", async () => {
+    const done = flowFixture({});
+    await done.flow.request(done.consoleId, "CREATE TABLE a (id INT); CREATE TABLE b (id INT); SELECT 1");
+    expect(done.executed).toHaveLength(3);
+    expect(done.refreshed).toEqual(["catalog"]);
+
+    const stopped = flowFixture({ "SELECT bad;": failure("no") });
+    await stopped.flow.request(stopped.consoleId, "CREATE TABLE a (id INT); SELECT bad; CREATE TABLE b (id INT)");
+    expect(stopped.executed).toHaveLength(2);
+    expect(stopped.refreshed).toEqual(["catalog"]);
+
+    const plain = flowFixture({});
+    await plain.flow.request(plain.consoleId, "SELECT 1; SELECT 2");
+    expect(plain.refreshed).toEqual([]);
+  });
+
   it("a script with a statement the guard cannot read runs nothing", async () => {
     const fixture = flowFixture({}, { classify: [{}, { error: "parse error" }] });
     await fixture.flow.request(fixture.consoleId, "SELECT 1; SELEC 2");
