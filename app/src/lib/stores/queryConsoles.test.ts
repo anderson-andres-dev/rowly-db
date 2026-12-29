@@ -464,6 +464,11 @@ describe("queryConsoles: textos grandes fuera de localStorage", () => {
     mod.renameQueryConsole("c1", "grande");
     mod.flushConsolePersistence();
     expect(stored("p1").consoles[0].sqlOnDisk).toBe(true);
+    expect(stored("p1").consoles[0].title).toBe("grande");
+    // Y si pasa a otro espacio antes de leerse, se guarda como suya.
+    mod.moveSpaceConsoles("p1", "cierre");
+    mod.flushConsolePersistence();
+    expect(stored("cierre").consoles[0]).toMatchObject({ id: "c1", profileId: "cierre", target: "p1", sqlOnDisk: true, savedSame: true });
 
     release(big);
     await vi.waitFor(() => expect(get(mod.queryConsoles).consoles[0].textPending).toBeUndefined());
@@ -767,6 +772,24 @@ describe("destinos dentro de un espacio", () => {
   });
 
   const targets = (mod: typeof import("./queryConsoles")) => get(mod.queryConsoles).consoles.map((item) => mod.targetOf(item));
+
+  it("al pasar a otro espacio, un archivo cerrado conserva su conexion", async () => {
+    vi.unstubAllGlobals();
+    const mod = await freshQueryConsoles();
+    mod.setSpaceHome("prod", "prod");
+    mod.setSpaceMembers("prod", ["prod", "dev"]);
+    const file = mod.openSqlFileConsole("prod", "/a.sql", "SELECT 1");
+    mod.setQueryConsoleTarget(file, "dev");
+    mod.closeQueryConsole("prod", file);
+    mod.createQueryConsole("prod", "prod");
+
+    mod.moveSpaceConsoles("prod", "cierre");
+    mod.setSpaceHome("cierre", "prod");
+    mod.setSpaceMembers("cierre", ["prod", "dev"]);
+
+    const again = mod.openSqlFileConsole("cierre", "/a.sql", "SELECT 1");
+    expect(mod.targetOf(get(mod.queryConsoles).consoles.find((item) => item.id === again)!)).toBe("dev");
+  });
 
   it("el destino de un archivo se recuerda por espacio, no pasa a otro", async () => {
     const mod = await import("./queryConsoles");
