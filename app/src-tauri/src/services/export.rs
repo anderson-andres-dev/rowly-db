@@ -9,7 +9,7 @@
 use khipu_driver_core::{Message, QueryColumn, QueryValue, RowSink};
 use khipu_engine::Dialect;
 use serde::Deserialize;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
@@ -86,8 +86,12 @@ fn csv_field(value: &str) -> String {
     }
 }
 
+/// Escribe al lado y lo pone en su sitio al terminar: si la consulta falla o
+/// se corta, lo que ya habia en `path` queda como estaba.
 pub struct FileSink {
     out: BufWriter<File>,
+    path: PathBuf,
+    temporary: PathBuf,
     format: ExportFormat,
     headers: bool,
     table_name: String,
@@ -105,13 +109,31 @@ impl FileSink {
         table_name: String,
         dialect: Dialect,
     ) -> Result<Self, Message> {
-        let file = File::create(path).map_err(|error| {
+        // Un enlace se sigue: se reemplaza el archivo, no el enlace.
+        let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{}.tmp", std::process::id()));
+        let temporary = path.with_file_name(name);
+        let create = || -> std::io::Result<File> {
+            let file = File::create(&temporary)?;
+            if let Ok(existing) = fs::metadata(&path) {
+                if existing.permissions().readonly() {
+                    let _ = fs::remove_file(&temporary);
+                    return Err(std::io::ErrorKind::PermissionDenied.into());
+                }
+                file.set_permissions(existing.permissions())?;
+            }
+            Ok(file)
+        };
+        let file = create().map_err(|error| {
             Message::key("files.createFailed")
                 .with("path", path.display())
                 .with("error", error)
         })?;
         Ok(Self {
             out: BufWriter::with_capacity(256 * 1024, file),
+            path,
+            temporary,
             format,
             headers,
             table_name,
@@ -250,7 +272,15 @@ impl RowSink for FileSink {
         }
         self.out
             .flush()
+            .and_then(|()| fs::rename(&self.temporary, &self.path))
             .map_err(|error| Message::key("export.finishFailed").with("error", error))
+    }
+}
+
+impl Drop for FileSink {
+    /// Sin terminar (tras `finish` ya no esta).
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
     }
 }
 
@@ -276,6 +306,34 @@ mod tests {
                 nullable: Some(true),
             },
         ]
+    }
+
+    #[test]
+    fn an_export_that_fails_leaves_the_previous_file_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("khipu-export-fail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("report.csv");
+        std::fs::write(&path, "before").unwrap();
+        let open = || {
+            let name = "core.t".to_string();
+            FileSink::create(&path, ExportFormat::Csv, false, name, Dialect::Postgres).unwrap()
+        };
+        let row = [Some("1".into()), None, None];
+        let mut cut = open();
+        cut.begin(&columns()).unwrap();
+        cut.row(&row).unwrap();
+        drop(cut);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "before");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+
+        let mut whole = open();
+        whole.begin(&columns()).unwrap();
+        whole.row(&row).unwrap();
+        whole.finish().unwrap();
+        drop(whole);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "1,,\n");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     fn export(format: ExportFormat, headers: bool) -> String {
