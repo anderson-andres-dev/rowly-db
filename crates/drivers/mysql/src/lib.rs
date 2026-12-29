@@ -43,7 +43,11 @@ pub struct MySqlConnector {
 
 /// How long a pooled connection can sit idle and still be taken without
 /// checking it first.
-const PING_AFTER_IDLE: Duration = Duration::from_secs(5);
+const PING_AFTER_IDLE: Duration = Duration::from_secs(1);
+
+/// How long the spare session gets to deliver a cancel before another one is
+/// opened for it.
+const CANCEL_WITH_SPARE: Duration = Duration::from_secs(2);
 
 /// How long the pool waits for a connection before giving up. sqlx's default
 /// (30 s) leaves the app hanging too long on a host that doesn't answer.
@@ -481,7 +485,23 @@ impl DbConnector for MySqlConnector {
         let Some(id) = cancel.request() else {
             return Ok(());
         };
-        Executor::execute(&self.pool, RawStatement(&format!("KILL QUERY {id}")))
+        let kill = format!("KILL QUERY {id}");
+        // Con el servidor lleno no habria con que cancelar: la sesion de
+        // repuesto ya esta abierta. Si no sirve, se pide otra.
+        if self.pool.num_idle() == 0 {
+            let sent = self
+                .spare
+                .spend(CANCEL_WITH_SPARE, async |console| {
+                    console.connection.execute(RawStatement(&kill)).await
+                })
+                .await;
+            self.spare
+                .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
+            if sent {
+                return Ok(());
+            }
+        }
+        Executor::execute(&self.pool, RawStatement(&kill))
             .await
             .map(|_| ())
             .map_err(|error| DriverError::Query(error.to_string()))
@@ -537,7 +557,8 @@ impl DbConnector for MySqlConnector {
     }
 
     fn warm_session(&self) {
-        self.spare.refill(new_console(self.pool.clone()));
+        self.spare
+            .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
     }
 
     fn close_console(&self, session: u64) {
@@ -609,7 +630,8 @@ impl MySqlConnector {
                     Some(console) => console,
                     None => new_console(self.pool.clone()).await?,
                 };
-                self.spare.refill(new_console(self.pool.clone()));
+                self.spare
+                    .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
                 Ok(console)
             })
             .await

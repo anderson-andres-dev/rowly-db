@@ -53,6 +53,10 @@ pub fn statement_shape(sql: &str) -> StatementShape {
     let mut words = sql.split_ascii_whitespace();
     let first = words.next().unwrap_or_default();
     let second = words.next().unwrap_or_default();
+    // Un comentario en medio puede tapar la palabra que decide.
+    if second.starts_with(['/', '-', '#']) {
+        return StatementShape::Unknown;
+    }
     let is = |list: &[&str]| list.iter().any(|word| first.eq_ignore_ascii_case(word));
     if is(&COMMANDS) {
         // MariaDB: `SET STATEMENT variable = valor FOR SELECT ...`.
@@ -113,7 +117,11 @@ mod tests {
             "DELETE FROM t RETURNING id",
             "DELETE FROM t returning(id)",
             "SET STATEMENT max_statement_time = 1 FOR SELECT 1",
+            "SET /*nota*/ STATEMENT max_statement_time=1 FOR SELECT 1 AS n WHERE 0",
+            "SET/*nota*/ STATEMENT max_statement_time=1 FOR SELECT 1",
+            "SET -- nota\nSTATEMENT max_statement_time=1 FOR SELECT 1",
             "SHOW BINLOG EVENTS",
+            "SHOW /*nota*/ BINLOG EVENTS",
         ] {
             assert_eq!(statement_shape(sql), Unknown, "{sql}");
         }

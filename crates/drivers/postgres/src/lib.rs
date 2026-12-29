@@ -44,7 +44,11 @@ pub struct PostgresConnector {
 
 /// How long a pooled connection can sit idle and still be taken without
 /// checking it first.
-const PING_AFTER_IDLE: Duration = Duration::from_secs(5);
+const PING_AFTER_IDLE: Duration = Duration::from_secs(1);
+
+/// How long the spare session gets to deliver a cancel before another one is
+/// opened for it.
+const CANCEL_WITH_SPARE: Duration = Duration::from_secs(2);
 
 /// How long the pool waits for a connection before giving up. sqlx's default
 /// (30 s) leaves the app hanging too long on a host that doesn't answer.
@@ -486,9 +490,23 @@ impl DbConnector for PostgresConnector {
         let Some(id) = cancel.request() else {
             return Ok(());
         };
-        sqlx::query("SELECT pg_cancel_backend($1)")
-            .bind(id as i32)
-            .execute(&self.pool)
+        let stop = format!("SELECT pg_cancel_backend({})", id as i32);
+        // Con el servidor lleno no habria con que cancelar: la sesion de
+        // repuesto ya esta abierta. Si no sirve, se pide otra.
+        if self.pool.num_idle() == 0 {
+            let sent = self
+                .spare
+                .spend(CANCEL_WITH_SPARE, async |console| {
+                    console.connection.execute(RawStatement(&stop)).await
+                })
+                .await;
+            self.spare
+                .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
+            if sent {
+                return Ok(());
+            }
+        }
+        Executor::execute(&self.pool, RawStatement(&stop))
             .await
             .map(|_| ())
             .map_err(|error| DriverError::Query(error.to_string()))
@@ -544,7 +562,8 @@ impl DbConnector for PostgresConnector {
     }
 
     fn warm_session(&self) {
-        self.spare.refill(new_console(self.pool.clone()));
+        self.spare
+            .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
     }
 
     fn close_console(&self, session: u64) {
@@ -639,7 +658,8 @@ impl PostgresConnector {
                     Some(console) => console,
                     None => new_console(self.pool.clone()).await?,
                 };
-                self.spare.refill(new_console(self.pool.clone()));
+                self.spare
+                    .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
                 Ok(console)
             })
             .await
@@ -735,6 +755,12 @@ async fn columns_afresh(
 
 const MAX_PREPARED: usize = 50;
 
+fn changes_settings(sql: &str) -> bool {
+    sql.as_bytes()
+        .windows(b"set_config".len())
+        .any(|part| part.eq_ignore_ascii_case(b"set_config"))
+}
+
 struct PrepareError {
     error: sqlx::Error,
     /// Lo que se puso delante de la sentencia.
@@ -788,7 +814,9 @@ async fn execute_on_connection(
     // que devuelve, y sus columnas llegan con la primera fila.
     // Igual lo que por su texto se sabe que es una orden o un listado.
     let mut columns = match statement_shape(sql) {
-        _ if options.limited_read => None,
+        // Salvo la que cambia la configuracion al leer (search_path): si no trae
+        // filas habria que preguntar despues, y ya significaria otra cosa.
+        _ if options.limited_read && !changes_settings(sql) => None,
         StatementShape::Listing => None,
         StatementShape::Command => Some(Vec::new()),
         StatementShape::Unknown => match columns_afresh(conn, sql).await {

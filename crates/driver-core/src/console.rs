@@ -140,9 +140,31 @@ impl<C: Send + 'static> SpareSession<C> {
         Some(session)
     }
 
-    /// Abre una en segundo plano si no hay. Si falla se queda sin ella: la
-    /// consola abrira la suya y dira el error.
-    pub fn refill<E>(&self, open: impl Future<Output = Result<C, E>> + Send + 'static) {
+    /// Gasta la que hay lista en un encargo, sin esperar a la que se este
+    /// abriendo: para cancelar cuando el servidor no admite otra conexion.
+    /// `false` si no habia, fallo o no contesto en `limit`.
+    pub async fn spend<T, E>(
+        &self,
+        limit: Duration,
+        send: impl AsyncFnOnce(&mut C) -> Result<T, E>,
+    ) -> bool {
+        let ready = self.slot.try_lock().ok().and_then(|mut slot| slot.take());
+        let Some((mut session, _)) = ready else {
+            return false;
+        };
+        matches!(
+            tokio::time::timeout(limit, send(&mut session)).await,
+            Ok(Ok(_))
+        )
+    }
+
+    /// Abre una en segundo plano si no hay, con `limit` para lograrlo. Si falla
+    /// se queda sin ella: la consola abrira la suya y dira el error.
+    pub fn refill<E>(
+        &self,
+        limit: Duration,
+        open: impl Future<Output = Result<C, E>> + Send + 'static,
+    ) {
         // Tomado: ya se esta abriendo.
         let Ok(mut slot) = Arc::clone(&self.slot).try_lock_owned() else {
             return;
@@ -151,7 +173,11 @@ impl<C: Send + 'static> SpareSession<C> {
             return;
         }
         tokio::spawn(async move {
-            *slot = open.await.ok().map(|session| (session, Instant::now()));
+            let opened = tokio::time::timeout(limit, open).await;
+            *slot = opened
+                .ok()
+                .and_then(Result::ok)
+                .map(|session| (session, Instant::now()));
         });
     }
 }
@@ -191,23 +217,32 @@ mod tests {
                 .await
         };
         assert_eq!(take().await, None);
-        spare.refill(async {
+        spare.refill(hour, async {
             tokio::time::sleep(Duration::from_millis(5)).await;
             Ok::<_, ()>(1)
         });
-        spare.refill(async { Ok::<_, ()>(2) });
+        spare.refill(hour, async { Ok::<_, ()>(2) });
         // Aun se abre: se espera a esa.
         assert_eq!(take().await, Some(1));
         assert_eq!(take().await, None);
         // Un fallo no la deja a medias: se puede volver a intentar.
-        spare.refill(async { Err::<u8, _>(()) });
+        spare.refill(hour, async { Err::<u8, _>(()) });
         assert_eq!(take().await, None);
-        spare.refill(async { Ok::<_, ()>(3) });
+        spare.refill(hour, async { Ok::<_, ()>(3) });
         assert_eq!(take().await, Some(3));
         // Y la que ya no contesta no se entrega.
-        spare.refill(async { Ok::<_, ()>(4) });
+        spare.refill(hour, async { Ok::<_, ()>(4) });
         let dead = spare.take_alive(Duration::ZERO, hour, async |_| Err(()));
         assert_eq!(dead.await, None);
+        // Una apertura que no contesta no deja el hueco tomado para siempre.
+        let soon = Duration::from_millis(5);
+        spare.refill(soon, std::future::pending::<Result<u8, ()>>());
+        assert!(!spare.spend(hour, async |_| Ok::<_, ()>(())).await);
+        assert_eq!(take().await, None);
+        spare.refill(hour, async { Ok::<_, ()>(5) });
+        tokio::task::yield_now().await;
+        assert!(spare.spend(hour, async |_| Ok::<_, ()>(())).await);
+        assert_eq!(take().await, None);
     }
 
     #[tokio::test]
