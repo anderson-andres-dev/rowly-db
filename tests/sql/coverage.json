@@ -1122,7 +1122,7 @@
         },
         {
           "file": "app/src/lib/stores/connectionCatalog.test.ts",
-          "name": "descarta los resultados si cambia la conexion durante el refresh",
+          "name": "descarta los resultados si la conexion se cierra durante el refresh",
           "scope": "unit",
           "engines": [
             "mysql",
@@ -1141,7 +1141,7 @@
         },
         {
           "file": "app/src-tauri/src/state.rs",
-          "name": "a_new_mode_is_a_new_generation_and_a_new_connection_is_a_reset",
+          "name": "a_new_mode_belongs_to_one_console_and_a_new_connection_is_a_reset",
           "scope": "unit",
           "engines": [
             "mysql",
@@ -1171,8 +1171,18 @@
         },
         {
           "file": "app/src/lib/stores/connectionCatalog.test.ts",
-          "name": "a SET sql_mode in the console moves the editor to the new session mode, never back",
+          "name": "a SET sql_mode moves only its console to the new session mode, never back",
           "scope": "unit",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "each_console_has_its_own_session",
+          "scope": "real",
           "engines": [
             "mysql",
             "mariadb",
