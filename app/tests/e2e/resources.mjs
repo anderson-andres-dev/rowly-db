@@ -303,6 +303,8 @@ async function idleFor(page, app, seconds = IDLE_SECONDS) {
 
 const card = (name) =>
   `[...document.querySelectorAll(".card-main")].find((card) => card.textContent.includes(${JSON.stringify(name)}))`;
+// Inicio abre en Recientes: la lista de conexiones es su otra pestana.
+const connectionList = `(document.querySelectorAll(".landing-header .tabs button")[1]?.click(), !!document.querySelector(".card-main"))`;
 const shown = `(document.querySelector(".server-version")?.textContent.trim() ?? "")`;
 
 async function seedProfiles(page, profiles) {
@@ -310,7 +312,7 @@ async function seedProfiles(page, profiles) {
     `localStorage.setItem("khipu:connection-profiles", ${JSON.stringify(JSON.stringify(profiles))}), location.reload(), true`,
   );
   await sleep(1000);
-  await waitFor(page, "la lista de conexiones", "!!document.querySelector('.card-main')");
+  await waitFor(page, "la lista de conexiones", connectionList);
 }
 
 // Abre un perfil y espera a ver su servidor. La primera vez escribe la
@@ -360,7 +362,7 @@ function press(page, { key, code, ctrl = false, shift = false, alt = false }, ta
 
 async function backToConnections(page) {
   await page.evaluate(`document.querySelector(".connection-nav .icon-button").click(), true`);
-  await waitFor(page, "la lista de conexiones", "!!document.querySelector('.card-main')");
+  await waitFor(page, "la lista de conexiones", connectionList);
 }
 
 function profile(id, name, extra = {}) {
@@ -451,8 +453,8 @@ cycle("consoles", `${CONSOLE_CYCLES} ciclos de consola: abrir, ejecutar, cambiar
     await page.evaluate(`${settingsButton}.click(), true`);
     await waitFor(page, "Ajustes abierto", `!!document.querySelector('[data-section="appearance"]')`);
     await page.evaluate(`document.querySelector('[data-section="appearance"]').click(), true`);
-    await waitFor(page, "los temas", `document.querySelectorAll(".theme-list .theme-row").length > 1`);
-    await page.evaluate(`document.querySelectorAll(".theme-list .theme-row")[${index % 2}].click(), true`);
+    await waitFor(page, "los temas", `document.querySelectorAll(".themes .theme").length > 1`);
+    await page.evaluate(`document.querySelectorAll(".themes .theme")[${index % 2}].click(), true`);
     await page.evaluate(`${settingsButton}.click(), true`);
     await waitFor(page, "Ajustes cerrado", `${settingsButton}.getAttribute("aria-expanded") === "false"`);
     // Cerrar: si pregunta por el texto, se descarta.
@@ -555,7 +557,8 @@ async function openTerminal(page) {
 async function addSession(page, count) {
   await page.evaluate(`document.querySelector(".terminal-dock .terminal-strip button.add").click(), true`);
   await waitFor(page, "el menu de terminal nueva", `!!document.querySelector(".context-menu button")`);
-  await page.evaluate(`document.querySelector(".context-menu button").click(), true`);
+  // La primera opcion es el cliente de la base; la segunda, el shell.
+  await page.evaluate(`document.querySelectorAll(".context-menu button")[1].click(), true`);
   await waitFor(page, `la sesion ${count}`, `${sessionCount} === ${count}`);
   await shellReady(page, `el shell de la sesion ${count}`);
 }

@@ -1000,7 +1000,7 @@
   <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions onkeydown={leaveReview}>
     {#if reviewing}
       <ToolbarButton icon={ArrowLeft} label={$t("results.review.back")} shortcut="Esc" onclick={closeReview} />
-      <div class="ui-segmented" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("results.actions.review")}>
+      <div class="ui-segmented review-views" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("results.actions.review")}>
         {#each [["rows", $t("results.review.rows")], ["sql", "SQL"]] as const as [id, label] (id)}
           <button type="button" role="radio" aria-checked={review === id} onclick={() => (review = id)}>{label}</button>
         {/each}
