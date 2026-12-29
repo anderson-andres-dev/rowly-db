@@ -5,6 +5,7 @@ export default defineMessages({
   es: {
     "connection.add": "Añadir conexión",
     "connection.connect": "Conectar",
+    "connection.retry": "Reintentar",
     "connection.disconnect": "Desconectar",
     "connection.edit": "Editar conexión",
     "connection.window": "Abrir en una ventana nueva",
@@ -66,6 +67,7 @@ export default defineMessages({
   en: {
     "connection.add": "Add connection",
     "connection.connect": "Connect",
+    "connection.retry": "Retry",
     "connection.disconnect": "Disconnect",
     "connection.edit": "Edit connection",
     "connection.window": "Open in a new window",
@@ -127,6 +129,7 @@ export default defineMessages({
   "pt-BR": {
     "connection.add": "Adicionar conexão",
     "connection.connect": "Conectar",
+    "connection.retry": "Tentar de novo",
     "connection.disconnect": "Desconectar",
     "connection.edit": "Editar conexão",
     "connection.window": "Abrir em uma nova janela",
@@ -188,6 +191,7 @@ export default defineMessages({
   fr: {
     "connection.add": "Ajouter une connexion",
     "connection.connect": "Se connecter",
+    "connection.retry": "Réessayer",
     "connection.disconnect": "Se déconnecter",
     "connection.edit": "Modifier la connexion",
     "connection.window": "Ouvrir dans une nouvelle fenêtre",
@@ -249,6 +253,7 @@ export default defineMessages({
   de: {
     "connection.add": "Verbindung hinzufügen",
     "connection.connect": "Verbinden",
+    "connection.retry": "Erneut",
     "connection.disconnect": "Trennen",
     "connection.edit": "Verbindung bearbeiten",
     "connection.window": "In neuem Fenster öffnen",

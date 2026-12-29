@@ -9,7 +9,7 @@ import { backendText, invoke } from "$lib/backend";
 import { addConnection, connection, spaceConnections } from "$lib/stores/connection";
 import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
 import { notifyError } from "$lib/stores/notifications";
-import { setSpaceHome } from "$lib/stores/queryConsoles";
+import { setSpaceHome, setSpaceMembers } from "$lib/stores/queryConsoles";
 
 export interface Space {
   version: 1;
@@ -37,12 +37,13 @@ export function spaceName(space: Pick<Space, "id" | "name">, profiles: Connectio
   return profiles.find((profile) => profile.id === space.id)?.name ?? space.name;
 }
 
-// Los que se pueden abrir, el mas reciente primero: sin ninguna conexion que
-// exista no hay nada que abrir, ni el propio de un perfil borrado.
+// Los que se pueden abrir, el mas reciente primero. El de una carpeta puede no
+// tener conexiones; si las tenia y ninguna existe (el propio de un perfil
+// borrado), no hay nada que abrir.
 export function recentSpaces(all: Space[], profiles: ConnectionProfile[]): Space[] {
   const known = new Set(profiles.map((profile) => profile.id));
   return all
-    .filter((space) => space.connections.some((id) => known.has(id)))
+    .filter((space) => space.connections.length === 0 || space.connections.some((id) => known.has(id)))
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || spaceName(a, profiles).localeCompare(spaceName(b, profiles)));
 }
 
@@ -107,21 +108,26 @@ export function followSpace(id: string, home: string): () => void {
     for (const connection of saved?.connections ?? []) {
       if (profiles.some((profile) => profile.id === connection)) addConnection(connection);
     }
+    // Abrirlo lo pone primero en Recientes.
+    if (saved) writing = writing.then(() => saveSpace({ ...saved, lastOpenedAt: Date.now() })).catch(report);
     let space: Space = {
       version: 1,
       id,
       name: saved?.name ?? profiles.find((profile) => profile.id === id)?.name ?? id,
-      connections: [],
+      connections: saved ? saved.connections : [],
       lastOpenedAt: Date.now(),
     };
     unsubscribe = spaceConnections.subscribe((items) => {
       const connections = items.map((item) => item.profileId);
+      // Desconectada, la ventana se esta cerrando: no es un cambio.
+      if (!get(connection).connected) return;
+      setSpaceMembers(id, connections);
       if (shared !== connections.length > 1) {
         shared = connections.length > 1;
         void invoke<void>("set_window_shared", { shared }).catch(report);
       }
-      // Sin la propia de la ventana, se esta cerrando: no es un cambio.
-      if (!connections.includes(home) || connections.join() === space.connections.join()) return;
+      if (saved && connections.join() === space.connections.join()) return;
+      if (!saved && connections.length === 0) return;
       const next = { ...space, connections };
       space = next;
       writing = writing.then(() => saveSpace(next)).catch(report);

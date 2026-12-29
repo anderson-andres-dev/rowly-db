@@ -51,7 +51,7 @@ const oldTables = [{ schema: "old", name: "t" }] as CatalogTable[];
 const newTables = [{ schema: "new", name: "t" }] as CatalogTable[];
 
 const open = (profileId: string, explorerOf: DatabaseExplorer | null, tables: CatalogTable[] = []) => ({
-  profileId, explorer: explorerOf, tables, connecting: false, loading: false, sessions: {},
+  profileId, explorer: explorerOf, tables, connecting: false, error: null, loading: false, sessions: {},
 });
 const second = { ...explorer("billing"), context: { ...CONTEXT, connection: 2, generation: 2, engineId: "postgres" as const } };
 

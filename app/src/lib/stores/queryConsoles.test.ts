@@ -532,3 +532,31 @@ describe("queryConsoles: varias ventanas", () => {
     expect(state.activeByProfile).toEqual({ pg: mine, maria: "o" });
   });
 });
+
+describe("destinos dentro de un espacio", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    localStorage.clear();
+  });
+
+  const targets = (mod: typeof import("./queryConsoles")) => get(mod.queryConsoles).consoles.map((item) => mod.targetOf(item));
+
+  it("el destino de un archivo se recuerda por espacio, no pasa a otro", async () => {
+    const mod = await import("./queryConsoles");
+    mod.setSpaceMembers("uno", ["dev", "prod"]);
+    mod.setSpaceMembers("dos", ["dev", "prod"]);
+    mod.setSpaceHome("dos", "dev");
+    mod.setQueryConsoleTarget(mod.openSqlFileConsole("uno", "/a.sql", "SELECT 1"), "prod");
+    const other = mod.openSqlFileConsole("dos", "/a.sql", "SELECT 1");
+    expect(mod.targetOf(get(mod.queryConsoles).consoles.find((item) => item.id === other)!)).toBe("dev");
+  });
+
+  it("una conexion quitada no vuelve: consolas sin destino y tablas cerradas", async () => {
+    const mod = await import("./queryConsoles");
+    mod.setSpaceMembers("uno", ["dev", "prod"]);
+    mod.createQueryConsole("uno", "prod");
+    mod.openTableConsole("uno", "public", "items", "prod");
+    expect(mod.dropQueryConsoleTarget("uno", "prod")).toHaveLength(1);
+    expect(targets(mod)).toEqual([""]);
+  });
+});

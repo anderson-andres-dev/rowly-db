@@ -52,6 +52,25 @@ export function visibleTab(
   return liveHasResult ? consoleId : OUTPUT_TAB;
 }
 
+// Dos pestañas con el mismo nombre y de conexiones distintas lo dicen en la
+// etiqueta: por su entorno si las distingue, y si no por su nombre.
+export function distinctLabels<T extends { key: string; label: string }>(
+  tabs: T[],
+  placeOf: (key: string) => { name: string; environment?: string | null } | undefined,
+  environmentName: (environment: string) => string,
+): T[] {
+  return tabs.map((tab) => {
+    const own = placeOf(tab.key);
+    const others = tabs.filter((other) => other.label === tab.label).map((other) => placeOf(other.key));
+    if (!own || !others.some((other) => other && other.name !== own.name)) return tab;
+    const environments = new Map(others.flatMap((other) => (other ? [[other.name, other.environment]] : [])));
+    const byEnvironment =
+      [...environments.values()].every(Boolean) && new Set(environments.values()).size === environments.size;
+    const place = byEnvironment ? environmentName(own.environment!) : own.name;
+    return { ...tab, label: `${tab.label} (${place})` };
+  });
+}
+
 // Fijadas primero (en el orden en que se fijaron) y la normal al final,
 // salvo que el usuario las haya reordenado: entonces manda su orden, y lo
 // que no aparece en el va al final conservando su posicion relativa.

@@ -12,7 +12,7 @@ const invoke = vi.fn();
 vi.mock("$lib/backend", () => ({ invoke, backendText: String }));
 const connection = writable<{ connected: boolean; profileId: string | null }>({ connected: false, profileId: null });
 vi.mock("$lib/stores/connection", () => ({ connection, spaceConnections, addConnection }));
-vi.mock("$lib/stores/queryConsoles", () => ({ setSpaceHome: vi.fn() }));
+vi.mock("$lib/stores/queryConsoles", () => ({ setSpaceHome: vi.fn(), setSpaceMembers: vi.fn() }));
 vi.mock("$lib/stores/connectionProfiles", () => ({
   connectionProfiles: writable([
     { id: "pg", name: "Tienda PG" },
@@ -29,6 +29,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 describe("followSpace", () => {
   beforeEach(() => {
     invoke.mockReset();
+    connection.set({ connected: true, profileId: "pg" });
     spaceConnections.set([{ profileId: "pg" }]);
   });
 
@@ -62,16 +63,37 @@ describe("followSpace", () => {
     invoke.mockResolvedValue([]);
     const stop = followSpace("pg", "pg");
     await settle();
+    // Al cerrar, primero deja de estar conectada y despues se vacia la lista.
+    connection.set({ connected: false, profileId: null });
     spaceConnections.set([]);
     stop();
     expect(saves()).toHaveLength(1);
 
     invoke.mockReset();
     invoke.mockRejectedValue("sin acceso");
+    connection.set({ connected: true, profileId: "pg" });
     spaceConnections.set([{ profileId: "pg" }]);
     followSpace("pg", "pg")();
     await settle();
     expect(saves()).toHaveLength(0);
+  });
+});
+
+describe("followSpace, carpeta sin conexiones", () => {
+  it("guarda la primera que se añade y tambien que se quiten todas", async () => {
+    invoke.mockReset();
+    invoke.mockImplementation(async (command: string) =>
+      command === "list_spaces" ? [{ version: 1, id: "c", name: "informes", connections: [], lastOpenedAt: 1 }] : undefined,
+    );
+    connection.set({ connected: true, profileId: "c" });
+    spaceConnections.set([]);
+    const stop = followSpace("c", "c");
+    await settle();
+    addConnection("maria");
+    spaceConnections.set([]);
+    await settle();
+    expect(saves().map((space) => space.connections)).toEqual([[], ["maria"], []]);
+    stop();
   });
 });
 
@@ -96,14 +118,17 @@ describe("espacios", () => {
     expect(missingSpaces(profiles, data, created)).toEqual([]);
   });
 
-  it("recientes: el mas nuevo primero y ninguno sin conexiones", () => {
+  it("recientes: el mas nuevo primero y ninguno con todas sus conexiones borradas", () => {
     const space = (id: string, connections: string[], lastOpenedAt: number) =>
       ({ version: 1 as const, id, name: id, connections, lastOpenedAt });
     const all = [space("a", ["pg"], 1), space("b", ["maria", "borrado"], 5), space("c", ["borrado"], 9)];
     expect(recentSpaces(all, profiles).map((item) => item.id)).toEqual(["b", "a"]);
+    // El de una carpeta, sin ninguna, tambien se puede abrir.
+    expect(recentSpaces([space("carpeta", [], 1)], profiles)).toHaveLength(1);
   });
 
   it("el de la ventana es el pedido o el de su conexion, y ninguno sin conectar", () => {
+    connection.set({ connected: false, profileId: null });
     requestedSpace.set("propio");
     expect(get(windowSpace)).toBeNull();
     connection.set({ connected: true, profileId: "pg" });

@@ -83,7 +83,8 @@
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
+  import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
   import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
@@ -126,9 +127,9 @@
   const toggleSidebarKeys = $derived($shortcuts.find((shortcut) => shortcut.id === "toggle-sidebar")?.keys ?? "");
   // Las raices del explorador, en el orden en que entraron al espacio.
   const roots = $derived(
-    $spaceConnections.flatMap(({ profileId, explorer, connecting, loading }) => {
+    $spaceConnections.flatMap(({ profileId, explorer, connecting, error, loading }) => {
       const profile = $connectionProfiles.find((candidate) => candidate.id === profileId);
-      return profile ? [{ profile, explorer, connecting, loading }] : [];
+      return profile ? [{ profile, explorer, connecting, error, loading }] : [];
     }),
   );
   const otherProfiles = $derived(
@@ -286,9 +287,23 @@
     refreshingTables = false;
   }
 
+  // Abrir una raiz: si no responde, el error se queda en ella y el resto del
+  // espacio sigue. Solo una sin contraseña guardada abre el formulario.
+  async function openRoot(id: string) {
+    const profile = profileOf(id);
+    if (!profile) return;
+    const result = await connectToProfile(profile);
+    if (!result.ok && result.reason === "no-password") pendingEdit.set({ profile, error: null });
+  }
+
   function addToSpace(id: string) {
     addConnection(id);
-    void connectProfile(id);
+    void openRoot(id);
+  }
+
+  function removeFromSpace(id: string) {
+    for (const table of dropQueryConsoleTarget(spaceId, id)) forgetResultEdits(table);
+    removeConnection(id);
   }
 
   // Desconectar o quitar avisa antes de revertir una transaccion abierta.
@@ -298,7 +313,7 @@
     const consoles = $queryConsoles.consoles.filter((item) => item.profileId === spaceId && targetOf(item) === id);
     const open = await Promise.all(consoles.map((item) => consoleInTransaction(item.id)));
     const rollback = open.includes(true);
-    if (!rollback && !(remove && consoles.length > 0)) return remove ? removeConnection(id) : disconnect(id);
+    if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
     leaving = { id, name: profileOf(id)?.name ?? "", remove, rollback };
   }
 
@@ -630,6 +645,7 @@
         <SchemaTree
           {roots}
           home={homeId}
+          fixed={spaceId}
           target={shownProfileId}
           others={otherProfiles}
           refreshing={refreshingTables}
@@ -643,7 +659,7 @@
           onask={(about) => agentQuestion.set(about)}
           onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
           ondatabasechange={handleDatabaseChange}
-          onconnect={(id) => void connectProfile(id)}
+          onconnect={(id) => void openRoot(id)}
           ondisconnect={(id) => void askLeave(id, false)}
           onremove={(id) => void askLeave(id, true)}
           onedit={(id) => {
@@ -732,7 +748,7 @@
         // Se lee antes de cerrar: prompt sigue a leaving y quedaria en null.
         const { id, remove } = prompt;
         leaving = null;
-        if (remove) removeConnection(id);
+        if (remove) removeFromSpace(id);
         else disconnect(id);
       }}
       oncancel={() => (leaving = null)}

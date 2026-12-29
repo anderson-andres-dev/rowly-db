@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { summarizeError } from "$lib/connections/connectionTest";
+  import type { ConnectionFailure } from "$lib/types";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
@@ -63,12 +65,14 @@
     profile: ConnectionProfile;
     explorer: DatabaseExplorer | null;
     connecting: boolean;
+    error: ConnectionFailure | "no-password" | null;
     loading: boolean;
   }
 
   let {
     roots,
     home,
+    fixed,
     target,
     others = [],
     refreshing = false,
@@ -94,6 +98,8 @@
     // La conexion con la que se abrio la ventana: no se quita, y es la unica
     // que ve el agente.
     home: string;
+    // La del espacio propio no se quita de el.
+    fixed: string;
     // La de la consola a la vista: "Actualizar" y la marca de tabla a la vista.
     target: string;
     // Guardadas que no estan en el espacio, para el menu de "+".
@@ -224,6 +230,13 @@
   // Solo se avisa cuando se sabe que NO esta cifrada: el caso cifrado no
   // agrega ruido al arbol (el detalle va en el tooltip de la conexion), y
   // "desconocido" no es motivo de alarma.
+  // Por que no abrio, para el globo de «Reintentar».
+  function failureTitle({ profile, error }: Root): string {
+    if (error === "no-password" || !error) return $t("connections.target.noPassword", { name: profile.name });
+    const summary = summarizeError(error, profile, $t);
+    return `${summary.title}\n${summary.lines.map((line) => line.value).join("\n")}`;
+  }
+
   function connectionTitle({ profile, explorer }: Root): string {
     const label = `${profile.name}\n${explorer?.database || profile.database || profile.name}@${profile.host}`;
     if (!explorer) return label;
@@ -402,7 +415,7 @@
         : { label: $t("explorer.connection.connect"), icon: PlugZap, disabled: root.connecting, action: () => onconnect(id) },
       { label: $t("explorer.connection.edit"), icon: Pencil, action: () => onedit(id) },
       { label: $t("explorer.connection.window"), icon: SquareArrowOutUpRight, action: () => onopenwindow(id) },
-      ...(id === home ? [] : [{ label: $t("explorer.connection.remove"), icon: Trash2, separatorBefore: true, action: () => onremove(id) }]),
+      ...(id === fixed ? [] : [{ label: $t("explorer.connection.remove"), icon: Trash2, separatorBefore: true, action: () => onremove(id) }]),
     ];
   });
 
@@ -729,11 +742,17 @@
               {/if}
               {#if root.connecting}
                 <LoaderCircle size={12} class="spin" aria-label={$t("connections.connecting")} />
-              {:else if !explorer}
+              {:else if !explorer && !root.error}
                 <span class="detail connect-hint">{$t("explorer.connection.connect")}</span>
               {/if}
             </button>
 
+            {#if !explorer && root.error && !root.connecting}
+              <button type="button" class="retry" use:tooltip={failureTitle(root)} onclick={() => onconnect(id)}>
+                <TriangleAlert size={12} aria-hidden="true" />
+                {$t("explorer.connection.retry")}
+              </button>
+            {/if}
             {#if explorer && (canSwitchDatabase(root) || explorer.availableSchemas.length > 1)}
               <div class="schema-picker">
                 {#if canSwitchDatabase(root)}
@@ -1113,6 +1132,32 @@
   /* Sin conectar, el nombre apagado; "Conectar" aparece al llegar a la fila. */
   .connection-row.offline .label {
     color: var(--text-secondary);
+  }
+
+  .retry {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-1);
+    margin-right: var(--space-1);
+    padding: 1px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--warning);
+    font: inherit;
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .retry:hover {
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+  }
+
+  .retry:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -1px;
   }
 
   .connect-hint {

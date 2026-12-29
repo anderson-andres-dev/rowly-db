@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 203,
-    "tests": 1983,
-    "ignored": 42,
+    "files": 207,
+    "tests": 1999,
+    "ignored": 43,
     "byDecision": {
-      "keep": 203,
+      "keep": 207,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 195,
+      "pr": 199,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -214,6 +214,22 @@
       "durationMs": null
     },
     {
+      "path": "app/src-tauri/src/services/agent_files.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_files.rs",
+      "property": "El agente solo alcanza los .sql de dentro de la carpeta del espacio: ni rutas que suben, ni absolutas, ni ocultas, ni enlaces que salen",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "app/src-tauri/src/services/agent_launch.rs",
       "domain": "desktop",
       "owner": "app/src-tauri/src/services/agent_launch.rs",
@@ -229,22 +245,6 @@
       "env": [
         "ROWLY_AGENT_TOKEN"
       ],
-      "durationMs": null
-    },
-    {
-      "path": "app/src-tauri/src/services/agent_files.rs",
-      "domain": "desktop",
-      "owner": "app/src-tauri/src/services/agent_files.rs",
-      "property": "El agente solo alcanza los .sql de dentro de la carpeta del espacio: ni rutas que suben, ni absolutas, ni ocultas, ni enlaces que salen",
-      "risk": "P0",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "rust",
-      "crate": "app/src-tauri",
-      "tests": 2,
-      "ignored": 0,
-      "environment": "none",
-      "env": [],
       "durationMs": null
     },
     {
@@ -273,7 +273,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 13,
+      "tests": 14,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -392,7 +392,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 4,
+      "tests": 5,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -478,7 +478,7 @@
       ],
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -718,6 +718,26 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/agent/target.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/target.ts",
+      "property": "Con varias conexiones, cada accion del agente va a la que nombra su pestaña o el pedido, y sin nombre no se elige ninguna",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 4,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "target"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/agent/tasks.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/agent/tasks.ts",
@@ -736,19 +756,6 @@
         "vitest"
       ],
       "durationMs": null
-    },
-    {
-      "path": "app/src/lib/agent/target.test.ts",
-      "domain": "platform",
-      "owner": "app/src/lib/agent/target.ts",
-      "property": "Con varias conexiones, cada accion del agente va a la que nombra su pestaña o el pedido, y sin nombre no se elige ninguna",
-      "risk": "P1",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 4,
-      "ignored": 0,
-      "environment": "node"
     },
     {
       "path": "app/src/lib/agent/workspace.test.ts",
@@ -3193,10 +3200,9 @@
       "tests": 3,
       "ignored": 0,
       "environment": "node",
-      "dependencies": [
-        "queryHistory"
-      ],
+      "dependencies": [],
       "external": [
+        "svelte",
         "vitest"
       ],
       "durationMs": null
@@ -3814,7 +3820,7 @@
       ],
       "kind": "rust",
       "crate": "crates/driver-core",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -4313,8 +4319,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 18,
-      "ignored": 18,
+      "tests": 19,
+      "ignored": 19,
       "environment": "real-server",
       "env": [],
       "durationMs": null

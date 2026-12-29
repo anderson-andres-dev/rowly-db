@@ -82,7 +82,7 @@
   import ExportDialog, { type ExportSummary } from "$lib/components/results/ExportDialog.svelte";
   import TableFilters from "$lib/components/results/TableFilters.svelte";
   import { copySettings } from "$lib/stores/copyFormat";
-  import { numberFormat, t } from "$lib/i18n";
+  import { numberFormat, t, type MessageKey } from "$lib/i18n";
   import {
     addResultTab,
     consoleOfKey,
@@ -156,6 +156,7 @@
     replaceTabKey,
     visibleTab,
     type ResultTab,
+    distinctLabels,
   } from "$lib/workspace/resultTabs";
   import { filterColumns, oneQueryAtATime, tableSql } from "$lib/workspace/tableQueries";
   import { createExecutionFlow, formatMs as formatDuration } from "$lib/workspace/executionSession";
@@ -331,7 +332,7 @@
 
   // Fijadas primero (en el orden en que se fijaron) y la normal al final,
   // salvo que el usuario las haya reordenado.
-  const resultTabs = $derived.by(() => {
+  const openResultTabs = $derived.by(() => {
     if (!panelId) return [];
     const consoleId = panelId;
     const tabs: ResultTab[] = pinnedTabs.map((item) => {
@@ -352,6 +353,9 @@
     }
     return orderTabs(tabs, resultTabOrder[consoleId]);
   });
+  const resultTabs = $derived(
+    distinctLabels(openResultTabs, resultProfile, (environment) => $t(`connections.environment.${environment}` as MessageKey)),
+  );
 
   function keepTabPosition(consoleId: string, fromKey: string, toKey: string) {
     const current = resultTabs.map((tab) => tab.key);
@@ -1350,7 +1354,8 @@
     if (connectionIdOf(target) !== null) return true;
     const profile = profileFor(target);
     if (!profile) {
-      notifyError($t("connections.target.missing"));
+      // Sin elegir (o quitada del espacio) no es lo mismo que borrada.
+      notifyError($t(target === "" || target === spaceId ? "connections.target.none" : "connections.target.missing"));
       return false;
     }
     const result = await connectToProfile(profile);

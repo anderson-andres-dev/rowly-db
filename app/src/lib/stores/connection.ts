@@ -55,6 +55,8 @@ export interface OpenConnection {
   // Las tablas de su catalogo, para completar en el editor.
   tables: CatalogTable[];
   connecting: boolean;
+  // Por que no abrio el ultimo intento; se ve en su raiz del explorador.
+  error: ConnectionFailure | "no-password" | null;
   // true mientras set_visible_schemas introspecta schemas recien elegidos.
   loading: boolean;
   // El contexto de las consolas cuya sesion cambio de modo (SET sql_mode).
@@ -69,7 +71,7 @@ export const targetProfileId = writable<string | null>(null);
 const NO_TABLES: CatalogTable[] = [];
 
 function closed(profileId: string): OpenConnection {
-  return { profileId, explorer: null, tables: [], connecting: false, loading: false, sessions: {} };
+  return { profileId, explorer: null, tables: [], connecting: false, error: null, loading: false, sessions: {} };
 }
 
 export function openConnection(profileId: string): OpenConnection | undefined {
@@ -351,7 +353,7 @@ export async function connect(
   const key = profileId ?? "default";
   const attempt = nextAttempt(key);
   connection.update((state) => ({ ...state, connecting: true, error: null }));
-  patch(key, () => ({ connecting: true, loading: false }));
+  patch(key, () => ({ connecting: true, error: null, loading: false }));
 
   try {
     const opened = await invoke<{ connection: number; tableCount: number }>("connect", {
@@ -376,8 +378,9 @@ export async function connect(
     );
     return opened.tableCount;
   } catch (e) {
-    connection.update((state) => ({ ...state, error: toConnectionFailure(e) }));
-    patch(key, () => ({ connecting: false }));
+    const failure = toConnectionFailure(e);
+    connection.update((state) => ({ ...state, error: failure }));
+    patch(key, () => ({ connecting: false, error: failure }));
     return null;
   } finally {
     connection.update((state) => ({ ...state, connecting: false }));
@@ -391,6 +394,15 @@ export function completeConnection(tableCount: number, profileId: string): void 
     connection.update((state) => ({ ...state, connected: true, tableCount, profileId, error: null }));
   }
   saveLastProfileId(profileId);
+}
+
+// Entra a un espacio sin esperar a ninguna conexion: sus archivos y consolas
+// se ven aunque un servidor no responda. `home` es la de la ventana, o el id
+// del espacio si no tiene ninguna.
+export function enterSpace(home: string, members: string[]): void {
+  spaceConnections.set(members.map(closed));
+  targetProfileId.set(null);
+  connection.set({ ...initialState, connected: true, profileId: home });
 }
 
 // Ultimo perfil al que se conecto con exito. La pantalla de conexiones lo
@@ -445,7 +457,10 @@ async function openProfile(profile: ConnectionProfile): Promise<ConnectResult> {
   } catch {
     password = null;
   }
-  if (password === null) return { ok: false, reason: "no-password" };
+  if (password === null) {
+    patch(profile.id, () => ({ error: "no-password" }));
+    return { ok: false, reason: "no-password" };
+  }
 
   const driver = getDriver(profile.driver);
   const tableCount = await connect(driver.id, {
@@ -507,9 +522,11 @@ export function removeConnection(profileId: string): void {
 // Volver a la lista de conexiones: se sueltan todas.
 export function reset(): void {
   for (const item of get(spaceConnections)) disconnect(item.profileId);
+  // Primero deja de estar conectada: quien sigue el espacio sabe que la lista
+  // vacia es el cierre, no que se quitaron todas.
+  connection.set(initialState);
   spaceConnections.set([]);
   targetProfileId.set(null);
-  connection.set(initialState);
 }
 
 // Si no habia conexion, disconnect no hace nada; si falla, no hay nada que

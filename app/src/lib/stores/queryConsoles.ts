@@ -312,14 +312,23 @@ export function setSpaceHome(spaceId: string, home: string): void {
   spaceHomes.set(spaceId, home);
 }
 
+// Las conexiones de cada espacio abierto en la ventana.
+const spaceMembers = new Map<string, string[]>();
+
+export function setSpaceMembers(spaceId: string, members: string[]): void {
+  spaceMembers.set(spaceId, members);
+}
+
 // Lo nuevo hereda la conexion de la consola activa.
 function activeTarget(state: QueryConsoleState, profileId: string): string {
   const active = state.consoles.find((item) => item.id === state.activeByProfile[profileId]);
   return active ? targetOf(active) : (spaceHomes.get(profileId) ?? profileId);
 }
 
-// La ultima conexion de cada archivo, para volver a ella al abrirlo de nuevo.
-const FILE_TARGET_KEY = "khipu:file-target:v1";
+// La ultima conexion de cada archivo en cada espacio, para volver a ella al
+// abrirlo de nuevo. El mismo archivo en otro espacio no la hereda: podria
+// apuntar a produccion sin que nada lo dijera.
+const FILE_TARGET_KEY = "khipu:file-target:v2";
 
 function fileTargets(): Record<string, string> {
   if (!browser) return {};
@@ -331,10 +340,19 @@ function fileTargets(): Record<string, string> {
   }
 }
 
-function rememberFileTarget(filePath: string, target: string): void {
+const fileKey = (spaceId: string, filePath: string) => JSON.stringify([spaceId, filePath]);
+
+// La recordada, si sigue siendo del espacio.
+function rememberedTarget(spaceId: string, filePath: string): string | undefined {
+  const target = fileTargets()[fileKey(spaceId, filePath)];
+  const members = spaceMembers.get(spaceId);
+  return target !== undefined && (!members || members.includes(target)) ? target : undefined;
+}
+
+function rememberFileTarget(spaceId: string, filePath: string, target: string): void {
   if (!browser) return;
   try {
-    localStorage.setItem(FILE_TARGET_KEY, JSON.stringify({ ...fileTargets(), [filePath]: target }));
+    localStorage.setItem(FILE_TARGET_KEY, JSON.stringify({ ...fileTargets(), [fileKey(spaceId, filePath)]: target }));
   } catch {
     // Sin almacenamiento, el archivo toma la de la consola activa.
   }
@@ -346,7 +364,7 @@ export function setQueryConsoleTarget(id: string, target: string): void {
   queryConsoles.update((state) => {
     const item = state.consoles.find((candidate) => candidate.id === id);
     if (!item || targetOf(item) === target) return state;
-    if (item.filePath) rememberFileTarget(item.filePath, target);
+    if (item.filePath) rememberFileTarget(item.profileId, item.filePath, target);
     const { target: _previous, ...rest } = item;
     const next = {
       ...state,
@@ -358,6 +376,23 @@ export function setQueryConsoleTarget(id: string, target: string): void {
       ? withExecution(next, id, { pendingConfirmation: null })
       : next;
   });
+}
+
+// Quitar una conexion del espacio es definitivo: sus consolas quedan sin
+// ninguna (hay que elegirla) y sus tablas, que sin ella no muestran nada, se
+// cierran. Devuelve las claves cerradas.
+export function dropQueryConsoleTarget(spaceId: string, target: string): string[] {
+  const state = get(queryConsoles);
+  const uses = (item: QueryConsole) => item.profileId === spaceId && targetOf(item) === target;
+  const tables = state.consoles.filter((item) => uses(item) && item.table).map((item) => item.id);
+  for (const item of state.consoles) {
+    if (uses(item) && !item.table) setQueryConsoleTarget(item.id, "");
+  }
+  for (const id of tables) closeQueryConsole(spaceId, id);
+  if (spaceHomes.get(spaceId) === target) {
+    spaceHomes.set(spaceId, (spaceMembers.get(spaceId) ?? []).find((id) => id !== target) ?? "");
+  }
+  return tables;
 }
 
 function appendConsole(
@@ -937,7 +972,7 @@ export function fileNameFromPath(path: string): string {
 // ser un archivo y toma el nombre de este.
 export function markQueryConsoleSaved(id: string, filePath: string, sql: string, encoding: TextEncoding): void {
   const saved = get(queryConsoles).consoles.find((item) => item.id === id);
-  if (saved) rememberFileTarget(filePath, targetOf(saved));
+  if (saved) rememberFileTarget(saved.profileId, filePath, targetOf(saved));
   queryConsoles.update((state) => ({
     ...state,
     consoles: state.consoles.map((item) =>
@@ -986,7 +1021,7 @@ export function openSqlFileConsole(
   const item: QueryConsole = {
     id: createId(),
     profileId,
-    ...withTarget(profileId, fileTargets()[filePath] ?? activeTarget(state, profileId)),
+    ...withTarget(profileId, rememberedTarget(profileId, filePath) ?? activeTarget(state, profileId)),
     title: fileNameFromPath(filePath),
     sql: contents,
     filePath,

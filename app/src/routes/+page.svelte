@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
   import { trashAllSaved } from "$lib/report/saved";
-  import { connection, connectToProfile, deleteConnectionProfile, pendingEdit } from "$lib/stores/connection";
+  import { connection, connectToProfile, enterSpace, deleteConnectionProfile, pendingEdit } from "$lib/stores/connection";
   import {
     connectionProfiles,
     type ConnectionProfile,
@@ -47,25 +47,42 @@
   }
 
   // --- Espacios -------------------------------------------------------------
-  let newSpace = $state<{ folder: string | null } | null>(null);
+  let newSpace = $state<{ folder: null } | null>(null);
   let removingSpace = $state<Space | null>(null);
   const reportError = (error: unknown) => notifyError(backendText(error));
   const load = () => loadSpaces({ consoles: get(queryConsoles).consoles, folders: get(sqlFolders).folderByProfile });
 
-  // La conexion principal es la del propio perfil; en un espacio propio, la de
-  // su consola activa y, sin ella, la primera que exista.
+  // La conexion principal es la del propio perfil; en un espacio creado, la de
+  // su consola activa y, sin ella, la primera que exista. El de una carpeta
+  // puede no tener ninguna. Con trabajo dentro se abre sin esperar a nadie; uno
+  // de una sola conexion sin estrenar espera a que conecte, y si falla sale el
+  // formulario, que es donde se arregla.
   function openSpace(space: Space) {
     const profiles = get(connectionProfiles);
     const find = (id: string) => profiles.find((profile) => profile.id === id);
+    const members = space.connections.filter((id) => find(id));
     const { consoles, activeByProfile } = get(queryConsoles);
     const active = consoles.find((item) => item.id === activeByProfile[space.id]);
-    const home =
-      find(space.id) ?? (active && find(targetOf(active))) ?? space.connections.map(find).find((item) => item);
-    if (!home) return;
-    requestedSpace.set(space.id === home.id ? null : space.id);
-    // Antes de conectar: la primera consola ya nace con su destino.
-    setSpaceHome(space.id, home.id);
-    void connectHome(home);
+    const home = find(space.id) ?? (active && find(targetOf(active))) ?? find(members[0] ?? "");
+    const homeId = home?.id ?? space.id;
+    requestedSpace.set(space.id === homeId ? null : space.id);
+    // Antes de abrir: la primera consola ya nace con su destino.
+    setSpaceHome(space.id, homeId);
+    const worked =
+      members.length !== 1 ||
+      !!get(sqlFolders).folderByProfile[space.id] ||
+      consoles.some((item) => item.profileId === space.id && (item.sql.trim() || item.filePath || item.table));
+    if (home && !worked) {
+      void connectHome(home);
+      return;
+    }
+    enterSpace(homeId, members);
+    if (home) void connectInSpace(home);
+  }
+
+  async function connectInSpace(profile: ConnectionProfile) {
+    const result = await connectToProfile(profile);
+    if (!result.ok && result.reason === "no-password") openProfile(profile, null);
   }
 
   async function createSpace(data: { name: string; folder: string | null; connections: string[] }) {
@@ -81,14 +98,15 @@
     openSpace(space);
   }
 
-  // Una carpeta que ya es de un espacio abre ese; si no, se crea uno.
+  // Una carpeta que ya es de un espacio abre ese; si no, se crea uno sin
+  // conexiones: para leer y ordenar .sql no hace falta ninguna base.
   async function openFolderSpace() {
     const folder = await pickPath({ directory: true, multiple: false });
     if (typeof folder !== "string") return;
     const folders = get(sqlFolders).folderByProfile;
     const existing = recentSpaces(get(spaces), get(connectionProfiles)).find((space) => folders[space.id] === folder);
     if (existing) openSpace(existing);
-    else newSpace = { folder };
+    else await createSpace({ name: folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder, folder, connections: [] });
   }
 
   async function confirmRemoveSpace(space: Space) {

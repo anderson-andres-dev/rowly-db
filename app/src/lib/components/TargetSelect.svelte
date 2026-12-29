@@ -21,6 +21,8 @@
   const target = $derived(targetOf(item));
   const profile = $derived($connectionProfiles.find((candidate) => candidate.id === target));
   const production = $derived(profile?.environment === "production");
+  // Se conecta al ejecutar; hasta entonces, que se sepa.
+  const offline = $derived(!$spaceConnections.find((item) => item.profileId === target)?.explorer);
   const inSpace = $derived($spaceConnections.some(({ profileId }) => profileId === target));
   const visible = $derived($spaceConnections.length > 1 || production || !inSpace);
   const keys = $derived($shortcuts.find((shortcut) => shortcut.id === "switch-connection")?.keys ?? "");
@@ -95,6 +97,7 @@
         <DriverLogo driver={profile.driver} color={profile.color} size={15} tile />
         <span class="target-name">{profile.name}</span>
         {#if production}<EnvironmentBadge environment="production" />{/if}
+        {#if offline}<span class="offline">{$t("connections.target.offline")}</span>{/if}
       {:else}
         <span class="target-name">{$t("connections.target.none")}</span>
       {/if}
@@ -108,6 +111,11 @@
 {/if}
 
 <style>
+  .offline {
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
+  }
+
   .target-anchor {
     display: inline-flex;
     flex-shrink: 0;
@@ -119,7 +127,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    max-width: 14rem;
+    max-width: 18rem;
     height: 1.75rem;
     padding: 0 var(--space-2);
     border: 1px solid transparent;
