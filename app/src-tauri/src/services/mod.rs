@@ -4,6 +4,7 @@
 
 pub(crate) mod agent_audit;
 pub(crate) mod agent_bridge;
+pub(crate) mod agent_files;
 pub(crate) mod agent_launch;
 pub(crate) mod agent_privacy;
 pub(crate) mod agent_query;

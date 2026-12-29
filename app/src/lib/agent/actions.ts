@@ -7,7 +7,7 @@ import { AgentActionError, type AgentActionHandler, type AgentKind } from "$lib/
 import { tableStructure, workspaceContext } from "$lib/agent/context";
 import { appGuide } from "$lib/agent/guide";
 import { dataActions, similarTables } from "$lib/agent/dataActions";
-import type { AgentPrompts, RowsRequest, WriteRequest } from "$lib/agent/prompts";
+import type { AgentPrompts, FilesRequest, RowsRequest, WriteRequest } from "$lib/agent/prompts";
 import { surfaceActions } from "$lib/agent/surfaceActions";
 import type { LiveData } from "$lib/data/liveData";
 import type { Surfaces } from "$lib/report/surfaces";
@@ -42,6 +42,9 @@ export interface AgentWorkspace {
   showResult(agent: AgentKind, sql: string, response: ExecuteQueryResponse): Promise<void>;
   confirmWrite: AgentPrompts["confirmWrite"];
   shareRows: AgentPrompts["shareRows"];
+  shareFiles: AgentPrompts["shareFiles"];
+  // Abre sin guardar un .sql de la carpeta del espacio, ya comprobado.
+  proposeFile(path: string, contents: string, exists: boolean): Promise<void>;
   // Los reportes y explicaciones abiertos.
   surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update" | "beginUpdate">;
   // El dibujo de los graficos, que se descarga la primera vez.
@@ -166,6 +169,11 @@ function actionsFor(workspace: AgentWorkspace): Record<string, Action> {
       workspace.showResult(agent, sql, response),
     confirm_write: (request: WriteRequest, signal, agent) => workspace.confirmWrite(agent, request, signal),
     share_rows: (request: RowsRequest, signal, agent) => workspace.shareRows(agent, request, signal),
+    share_files: (request: FilesRequest, signal, agent) => workspace.shareFiles(agent, request, signal),
+    async propose_file({ path, contents, exists }: { path: string; contents: string; exists: boolean }) {
+      await workspace.proposeFile(path, contents, exists);
+      return {};
+    },
     show_terminal() {
       workspace.showTerminal();
       return { status: "shown" };

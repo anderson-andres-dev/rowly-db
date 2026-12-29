@@ -1,6 +1,6 @@
 # Espacios de trabajo
 
-**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación, las fases 1, 2 y 3, y de la fase 4 el destino por operación; pendientes los archivos del agente. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
+**Estado:** aprobado el 2026-12-28. Implementados el menú de la aplicación y las fases 1 a 4, pendientes de aceptación. Continuación en el [relevo](18-relevo-espacios.md). **Fecha:** 2026-12-28.
 
 **Referencia visual:** [maqueta interactiva](mockups/espacio-de-trabajo/index.html), con datos de ejemplo.
 

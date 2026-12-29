@@ -41,3 +41,16 @@ pub fn set_window_shared(
         .expect("connections mutex poisoned")
         .set_shared(window.label(), shared);
 }
+
+/// Lo dice la ventana: la carpeta de su espacio, el limite de los archivos del
+/// agente.
+#[tauri::command]
+pub fn set_window_folder(
+    window: tauri::Window,
+    state: tauri::State<'_, crate::state::AppState>,
+    folder: Option<String>,
+) {
+    state
+        .agents
+        .set_folder(window.label(), folder.map(std::path::PathBuf::from));
+}

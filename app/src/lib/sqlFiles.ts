@@ -1,6 +1,6 @@
 import { invoke } from "$lib/backend";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { translate } from "$lib/i18n";
 import type { TextEncoding } from "$lib/textEncoding";
 import {
@@ -29,6 +29,9 @@ export interface SqlDirEntry {
 
 const SQL_FILTERS = [{ name: "SQL", extensions: ["sql"] }];
 
+// Cambia cuando un guardado pudo crear un archivo: el arbol vuelve a leer.
+export const createdFiles = writable(0);
+
 function withSqlExtension(path: string): string {
   return /\.sql$/i.test(path) ? path : `${path}.sql`;
 }
@@ -41,6 +44,7 @@ async function writeFile(item: QueryConsole, path: string): Promise<void> {
   const encoding = fileEncoding(item);
   await invoke("write_sql_file", { path, contents, encoding });
   markQueryConsoleSaved(item.id, path, contents, encoding);
+  if (item.filePath !== path || item.savedSql === "") createdFiles.update((count) => count + 1);
 }
 
 export async function saveConsoleAs(item: QueryConsole): Promise<boolean> {

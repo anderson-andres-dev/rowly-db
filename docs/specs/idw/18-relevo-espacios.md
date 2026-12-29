@@ -14,7 +14,7 @@ Rama `feat/area-de-trabajo`, sin pull request. El destino es `develop`.
 | Fase 2, varias conexiones y sesión por consola | Implementada, pendiente de aceptación |
 | Fase 3, pantalla inicial, espacios, carpeta y migración | Implementada, pendiente de aceptación |
 | Fase 4a, destino y permisos del agente | Implementada, pendiente de aceptación |
-| Fase 4b, archivos del agente | Pendiente |
+| Fase 4b, archivos del agente | Implementada, pendiente de aceptación |
 
 ## Fase 1
 
@@ -57,10 +57,17 @@ Comprobado en la aplicación con PostgreSQL y MariaDB desechables: crear y quita
 
 Comprobado en la aplicación con PostgreSQL y MariaDB desechables y un CLI simulado que habla MCP: llamada sin conexión, lectura, permiso por conexión, escritura rechazada y aprobada solo en MariaDB, grillas, reporte guardado y reabierto. Sin probar: un CLI real y `create_console`.
 
+## Fase 4b
+
+- `list_files`, `read_file` y `propose_file` (`services/agent_files.rs`): solo `.sql` de la carpeta del espacio, con rutas relativas comprobadas en disco.
+- Permiso propio por sesión y carpeta. No hay «siempre»; cerrar el agente lo quita.
+- Una propuesta se abre sin guardar y no pisa cambios sin guardar.
+
+Comprobado en la aplicación con el CLI simulado: negar y permitir, listar, leer, rechazo de un enlace y de `../`, proponer sobre un archivo y uno nuevo, guardar, y el diálogo en alemán y tema claro. Sin probar: Windows y macOS.
+
 ## Pendiente
 
 - Pruebas de extremo a extremo: no se han ejecutado en esta rama.
-- Fase 4b: leer y proponer archivos de la carpeta del espacio, con permiso aparte.
 - Sin probar en la aplicación: el agente con un CLI real.
 - Desde el menú no se han probado los diálogos de archivo y carpeta, Guardar, el agente, Dividir editor ni el enlace para informar de un problema.
 - Permiso de uso de los logos de los agentes.

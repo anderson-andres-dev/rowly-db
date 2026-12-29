@@ -232,6 +232,22 @@
       "durationMs": null
     },
     {
+      "path": "app/src-tauri/src/services/agent_files.rs",
+      "domain": "desktop",
+      "owner": "app/src-tauri/src/services/agent_files.rs",
+      "property": "El agente solo alcanza los .sql de dentro de la carpeta del espacio: ni rutas que suben, ni absolutas, ni ocultas, ni enlaces que salen",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "app/src-tauri",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "app/src-tauri/src/services/agent_privacy.rs",
       "domain": "desktop",
       "owner": "app/src-tauri/src/services/agent_privacy.rs",

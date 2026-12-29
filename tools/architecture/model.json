@@ -1417,6 +1417,7 @@
           "app/src-tauri/src/services/agent_tools.rs",
           "app/src-tauri/src/services/agent_query.rs",
           "app/src-tauri/src/services/agent_privacy.rs",
+          "app/src-tauri/src/services/agent_files.rs",
           "app/src-tauri/src/services/agent_audit.rs",
           "app/src-tauri/src/commands/agent.rs",
           "app/src/lib/agent/",
@@ -1430,6 +1431,7 @@
           "app/src/lib/components/AgentLogo.svelte",
           "app/src/lib/components/AgentWriteDialog.svelte",
           "app/src/lib/components/AgentRowsDialog.svelte",
+          "app/src/lib/components/AgentFilesDialog.svelte",
           "app/src/lib/components/Loader.svelte"
         ],
         "docs": [

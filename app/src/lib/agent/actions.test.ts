@@ -30,6 +30,8 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     showResult: vi.fn(async () => {}),
     confirmWrite: vi.fn(),
     shareRows: vi.fn(),
+    shareFiles: vi.fn(),
+    proposeFile: vi.fn(),
     surfaces: { lexical: () => STANDARD_LEXICAL, find: vi.fn(), create: vi.fn(), update: vi.fn(), beginUpdate: vi.fn() },
     loadCharts: vi.fn(async () => {}),
   };

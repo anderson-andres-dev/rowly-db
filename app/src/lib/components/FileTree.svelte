@@ -14,7 +14,7 @@
   import {
     createSqlFile,
     listSqlDir,
-    openSqlFileAtPath,
+    createdFiles, openSqlFileAtPath,
     renameSqlFile,
     trashSqlFile,
     type SqlDirEntry,
@@ -74,6 +74,11 @@
       listings.clear();
       refreshAll();
     });
+  });
+
+  $effect(() => {
+    $createdFiles;
+    untrack(refreshAll);
   });
 
   function toggleDir(path: string) {

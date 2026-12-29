@@ -25,7 +25,8 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::oneshot;
@@ -132,6 +133,10 @@ pub(crate) struct AgentBroker {
     pub(crate) consent: RowConsent,
     /// El turno de los dialogos de cada ventana: de a uno.
     dialogs: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// La carpeta del espacio de cada ventana.
+    folders: Mutex<HashMap<String, PathBuf>>,
+    /// Las carpetas que cada sesion puede leer.
+    files: Mutex<HashSet<(u64, PathBuf)>>,
 }
 
 /// Lo que necesita el proceso del CLI para llegar a su sesion. La capacidad no
@@ -199,6 +204,30 @@ impl AgentBroker {
         Arc::clone(dialogs.entry(window.to_string()).or_default())
     }
 
+    /// Lo dice la ventana: la carpeta abierta en su espacio.
+    pub(crate) fn set_folder(&self, window: &str, folder: Option<PathBuf>) {
+        let mut folders = self.folders.lock().expect("agent folders mutex poisoned");
+        match folder.filter(|folder| folder.is_absolute()) {
+            Some(folder) => folders.insert(window.to_string(), folder),
+            None => folders.remove(window),
+        };
+    }
+
+    pub(crate) fn folder(&self, window: &str) -> Option<PathBuf> {
+        let folders = self.folders.lock().expect("agent folders mutex poisoned");
+        folders.get(window).cloned()
+    }
+
+    pub(crate) fn may_use(&self, session: u64, folder: &Path) -> bool {
+        let files = self.files.lock().expect("agent files mutex poisoned");
+        files.contains(&(session, folder.to_path_buf()))
+    }
+
+    pub(crate) fn allow(&self, session: u64, folder: PathBuf) {
+        let mut files = self.files.lock().expect("agent files mutex poisoned");
+        files.insert((session, folder));
+    }
+
     /// Invalida la capacidad, corta el listener y resuelve lo pendiente.
     pub(crate) fn close(&self, session: u64) {
         let Some(closed) = self.lock().remove(&session) else {
@@ -206,6 +235,10 @@ impl AgentBroker {
         };
         closed.stop.cancel();
         self.consent.forget(session);
+        self.files
+            .lock()
+            .expect("agent files mutex poisoned")
+            .retain(|(owner, _)| *owner != session);
         for (_, pending) in closed.pending {
             let _ = pending.reply.send(Err(session_closed()));
         }

@@ -3,6 +3,7 @@
 // guardados por perfil, ya son los del espacio. Uno creado a mano tiene id
 // propio.
 
+import { sqlFolders } from "$lib/stores/sqlFolders";
 import { derived, get, writable } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
 import { addConnection, connection, spaceConnections } from "$lib/stores/connection";
@@ -90,6 +91,14 @@ export function followSpace(id: string, home: string): () => void {
   let writing = Promise.resolve();
   // El agente nombra la conexion de cada operacion si hay mas de una.
   let shared: boolean | undefined;
+  // La carpeta del espacio es el limite de los archivos del agente.
+  let folder: string | null | undefined;
+  const stopFolder = sqlFolders.subscribe((state) => {
+    const next = state.folderByProfile[id] ?? null;
+    if (folder === next) return;
+    folder = next;
+    void invoke<void>("set_window_folder", { folder }).catch(report);
+  });
 
   async function start() {
     const saved = (await invoke<Space[]>("list_spaces")).find((space) => space.id === id);
@@ -122,6 +131,7 @@ export function followSpace(id: string, home: string): () => void {
   void start().catch(report);
   return () => {
     stopped = true;
+    stopFolder();
     unsubscribe?.();
   };
 }

@@ -76,6 +76,7 @@ const OWNERS: Record<string, string> = {
   list_spaces: "lib/stores/spaces.ts",
   remove_space: "lib/stores/spaces.ts",
   rewrite_select: "lib/queryExecution.ts",
+  set_window_folder: "lib/stores/spaces.ts",
   set_window_shared: "lib/stores/spaces.ts",
   create_sql_file: "lib/sqlFiles.ts",
   create_terminal: "lib/terminal.ts",

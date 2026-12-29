@@ -109,6 +109,8 @@ export function tabScroll(node: HTMLElement, _changed: unknown) {
   const children = new MutationObserver(reveal);
   children.observe(node, { childList: true });
   node.addEventListener("scroll", update, { passive: true });
+  // Una pestaña entra creciendo: al terminar se mide con su ancho real.
+  node.addEventListener("introend", reveal, true);
   // No pasivo a proposito: preventDefault evita que la rueda desplace la
   // pagina.
   strip.addEventListener("wheel", onWheel, { passive: false });
@@ -122,6 +124,7 @@ export function tabScroll(node: HTMLElement, _changed: unknown) {
       observer.disconnect();
       children.disconnect();
       node.removeEventListener("scroll", update);
+      node.removeEventListener("introend", reveal, true);
       strip.removeEventListener("wheel", onWheel);
       strip.removeEventListener("pointerdown", onPointerDown);
       stopGlide();

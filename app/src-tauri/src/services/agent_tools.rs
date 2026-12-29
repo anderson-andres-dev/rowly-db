@@ -2,6 +2,7 @@
 //! entrada y quien la atiende. Son acciones del dominio, no comandos Tauri.
 
 use crate::services::agent_bridge::{AgentError, Host, ask_window};
+use crate::services::agent_files::{self, FilePath, Proposal};
 use crate::services::agent_query::{self, RunQuery, ShowData};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -43,7 +44,9 @@ Many users are not technical. When they are lost or ask how, or ask for somethin
 in one plain sentence why not and how it is done properly here (get_app_guide), and offer to do that. Before \
 propose_changes, say how many rows and that they press the review button and then apply. For a \
 large delete, name what goes and suggest exporting it first. On a vague question, start with the verdict. The workspace may have several connections: every call that \
-reads or writes names its own with `connection`; when the request does not say which, ask.";
+reads or writes names its own with `connection`; when the request does not say which, ask. \
+list_files, read_file and propose_file reach the .sql files of the workspace folder; the user allows it once. \
+propose_file opens the text unsaved for the user to review: never say it is saved.";
 
 /// Una accion de interfaz es inmediata: mas que esto es una ventana colgada.
 const WINDOW_TIMEOUT: Duration = Duration::from_secs(10);
@@ -223,6 +226,9 @@ fn table_schema() -> Value {
 
 pub(crate) const RUN_QUERY: &str = "run_query";
 const SHOW_DATA: &str = "show_data";
+const LIST_FILES: &str = "list_files";
+const READ_FILE: &str = "read_file";
+const PROPOSE_FILE: &str = "propose_file";
 /// Las que leen la base desde la ventana, con SQL del agente.
 const READS_FROM_WINDOW: [&str; 4] = [
     "create_report",
@@ -629,6 +635,36 @@ user asked for it. Returns the previous value, to go back.",
         timeout: WINDOW_TIMEOUT,
     },
     Tool {
+        name: LIST_FILES,
+        description: "Lists the .sql files of the workspace folder, with paths relative to it.",
+        schema: || object(json!({}), &[]),
+        check: typed::<Nothing>,
+        read_only: true,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: READ_FILE,
+        description: "Reads one .sql file of the workspace folder.",
+        schema: || object(json!({ "path": { "type": "string" } }), &["path"]),
+        check: typed::<FilePath>,
+        read_only: true,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
+        name: PROPOSE_FILE,
+        description: "Opens a tab with the new full contents of a .sql file of the workspace folder, \
+new or existing, unsaved. Read an existing file first and keep what you were not asked to change.",
+        schema: || {
+            object(
+                json!({ "path": { "type": "string" }, "contents": { "type": "string" } }),
+                &["path", "contents"],
+            )
+        },
+        check: typed::<Proposal>,
+        read_only: false,
+        timeout: WINDOW_TIMEOUT,
+    },
+    Tool {
         name: "show_terminal",
         description: "Shows the terminal panel where the user talks to you.",
         schema: || object(json!({}), &[]),
@@ -653,6 +689,17 @@ pub(crate) async fn call(
     if tool.name == SHOW_DATA {
         let args = parse(args)?;
         return agent_query::show_data(host, session, args, cancel).await;
+    }
+    if tool.name == LIST_FILES {
+        return agent_files::list_files(host, session, cancel).await;
+    }
+    if tool.name == READ_FILE {
+        let args = parse(args)?;
+        return agent_files::read_file(host, session, args, cancel).await;
+    }
+    if tool.name == PROPOSE_FILE {
+        let args = parse(args)?;
+        return agent_files::propose_file(host, session, args, cancel).await;
     }
     let connection = args["connection"].as_str().map(str::to_string);
     let answer = ask_window(

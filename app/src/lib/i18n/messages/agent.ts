@@ -52,6 +52,10 @@ export default defineMessages({
     "rows.remember": "No volver a preguntar en esta conexión",
     "rows.deny": "No compartir",
     "rows.allow": "Compartir",
+    "files.title": "¿Dejar que {agent} lea tus archivos SQL?",
+    "files.summary": "Mientras dure esta sesión podrá leer los .sql de esta carpeta y proponer cambios. Se envían a {company}.",
+    "files.deny": "No permitir",
+    "files.allow": "Permitir",
   },
   en: {
     "open": "AI agent",
@@ -103,6 +107,10 @@ export default defineMessages({
     "rows.remember": "Don’t ask again for this connection",
     "rows.deny": "Don’t share",
     "rows.allow": "Share",
+    "files.title": "Let {agent} read your SQL files?",
+    "files.summary": "For this session, it will be able to read the .sql files in this folder and propose changes. They are sent to {company}.",
+    "files.deny": "Don’t allow",
+    "files.allow": "Allow",
   },
   "pt-BR": {
     "open": "Agente de IA",
@@ -154,6 +162,10 @@ export default defineMessages({
     "rows.remember": "Não perguntar de novo nesta conexão",
     "rows.deny": "Não compartilhar",
     "rows.allow": "Compartilhar",
+    "files.title": "Deixar o {agent} ler seus arquivos SQL?",
+    "files.summary": "Durante esta sessão, ele poderá ler os .sql desta pasta e propor alterações. Eles são enviados à {company}.",
+    "files.deny": "Não permitir",
+    "files.allow": "Permitir",
   },
   fr: {
     "open": "Agent IA",
@@ -205,6 +217,10 @@ export default defineMessages({
     "rows.remember": "Ne plus demander pour cette connexion",
     "rows.deny": "Ne pas partager",
     "rows.allow": "Partager",
+    "files.title": "Laisser {agent} lire vos fichiers SQL ?",
+    "files.summary": "Pendant cette session, il pourra lire les .sql de ce dossier et proposer des modifications. Ils sont envoyés à {company}.",
+    "files.deny": "Ne pas autoriser",
+    "files.allow": "Autoriser",
   },
   de: {
     "open": "KI-Agent",
@@ -256,5 +272,9 @@ export default defineMessages({
     "rows.remember": "Für diese Verbindung nicht mehr fragen",
     "rows.deny": "Nicht teilen",
     "rows.allow": "Teilen",
+    "files.title": "{agent} deine SQL-Dateien lesen lassen?",
+    "files.summary": "In dieser Sitzung kann er die .sql-Dateien dieses Ordners lesen und Änderungen vorschlagen. Sie werden an {company} gesendet.",
+    "files.deny": "Nicht erlauben",
+    "files.allow": "Erlauben",
   },
 });

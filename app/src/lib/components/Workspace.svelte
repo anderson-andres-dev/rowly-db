@@ -61,6 +61,7 @@
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
   import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
+  import AgentFilesDialog from "$lib/components/AgentFilesDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
   import { extractFromContext } from "$lib/editor/completionSource";
@@ -2550,6 +2551,8 @@
   {#key prompt}
     {#if prompt.kind === "write"}
       <AgentWriteDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
+    {:else if prompt.kind === "files"}
+      <AgentFilesDialog {prompt} />
     {:else}
       <AgentRowsDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
     {/if}

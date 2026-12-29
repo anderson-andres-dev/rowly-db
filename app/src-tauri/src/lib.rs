@@ -81,6 +81,7 @@ pub fn run() {
             commands::spaces::list_spaces,
             commands::spaces::remove_space,
             commands::spaces::set_window_shared,
+            commands::spaces::set_window_folder,
             commands::spaces::save_space,
             commands::query::execute_query,
             commands::query::cancel_query,

@@ -17,6 +17,8 @@ import { connectionProfiles } from "$lib/stores/connectionProfiles";
 import { notifyError } from "$lib/stores/notifications";
 import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
 import {
+  isQueryConsoleDirty,
+  openSqlFileConsole,
   activateQueryConsole,
   consoleDisplayTitle,
   createQueryConsole,
@@ -28,6 +30,7 @@ import {
   targetOf,
   updateQueryConsoleSql,
 } from "$lib/stores/queryConsoles";
+import { openSqlFileAtPath } from "$lib/sqlFiles";
 import type { QueryExecutionResult } from "$lib/types";
 import type { ExecutionFlow } from "$lib/workspace/executionSession";
 
@@ -170,6 +173,17 @@ export function createAgentWorkspace(options: {
     },
     confirmWrite: options.prompts.confirmWrite,
     shareRows: options.prompts.shareRows,
+    shareFiles: options.prompts.shareFiles,
+    async proposeFile(path, contents, exists) {
+      const open = tabs().find((item) => item.filePath === path);
+      // Lo que el usuario escribio y no guardo no se pisa.
+      if (open && isQueryConsoleDirty(open)) {
+        throw new AgentActionError("unsaved_changes", "That file has unsaved changes. Ask the user to save or discard them first.", true);
+      }
+      if (!open && exists) await openSqlFileAtPath(profileId(), path);
+      const id = tabs().find((item) => item.filePath === path)?.id ?? openSqlFileConsole(profileId(), path, "");
+      await setSql(id, contents);
+    },
     surfaces,
     data: options.data,
     visible: options.visible,
