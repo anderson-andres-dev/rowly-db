@@ -27,34 +27,34 @@
   color-scheme: light dark;
 
   /* Paleta cruda (Rowly oscuro) — fuente real, ver comentario arriba */
-  --palette-surface: #1A2222;
-  --palette-surface-elevated: #252F2F;
-  --palette-surface-hover: #212A2B;
-  --palette-surface-content: #121819;
-  --palette-border: #303C3C;
-  --palette-grid-line: #273030;
-  --palette-control-border: #505E5F;
-  --palette-text-primary: #DDE5E5;
-  --palette-text-secondary: #9AA8A8;
+  --palette-surface: #1C1E24;
+  --palette-surface-elevated: #292B33;
+  --palette-surface-hover: #25272D;
+  --palette-surface-content: #121319;
+  --palette-border: #373941;
+  --palette-grid-line: #282A31;
+  --palette-control-border: #60636C;
+  --palette-text-primary: #E7E8EB;
+  --palette-text-secondary: #A7A9B1;
   --palette-text-on-accent: #FFFFFF;
-  --palette-accent: #2EB8AA;
-  --palette-accent-hover: #49C5B6;
-  --palette-accent-solid: #02786F;
-  --palette-accent-solid-hover: #0D8178;
-  --palette-danger: #F0928C;
-  --palette-danger-solid: #BF3E43;
-  --palette-danger-solid-hover: #C8464A;
-  --palette-success: #77CD97;
-  --palette-warning: #E6B96B;
-  --palette-key-primary: #E6B96B;
-  --palette-control-disabled: #3C4848;
-  --palette-focus-ring: #49C5B6;
+  --palette-accent: #46D8C4;
+  --palette-accent-hover: #6AE6D3;
+  --palette-accent-solid: #088178;
+  --palette-accent-solid-hover: #048D83;
+  --palette-danger: #F78C8A;
+  --palette-danger-solid: #C13B3D;
+  --palette-danger-solid-hover: #CD4344;
+  --palette-success: #75D291;
+  --palette-warning: #EDBB64;
+  --palette-key-primary: #EDBB64;
+  --palette-control-disabled: #454750;
+  --palette-focus-ring: #46D8C4;
   --palette-shadow: 0 10px 32px rgba(0,0,0,0.5);
   --palette-scrim: rgba(0,0,0,0.55);
-  --palette-scrollbar-thumb: rgba(150,160,163,0.35);
-  --palette-scrollbar-thumb-hover: rgba(150,160,163,0.6);
-  --palette-topbar-background: rgba(26,34,34,0.78);
-  --palette-frame: #1A2222;
+  --palette-scrollbar-thumb: rgba(156,158,167,0.3);
+  --palette-scrollbar-thumb-hover: rgba(156,158,167,0.55);
+  --palette-topbar-background: rgba(28,30,36,0.78);
+  --palette-frame: #1C1E24;
 
   /* Color semántico — alias estable sobre --palette-* */
   --surface: var(--palette-surface);
@@ -121,7 +121,7 @@
 
   /* Tipografía */
   --font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    "Inter Variable", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
   --font-size-base: 1rem;
 
@@ -145,34 +145,34 @@
  */
 @media (prefers-color-scheme: light) {
   :root {
-    --palette-surface: #DAE1E3;
-    --palette-surface-elevated: #FBFCFC;
-    --palette-surface-hover: #DDE4E7;
-    --palette-surface-content: #F1F4F6;
-    --palette-border: #C5CED1;
-    --palette-grid-line: #DBE1E3;
-    --palette-control-border: #9EAAAF;
-    --palette-text-primary: #1C2A2F;
-    --palette-text-secondary: #4C595E;
+    --palette-surface: #EAEBF0;
+    --palette-surface-elevated: #FFFFFF;
+    --palette-surface-hover: #E1E3E9;
+    --palette-surface-content: #F9FAFC;
+    --palette-border: #D0D2DA;
+    --palette-grid-line: #E3E4EA;
+    --palette-control-border: #9598A1;
+    --palette-text-primary: #1F212B;
+    --palette-text-secondary: #595C67;
     --palette-text-on-accent: #FFFFFF;
-    --palette-accent: #076F6C;
-    --palette-accent-hover: #065F5D;
-    --palette-accent-solid: #076F6C;
-    --palette-accent-solid-hover: #065F5D;
-    --palette-danger: #B13038;
-    --palette-danger-solid: #B8373E;
-    --palette-danger-solid-hover: #A82C34;
-    --palette-success: #23784D;
-    --palette-warning: #95651C;
-    --palette-key-primary: #9D6D1C;
-    --palette-control-disabled: #ACB6BA;
-    --palette-focus-ring: #0A8681;
-    --palette-shadow: 0 10px 30px rgba(11,45,51,0.10);
-    --palette-scrim: rgba(8,33,38,0.28);
-    --palette-scrollbar-thumb: #B1BDC1;
-    --palette-scrollbar-thumb-hover: #929EA2;
-    --palette-topbar-background: rgba(218,225,227,0.82);
-    --palette-frame: #D7DEE0;
+    --palette-accent: #07736B;
+    --palette-accent-hover: #03635C;
+    --palette-accent-solid: #067971;
+    --palette-accent-solid-hover: #026962;
+    --palette-danger: #B32D32;
+    --palette-danger-solid: #C5353A;
+    --palette-danger-solid-hover: #B02A2F;
+    --palette-success: #1A763F;
+    --palette-warning: #945F0E;
+    --palette-key-primary: #A06B01;
+    --palette-control-disabled: #AEB1BA;
+    --palette-focus-ring: #0A8D83;
+    --palette-shadow: 0 10px 30px rgba(20,22,40,0.12);
+    --palette-scrim: rgba(20,22,34,0.32);
+    --palette-scrollbar-thumb: #BBBDC6;
+    --palette-scrollbar-thumb-hover: #9698A1;
+    --palette-topbar-background: rgba(228,230,236,0.82);
+    --palette-frame: #E4E6EC;
   }
 }
 

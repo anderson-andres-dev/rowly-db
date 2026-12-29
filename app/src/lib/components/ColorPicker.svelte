@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Ban, Check, ChevronDown, Pipette } from "@lucide/svelte";
   import { CONNECTION_COLORS, colorLabel, isPaletteColor } from "$lib/connectionColors";
+  import { connectionTone } from "$lib/connections/connectionTone";
   import { t } from "$lib/i18n";
+  import { effectiveScheme } from "$lib/theming/theme";
 
   // El color de la conexion en su formulario, con el aspecto de un campo: sin
   // color, la paleta con nombre y un color
@@ -18,6 +20,9 @@
   let root = $state<HTMLElement>();
   let customInput = $state<HTMLInputElement>();
   const custom = $derived(value !== undefined && !isPaletteColor(value));
+
+  // Como se va a ver en la app, no el color crudo.
+  const dot = (color: string) => connectionTone(color, $effectiveScheme).tile;
 
   function choose(color: string | undefined) {
     value = color;
@@ -49,7 +54,7 @@
     onclick={() => (open = !open)}
   >
     {#if value}
-      <span class="dot" style:--dot={value}></span>
+      <span class="dot" style:--dot={dot(value)}></span>
     {/if}
     <span class="name">{colorLabel(value, $t)}</span>
     <ChevronDown size={14} aria-hidden="true" />
@@ -71,7 +76,7 @@
           aria-checked={value === option.value}
           onclick={() => choose(option.value)}
         >
-          <span class="dot" style:--dot={option.value}></span>
+          <span class="dot" style:--dot={dot(option.value)}></span>
           <span class="ui-menu-label">{$t(option.labelKey)}</span>
           <span class="ui-menu-check">{#if value === option.value}<Check size={14} aria-hidden="true" />{/if}</span>
         </button>
@@ -84,8 +89,8 @@
         aria-checked={custom}
         onclick={() => customInput?.click()}
       >
-        {#if custom}
-          <span class="dot" style:--dot={value}></span>
+        {#if custom && value}
+          <span class="dot" style:--dot={dot(value)}></span>
         {:else}
           <Pipette size={14} aria-hidden="true" />
         {/if}
@@ -166,17 +171,13 @@
     cursor: not-allowed;
   }
 
-  /* Como en DataGrip: anillo del color con un relleno tenue, no un punto
-     solido; se lee igual en tema claro y oscuro. */
   .dot {
     display: inline-block;
     flex-shrink: 0;
     width: 12px;
     height: 12px;
-    box-sizing: border-box;
-    border: 1.5px solid var(--dot);
     border-radius: 50%;
-    background: color-mix(in srgb, var(--dot) 28%, transparent);
+    background: var(--dot);
   }
 
   /* fixed sin coordenadas: queda bajo su boton, pero el panel que se desplaza
@@ -187,9 +188,6 @@
     margin-top: calc(2rem + 4px);
     min-width: 11rem;
   }
-
-
-
 
   /* Ocupa lo que un icono: los nombres quedan en la misma columna. */
   .menu .dot {

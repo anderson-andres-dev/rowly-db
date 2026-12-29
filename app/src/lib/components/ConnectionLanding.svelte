@@ -242,7 +242,9 @@
   }
 
   .tiles .latest {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    --logos-ring: var(--surface-elevated);
+    background: var(--surface-elevated);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
   }
 
   .tiles strong {
