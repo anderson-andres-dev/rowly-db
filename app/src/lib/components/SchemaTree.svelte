@@ -1004,7 +1004,8 @@
   .tree-scroll {
     overflow-y: auto;
     min-height: 0;
-    padding: 0 var(--space-1) var(--space-2);
+    /* Los margenes del filtro: el fondo de una fila mide lo mismo que el. */
+    padding: 0 var(--space-2) var(--space-2);
     box-sizing: border-box;
   }
 
@@ -1048,7 +1049,7 @@
 
   .row-wrap.relation > .row {
     overflow: hidden;
-    padding-right: 2.25rem;
+    padding-right: 1.75rem;
   }
 
   /* Un nombre largo termina en "…" antes del alfiler, no pasa por debajo. */
@@ -1057,11 +1058,10 @@
     flex-shrink: 1;
   }
 
-  /* Aire a la derecha: pegado al borde, el clic caia en la barra de scroll. */
   .pin-toggle {
     position: absolute;
     top: 50%;
-    right: var(--space-3);
+    right: var(--space-1);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1310,8 +1310,32 @@
   .connection-row {
     position: relative;
     display: flex;
+    min-height: 1.75rem;
     flex-wrap: wrap;
     align-items: center;
+    border-radius: var(--radius-sm);
+  }
+
+  /* El fondo es de la fila entera, con sus selectores de base y schemas. */
+  .connection-row > .row,
+  .connection-row > .row:is(:hover, :focus, :global([data-selected])) {
+    background: transparent;
+  }
+
+  .connection-row:hover {
+    background: var(--surface-hover);
+  }
+
+  .connection-row:has(> .row:global([data-selected])) {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  .connection-row:has(> .row:focus) {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+
+  :global(:root.zone-moving) .connection-row:has(> .row:focus) {
+    background: transparent;
   }
 
   /* El nombre conserva este ancho: si los selectores no caben al lado, bajan a
@@ -1320,6 +1344,7 @@
     flex: 1 1 7rem;
     width: auto;
     min-width: 0;
+    min-height: 1.75rem;
   }
 
   /* El nombre de la conexión cede espacio (con elipsis) al contador de
