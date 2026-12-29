@@ -105,4 +105,22 @@ describe("pasteBlock", () => {
     // Pegar el valor original no deja cambio pendiente.
     expect(pendingCount(pasteBlock(EMPTY_EDITS, info, rows, 0, 1, [[t("a")]])!.edits)).toBe(0);
   });
+
+  it("con filas ocultas por el filtro, el bloque cae solo en las que se ven", () => {
+    const four = [["1", "a", null], ["2", "b", null], ["3", "c", null], ["4", "d", null]];
+    const hidden = new Set([1, 3]);
+    const result = pasteBlock(EMPTY_EDITS, info, four, 0, 1, [[t("x")], [t("y")], [t("z")]], null, hidden)!;
+    expect([...result.edits.updates].map(([row, cols]) => [row, cols.get(1)])).toEqual([[0, t("x")], [2, t("y")]]);
+    // Lo que no entra en las visibles va a una fila nueva, no a la oculta.
+    expect(result.edits.inserted.map((values) => values[1])).toEqual([t("z")]);
+    expect(result.firstNewRow).toBe(4);
+    expect(result.range).toEqual({ minRow: 0, maxRow: 4, minCol: 1, maxCol: 1 });
+  });
+
+  it("un solo valor rellena la seleccion sin tocar las ocultas", () => {
+    const fill = { minRow: 0, maxRow: 1, minCol: 1, maxCol: 1 };
+    const result = pasteBlock(EMPTY_EDITS, info, rows, 0, 1, [[t("zz")]], fill, new Set([0]))!;
+    expect([...result.edits.updates.keys()]).toEqual([1]);
+    expect(pasteBlock(EMPTY_EDITS, info, rows, 0, 1, [[t("zz")]], fill, new Set([0, 1]))).toBeNull();
+  });
 });

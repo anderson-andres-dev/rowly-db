@@ -177,15 +177,19 @@ export interface RowRange {
   maxCol: number;
 }
 
-// Marca como eliminadas las filas del rango. Las nuevas, directamente se
+// Marca como eliminadas las filas de los rangos. Las nuevas, directamente se
 // quitan (nunca existieron en la base). Las ocultas por "Filtrar filas" no se
 // tocan: quien elige el rango no las ve.
-export function deleteRows(edits: PendingEdits, rowCount: number, range: RowRange, hidden: ReadonlySet<number> | null = null): PendingEdits {
+//
+// Todos los rangos a la vez: quitar una nueva corre los indices de las que
+// siguen, y uno solapado alcanzaria a una que nadie eligio.
+export function deleteRows(edits: PendingEdits, rowCount: number, ranges: readonly RowRange[], hidden: ReadonlySet<number> | null = null): PendingEdits {
   const deleted = new Set(edits.deleted);
-  for (let row = range.minRow; row <= Math.min(range.maxRow, rowCount - 1); row++) if (!hidden?.has(row)) deleted.add(row);
+  for (const range of ranges)
+    for (let row = range.minRow; row <= Math.min(range.maxRow, rowCount - 1); row++) if (!hidden?.has(row)) deleted.add(row);
   const inserted = edits.inserted.filter((_, index) => {
     const row = rowCount + index;
-    return row < range.minRow || row > range.maxRow;
+    return !ranges.some((range) => row >= range.minRow && row <= range.maxRow);
   });
   return { ...edits, deleted, inserted };
 }
@@ -327,6 +331,9 @@ export interface PasteResult {
 // Con un solo valor y `fill` (varias celdas seleccionadas), ese valor se
 // copia en todas, como en una planilla.
 //
+// Las filas ocultas por "Filtrar filas" no se tocan: el bloque sigue en la
+// siguiente que se ve.
+//
 // En lote: los Maps se construyen una vez aunque se peguen miles de celdas.
 export function pasteBlock(
   edits: PendingEdits,
@@ -336,26 +343,33 @@ export function pasteBlock(
   anchorCol: number,
   block: readonly (readonly (CellValue | undefined)[])[],
   fill: RowRange | null = null,
+  hidden: ReadonlySet<number> | null = null,
 ): PasteResult | null {
   if (block.length === 0) return null;
+  const base = rows.length;
+  const isHidden = (row: number) => row < base && !!hidden?.has(row);
   const single = block.length === 1 && block[0].length === 1 && block[0][0] !== undefined;
-  const area: RowRange =
-    single && fill
-      ? fill
-      : {
-          minRow: anchorRow,
-          maxRow: anchorRow + block.length - 1,
-          minCol: anchorCol,
-          maxCol: anchorCol + Math.max(...block.map((row) => row.length)) - 1,
-        };
-  const valueFor = (row: number, col: number): CellValue | undefined =>
-    single && fill ? block[0][0] : block[row - area.minRow]?.[col - area.minCol];
+  // Las filas donde cae el bloque, en orden.
+  const targets: number[] = [];
+  if (single && fill) {
+    for (let row = fill.minRow; row <= fill.maxRow; row++) if (!isHidden(row)) targets.push(row);
+  } else {
+    for (let row = anchorRow; targets.length < block.length; row++) if (!isHidden(row)) targets.push(row);
+  }
+  if (targets.length === 0) return null;
+  const area: RowRange = {
+    minRow: targets[0],
+    maxRow: targets[targets.length - 1],
+    minCol: single && fill ? fill.minCol : anchorCol,
+    maxCol: single && fill ? fill.maxCol : anchorCol + Math.max(...block.map((row) => row.length)) - 1,
+  };
+  const valueFor = (index: number, col: number): CellValue | undefined =>
+    single && fill ? block[0][0] : block[index][col - area.minCol];
 
   const updates = new Map<number, Map<number, CellValue>>(
     [...edits.updates].map(([row, cols]) => [row, new Map(cols)]),
   );
   const inserted = edits.inserted.map((values) => [...values]);
-  const base = rows.length;
   let firstNewRow: number | null = null;
   while (base + inserted.length <= area.maxRow) {
     if (firstNewRow === null) firstNewRow = base + inserted.length;
@@ -363,11 +377,11 @@ export function pasteBlock(
   }
 
   const lastCol = Math.min(area.maxCol, info.columns.length - 1);
-  for (let row = area.minRow; row <= area.maxRow; row++) {
+  for (const [index, row] of targets.entries()) {
     if (row < base && edits.deleted.has(row)) continue;
     for (let col = area.minCol; col <= lastCol; col++) {
       const column = info.columns[col];
-      const value = valueFor(row, col);
+      const value = valueFor(index, col);
       if (!column || column.generated || value === undefined) continue;
       if (row >= base) {
         inserted[row - base][col] = value;
