@@ -967,7 +967,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 5px;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;

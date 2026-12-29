@@ -185,6 +185,11 @@
     line-height: 2rem;
   }
 
+  /* Sin buscador, su altura es la de la primera fila. */
+  .fields > span:has(+ .connections > .list:first-child) {
+    line-height: 2.375rem;
+  }
+
   .connections {
     display: flex;
     min-width: 0;

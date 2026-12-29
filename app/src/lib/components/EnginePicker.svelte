@@ -122,7 +122,7 @@
     flex-direction: column;
     gap: var(--space-3);
     margin: 0 var(--frame-gap) var(--frame-gap);
-    padding: var(--space-4);
+    padding: var(--space-5);
     border-radius: var(--card-radius);
     background: var(--surface-content);
   }

@@ -1205,7 +1205,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--frame-gap));
+    padding: var(--space-3) calc(var(--space-5) + var(--frame-gap));
   }
 
   .test-area {

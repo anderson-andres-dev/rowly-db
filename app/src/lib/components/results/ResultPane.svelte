@@ -1677,6 +1677,8 @@
 
   .status-right :global(.encoding) {
     flex-shrink: 0;
+    /* Su texto, no su caja, llega al margen de la barra. */
+    margin-right: calc(-1 * var(--space-1));
   }
 
   /* Prioridades por el ancho de la barra: amplio, todo; medio, lo esencial;

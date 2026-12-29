@@ -2827,7 +2827,7 @@
     margin-left: var(--space-1);
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: 8px;
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
@@ -2837,7 +2837,7 @@
   }
 
   .new-console:hover {
-    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
     color: var(--text-primary);
   }
 

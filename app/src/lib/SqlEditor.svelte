@@ -621,7 +621,7 @@
     class="problems"
     class:clean={diagnosticCount === 0}
     style:bottom={`${scrollbarHeight + 6}px`}
-    style:right={`${scrollbarWidth + 10}px`}
+    style:right={`${scrollbarWidth + 6}px`}
     style:--problems-background={$editorPalette.background}
   >
     {@render target?.()}
