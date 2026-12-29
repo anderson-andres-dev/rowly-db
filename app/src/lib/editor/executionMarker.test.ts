@@ -92,7 +92,7 @@ describe("scripts enormes", () => {
     const big = best(40_000);
     // Cuatro veces mas sentencias: lineal ~4x; cuadratico, ~16x.
     expect(big / small).toBeLessThan(8);
-  });
+  }, 60_000); // tres medidas de cada tamano: en una maquina cargada pasan de 5 s
 
   it("sigue a las ediciones despues de marcar", () => {
     const count = 10_000;
