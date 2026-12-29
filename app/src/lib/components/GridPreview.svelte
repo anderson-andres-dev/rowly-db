@@ -95,7 +95,7 @@
 
   .head {
     background: color-mix(in srgb, var(--text-primary) 5%, transparent);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .head :global(svg) {

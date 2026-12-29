@@ -235,7 +235,7 @@
     padding: var(--space-2) var(--space-3) var(--space-4);
     box-sizing: border-box;
     background: var(--surface-content);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
     line-height: 1.55;
     cursor: text;

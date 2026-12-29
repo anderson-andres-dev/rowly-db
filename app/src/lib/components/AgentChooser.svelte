@@ -140,7 +140,7 @@
   }
 
   .tile strong {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .ready .tile:hover {
@@ -163,7 +163,7 @@
     border-radius: 999px;
     background: var(--surface-elevated);
     color: var(--text-secondary);
-    font-size: 0.71875rem;
+    font-size: 0.6875rem;
     white-space: nowrap;
   }
 
@@ -176,7 +176,7 @@
     gap: var(--space-2);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 0.71875rem;
+    font-size: 0.6875rem;
     cursor: default;
   }
 </style>

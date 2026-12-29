@@ -1633,7 +1633,7 @@
     background: var(--accent-solid);
     color: var(--text-on-accent);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 

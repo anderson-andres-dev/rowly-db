@@ -87,3 +87,9 @@ a {
 :where([role="toolbar"], .cm-scroller):focus-visible {
   outline: none;
 }
+
+/* El de WebKit es mas tenue que lo legible. */
+::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}

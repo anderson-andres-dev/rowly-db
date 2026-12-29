@@ -1134,7 +1134,7 @@
     min-width: 0;
     overflow: hidden;
     color: var(--text-secondary);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;

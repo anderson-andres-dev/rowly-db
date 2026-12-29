@@ -149,6 +149,7 @@
 
 <style>
   dialog {
+    font-variant-numeric: tabular-nums;
     width: min(40rem, calc(100vw - 2rem));
     max-width: none;
     margin: var(--finder-top) auto 0;

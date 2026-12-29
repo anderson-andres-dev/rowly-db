@@ -172,7 +172,7 @@
   .code {
     flex-shrink: 0;
     color: var(--text-secondary);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 400;
   }
@@ -202,7 +202,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text-primary);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

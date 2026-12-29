@@ -96,8 +96,8 @@
 }
 
 .kh-search-input.multiline {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
 }
 
 .kh-search-field > .kh-search-toggle {
@@ -132,7 +132,7 @@
 }
 
 .kh-search-toggle.mono {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .kh-search-toggle[aria-pressed="true"] {

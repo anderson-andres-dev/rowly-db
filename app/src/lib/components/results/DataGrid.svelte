@@ -960,11 +960,10 @@
     const rootStyle = getComputedStyle(document.documentElement);
     const size = `${(parseFloat(rootStyle.fontSize) || 16) * 0.8125}px`; // font-size de .grid-canvas
     const family = getComputedStyle(document.body).fontFamily;
-    const headingWeight = rootStyle.getPropertyValue("--font-weight-heading").trim() || "600";
     return {
       body: `${size} ${family}`,
       nullValue: `italic ${size} ${family}`,
-      header: `${headingWeight} ${size} ${family}`,
+      header: `500 ${size} ${family}`,
     };
   }
 
@@ -973,6 +972,10 @@
   // retrasaba la salida de la consulta. Un derivado igual no avisa a nadie.
   const measuredRows = $derived(rows);
   const measuredColumns = $derived(columns);
+
+  // Las celdas alinean sus cifras (tabular-nums) y el canvas no: todas ocupan lo
+  // que un cero.
+  const textWidth = (context: CanvasRenderingContext2D, text: string) => context.measureText(text.replace(/\d/g, "0")).width;
 
   function measuringContext() {
     textMeasureContext ??= document.createElement("canvas").getContext("2d");
@@ -986,10 +989,10 @@
     const known = bodyWidths.get(measuredRows);
     if (known && known.font === fonts.body && known.widths.length === measuredColumns.length) return known.widths;
     context.font = fonts.body;
-    const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => context.measureText(character).width);
+    const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => textWidth(context, character));
     const textWidths = widest.map((candidates) =>
       candidates.reduce(
-        (max, candidate) => Math.max(max, candidate.estimate, context.measureText(candidate.text).width),
+        (max, candidate) => Math.max(max, candidate.estimate, textWidth(context, candidate.text)),
         0,
       ),
     );
@@ -3150,7 +3153,7 @@
     background: linear-gradient(var(--grid-mark), var(--grid-mark)) right center / 1px 0.875rem no-repeat var(--head);
     --grid-mark: color-mix(in srgb, var(--text-primary) 16%, transparent);
     color: var(--text-primary);
-    font-weight: var(--font-weight-heading);
+    font-weight: 500;
   }
 
   /* Las columnas y las filas de la seleccion. */

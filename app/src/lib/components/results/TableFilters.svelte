@@ -273,7 +273,7 @@
     justify-content: center;
     padding: 0;
     font-size: 0.6875rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .join :global(.trigger svg) {
@@ -306,8 +306,8 @@
 
 
   .value input {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
-    font-size: 0.78rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
   }
 
   .error {

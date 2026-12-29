@@ -872,7 +872,7 @@
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
   }
 
   /* Titulo y acciones, a la misma altura que las pestañas de la tarjeta de
@@ -1292,13 +1292,13 @@
   }
 
   .label.strong {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .count,
   .detail {
     color: var(--text-secondary);
-    font-size: 0.7rem;
+    font-size: 0.6875rem;
   }
 
   .count {
@@ -1370,7 +1370,7 @@
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 0.68rem;
+    font-size: 0.6875rem;
     white-space: nowrap;
     cursor: pointer;
     transition:
