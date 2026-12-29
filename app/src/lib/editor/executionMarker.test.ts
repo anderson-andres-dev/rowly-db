@@ -147,3 +147,33 @@ describe("tiempo de ejecucion al escribir", () => {
     expect(state.field(executionMarkerField)).toBeNull();
   });
 });
+
+describe("editar un script marcado", () => {
+  const doc = "SELECT 1;\nSELECT 2\nSELECT 3;";
+  const marked = () =>
+    EditorState.create({ doc, extensions: [executionMarkerField] }).update({
+      effects: setExecutionMarker.of({
+        from: 0,
+        to: doc.length,
+        status: "success",
+        parts: [
+          { from: 0, to: 9, status: "success" },
+          { from: 10, to: 18, status: "success" },
+          { from: 19, to: 28, status: "success" },
+        ],
+      }),
+    }).state;
+  const left = (state: EditorState) => {
+    const found: number[] = [];
+    state.field(executionMarkerField)?.parts?.between(0, state.doc.length, (from) => void found.push(from));
+    return found;
+  };
+
+  it("solo retira la marca de la sentencia tocada", () => {
+    expect(left(marked().update({ changes: { from: 17, to: 18, insert: "9" } }).state)).toEqual([0, 19]);
+  });
+
+  it("alargar una sentencia sin punto y coma retira la suya", () => {
+    expect(left(marked().update({ changes: { from: 18, insert: " + 1" } }).state)).toEqual([0, 23]);
+  });
+});

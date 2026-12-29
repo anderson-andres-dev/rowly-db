@@ -49,10 +49,19 @@
   const FIELD_WIDTH = 280;
   const FIELD_MAX = 400;
 
+  const widths = new Map<string, number>();
+  let font = "";
+
+  // Medir obliga a calcular estilos: una vez por nombre.
   function textWidth(text: string): number {
     if (!canvas || !bar) return text.length * 7;
-    canvas.font = `12px ${getComputedStyle(bar).fontFamily}`;
-    return Math.ceil(canvas.measureText(text).width);
+    const known = widths.get(text);
+    if (known !== undefined) return known;
+    font ||= `12px ${getComputedStyle(bar).fontFamily}`;
+    canvas.font = font;
+    const measured = Math.ceil(canvas.measureText(text).width);
+    widths.set(text, measured);
+    return measured;
   }
 
   const fit = $derived(

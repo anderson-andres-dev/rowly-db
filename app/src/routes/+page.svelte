@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { refreshCleanFiles } from "$lib/sqlFiles";
   import { getAllWebviewWindows } from "@tauri-apps/api/webviewWindow";
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
@@ -12,7 +11,6 @@
   import type { ConnectionDriver } from "$lib/connections";
   import type { ConnectionFailure } from "$lib/types";
   import ConnectionLanding from "$lib/components/ConnectionLanding.svelte";
-  import UpdatePrompt from "$lib/components/UpdatePrompt.svelte";
   import { updatePrompt } from "$lib/stores/updates";
   import DriverPicker from "$lib/components/DriverPicker.svelte";
   import ConnectionForm from "$lib/components/ConnectionForm.svelte";
@@ -59,12 +57,12 @@
   // puede no tener ninguna. Con trabajo dentro se abre sin esperar a nadie; uno
   // de una sola conexion sin estrenar espera a que conecte, y si falla sale el
   // formulario, que es donde se arregla.
-  async function openSpace(space: Space) {
+  async function openSpace(space: Space, { checked = false } = {}) {
     // Dos ventanas con el mismo espacio se pisarian las consolas.
-    if ((await getAllWebviewWindows()).length > 1 && (await focusSpaceWindow(space.id))) return;
+    // Una ventana abierta para este espacio ya lo comprobo quien la abrio.
+    if (!checked && (await getAllWebviewWindows()).length > 1 && (await focusSpaceWindow(space.id))) return;
     const profiles = get(connectionProfiles);
     const find = (id: string) => profiles.find((profile) => profile.id === id);
-    await refreshCleanFiles(space.id);
     const members = space.connections.filter((id) => find(id));
     const { consoles, activeByProfile } = get(queryConsoles);
     const active = consoles.find((item) => item.id === activeByProfile[space.id]);
@@ -232,7 +230,7 @@
         .then(() => {
           const space = get(spaces).find((candidate) => candidate.id === spaceId);
           const own = get(connectionProfiles).find((candidate) => candidate.id === spaceId);
-          if (space) void openSpace(space);
+          if (space) void openSpace(space, { checked: true });
           else if (own) openOwn(own);
         })
         .catch(reportError);
@@ -313,7 +311,9 @@
   <!-- Una version nueva al abrir: solo en la pantalla principal, nunca dentro
        de una conexion ni encima de otro modal. -->
   {#if !$connection.connected && $updatePrompt && !deletingProfile && !choosingDriver && !selectedDriver}
-    <UpdatePrompt release={$updatePrompt} />
+    {#await import("$lib/components/UpdatePrompt.svelte") then { default: UpdatePrompt }}
+      <UpdatePrompt release={$updatePrompt} />
+    {/await}
   {/if}
 
   {#if selectedDriver}

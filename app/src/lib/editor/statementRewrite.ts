@@ -102,6 +102,9 @@ export function writeStatement(view: EditorView, change: { base: string; text: s
 
 // La reescrita en la que esta el cursor.
 export function rewriteAt(state: EditorState, pos: number): Rewrite | null {
+  // Sin reescrituras no hay que buscar la sentencia, que en un archivo enorme
+  // obliga a leerlo hasta el cursor.
+  if (state.field(rewritesField).length === 0) return null;
   const statement = statementContaining(state, pos);
   return (statement && state.field(rewritesField).find((item) => overlaps(item, statement))) ?? null;
 }

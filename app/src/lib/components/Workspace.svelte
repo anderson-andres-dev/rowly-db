@@ -221,11 +221,6 @@
   onDestroy(() => targetProfileId.set(null));
   // Lo que se tomo del disco, tambien en su editor.
   onMount(() => reloadedFile.subscribe((file) => file && editors[file.id]?.replaceText(file.contents)));
-  // Al volver a la ventana, los archivos sin cambios muestran lo que hay.
-  function refreshFiles() {
-    flushConsoleTexts();
-    void refreshCleanFiles(spaceId);
-  }
   // Las conexiones que sus consolas recuerdan salen en el explorador, sin
   // conectar hasta que se use alguna.
   onMount(() => {
@@ -1554,6 +1549,22 @@
   const FIRST_EDITOR_GROUP = "e0";
   let editorGroupCount = 0;
   const editorLayout = $derived($editorGroups[spaceId] ?? null);
+  // Al verse un archivo sin cambios, y al volver a la ventana, muestra lo que
+  // hay en el disco. Los ocultos se leen cuando se ven.
+  // El texto grande aun no leido entra cuando llega.
+  const visibleConsoles = $derived(
+    [...new Set([...Object.values(editorLayout?.selected ?? {}), activeId ?? ""])]
+      .filter((id) => !$queryConsoles.consoles.find((item) => item.id === id)?.textPending)
+      .join("\n"),
+  );
+  function refreshFiles() {
+    flushConsoleTexts();
+    void refreshCleanFiles(visibleConsoles.split("\n"));
+  }
+  $effect(() => {
+    const ids = visibleConsoles;
+    untrack(() => void refreshCleanFiles(ids.split("\n")));
+  });
   const editorGrouped = $derived(leaves(editorLayout?.tree ?? null).length > 1);
   const consoleIds = $derived(editorConsoles.map((item) => item.id));
   let editorMosaic = $state<ReturnType<typeof MosaicArea>>();

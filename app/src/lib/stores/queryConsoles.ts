@@ -498,7 +498,14 @@ function persistedConsole(item: QueryConsole): PersistedConsole {
 // Al arrancar: los textos que quedaron en disco. Hasta tenerlos, esas
 // consolas no montan el editor (textPending). Despues se borran los
 // archivos de consolas que ya no existen.
-async function hydrateLargeTexts() {
+let hydrating: Promise<void> | null = null;
+
+function hydrateLargeTexts(): Promise<void> {
+  hydrating ??= readLargeTexts().finally(() => (hydrating = null));
+  return hydrating;
+}
+
+async function readLargeTexts() {
   const read = async (key: string): Promise<string> => {
     try {
       const text = (await invoke<string | null>("read_console_text", { key })) ?? "";
@@ -578,8 +585,12 @@ export function setOwnSpace(spaceId: string | null): void {
   if (spaceId !== null && pendingPersisted.size > 0) void hydrateLargeTexts();
 }
 
+// Mientras se adopta lo de otra ventana: ya esta guardado y no se reescribe.
+let adopting = false;
+
 export function adoptStored(raw: string): void {
   const other = loadState(raw);
+  adopting = true;
   queryConsoles.update((state) => {
     const own = state.activeByProfile[ownSpace ?? ""];
     return {
@@ -592,11 +603,7 @@ export function adoptStored(raw: string): void {
       nextOrdinal: Math.max(state.nextOrdinal, other.nextOrdinal),
     };
   });
-  // Lo adoptado ya esta guardado: no se reescribe.
-  if (persistTimer === null) {
-    const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
-    lastPersisted = { consoles, activeByProfile, nextOrdinal };
-  }
+  adopting = false;
 }
 
 if (browser) {
@@ -614,7 +621,7 @@ if (browser) {
       return;
     }
     lastPersisted = { consoles, activeByProfile, nextOrdinal };
-    persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
+    if (!adopting) persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
   });
   if (pendingPersisted.size > 0) void hydrateLargeTexts();
   // Al cerrar, lo que esperaba su retraso sale ya. Tambien al ocultarse la

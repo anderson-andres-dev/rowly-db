@@ -61,9 +61,17 @@ export function distinctLabels<T extends { key: string; label: string }>(
   placeOf: (key: string) => { id?: string; name: string; host?: string; environment?: string | null } | undefined,
   environmentName: (environment: string) => string,
 ): T[] {
-  return tabs.map((tab) => {
-    const own = placeOf(tab.key);
-    const others = tabs.filter((other) => other.label === tab.label).map((other) => placeOf(other.key));
+  const owned = tabs.map((tab) => placeOf(tab.key));
+  const byLabel = new Map<string, typeof owned>();
+  tabs.forEach((tab, index) => {
+    const same = byLabel.get(tab.label);
+    if (same) same.push(owned[index]);
+    else byLabel.set(tab.label, [owned[index]]);
+  });
+  return tabs.map((tab, index) => {
+    const own = owned[index];
+    const others = byLabel.get(tab.label)!;
+    if (others.length < 2) return tab;
     const idOf = (place: { id?: string; name: string }) => place.id ?? place.name;
     if (!own || !others.some((other) => other && idOf(other) !== idOf(own))) return tab;
     const places = [...new Map(others.flatMap((other) => (other ? [[idOf(other), other] as const] : []))).values()];

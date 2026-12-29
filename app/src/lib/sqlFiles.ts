@@ -91,9 +91,9 @@ async function mayOverwrite(item: QueryConsole, contents: string): Promise<boole
 
 // Las pestañas sin cambios muestran lo que hay en el disco. Las que los tienen
 // se quedan como estan: al guardar se pregunta.
-export async function refreshCleanFiles(profileId: string): Promise<void> {
+export async function refreshCleanFiles(ids: string[]): Promise<void> {
   for (const item of get(queryConsoles).consoles) {
-    if (item.profileId !== profileId || !item.filePath || item.textPending || item.sql !== item.savedSql) continue;
+    if (!ids.includes(item.id) || !item.filePath || item.textPending || item.sql !== item.savedSql) continue;
     const disk = await readDisk(item.filePath);
     // Mientras se leia, el usuario pudo escribir o guardar: entonces lo leido
     // ya es viejo.

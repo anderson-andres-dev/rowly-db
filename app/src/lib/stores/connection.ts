@@ -282,6 +282,7 @@ export function applySessionContext(consoleId: string, context: ConnectionEngine
 
 // La consola solto su sesion (se cerro o cambio de conexion): su modo ya no vale.
 export function forgetSessionContext(consoleId: string): void {
+  if (!get(spaceConnections).some((item) => item.sessions[consoleId])) return;
   spaceConnections.update((items) =>
     items.map((item) => {
       if (!item.sessions[consoleId]) return item;

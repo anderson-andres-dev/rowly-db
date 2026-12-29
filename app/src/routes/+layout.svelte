@@ -77,7 +77,6 @@
     X,
     Bot,
   } from "@lucide/svelte";
-  import SettingsPanel from "$lib/components/SettingsPanel.svelte";
   import ShortcutSheet from "$lib/components/ShortcutSheet.svelte";
   import { setLucideProps } from "@lucide/svelte";
   import { ICON_STROKE } from "$lib/iconStroke";
@@ -756,8 +755,11 @@
   {#if sheetOpen}
     <ShortcutSheet onclose={closeShortcutSheet} oncustomize={customizeShortcuts} />
   {/if}
+  <!-- Ajustes (con sus vistas previas) se carga al abrirlo por primera vez. -->
   {#if $settingsPanel.open}
-    <SettingsPanel />
+    {#await import("$lib/components/SettingsPanel.svelte") then { default: SettingsPanel }}
+      <SettingsPanel />
+    {/await}
   {/if}
   {#if leaving}
     {@const prompt = leaving}

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { get } from "svelte/store";
   import { spaceConnections } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, ShieldOff, X } from "@lucide/svelte";
   import AgentChooser from "$lib/components/AgentChooser.svelte";
   import AgentUsage from "$lib/components/AgentUsage.svelte";
@@ -127,11 +128,18 @@
   }
 
   // El boton de la barra dice si trabaja, aunque el panel este oculto.
-  onMount(() => {
-    const timer = setInterval(() => {
-      const working = sessions.some(isWorking);
-      agentActivity.update((now) => (now.agent === chosen && now.working === working ? now : { ...now, agent: chosen, working }));
-    }, 500);
+  const running = $derived(sessions.length > 0);
+  function report() {
+    const working = sessions.some(isWorking);
+    const now = get(agentActivity);
+    if (now.agent !== chosen || now.working !== working) agentActivity.set({ ...now, agent: chosen, working });
+  }
+  $effect(() => {
+    void chosen;
+    const watch = running;
+    untrack(report);
+    if (!watch) return;
+    const timer = setInterval(report, 500);
     return () => clearInterval(timer);
   });
   $effect(() => {

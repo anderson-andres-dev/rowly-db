@@ -15,12 +15,15 @@ export function openNewWindow({ creating = false } = {}): Promise<void> {
 // ninguna contesta.
 export async function focusSpaceWindow(id: string): Promise<boolean> {
   const request = crypto.randomUUID();
-  let found = false;
+  let answer: (found: boolean) => void = () => {};
+  const answered = new Promise<boolean>((resolve) => (answer = resolve));
   const stop = await listen<string>("space:focused", ({ payload }) => {
-    if (payload === request) found = true;
+    if (payload === request) answer(true);
   });
   await emit("space:focus", { id, request });
-  await new Promise((resolve) => setTimeout(resolve, FOCUS_REPLY_MS));
+  const timeout = setTimeout(() => answer(false), FOCUS_REPLY_MS);
+  const found = await answered;
+  clearTimeout(timeout);
   stop();
   return found;
 }

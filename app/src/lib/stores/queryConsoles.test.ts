@@ -531,6 +531,20 @@ describe("queryConsoles: varias ventanas", () => {
     ]);
     expect(state.activeByProfile).toEqual({ pg: mine, maria: "o" });
   });
+
+  it("no vuelve a escribir lo que adopta: dos ventanas no se lo devuelven sin fin", async () => {
+    vi.useFakeTimers();
+    const mod = await freshQueryConsoles();
+    mod.setOwnSpace("pg");
+    mod.createQueryConsole("pg");
+    mod.flushConsolePersistence();
+    const setItem = vi.spyOn(localStorage, "setItem");
+    const other = { id: "o", profileId: "maria", title: "consola_1", sql: "SELECT 1", savedSql: "" };
+    mod.adoptStored(JSON.stringify({ consoles: [other], activeByProfile: { maria: "o" }, nextOrdinal: 2 }));
+    vi.advanceTimersByTime(3000);
+    expect(setItem).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });
 
 describe("destinos dentro de un espacio", () => {

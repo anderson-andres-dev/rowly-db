@@ -106,9 +106,18 @@ function dropEditedSuccess(marker: ExecutionMarker, transaction: Transaction): E
   if (!marker.parts) {
     return marker.status === "success" && editsStatement(transaction, marker.from, marker.to) ? null : marker;
   }
+  // Solo las que el cambio toca: un script tiene miles.
+  let start = transaction.startState.doc.length;
+  let end = 0;
+  transaction.changes.iterChangedRanges((fromA, toA) => {
+    start = Math.min(start, fromA);
+    end = Math.max(end, toA);
+  });
   return {
     ...marker,
     parts: marker.parts.update({
+      filterFrom: start,
+      filterTo: end,
       filter: (from, to, value) => value.status !== "success" || !editsStatement(transaction, from, to),
     }),
   };

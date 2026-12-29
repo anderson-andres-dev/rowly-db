@@ -333,6 +333,8 @@
   // --- Edicion ---------------------------------------------------------
   let grid = $state<ReturnType<typeof DataGrid>>();
   let gridSelection = $state<RowRange | null>(null);
+  // La barra solo necesita saber si hay algo elegido.
+  const hasSelection = $derived(gridSelection !== null);
   // Filas, celdas y suma de lo seleccionado, a la derecha de la barra.
   let selectionSummary = $state<SelectionSummary | null>(null);
 
@@ -882,8 +884,8 @@
       { id: "add", icon: Plus, label: $t("results.addRow"), text: $t("results.short.add"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
       {
         id: "delete", icon: Minus, label: $t("results.deleteRows"), text: $t("results.short.delete"), shortcut: shortcutKeys("delete-result-rows"),
-        disabled: !editable || gridSelection === null,
-        disabledReason: readOnlyReason ?? (gridSelection === null ? $t("results.actions.noRow") : null),
+        disabled: !editable || !hasSelection,
+        disabledReason: readOnlyReason ?? (hasSelection ? null : $t("results.actions.noRow")),
         run: fromToolbar(deleteSelectedRows),
       },
       {
