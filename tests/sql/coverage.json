@@ -1248,6 +1248,16 @@
             "mariadb",
             "postgres"
           ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "cancelling_works_when_the_server_takes_no_more_connections",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
         }
       ]
     },

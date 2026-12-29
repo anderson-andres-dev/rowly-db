@@ -1215,6 +1215,53 @@ async fn cancelling_a_query_keeps_the_session_and_its_transaction() {
     }
 }
 
+/// Con las conexiones que admite el servidor ya ocupadas (la de la consulta y
+/// la de repuesto), cancelar no necesita otra.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn cancelling_works_when_the_server_takes_no_more_connections() {
+    for engine in selected(Engine::ALL) {
+        let (create, remove, slow) = if engine.is_mysql_family() {
+            (
+                "CREATE USER 'rowly_full'@'%' IDENTIFIED BY 'rowly' WITH MAX_USER_CONNECTIONS 2",
+                "DROP USER IF EXISTS 'rowly_full'@'%'",
+                "SELECT SLEEP(20)",
+            )
+        } else {
+            (
+                "CREATE ROLE rowly_full LOGIN PASSWORD 'rowly' CONNECTION LIMIT 2",
+                "DROP ROLE IF EXISTS rowly_full",
+                "SELECT pg_sleep(20)",
+            )
+        };
+        admin(engine, remove);
+        admin(engine, create);
+        let mut config = engine.config_with_tls(TlsMode::Disabled);
+        config.username = "rowly_full".into();
+        if engine.is_mysql_family() {
+            config.database = String::new();
+        }
+        let connector = engine
+            .connector(&config)
+            .await
+            .unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        connector.warm_session();
+        let cancel = khipu_driver_core::QueryCancel::default();
+        let started = std::time::Instant::now();
+        let (_, cancelled) = tokio::join!(
+            connector.execute_query_cancellable(slow, OPTIONS, &cancel),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert!(started.elapsed().as_secs() < 8, "{engine:?}: no se cancelo");
+        drop(connector);
+        admin(engine, remove);
+    }
+}
+
 #[tokio::test]
 #[ignore = "requiere tools/test-dbs/up.sh"]
 async fn the_same_query_follows_a_column_change() {
