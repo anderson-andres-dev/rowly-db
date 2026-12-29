@@ -137,13 +137,7 @@ async fn open<C: DbConnector + 'static>(
     connector.warm_session();
     // Igual que los schemas: sin permiso para listarlas, solo la actual.
     let database = database.unwrap_or(None);
-    let mut available_databases = databases.unwrap_or_default();
-    if let Some(current) = &database
-        && !available_databases.contains(current)
-    {
-        available_databases.push(current.clone());
-        available_databases.sort();
-    }
+    let available_databases = with_current(databases.unwrap_or_default(), database.as_ref());
 
     Ok(ConnectedDatabase {
         server: connector.server(),
@@ -158,10 +152,31 @@ async fn open<C: DbConnector + 'static>(
     })
 }
 
+/// Las bases que se pueden elegir, siempre con la actual: el servidor puede no
+/// listarla.
+pub(crate) fn with_current(mut names: Vec<String>, current: Option<&String>) -> Vec<String> {
+    if let Some(current) = current
+        && !names.contains(current)
+    {
+        names.push(current.clone());
+        names.sort();
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
-    use super::DatabaseKind;
+    use super::{DatabaseKind, with_current};
     use khipu_engine::Dialect;
+
+    #[test]
+    fn the_current_database_is_always_listed() {
+        let shop = "shop".to_string();
+        let names = with_current(vec!["zeta".into(), "app".into()], Some(&shop));
+        assert_eq!(names, ["app", "shop", "zeta"]);
+        assert_eq!(with_current(names.clone(), Some(&shop)), names);
+        assert!(with_current(Vec::new(), None).is_empty());
+    }
 
     /// Este archivo es el registro de motores del backend (perfil -> motor ->
     /// driver). El resto decide con `Dialect` y su definicion: nombrar aqui
