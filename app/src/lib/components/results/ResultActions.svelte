@@ -2,6 +2,7 @@
   import { menuFocus } from "$lib/menuKeys";
   import type { Component, Snippet } from "svelte";
   import type { ToolbarAction } from "$lib/results/toolbarFit";
+  import type { Watching } from "$lib/results/resultWatch";
 
   export interface ResultAction {
     id: ToolbarAction;
@@ -16,6 +17,14 @@
     forced?: boolean;
     // Abre un menu, junto al boton que recibe `run`.
     popup?: boolean;
+    // Recargar que tambien vigila (WatchButton.svelte).
+    watch?: {
+      watching: Watching | null;
+      production: boolean;
+      canWatch: boolean;
+      onwatch: (seconds: number) => void;
+      onstop: () => void;
+    };
     // Ocupa el lugar del boton en la barra: el campo de buscar.
     field?: Snippet;
     run: (button: HTMLElement) => void;
@@ -30,6 +39,7 @@
   import { squeeze } from "$lib/motion";
   import { EDIT_GROUPS, ICON_WIDTH, READ_GROUPS, fitToolbar } from "$lib/results/toolbarFit";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
+  import WatchButton from "$lib/components/results/WatchButton.svelte";
 
   // Acciones del resultado, con solo su icono, en bloques. "···" aparece solo
   // si algo no cabe en `available`, y lista solo eso.
@@ -117,6 +127,7 @@
   <div class="group">
     {#each group as action (action.id)}
       <span class="slot">
+      {#snippet button()}
       <ToolbarButton
         icon={action.icon}
         label={action.label}
@@ -128,6 +139,12 @@
         popup={action.popup}
         onclick={action.run}
       />
+      {/snippet}
+      {#if action.watch}
+        <WatchButton {...action.watch}>{@render button()}</WatchButton>
+      {:else}
+        {@render button()}
+      {/if}
       </span>
     {/each}
   </div>

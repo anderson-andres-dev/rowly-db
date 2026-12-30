@@ -445,6 +445,29 @@ describe("createExecutionFlow", () => {
     expect(fixture.history()).toHaveLength(1);
   });
 
+  it("watching reads the same query silently and only replaces rows that changed", async () => {
+    const answers: Record<string, Answer> = { "SELECT id FROM t": rows(2) };
+    const fixture = flowFixture(answers);
+    await fixture.flow.request(fixture.consoleId, "SELECT id FROM t");
+    const first = fixture.state().result;
+    const logged = fixture.log().length;
+
+    expect(await fixture.flow.watchRead(fixture.consoleId).done).toEqual({ type: "unchanged" });
+    expect(fixture.state().result).toBe(first);
+    expect(fixture.pages.at(-1)).toMatchObject({ watch: true, offset: 0 });
+
+    answers["SELECT id FROM t"] = rows(3);
+    expect(await fixture.flow.watchRead(fixture.consoleId).done).toEqual({ type: "changed" });
+    expect(fixture.state().result).toMatchObject({ rows: [["0"], ["1"], ["2"]] });
+    // Ni en la Salida ni en el historial.
+    expect(fixture.log()).toHaveLength(logged);
+    expect(fixture.history()).toHaveLength(1);
+
+    answers["SELECT id FROM t"] = failure("gone");
+    expect(await fixture.flow.watchRead(fixture.consoleId).done).toEqual({ type: "failed", message: "gone" });
+    expect(fixture.state().result).toMatchObject({ type: "resultSet" });
+  });
+
   it("counts the rows of the query that produced the result and keeps the total; a failure is logged", async () => {
     const counted: string[] = [];
     const fixture = flowFixture(

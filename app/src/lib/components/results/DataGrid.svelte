@@ -2761,6 +2761,13 @@
   // cualquier otra razon, no se toca el scroll ni la seleccion del usuario.
   let renderedRows: QueryRow[] | null = null;
   let renderedColumns: QueryColumn[] | null = null;
+  // Las filas que vienen son las de ahora, releidas ("vigilar"): la vista, la
+  // seleccion y el desplazamiento no se tocan.
+  let keeping = false;
+  export function keepView() {
+    keeping = true;
+  }
+  export const busy = () => editing !== null || isDragSelecting;
 
   $effect(() => {
     columns;
@@ -2775,6 +2782,8 @@
     // cuerpo entra con un fundido corto, salvo que lo cuente enterSeen().
     // Si es la misma grilla con otras columnas, las que siguen conservan el suyo.
     const continues = origin;
+    const kept = untrack(() => keeping);
+    keeping = false;
     const sameColumns = untrack(() => keptWidths?.signature === columnSignature);
     untrack(() => {
       if (!sameColumns) {
@@ -2783,7 +2792,7 @@
       }
       if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths.map((width, index) => continues?.widths.get(columns[index].name) ?? width) };
     });
-    if (hadRows && sameColumns && !continues && !reordering && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (hadRows && sameColumns && !continues && !kept && !reordering && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const body = bodyEl;
       body.classList.remove("refreshing");
       void body.offsetWidth;
@@ -2795,9 +2804,11 @@
     // tiene sentido con las filas/columnas nuevas. Sin este reset quedaba
     // un rectangulo "fantasma" del tamaño de la seleccion vieja flotando
     // debajo de un resultado nuevo con menos filas.
-    selection = null;
-    extraSelections = [];
-    isDragSelecting = false;
+    if (!kept || untrack(() => (selection ? Math.max(selection.startRow, selection.endRow) >= rows.length : false))) {
+      selection = null;
+      extraSelections = [];
+      isDragSelecting = false;
+    }
     untrack(clearVanished);
     // Pagina nueva: se arranca desde la primera fila; el scroll horizontal
     // se conserva (suelen ser las mismas columnas).
@@ -2805,7 +2816,7 @@
     // re-renderiza el cuerpo) cuando el bind:this se resuelve.
     untrack(() => {
       // Con las mismas filas, el usuario sigue donde estaba.
-      if (viewportEl && !reordering && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
+      if (viewportEl && !kept && !reordering && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
       reordering = false;
     });
 

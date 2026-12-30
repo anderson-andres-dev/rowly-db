@@ -40,7 +40,7 @@ import {
 } from "$lib/results/columnFilters";
 import { appendLog } from "$lib/stores/executionLog";
 import { recordQuery, type HistoryOutcome } from "$lib/stores/queryHistory";
-import { forgetResultEdits } from "$lib/stores/resultEdits";
+import { forgetResultEdits, resetResultEdits } from "$lib/stores/resultEdits";
 import { consoleOfKey } from "$lib/stores/pinnedResults";
 import {
   type QueryExecutionState,
@@ -77,7 +77,19 @@ export interface ExecutionBackend {
   newId(): string;
 }
 
+export interface Peek {
+  done: Promise<ExecuteQueryResponse>;
+  cancel(): void;
+}
+
+// Lo que dio una relectura de "vigilar". `skipped`: ahora no se puede, o
+// entretanto el resultado ya es otro.
+export type WatchRead = { type: "unchanged" | "changed" | "skipped" } | { type: "failed"; message: string };
+
 export interface ExecutionSession {
+  // Una lectura que no es una ejecucion de la consola: no se anota ni ocupa
+  // su cancelacion.
+  peek(consoleId: string, connection: number | null, sql: string, page: PageRequest): Peek;
   // Consolas con una cancelacion pedida y aun sin respuesta.
   cancelling: Readable<Record<string, boolean>>;
   run(
@@ -110,6 +122,11 @@ export function createExecutionSession(backend: ExecutionBackend = tauriExecutio
   return {
     cancelling: { subscribe: cancelling.subscribe },
 
+    peek(consoleId, connection, sql, page) {
+      const executionId = backend.newId();
+      return { done: backend.execute(connection, consoleId, sql, null, page, executionId), cancel: () => void backend.cancel(executionId) };
+    },
+
     async run(consoleId, connection, sql, confirmed, page) {
       const executionId = backend.newId();
       running.set(consoleId, executionId);
@@ -134,6 +151,18 @@ export function createExecutionSession(backend: ExecutionBackend = tauriExecutio
       return true;
     },
   };
+}
+
+// Las mismas columnas, filas y valores: no hay nada que repintar.
+export function sameRows(before: QueryExecutionResult, after: QueryExecutionResult): boolean {
+  if (before.type !== "resultSet" || after.type !== "resultSet") return false;
+  return (
+    before.truncated === after.truncated &&
+    before.rows.length === after.rows.length &&
+    before.columns.length === after.columns.length &&
+    before.columns.every((column, index) => column.name === after.columns[index].name) &&
+    before.rows.every((row, index) => row.every((value, col) => value === after.rows[index][col]))
+  );
 }
 
 type Text = (key: MessageKey, params?: MessageParams) => string;
@@ -204,6 +233,9 @@ export interface ExecutionView {
   shownTab(consoleId: string): string;
   // Un resultado nuevo en `key`: la edicion arranca de cero.
   resultReady(key: string, sql: string, result: QueryExecutionResult): void;
+  // "Vigilar" trae filas distintas: `apply` las pone, y la grilla se queda
+  // donde estaba y señala lo que cambio.
+  refreshed?(key: string, before: QueryExecutionResult, after: QueryExecutionResult, apply: () => void): void;
   // Lo que hay en la grilla esta por cambiar a `result`: puede despedirlo.
   leaving?(key: string, result: QueryExecutionResult): Promise<void>;
   // La misma consulta quedo con otro orden u otros filtros.
@@ -234,6 +266,9 @@ export interface ExecutionFlow {
   // `shown`: la pestaña de resultado a la vista.
   cancel(consoleId: string, shown?: string): boolean;
   reload(key: string): Promise<void>;
+  // Vuelve a leer la pagina que se ve sin contarlo: sin Salida, sin historial
+  // y sin tocar nada si las filas son las mismas.
+  watchRead(key: string): { done: Promise<WatchRead>; cancel(): void };
   navigate(key: string, offset: number, pageSize: number): Promise<void>;
   sort(key: string, column: number, additive: boolean, direction?: SortDirection): Promise<void>;
   // La consulta de una pestaña de tabla (SELECT con sus filtros). Devuelve el
@@ -709,6 +744,44 @@ export function createExecutionFlow(
         sort: current.sort,
         filters: serverFilters(key),
       }, false, false, true);
+    },
+
+    watchRead(key) {
+      const current = execution(key);
+      const sql = current.resultSql;
+      const before = current.result;
+      const settled = (read: WatchRead) => ({ done: Promise.resolve(read), cancel: () => {} });
+      if (current.isExecuting || current.counting || current.pendingConfirmation) return settled({ type: "skipped" });
+      if (!sql || before?.type !== "resultSet") return settled({ type: "skipped" });
+      if (!reachable(current.connection)) return settled({ type: "failed", message: view.text("workspace.output.cancelled") });
+      const page = current.page ?? firstPage(key);
+      const peek = session.peek(consoleOfKey(key), current.connection, sql, {
+        offset: page.offset,
+        pageSize: page.pageSize,
+        sort: current.sort,
+        filters: serverFilters(key),
+        ...(current.isolated ? { isolated: true } : {}),
+        watch: true,
+      });
+      const read = async (): Promise<WatchRead> => {
+        const response = await peek.done;
+        if (response.type !== "completed") return { type: "skipped" };
+        const result = response.result;
+        const now = execution(key);
+        // Entretanto ejecuto, pagino u ordeno: esto era de antes.
+        if (now.result !== before || now.resultSql !== sql || now.isExecuting) return { type: "skipped" };
+        if (result.type === "error") return { type: "failed", message: result.message };
+        if (result.type !== "resultSet") return { type: "skipped" };
+        if (sameRows(before, result)) return { type: "unchanged" };
+        const apply = () => {
+          resetResultEdits(key, sql, now.connection);
+          finishQueryExecution(key, sql, result, response.page ?? null, false, now.connection);
+        };
+        if (view.refreshed) view.refreshed(key, before, result, apply);
+        else apply();
+        return { type: "changed" };
+      };
+      return { done: read(), cancel: peek.cancel };
     },
 
     // Otra pagina de la consulta que produjo el resultado vigente (resultSql,

@@ -53,6 +53,7 @@
   import DataGrid from "$lib/components/results/DataGrid.svelte";
   import ResultPager from "$lib/components/results/ResultPager.svelte";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
+  import type { Watching } from "$lib/results/resultWatch";
   import ResultActions, { type ResultAction } from "$lib/components/results/ResultActions.svelte";
   import {
     EMPTY_EDITS,
@@ -120,6 +121,10 @@
     onredo = () => null,
     onrestore,
     onreload = () => {},
+    watching = null,
+    production = false,
+    onwatch,
+    onstopwatch = () => {},
     onpreview = () => {},
     onsubmit = () => {},
     onnotice = () => {},
@@ -197,6 +202,11 @@
     onrestore?: () => void;
     // Vuelve a ejecutar la consulta del resultado (misma pagina).
     onreload?: () => void;
+    // "Vigilar" el resultado que se ve; sin `onwatch` no se ofrece.
+    watching?: Watching | null;
+    production?: boolean;
+    onwatch?: (seconds: number) => void;
+    onstopwatch?: () => void;
     onpreview?: () => void;
     onsubmit?: () => void;
     onnotice?: (message: string) => void;
@@ -513,6 +523,17 @@
     await grid.leave(change);
   }
   export const enter = async (change: Transition) => void (await grid?.enter(change));
+  // Lo que dice el tooltip mientras vigila: que hace el clic, o por que espera.
+  function watchLabel({ paused, seconds }: Watching): string {
+    if (paused) return $t(paused === "editing" ? "results.watch.pausedEditing" : "results.watch.pausedHidden");
+    return $t("results.watch.stopAt", { interval: seconds === 60 ? $t("results.watch.minute") : $t("results.watch.seconds", { seconds }) });
+  }
+
+  // La grilla de `key` se esta viendo, y si hay algo a medias en ella.
+  export const shows = (key: string) => showingResult && activeResultTab?.key === key;
+  export const busy = () => grid?.busy() ?? false;
+  // Llegan filas de la misma consulta: la grilla se queda donde esta.
+  export const keepView = () => grid?.keepView();
   export async function play(played: Played) {
     // Sin filas, el grid recien se monta con la primera nueva.
     await tick();
@@ -812,7 +833,15 @@
   // lectura: lo que edita queda deshabilitado.
   const actions = $derived.by((): ResultAction[] => {
     const list: ResultAction[] = [
-      { id: "reload", icon: RotateCw, label: $t("results.rerun"), disabled: isExecuting, run: onreload },
+      {
+        id: "reload",
+        icon: RotateCw,
+        label: watching ? watchLabel(watching) : $t("results.rerun"),
+        disabled: isExecuting,
+        run: onreload,
+        forced: watching !== null,
+        watch: onwatch ? { watching, production, canWatch: !isExecuting, onwatch, onstop: onstopwatch } : undefined,
+      },
       { id: "add", icon: Plus, label: $t("results.addRow"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
       {
         id: "delete", icon: Minus, label: $t("results.deleteRows"), shortcut: shortcutKeys("delete-result-rows"),

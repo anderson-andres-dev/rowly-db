@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 224,
-    "tests": 2108,
+    "files": 225,
+    "tests": 2115,
     "ignored": 56,
     "byDecision": {
-      "keep": 224,
+      "keep": 225,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 215,
+      "pr": 216,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -392,7 +392,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 5,
+      "tests": 6,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -2882,6 +2882,27 @@
         "vitest"
       ],
       "durationMs": 7
+    },
+    {
+      "path": "app/src/lib/results/resultWatch.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/resultWatch.ts",
+      "property": "Vigilar un resultado lee una vez por intervalo, nunca encima de otra lectura, se pausa con algo a medias y se detiene al primer error o si el resultado es otra consulta",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "resultWatch"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/results/toolbarFit.test.ts",
