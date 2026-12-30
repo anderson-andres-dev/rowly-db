@@ -193,6 +193,11 @@
     color: var(--danger);
   }
 
+  /* Sobre la fila resaltada, el rojo solo no llega a 4,5:1. */
+  .ui-menu-item:is(:hover, :focus-visible) .environment.production {
+    color: color-mix(in srgb, var(--danger) 60%, var(--text-primary));
+  }
+
   .search {
     flex-shrink: 0;
     margin-bottom: var(--space-1);

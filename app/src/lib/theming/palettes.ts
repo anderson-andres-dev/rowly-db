@@ -153,7 +153,7 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				accent: '#46D8C4',
 				accentHover: '#6AE6D3',
 				accentSolid: '#088178',
-				accentSolidHover: '#048D83',
+				accentSolidHover: '#06766E',
 				danger: '#F78C8A',
 				dangerSolid: '#C13B3D',
 				dangerSolidHover: '#CD4344',

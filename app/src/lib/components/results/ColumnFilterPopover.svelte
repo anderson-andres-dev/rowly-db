@@ -486,7 +486,7 @@
     border-radius: 3px;
     background: var(--surface-hover);
     box-shadow: -10px 0 8px var(--surface-hover);
-    color: var(--accent);
+    color: var(--accent-hover);
     font: inherit;
     font-size: 0.6875rem;
     cursor: pointer;

@@ -192,6 +192,26 @@ describe("contraste de las variantes oscuras portadas", () => {
   });
 });
 
+describe("contraste de Rowly en los textos pequeños", () => {
+  // color-mix en srgb, como lo hace el CSS.
+  const mix = (over: string, under: string, share: number) =>
+    `#${[1, 3, 5].map((at) => Math.round(parseInt(over.slice(at, at + 2), 16) * share + parseInt(under.slice(at, at + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+
+  it.each(["dark", "light"] as const)("%s", (scheme) => {
+    const { shell } = palettes.rowly[scheme]!;
+    // Produccion en la fila resaltada de un menu (ContextMenu.svelte).
+    const highlighted = mix(shell.accent, shell.surfaceElevated, 0.22);
+    expect(contrast(mix(shell.danger, shell.textPrimary, 0.6), highlighted)).toBeGreaterThanOrEqual(4.5);
+    // El boton principal, y con el cursor encima.
+    expect(contrast(shell.textOnAccent, shell.accentSolid)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(shell.textOnAccent, shell.accentSolidHover)).toBeGreaterThanOrEqual(4.5);
+    // "Solo" en el filtro de una columna, sobre su fila.
+    expect(contrast(shell.accentHover, shell.surfaceHover)).toBeGreaterThanOrEqual(4.5);
+    // Los pasos del recorrido de los datos.
+    expect(contrast(shell.textSecondary, shell.surfaceContent)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("contraste de las variantes claras", () => {
   it.each(LIGHT_FAMILIES)("%s: texto del shell legible", (family) => {
     const shell = palettes[family].light!.shell;
