@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 222,
-    "tests": 2096,
-    "ignored": 54,
+    "files": 224,
+    "tests": 2107,
+    "ignored": 55,
     "byDecision": {
-      "keep": 222,
+      "keep": 224,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 213,
+      "pr": 215,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -3629,6 +3629,26 @@
       "environment": "node",
       "dependencies": [
         "treeWindow"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/windowEdges.test.ts",
+      "domain": "desktop",
+      "owner": "app/src/lib/windowEdges.ts",
+      "property": "Los ocho bordes de la ventana sin marco tienen su cursor de redimensionado y no hay borde maximizada ni a pantalla completa",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "windowEdges"
       ],
       "external": [
         "vitest"
