@@ -19,7 +19,6 @@
     size,
     onclick,
     popup = false,
-    text = "",
   }: {
     icon: Component<{
       size?: number;
@@ -44,9 +43,8 @@
     size?: number;
     // Recibe el boton: un menu se abre junto a el.
     onclick: (button: HTMLElement) => void;
+    // Abre un menu: lleva su flecha.
     popup?: boolean;
-    // Junto al icono mientras la barra tiene ancho.
-    text?: string;
   } = $props();
 
   const reason = $derived(disabled ? disabledReason : null);
@@ -72,11 +70,7 @@
     absoluteStrokeWidth
     aria-hidden="true"
   />
-  {#if text}
-    <span class="text">
-      {text}{#if popup}<ChevronDown size={12} aria-hidden="true" />{/if}
-    </span>
-  {/if}
+  {#if popup}<span class="more"><ChevronDown size={12} aria-hidden="true" /></span>{/if}
   {#if badge > 0}
     <!-- {#key}: cada cambio del numero vuelve a montar la burbuja y repite
          su pequeño "pop", asi se nota que el contador cambio. -->
@@ -119,17 +113,9 @@
     flex-shrink: 0;
   }
 
-  .text {
+  .more {
     display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    margin: 0 1px 0 6px;
-    color: var(--text-primary);
-  }
-
-  .toolbar-button.active .text,
-  .toolbar-button.danger .text {
-    color: inherit;
+    margin-left: 2px;
   }
 
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
@@ -146,10 +132,6 @@
   .toolbar-button.submit:not(:disabled) {
     background: var(--accent-solid);
     color: var(--text-on-accent);
-  }
-
-  .toolbar-button.submit:not(:disabled) .text {
-    color: inherit;
   }
 
   .toolbar-button.submit:not(:disabled) .badge {

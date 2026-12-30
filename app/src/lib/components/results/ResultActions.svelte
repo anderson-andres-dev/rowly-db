@@ -7,8 +7,6 @@
     id: ToolbarAction;
     icon: Component<any>;
     label: string;
-    // El nombre en la barra, corto; se ve si hay ancho.
-    text: string;
     shortcut?: string;
     disabled?: boolean;
     disabledReason?: string | null;
@@ -33,46 +31,26 @@
   import { EDIT_GROUPS, ICON_WIDTH, READ_GROUPS, fitToolbar } from "$lib/results/toolbarFit";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
 
-  // Las acciones del resultado, todas a la vista en bloques: a la izquierda lo
-  // que cambia las filas; a la derecha lo que las busca, las saca y las vuelve
-  // a pedir. "···" aparece solo si algo no cabe, y lista solo eso.
-  let { actions }: { actions: ResultAction[] } = $props();
+  // Acciones del resultado, con solo su icono, en bloques. "···" aparece solo
+  // si algo no cabe en `available`, y lista solo eso.
+  let { actions, available }: { actions: ResultAction[]; available: number } = $props();
 
-  let bar = $state<HTMLElement>();
-  let width = $state(0);
   let open = $state(false);
   let position = $state({ left: 0, top: 0 });
   let trigger = $state<HTMLButtonElement>();
   let menu = $state<HTMLElement>();
 
-  // El ancho del nombre, con la letra de la barra (ToolbarButton: 12 px).
-  const canvas = document.createElement("canvas").getContext("2d");
   const FIELD_WIDTH = 280;
   const FIELD_MAX = 400;
 
-  const widths = new Map<string, number>();
-  let font = "";
-
-  // Medir obliga a calcular estilos: una vez por nombre.
-  function textWidth(text: string): number {
-    if (!canvas || !bar) return text.length * 7;
-    const known = widths.get(text);
-    if (known !== undefined) return known;
-    font ||= `12px ${getComputedStyle(bar).fontFamily}`;
-    canvas.font = font;
-    const measured = Math.ceil(canvas.measureText(text).width);
-    widths.set(text, measured);
-    return measured;
-  }
-
   const fit = $derived(
     fitToolbar(
-      width,
+      available,
       actions.map((action) => ({
         id: action.id,
-        label: 6 + textWidth(action.text) + (action.popup ? 16 : 0),
+        popup: action.popup,
         keep: action.forced,
-        width: action.field ? Math.min(FIELD_WIDTH, width) : undefined,
+        width: action.field ? Math.min(FIELD_WIDTH, available) : undefined,
       })),
     ),
   );
@@ -90,13 +68,6 @@
   const edit = $derived(inGroups(EDIT_GROUPS));
   const read = $derived(inGroups(READ_GROUPS));
   const searching = $derived(actions.find((action) => action.field));
-
-  // Lo que mide el boton de buscar: de ahi sale el campo y ahi vuelve.
-  let searchWidth = $state(ICON_WIDTH);
-  $effect(() => {
-    const search = actions.find((action) => action.id === "search");
-    if (search && !search.field) searchWidth = ICON_WIDTH + (fit.labels.has("search") ? 6 + textWidth(search.text) : 0);
-  });
 
   $effect(() => {
     if (hidden.length === 0) open = false;
@@ -155,7 +126,6 @@
         tone={action.tone}
         badge={action.badge}
         popup={action.popup}
-        text={fit.labels.has(action.id) ? action.text : ""}
         onclick={action.run}
       />
       </span>
@@ -163,7 +133,7 @@
   </div>
 {/snippet}
 
-<div class="bar" bind:this={bar} bind:clientWidth={width}>
+<div class="bar">
   {#each edit as group (group.id)}{@render block(group.items)}{/each}
   <span class="space"></span>
   <!-- El boton de buscar se abre en campo y empuja a los demas; al cerrar,
@@ -172,7 +142,7 @@
     {@const id = searching.id}
     <div
       class="field"
-      transition:squeeze={{ from: searchWidth, to: FIELD_MAX }}
+      transition:squeeze={{ from: ICON_WIDTH, to: FIELD_MAX }}
       onintrostart={() => (closing = null)}
       onoutrostart={() => (closing = id)}
       onoutroend={() => (closing = null)}
@@ -252,12 +222,17 @@
   .field {
     display: flex;
     min-width: 0;
-    flex: 0 1 25rem;
+    flex: 1 1 0;
   }
 
   .space {
     min-width: 0;
     flex: 1;
+  }
+
+  /* Buscando, el campo se lleva todo el ancho. */
+  .bar:has(.field) .space {
+    display: none;
   }
 
   .more {

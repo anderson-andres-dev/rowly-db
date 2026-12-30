@@ -3174,16 +3174,31 @@
     /* La esquina de todo lo que enmarca celdas. */
     --cell-radius: 3px;
     /* La cabecera: una banda de lado a lado, tambien donde no hay columnas. */
-    --head: color-mix(in srgb, var(--text-primary) 7%, var(--surface-content));
+    --head: color-mix(in srgb, var(--text-primary) 5.5%, var(--surface-content));
     --edge-head: var(--head);
     position: relative;
-    height: 100%;
+    box-sizing: border-box;
+    /* Un marco cerrado, como el de la revision de cambios. */
+    height: calc(100% - var(--space-1));
+    margin: var(--space-1) var(--space-2) 0;
     overflow: hidden;
+    border-radius: var(--radius-sm);
     /* Con prefijo: WebKitGTK no siempre respeta user-select sin el. Puesto
        en el contenedor cubre header, columna # y celdas (incluidos los
        <span> del resaltado JSON). */
     -webkit-user-select: none;
     user-select: none;
+  }
+
+  /* El borde va por encima: asi ni el difuminado ni lo pegado lo tapan. */
+  .data-grid::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    border: 1px solid var(--border);
+    border-radius: inherit;
+    pointer-events: none;
   }
 
   /* Sin contain / will-change / translateZ a proposito (ni aca ni en los
@@ -3227,6 +3242,7 @@
   }
 
   .grid-corner {
+    box-shadow: inset -1px 0 0 var(--grid-line), inset 0 -1px 0 var(--border);
     position: sticky;
     top: 0;
     left: 0;
@@ -3405,11 +3421,11 @@
   .column-header {
     position: relative;
     cursor: pointer;
-    /* Entre columnas, una marca corta: separa y dice donde se agarra. */
-    border-right: 0;
-    background: linear-gradient(var(--grid-mark), var(--grid-mark)) right center / 1px 0.875rem no-repeat var(--head);
-    --grid-mark: color-mix(in srgb, var(--text-primary) 16%, transparent);
-    color: var(--text-primary);
+    /* Lineas completas entre columnas y una firme debajo. */
+    border-right: 1px solid var(--grid-line);
+    border-bottom: 1px solid var(--border);
+    background: var(--head);
+    color: color-mix(in srgb, var(--text-primary) 78%, var(--text-secondary));
     font-weight: 500;
   }
 
@@ -3445,8 +3461,10 @@
     text-overflow: ellipsis;
   }
 
-  .column-header:hover {
-    background-color: color-mix(in srgb, var(--accent) 12%, var(--head));
+  .column-header:hover,
+  .column-header:global(.lifted) {
+    background: color-mix(in srgb, var(--accent) 14%, var(--head));
+    color: var(--text-primary);
   }
 
   .column-header-label.sorts {
@@ -3813,6 +3831,7 @@
 
   .column-header:global(.lifted) {
     z-index: 1;
+    border-right-color: transparent;
     box-shadow: inset 0 0 0 1px var(--accent);
   }
 

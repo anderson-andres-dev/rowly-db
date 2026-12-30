@@ -1,30 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { fitToolbar, type FitItem } from "$lib/results/toolbarFit";
 
-const items: FitItem[] = [
-  { id: "add", label: 60 },
-  { id: "delete", label: 60 },
-  { id: "undo", label: 60 },
-  { id: "search", label: 60 },
-  { id: "copy", label: 60 },
-  { id: "export", label: 60 },
-];
+const items: FitItem[] = [{ id: "add" }, { id: "delete" }, { id: "undo" }, { id: "search" }, { id: "copy", popup: true }, { id: "export" }];
 
 describe("lo que cabe en la barra del resultado", () => {
-  it("con ancho, todo a la vista y con su nombre", () => {
-    const { labels, hidden } = fitToolbar(900, items);
-    expect(labels.size).toBe(items.length);
-    expect(hidden.size).toBe(0);
+  it("con ancho, todo a la vista", () => {
+    expect(fitToolbar(900, items).hidden.size).toBe(0);
   });
 
-  it("al faltar ancho se van los nombres antes que las acciones", () => {
-    const { labels, hidden } = fitToolbar(400, items);
-    expect([...labels]).toEqual(["add", "copy", "export"]);
-    expect(hidden.size).toBe(0);
+  it("la flecha del menu cuenta en el ancho", () => {
+    expect(fitToolbar(206, items).hidden.size).toBe(0);
+    expect(fitToolbar(205, items).hidden.size).toBeGreaterThan(0);
   });
 
   it("mas angosta, lo menos usado pasa al menu y lo encendido se queda", () => {
-    const { hidden } = fitToolbar(170, items.map((item) => (item.id === "undo" ? { ...item, keep: true } : item)));
+    const { hidden } = fitToolbar(190, items.map((item) => (item.id === "undo" ? { ...item, keep: true } : item)));
     expect([...hidden]).toEqual(["export", "delete"]);
   });
 
