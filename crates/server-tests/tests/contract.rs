@@ -1276,9 +1276,11 @@ async fn assert_transaction_alive(
     assert_eq!(count[0][0].as_deref(), Some("1"), "{engine:?}: {after}");
 }
 
+/// Filas anchas: al parar hay que leer lo que la red ya tenia (hasta 32 MB en
+/// algun equipo), y en debug millones de filas de un numero no caben en el plazo.
 fn endless(engine: Engine) -> &'static str {
     if engine.is_mysql_family() {
-        "SELECT a.actor_id FROM sakila.actor a, sakila.actor b, sakila.actor c, sakila.actor d"
+        "SELECT a.actor_id, REPEAT('x', 200) FROM sakila.actor a, sakila.actor b, sakila.actor c, sakila.actor d"
     } else {
         "SELECT generate_series(1, 1000000000)"
     }
@@ -1379,6 +1381,58 @@ async fn a_stopped_export_keeps_the_session_and_its_transaction() {
         assert!(sink.finished, "{engine:?}");
         assert_transaction_alive(engine, connector, epoch, "exportar").await;
         ok(engine, connector, "ROLLBACK").await;
+    }
+}
+
+/// La tabla bloqueada por otra sesion: la exportacion espera ya al prepararse.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn an_export_waiting_for_a_lock_can_be_cancelled() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let other = |sql: &'static str| connector.execute_query(sql, OPTIONS.in_session(9));
+        let (lock, unlock): (&[&str], _) = if engine.is_mysql_family() {
+            (&["LOCK TABLES rowly_locked WRITE"], "UNLOCK TABLES")
+        } else {
+            (
+                &["BEGIN", "LOCK TABLE rowly_locked IN ACCESS EXCLUSIVE MODE"],
+                "ROLLBACK",
+            )
+        };
+        let before = [
+            "DROP TABLE IF EXISTS rowly_locked",
+            "CREATE TABLE rowly_locked (id int)",
+        ];
+        for sql in before {
+            assert!(!is_error(&other(sql).await), "{engine:?}: {sql}");
+        }
+        let epoch = open_transaction(engine, connector).await;
+        for sql in lock {
+            assert!(!is_error(&other(sql).await), "{engine:?}: {sql}");
+        }
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let (cancelled, exported) = tokio::join!(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            },
+            connector.stream_query("SELECT * FROM rowly_locked", Some(0), &mut sink, &cancel)
+        );
+        let took = started.elapsed();
+        assert!(!is_error(&other(unlock).await), "{engine:?}");
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert_eq!(exported, Err(Message::key("query.cancelled")), "{engine:?}");
+        assert!(took.as_secs() < 4, "{engine:?}: {took:?}");
+        assert!(!sink.finished, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "cancelar el bloqueo").await;
+        ok(engine, connector, "ROLLBACK").await;
+        assert!(
+            !is_error(&other("DROP TABLE rowly_locked").await),
+            "{engine:?}"
+        );
     }
 }
 

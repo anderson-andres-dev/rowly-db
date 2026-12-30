@@ -822,8 +822,8 @@ mod tests {
         let cancel = async {
             tokio::time::sleep(Duration::from_millis(30)).await;
             connect(&state, 2);
-            assert!(state.running_in("otra", "e1").is_none());
-            let running = state.running_in("main", "e1").unwrap();
+            assert!(state.cancelling("otra", "e1").is_none());
+            let running = state.cancelling("main", "e1").unwrap();
             assert!(Arc::ptr_eq(&running.connector, &started_on));
             assert!(!Arc::ptr_eq(&running.connector, &connector_now()));
             running
@@ -840,6 +840,6 @@ mod tests {
                 ..
             }
         ));
-        assert!(state.running_in("main", "e1").is_none());
+        assert!(state.cancelling("main", "e1").is_none());
     }
 }

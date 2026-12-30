@@ -449,10 +449,9 @@ impl DbConnector for PostgresConnector {
     }
 
     async fn cancel_query(&self, cancel: &QueryCancel) -> Result<(), DriverError> {
-        let Some(id) = cancel.request() else {
+        if cancel.request().is_none() {
             return Ok(());
-        };
-        let stop = format!("SELECT pg_cancel_backend({})", id as i32);
+        }
         // Con el servidor lleno no habria con que cancelar: la sesion de
         // repuesto ya esta abierta. Si no sirve, se pide otra.
         if self.pool.num_idle() == 0 {
@@ -461,9 +460,10 @@ impl DbConnector for PostgresConnector {
                 .spend(CANCEL_WITH_SPARE, async |console| {
                     // Pudo terminar mientras se esperaba el repuesto, y esa
                     // conexion ya corre otra.
-                    if cancel.request().is_none() {
+                    let Some(target) = cancel.interrupt().await else {
                         return Ok(());
-                    }
+                    };
+                    let stop = format!("SELECT pg_cancel_backend({})", target.backend_id as i32);
                     let sent = console.connection.execute(RawStatement(&stop)).await;
                     sent.map(|_| ())
                 })
@@ -477,9 +477,10 @@ impl DbConnector for PostgresConnector {
         let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
         let mut conn = acquire(&self.pool).await.map_err(failed)?;
         // Lo mismo tras esperar una del pool.
-        if cancel.request().is_none() {
+        let Some(target) = cancel.interrupt().await else {
             return Ok(());
-        }
+        };
+        let stop = format!("SELECT pg_cancel_backend({})", target.backend_id as i32);
         Executor::execute(&mut *conn, RawStatement(&stop))
             .await
             .map(|_| ())
@@ -520,8 +521,8 @@ impl DbConnector for PostgresConnector {
                 IsolatedAccess::ReadOnly => MAX_ROWS_TO_DRAIN,
                 IsolatedAccess::ReadWrite => usize::MAX,
             };
-            let outcome = execute_on_connection(&mut conn, sql, options, drain).await;
-            cancel.end();
+            let outcome = execute_on_connection(&mut conn, sql, options, drain, Some(cancel)).await;
+            cancel.end().await;
             // Cerrar termina la sesion y, con ella, la transaccion. Con filas
             // sin leer, soltar el socket corta el envio.
             if outcome.connection_reusable {
@@ -573,7 +574,7 @@ impl PostgresConnector {
             } = console.connection();
             let saved = save_transaction(conn).await.map_err(read_failed)?;
             let (outcome, clean) = self
-                .stream_rows(conn, *backend_id as u64, sql, sink, cancel)
+                .stream_rows(conn, *backend_id as u64, sql, sink, cancel, true)
                 .await;
             let alive = clean
                 && (!saved || restore_transaction(conn, outcome.is_ok()).await)
@@ -593,7 +594,7 @@ impl PostgresConnector {
                 .map_err(read_failed)?;
             // Propia: soltarla la cierra.
             let (outcome, _) = self
-                .stream_rows(&mut conn, backend_id as u64, sql, sink, cancel)
+                .stream_rows(&mut conn, backend_id as u64, sql, sink, cancel, false)
                 .await;
             outcome?
         };
@@ -606,9 +607,8 @@ impl PostgresConnector {
         Ok(count)
     }
 
-    /// Las filas de `sql` a `sink`, y si la conexion queda sin nada por leer.
-    /// Al cancelar o si `sink` falla, el servidor deja de mandar y se termina
-    /// de leer lo que ya venia: cerrar la conexion perderia la transaccion.
+    /// `read_rows`, que se puede cancelar desde que se prepara: una tabla
+    /// bloqueada ya espera ahi.
     async fn stream_rows(
         &self,
         conn: &mut PgConnection,
@@ -616,10 +616,35 @@ impl PostgresConnector {
         sql: &str,
         sink: &mut dyn RowSink,
         cancel: &QueryCancel,
+        in_session: bool,
+    ) -> (Result<u64, Message>, bool) {
+        if !cancel.begin(backend_id) {
+            return (Err(Message::key("query.cancelledBeforeStart")), true);
+        }
+        let (outcome, clean) = self.read_rows(conn, sql, sink, cancel, in_session).await;
+        // Con filas sin leer se cierra: nada que esperar.
+        let settled = if clean {
+            settle(conn, cancel).await
+        } else {
+            cancel.end().await
+        };
+        (outcome, clean && settled)
+    }
+
+    /// Las filas de `sql` a `sink`, y si la conexion queda sin nada por leer.
+    /// Al cancelar o si `sink` falla, el servidor deja de mandar y se termina
+    /// de leer lo que ya venia: cerrar la conexion perderia la transaccion.
+    async fn read_rows(
+        &self,
+        conn: &mut PgConnection,
+        sql: &str,
+        sink: &mut dyn RowSink,
+        cancel: &QueryCancel,
+        in_session: bool,
     ) -> (Result<u64, Message>, bool) {
         let columns = match columns_afresh(conn, sql).await {
             Ok(columns) => columns,
-            Err(failure) => return (Err(read_failed(failure.error)), true),
+            Err(failure) => return (Err(stopped_or(failure.error, cancel)), true),
         };
         if columns.is_empty() {
             return (Err(Message::key("export.noRows")), true);
@@ -627,23 +652,24 @@ impl PostgresConnector {
         if let Err(error) = sink.begin(&columns) {
             return (Err(error), true);
         }
-        if !cancel.begin(backend_id) {
+        // Se pudo cancelar mientras se preparaba.
+        if cancel.is_requested() {
             return (Err(Message::key("query.cancelledBeforeStart")), true);
         }
 
         let mut count = 0u64;
         let mut values: Vec<QueryValue> = Vec::with_capacity(columns.len());
         let mut failure: Option<Message> = None;
-        let mut stop = StreamStop::default();
+        let mut stop = StreamStop::new(in_session);
         let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
         let clean = loop {
-            let row = match stop.next(stream.try_next()).await {
+            let row = match stop.next(cancel, stream.try_next()).await {
                 None => break false,
                 Some(Ok(Some(row))) => row,
                 Some(Ok(None)) => break true,
                 Some(Err(error)) => {
                     let clean = ends_cleanly(&error);
-                    failure.get_or_insert_with(|| read_failed(error));
+                    failure.get_or_insert_with(|| stopped_or(error, cancel));
                     break clean;
                 }
             };
@@ -667,13 +693,12 @@ impl PostgresConnector {
                 Ok(()) => count += 1,
                 Err(error) => {
                     failure = Some(error);
-                    let _ = self.cancel_query(cancel).await;
                     stop.stop();
+                    StreamStop::in_time(self.cancel_query(cancel)).await;
                 }
             }
         };
         drop(stream);
-        cancel.end();
         // Cortado sin un error del servidor: no estan todas las filas.
         if !clean {
             failure.get_or_insert_with(|| Message::key("query.cancelled"));
@@ -725,10 +750,11 @@ impl PostgresConnector {
             }
         }
 
-        let outcome = execute_on_connection(conn, sql, options, MAX_ROWS_TO_DRAIN).await;
-        if let Some(cancel) = cancel {
-            cancel.end();
-        }
+        let outcome = execute_on_connection(conn, sql, options, MAX_ROWS_TO_DRAIN, cancel).await;
+        let settled = match cancel {
+            Some(cancel) => settle(conn, cancel).await,
+            None => true,
+        };
         // Seguir usandola obligaria a leer (y tirar) todo lo que el servidor
         // todavia tenga para mandar — ver MAX_ROWS_TO_DRAIN — o ya no
         // responde. Cerrar el socket corta el envio en seco; la siguiente
@@ -737,7 +763,7 @@ impl PostgresConnector {
         let restored =
             !saved || !outcome.connection_reusable || restore_transaction(conn, !failed).await;
         let lost = failed && conn.ping().await.is_err();
-        if !outcome.connection_reusable || !restored || lost {
+        if !outcome.connection_reusable || !settled || !restored || lost {
             console.discard();
         }
         outcome.result
@@ -879,11 +905,33 @@ async fn restore_transaction(conn: &mut PgConnection, succeeded: bool) -> bool {
 /// dentro, el de su `BEGIN`.
 const IN_TRANSACTION: &str = "SELECT now() <> statement_timestamp()";
 
+/// El error de una lectura que se pidio cancelar, si el servidor la corto por
+/// eso: cualquier otro se dice tal cual.
+fn stopped_or(error: sqlx::Error, cancel: &QueryCancel) -> Message {
+    if cancel.is_requested() && ends_cleanly(&error) {
+        Message::key("query.cancelled")
+    } else {
+        read_failed(error)
+    }
+}
+
 fn read_failed(error: sqlx::Error) -> Message {
     match postgres_error_to_result(error) {
         QueryExecutionResult::Error { message, .. } => message,
         _ => Message::key("export.readFailed"),
     }
+}
+
+/// Termina `cancel` y espera a que lo que se haya mandado para interrumpir esta
+/// conexion ya no pueda dar en la sentencia siguiente. `false`: no se sabe, y no
+/// se reutiliza.
+async fn settle(conn: &mut PgConnection, cancel: &QueryCancel) -> bool {
+    let settled = cancel.end().await;
+    if settled && cancel.is_requested() {
+        // La recoge el servidor aqui, si llego con la sentencia ya terminada.
+        let _ = conn.ping().await;
+    }
+    settled
 }
 
 fn cancelled_before_start() -> QueryExecutionResult {
@@ -1012,8 +1060,12 @@ async fn execute_on_connection(
     sql: &str,
     options: QueryExecutionOptions,
     drain: usize,
+    cancel: Option<&QueryCancel>,
 ) -> ExecutionOutcome {
     let start = Instant::now();
+    // Cancelar entre dos sentencias de las que preparan la lectura no interrumpe
+    // nada: lo que falta no se manda.
+    let cancelled = || cancel.is_some_and(QueryCancel::is_requested);
 
     // Lo que la app ya limito es una lectura: se ejecuta sin preguntar antes
     // que devuelve, y sus columnas llegan con la primera fila.
@@ -1029,6 +1081,10 @@ async fn execute_on_connection(
             Err(error) => return QueryExecutionResult::from(error).into(),
         },
     };
+
+    if cancelled() {
+        return cancelled_before_start().into();
+    }
 
     if columns.as_ref().is_some_and(Vec::is_empty) {
         let outcome = match Executor::execute(&mut *conn, RawStatement(sql)).await {

@@ -199,7 +199,7 @@ pub async fn cancel_query(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Message> {
-    let Some(running) = state.running_in(window.label(), &execution_id) else {
+    let Some(running) = state.cancelling(window.label(), &execution_id) else {
         return Ok(());
     };
     running
