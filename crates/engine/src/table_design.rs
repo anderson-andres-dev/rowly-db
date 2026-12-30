@@ -228,6 +228,8 @@ pub enum ProblemKind {
     TypeNotIndexable,
     /// Se quita el index que una foreign key necesita.
     ForeignKeyNeedsIndex,
+    /// Dos columnas que no se pueden reescribir cambiaron de orden.
+    LockedColumnMoved,
 }
 
 /// Lo que se puede ofrecer en una columna segun su tipo.
@@ -463,7 +465,7 @@ pub fn problems(dialect: Dialect, draft: &TableDraft, keys: &[ReferenceKey]) -> 
                 .iter()
                 .flat_map(|key| [key.on_delete.as_str(), key.on_update.as_str()]),
         );
-    if raw.into_iter().any(|text| text.contains(';')) {
+    if raw.into_iter().any(has_bare_semicolon) {
         say(Kind::Semicolon, vec![], table);
     }
     let same = |a: &str, b: &str| {
@@ -725,7 +727,7 @@ fn column_definition(dialect: Dialect, column: &DraftColumn, backslash_escapes: 
     }
     if !column.collation.is_empty() {
         // Postgres nombra las collations como identificadores.
-        let collation = if rules.inline_definitions {
+        let collation = if rules.inline_definitions || column.collation.starts_with('"') {
             column.collation.clone()
         } else {
             dialect.quote_identifier(&column.collation)
@@ -808,6 +810,27 @@ fn constraint_definition(dialect: Dialect, table: &str, key: &DraftForeignKey) -
         }
     }
     constraint
+}
+
+/// Un `;` que puede partir la sentencia: el de dentro de una cadena no cuenta.
+/// Con comentarios, `$` o `\` no se intenta saber que es cadena.
+fn has_bare_semicolon(text: &str) -> bool {
+    if ["--", "/*", "#", "$", "\\"]
+        .iter()
+        .any(|mark| text.contains(mark))
+    {
+        return text.contains(';');
+    }
+    let mut quote = None;
+    for character in text.chars() {
+        match (quote, character) {
+            (None, '\'' | '"' | '`') => quote = Some(character),
+            (None, ';') => return true,
+            (Some(open), _) if open == character => quote = None,
+            _ => {}
+        }
+    }
+    quote.is_some() && text.contains(';')
 }
 
 /// Las sentencias que crean la tabla. Vacio mientras falte el nombre o las

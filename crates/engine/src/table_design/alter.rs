@@ -3,7 +3,8 @@
 
 use super::{
     DraftColumn, DraftForeignKey, DraftIndex, Problem, ProblemKind, ReferenceKey, TableDraft,
-    column_definition, constraint_definition, default_value, problems,
+    TableRules, base_type, column_definition, constraint_definition, default_value, family,
+    problems,
 };
 use crate::Dialect;
 use crate::editing::quote_ident;
@@ -113,6 +114,12 @@ pub fn alter_problems(
             }
             match problem.kind {
                 Kind::ColumnRepeated | Kind::ColumnUnnamed => true,
+                // El `DEFAULT` del servidor que no se toco no se revisa.
+                Kind::DefaultNotNumeric => !problem.at.column.is_some_and(|at| {
+                    draft.columns.get(at).is_some_and(|column| {
+                        before(original, column).is_some_and(|old| old.default == column.default)
+                    })
+                }),
                 Kind::AutoNumberNeedsKey => {
                     !(keys_unchanged && problem.at.column.is_some_and(unchanged))
                 }
@@ -155,6 +162,23 @@ pub fn alter_problems(
         });
     out.extend(semicolon);
 
+    // Una columna bloqueada no se reescribe, asi que tampoco cambia de orden
+    // con otra bloqueada.
+    if rules.redefines_columns {
+        for (at, stays) in staying(original, &draft.columns).into_iter().enumerate() {
+            if !stays && draft.columns[at].locked {
+                out.push(Problem {
+                    kind: Kind::LockedColumnMoved,
+                    params: vec![("name", draft.columns[at].name.clone())],
+                    at: super::ProblemAt {
+                        column: Some(at),
+                        ..Default::default()
+                    },
+                });
+            }
+        }
+    }
+
     // Una foreign key que se queda necesita un index que empiece por sus
     // columnas; MySQL no deja quitar el ultimo.
     if rules.redefines_columns {
@@ -189,23 +213,87 @@ pub fn alter_problems(
     out
 }
 
-/// Las columnas que se quedan en su sitio al reordenar: la serie mas larga
-/// que ya esta en orden.
-fn in_order(positions: &[usize]) -> Vec<bool> {
+/// Por cada columna del borrador, si se queda en su sitio al reordenar: la
+/// serie en orden que mas pesa, con las bloqueadas por delante de cualquiera.
+/// Las nuevas cuentan como quietas.
+fn staying(original: &TableDraft, columns: &[DraftColumn]) -> Vec<bool> {
+    let kept: Vec<(usize, usize, usize)> = columns
+        .iter()
+        .enumerate()
+        .filter_map(|(at, column)| {
+            let from = original
+                .columns
+                .iter()
+                .position(|old| !column.origin.is_empty() && old.origin == column.origin)?;
+            let weight = if column.locked { columns.len() + 1 } else { 1 };
+            Some((at, from, weight))
+        })
+        .collect();
     let mut best: Vec<(usize, Option<usize>)> = Vec::new();
-    for (at, position) in positions.iter().enumerate() {
+    for (at, (_, from, weight)) in kept.iter().enumerate() {
         let previous = (0..at)
-            .filter(|other| positions[*other] < *position)
+            .filter(|other| kept[*other].1 < *from)
             .max_by_key(|other| best[*other].0);
-        best.push((previous.map_or(1, |other| best[other].0 + 1), previous));
+        best.push((previous.map_or(0, |other| best[other].0) + weight, previous));
     }
-    let mut stays = vec![false; positions.len()];
-    let mut at = (0..positions.len()).max_by_key(|at| best[*at].0);
+    let mut stays = vec![true; columns.len()];
+    for (at, _, _) in &kept {
+        stays[*at] = false;
+    }
+    let mut at = (0..kept.len()).max_by_key(|at| best[*at].0);
     while let Some(current) = at {
-        stays[current] = true;
+        stays[kept[current].0] = true;
         at = best[current].1;
     }
     stays
+}
+
+/// A que se convierte con `USING` al pasar de un tipo a otro, si hace falta.
+/// Sin longitud: la del tipo nuevo la comprueba el servidor al asignar.
+fn conversion(rules: &TableRules, from: &str, to: &str) -> Option<String> {
+    let (old, new) = (base_type(rules, from), base_type(rules, to));
+    if family(&old) == family(&new) {
+        return None;
+    }
+    let array = if to.trim_end().ends_with("[]") {
+        "[]"
+    } else {
+        ""
+    };
+    let plain = match new.trim_end_matches("[]") {
+        // `character` y `bit` a secas son de longitud 1.
+        "char" | "character" => "bpchar",
+        "bit" => "varbit",
+        other => other,
+    };
+    Some(format!("{plain}{array}"))
+}
+
+fn is_character(rules: &TableRules, data_type: &str) -> bool {
+    let base = base_type(rules, data_type);
+    base.ends_with("text") || base.ends_with("char") || base == "enum" || base == "set"
+}
+
+/// Los `RENAME COLUMN` de uno en uno sin pisar un nombre ocupado: primero los
+/// que van a un nombre libre, y un intercambio pasa por uno de paso.
+fn ordered_renames(mut pending: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut passing = 0;
+    while !pending.is_empty() {
+        let free = pending
+            .iter()
+            .position(|(_, to)| !pending.iter().any(|(from, _)| from == to));
+        match free {
+            Some(at) => out.push(pending.remove(at)),
+            None => {
+                passing += 1;
+                let temporary = format!("rowly_tmp_{passing}");
+                out.push((pending[0].0.clone(), temporary.clone()));
+                pending[0].0 = temporary;
+            }
+        }
+    }
+    out
 }
 
 /// Las sentencias que llevan `original` a `draft`; ninguna si no cambia nada.
@@ -261,7 +349,22 @@ pub fn alter_statements(
                 .any(|key| key.origin == old.origin && same_foreign_key(original, draft, key))
         })
         .collect();
-    let added_keys: Vec<&DraftForeignKey> = draft
+    // Una foreign key a la propia tabla apunta a la columna por su nombre
+    // nuevo si tambien se renombra.
+    let own = |key: &DraftForeignKey| {
+        let mut key = key.clone();
+        if key.ref_table == original.name
+            && (key.ref_schema.is_empty() || key.ref_schema == original.schema)
+        {
+            for name in &mut key.ref_columns {
+                if let Some(column) = columns.iter().find(|c| c.origin == *name) {
+                    name.clone_from(&column.name);
+                }
+            }
+        }
+        key
+    };
+    let added_keys: Vec<DraftForeignKey> = draft
         .foreign_keys
         .iter()
         .filter(|key| {
@@ -270,10 +373,31 @@ pub fn alter_statements(
                 && !key.columns.is_empty()
                 && !key.ref_columns.is_empty()
         })
+        .map(own)
         .collect();
+    // Donde se puede, un index que solo cambia de nombre se renombra: volver a
+    // crearlo perderia lo que el formulario no lee.
+    let renamed_indexes: Vec<(&DraftIndex, &DraftIndex)> = draft
+        .indexes
+        .iter()
+        .filter(|_| !rules.redefines_columns)
+        .filter_map(|index| {
+            let old = original
+                .indexes
+                .iter()
+                .find(|old| !index.origin.is_empty() && old.origin == index.origin)?;
+            (old.name != index.name
+                && !index.name.trim().is_empty()
+                && old.unique == index.unique
+                && old.columns == origins(draft, &index.columns))
+            .then_some((old, index))
+        })
+        .collect();
+    let renamed = |origin: &str| renamed_indexes.iter().any(|(old, _)| old.origin == origin);
     let dropped_indexes: Vec<&DraftIndex> = original
         .indexes
         .iter()
+        .filter(|old| !renamed(&old.origin))
         .filter(|old| {
             !draft
                 .indexes
@@ -284,6 +408,7 @@ pub fn alter_statements(
     let added_indexes: Vec<&DraftIndex> = draft
         .indexes
         .iter()
+        .filter(|index| !renamed(&index.origin))
         .filter(|index| {
             !same_index(original, draft, index)
                 && !index.name.trim().is_empty()
@@ -319,22 +444,23 @@ pub fn alter_statements(
         for column in &dropped_columns {
             clauses.push(format!("DROP COLUMN {}", ident(&column.name)));
         }
-        let kept: Vec<usize> = columns
-            .iter()
-            .filter_map(|column| {
-                original
-                    .columns
-                    .iter()
-                    .position(|old| !column.origin.is_empty() && old.origin == column.origin)
-            })
-            .collect();
-        let mut stays = in_order(&kept).into_iter();
+        let stays = staying(original, &columns);
+        // Con otra collation en la tabla, la que no decia la suya la conserva.
+        let recollated = !draft.collation.is_empty() && draft.collation != original.collation;
         for (at, column) in columns.iter().enumerate() {
             let place = match at {
                 0 => " FIRST".to_string(),
                 _ => format!(" AFTER {}", ident(&columns[at - 1].name)),
             };
-            let definition = column_definition(dialect, column, backslash_escapes);
+            let mut written = column.clone();
+            if recollated
+                && written.collation.is_empty()
+                && before(original, column).is_some()
+                && is_character(rules, &written.data_type)
+            {
+                written.collation.clone_from(&original.collation);
+            }
+            let definition = column_definition(dialect, &written, backslash_escapes);
             match before(original, column) {
                 None => {
                     // Al final no hace falta decir donde.
@@ -342,8 +468,18 @@ pub fn alter_statements(
                     let place = if last { String::new() } else { place };
                     clauses.push(format!("ADD COLUMN {definition}{place}"));
                 }
+                // Lo que no se sabe reescribir no se toca: como mucho, su nombre.
+                Some(old) if column.locked => {
+                    if old.name != column.name {
+                        clauses.push(format!(
+                            "RENAME COLUMN {} TO {}",
+                            ident(&old.name),
+                            ident(&column.name)
+                        ));
+                    }
+                }
                 Some(old) => {
-                    let moved = !stays.next().unwrap_or(true);
+                    let moved = !stays[at];
                     let mut now = column.clone();
                     // La clave se cambia aparte.
                     now.primary_key = old.primary_key;
@@ -374,7 +510,11 @@ pub fn alter_statements(
                 list(&index.columns)
             ));
         }
-        for key in &added_keys {
+        // La de la propia tabla va despues: su columna puede renombrarse aqui.
+        let (own_keys, other_keys): (Vec<_>, Vec<_>) = added_keys
+            .iter()
+            .partition(|key| key.ref_table == original.name);
+        for key in other_keys {
             clauses.push(format!(
                 "ADD {}",
                 constraint_definition(dialect, &draft.name, key)
@@ -395,6 +535,12 @@ pub fn alter_statements(
         }
         if !clauses.is_empty() {
             statements.push(format!("ALTER TABLE {table}\n  {};", clauses.join(",\n  ")));
+        }
+        for key in own_keys {
+            statements.push(alter(format!(
+                "ADD {}",
+                constraint_definition(dialect, &draft.name, key)
+            )));
         }
     } else {
         for key in &dropped_keys {
@@ -417,16 +563,27 @@ pub fn alter_statements(
         for column in &dropped_columns {
             statements.push(alter(format!("DROP COLUMN {}", ident(&column.name))));
         }
-        for column in &columns {
-            if let Some(old) = before(original, column)
-                && old.name != column.name
-            {
-                statements.push(alter(format!(
-                    "RENAME COLUMN {} TO {}",
-                    ident(&old.name),
-                    ident(&column.name)
-                )));
-            }
+        let renames = columns
+            .iter()
+            .filter_map(|column| {
+                let old = before(original, column)?;
+                (old.name != column.name).then(|| (old.name.clone(), column.name.clone()))
+            })
+            .collect();
+        for (from, to) in ordered_renames(renames) {
+            statements.push(alter(format!(
+                "RENAME COLUMN {} TO {}",
+                ident(&from),
+                ident(&to)
+            )));
+        }
+        for (old, index) in &renamed_indexes {
+            let (from, to) = (ident(&old.name), ident(&index.name));
+            statements.push(if old.constraint {
+                alter(format!("RENAME CONSTRAINT {from} TO {to}"))
+            } else {
+                format!("ALTER INDEX {} RENAME TO {to};", qualified(&old.name))
+            });
         }
         for (column, edited) in columns.iter().zip(&draft.columns) {
             let name = ident(&column.name);
@@ -469,9 +626,12 @@ pub fn alter_statements(
                 } else {
                     format!(" COLLATE {}", dialect.quote_identifier(&column.collation))
                 };
-                statements.push(change(format!(
-                    "TYPE {data_type}{collate} USING {name}::{data_type}"
-                )));
+                // Una conversion explicita recorta sin avisar: dentro de la
+                // misma familia la hace el servidor, que si protesta.
+                let using = conversion(rules, &old.data_type, data_type)
+                    .map(|cast| format!(" USING {name}::{cast}"))
+                    .unwrap_or_default();
+                statements.push(change(format!("TYPE {data_type}{collate}{using}")));
             }
             let required = column.not_null || column.primary_key;
             if required != old.not_null && (required || !new_primary || !old.primary_key) {
@@ -510,11 +670,24 @@ pub fn alter_statements(
         }
         for index in &added_indexes {
             let unique = if index.unique { "UNIQUE " } else { "" };
-            statements.push(format!(
-                "CREATE {unique}INDEX {} ON {table} ({});",
-                ident(&index.name),
-                list(&index.columns)
-            ));
+            let was_constraint = index.unique
+                && original
+                    .indexes
+                    .iter()
+                    .any(|old| old.constraint && old.origin == index.origin);
+            statements.push(if was_constraint {
+                alter(format!(
+                    "ADD CONSTRAINT {} UNIQUE ({})",
+                    ident(&index.name),
+                    list(&index.columns)
+                ))
+            } else {
+                format!(
+                    "CREATE {unique}INDEX {} ON {table} ({});",
+                    ident(&index.name),
+                    list(&index.columns)
+                )
+            });
         }
         for key in &added_keys {
             statements.push(alter(format!(

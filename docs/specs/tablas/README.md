@@ -102,6 +102,7 @@ crear la tabla, cambiar un atributo y comprobar que el resto queda igual.
 - Fase 1 (Nueva tabla) y fase 2 (Modificar tabla) implementadas: `crates/engine/src/table_design.rs` y su carpeta (`read.rs` lee la tabla, `alter.rs` genera los cambios), comandos `load_table_design`, `design_table` y `apply_table_design`, diseñador en `app/src/lib/components/tableDesigner/`.
 - Verificadas con `crates/server-tests/tests/table_design.rs` contra MySQL 8.4.11, MariaDB 11.8.9 y PostgreSQL 18.6: leer y no tocar no genera sentencias, y cambiar conserva lo no tocado.
 - Antes de aplicar se vuelve a leer la tabla; si cambió en el servidor, no se ejecuta nada.
-- Se puede quitar pero no cambiar: columnas generadas, invisibles o con `CHECK` propio, `GENERATED ALWAYS`, indexes con prefijo, expresión o parciales y foreign keys diferibles.
+- Se puede quitar pero no cambiar: columnas generadas, invisibles o con `CHECK` propio, `GENERATED ALWAYS`, indexes con prefijo, expresión, parciales u opciones propias (opclass, `fillfactor`, `NULLS NOT DISTINCT`) y foreign keys diferibles, `MATCH FULL` o `SET NULL (columnas)`.
+- En MySQL y MariaDB una foreign key a la propia tabla se vuelve a crear en una sentencia aparte.
 - En MySQL y MariaDB un fallo a mitad deja aplicadas las sentencias anteriores; se indica cuántas.
 - Huecos: MySQL anterior a 8.0.13 no admite `DEFAULT` con expresión y el formulario no lo distingue; la collation de las columnas referenciadas no se lee del catálogo; con `sql_mode=ANSI_QUOTES` la tabla no se puede leer.
