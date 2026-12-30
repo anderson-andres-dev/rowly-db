@@ -369,6 +369,7 @@
   function keepTabPosition(consoleId: string, fromKey: string, toKey: string) {
     const current = resultTabs.map((tab) => tab.key);
     liveData.renamed(fromKey, toKey);
+    executions.moveCount(fromKey, toKey);
     resultTabOrder = { ...resultTabOrder, [consoleId]: replaceTabKey(resultTabOrder[consoleId], current, fromKey, toKey) };
     // Y en los grupos del resultado, el mismo grupo.
     const layout = resultLayouts[consoleId];
@@ -891,6 +892,9 @@
     }
     if (!page) return "That result has a single page.";
     const total = action === "last_page" ? (totalRows ?? (await countTotalRows(key))) : null;
+    if (action === "last_page" && total === null) return "The rows could not be counted, or the count was cancelled.";
+    // Mientras contaba se pudo editar.
+    if (pendingEditsCount(key) > 0) return "There are unapplied changes in the grid: they would be lost.";
     const last = Math.max(0, Math.floor(((total ?? 0) - 1) / page.pageSize) * page.pageSize);
     const offset = { first_page: 0, previous_page: page.offset - page.pageSize, next_page: page.offset + page.pageSize, last_page: last }[action];
     if (offset === undefined || offset < 0 || (action === "next_page" && !result.truncated)) return "There is no such page.";
@@ -1152,13 +1156,23 @@
   let editorPane = $state<HTMLElement>();
   let resultRegion = $state<HTMLElement>();
 
+  const usesEscape = (element: Element | null) =>
+    !!element?.closest('input, textarea, select, [role="dialog"], [role="menu"], [role="listbox"]') || !!document.querySelector(".cm-tooltip-autocomplete");
+
   // Solo mientras algo corre: asi Esc sigue su camino y el menu lo apaga.
   $effect(() => {
     const id = activeConsole?.id;
     if (!id) return;
     const counting = Object.entries($queryConsoles.executionByConsole).some(([key, state]) => state.counting && consoleOfKey(key) === id);
-    if (!counting && !executionForConsole($queryConsoles, id).isExecuting) return;
-    return registerCommand("cancel-query", "global", () => $pendingClose === null && cancelExecution(id));
+    const executing = executionForConsole($queryConsoles, id).isExecuting;
+    if (!counting && !executing) return;
+    return registerCommand("cancel-query", "global", () => {
+      if ($pendingClose !== null) return false;
+      // Contando se sigue trabajando: Esc es antes de la celda que se edita, del
+      // buscador o de la lista que esten abiertos.
+      if (!executing && usesEscape(document.activeElement)) return false;
+      return cancelExecution(id, selectedTab);
+    });
   });
 
   $effect(() => {

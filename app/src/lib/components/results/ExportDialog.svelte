@@ -2,7 +2,7 @@
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
   import { tick, untrack } from "svelte";
-  import { invoke } from "$lib/backend";
+  import { backendText, invoke } from "$lib/backend";
   import { cancelQuery } from "$lib/queryExecution";
   import { downloadDir, join } from "@tauri-apps/api/path";
   import { save } from "@tauri-apps/plugin-dialog";
@@ -141,6 +141,10 @@
     error = null;
     cancelled = false;
     executionId = crypto.randomUUID();
+    // Los botones se apagan: sin esto, el foco se iria fuera del dialogo y con
+    // el las teclas.
+    const focused = document.activeElement;
+    dialog?.focus();
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
         request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path, executionId },
@@ -148,11 +152,15 @@
       onexported(summary);
       dialog?.close();
     } catch (cause) {
-      if (cancelling) cancelled = true;
-      else error = String(cause);
+      // Cancelar no tapa otro fallo: pudo dejar el archivo a medias.
+      const message = String(cause);
+      cancelled = ["query.cancelled", "query.cancelledBeforeStart"].some((key) => message === backendText({ key }));
+      if (!cancelled) error = message;
     } finally {
       exporting = false;
       cancelling = false;
+      await tick();
+      if (dialog?.open && document.activeElement === dialog && focused instanceof HTMLElement) focused.focus();
     }
   }
 
@@ -414,6 +422,11 @@
   .icon-button:hover {
     background: var(--surface-hover);
     color: var(--text-primary);
+  }
+
+  /* Lo que acaba de pasar, no una ayuda: con todo su contraste. */
+  .hint[role="status"] {
+    color: var(--text-secondary);
   }
 
   .hint {
