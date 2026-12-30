@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rowly DB: panel inferior</title>
+<style>
+  :root { color-scheme: dark; --strip: #1E2021; --content: #161819; --menu: #272B2C; --hover: #232829; --border: #313739; --text: #DDE3E4; --muted: #98A2A5; --accent: #2EB8AA; --focus: #49C5B6; --mono: ui-monospace, "JetBrains Mono", monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #0F1112; color: var(--text); font: 13px/1.45 system-ui, sans-serif; }
+  .page { max-width: 1280px; margin: 0 auto; display: grid; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; } h2 { margin: 22px 0 0; font-size: 17px; }
+  p { margin: 0; color: var(--muted); }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  figure { margin: 0; display: grid; gap: 6px; } figure img { width: 100%; border: 1px solid var(--border); border-radius: 8px; }
+  ol { margin: 0; padding-left: 18px; color: var(--muted); }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choices button { padding: 8px 14px; border-radius: 6px; background: var(--strip); color: var(--muted); }
+  .choices button[aria-pressed="true"] { background: var(--menu); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+  .frame { overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+  .app { width: 1280px; height: 800px; position: relative; background: var(--content); }
+  .app img { display: block; }
+  .strip { position: absolute; left: 221px; top: 497px; width: 1059px; height: 38px; display: flex; align-items: flex-end; gap: 4px; padding: 0 8px; background: var(--strip); border-bottom: 1px solid var(--border); font-size: 12px; }
+  .tab { display: inline-flex; align-items: center; height: 31px; border: 1px solid #292e30; border-bottom: 0; border-radius: 8px 8px 0 0; color: var(--muted); white-space: nowrap; }
+  .tab.on { background: var(--content); border-color: #2a6f6a; color: var(--text); height: 32px; margin-bottom: -1px; }
+  .tab > button { height: 100%; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; }
+  .tab > .x { padding: 0 9px 0 0; color: var(--muted); }
+  .tab.on .mark { color: var(--accent); }
+  .mark { font: 11px var(--mono); }
+  .tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 28px; margin-bottom: 5px; border-radius: 6px; color: var(--muted); }
+  .tool:hover, .tool[aria-expanded="true"], .tool.on { background: var(--menu); color: var(--text); }
+  .split { display: inline-flex; }
+  .split .tool + .tool { min-width: 18px; border-radius: 0 6px 6px 0; }
+  .split .tool:first-child { border-radius: 6px 0 0 6px; padding: 0 4px; }
+  .push { margin-left: auto; }
+  .divider { width: 1px; height: 18px; margin: 0 6px 10px; background: var(--border); }
+  .body { position: absolute; left: 221px; top: 535px; width: 1059px; height: 265px; background: var(--content); }
+  pre.body { margin: 0; padding: 4px 12px; font: 13.5px/1.5 var(--mono); }
+  svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .menu { position: fixed; z-index: 10; width: 250px; padding: 4px; background: var(--menu); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 32px rgba(0,0,0,.5); }
+  .menu h3 { margin: 6px 8px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .item { width: 100%; display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 6px; text-align: left; }
+  .item:hover, .item:focus-visible { background: var(--hover); box-shadow: inset 0 0 0 1px var(--border); }
+  .item .key { margin-left: auto; color: var(--muted); font-size: 11px; }
+  table { border-collapse: collapse; } td, th { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); } th { color: var(--muted); font-weight: 600; }
+  body { padding: 12px 24px 24px; }
+  .page { max-width: none; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #reset { padding: 8px 14px; border-radius: 6px; color: var(--muted); }
+  .frame { width: fit-content; margin: 0 auto; }
+  .strip { outline: 2px solid var(--focus); outline-offset: -2px; }
+  body.used .strip { outline: 0; }
+  .shots, ol, table { max-width: 1280px; }
+</style>
+<div class="page">
+  <div class="bar"><div class="choices" id="choices"></div><button id="reset">Reiniciar</button></div>
+  <p id="how"></p>
+  <div class="frame" id="frame"><div class="app" id="app"></div></div>
+  <p>Haz clic en la fila resaltada, debajo de la consola.</p>
+  <h2>Cómo es hoy (capturas fijas)</h2>
+  <div class="shots">
+    <figure><img src="hoy-resultados.png" alt="App real con el panel de resultados"><figcaption><p>Estado resultados</p></figcaption></figure>
+    <figure><img src="hoy-terminal.png" alt="App real con el panel de terminal"><figcaption><p>Estado terminal</p></figcaption></figure>
+  </div>
+  <ol>
+    <li>La fila entera cambia al entrar. Las pestañas de resultados desaparecen.</li>
+    <li>Se entra por un icono a la derecha y se sale por una flecha que no se parece a él.</li>
+    <li>Tres iconos sueltos (más, base de datos, agente) para una sola acción: abrir algo.</li>
+    <li>Desde resultados no se sabe cuántas terminales hay abiertas.</li>
+  </ol>
+
+  <h2>Comparación</h2>
+  <table>
+    <tr><th></th><th>A. Menú único</th><th>B. Mismo lugar</th><th>C. Una fila</th></tr>
+    <tr><th>Volver a resultados</th><td>Botón Resultados</td><td>Pestaña fija a la izquierda</td><td>Clic en la pestaña</td></tr>
+    <tr><th>Terminales visibles desde resultados</th><td>No</td><td>Cantidad</td><td>Todas</td></tr>
+    <tr><th>Muchas pestañas</th><td>Ordenado</td><td>Ordenado</td><td>Se llena</td></tr>
+    <tr><th>Trabajo</th><td>Bajo</td><td>Medio</td><td>Alto</td></tr>
+  </table>
+</div>
+<script>
+const P = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I = {
+  term: P('<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>'),
+  bot: P('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>'),
+  plus: P('<path d="M5 12h14M12 5v14"/>'),
+  down: P('<path d="m6 9 6 6 6-6"/>'),
+  back: P('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'),
+  out: P('<path d="M10 12h11"/><path d="m17 16 4-4-4-4"/><path d="M21 6.344V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1.344"/>'),
+  table: P('<path d="M12 3v18M3 9h18M3 15h18"/><rect width="18" height="18" x="3" y="3" rx="2"/>'),
+  db: P('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>'),
+};
+const HOW = {
+  hoy: "Así se comporta la app ahora.",
+  a: "Misma estructura de hoy. Los tres iconos se reemplazan por un solo botón + con desplegable, y la flecha pasa a decir Resultados.",
+  b: "Terminal e IA están siempre a la derecha, en los dos estados. La pestaña Resultados queda fija a la izquierda. No hay flecha.",
+  c: "Resultados y terminales comparten la fila, separados por una línea. No hay dos estados.",
+};
+let variant = "hoy", view = "clientes", sessions = [], last = null, seq = 0, menu = null;
+const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const inTerminal = () => typeof view === "number";
+
+function open(kind, name) {
+  const same = sessions.filter((s) => s.name === name).length;
+  const s = { id: ++seq, kind, name, label: same ? `${name} (${same + 1})` : name };
+  sessions.push(s); view = last = s.id; close(); render();
+}
+function terminal() {
+  if (inTerminal()) view = "clientes";
+  else if (sessions.length) view = last;
+  else return open("shell", "Local");
+  render();
+}
+function close() { menu?.remove(); menu = null; document.querySelector('[aria-expanded="true"]')?.removeAttribute("aria-expanded"); }
+function showMenu(anchor, only) {
+  if (menu) return close();
+  menu = el('<div class="menu" role="menu"></div>');
+  const group = (title, items) => {
+    menu.append(el(`<h3>${title}</h3>`));
+    items.forEach(([icon, text, key, run]) => { const b = el(`<button class="item" role="menuitem">${icon}<span>${text}</span><span class="key">${key}</span></button>`); b.onclick = run; menu.append(b); });
+  };
+  if (!only) {
+    group("Terminal", [[I.term, "bash", "Predeterminada", () => open("shell", "Local")], [I.term, "zsh", "", () => open("shell", "zsh")], [I.term, "fish", "", () => open("shell", "fish")]]);
+    group("Base de datos", [[I.db, "psql en tienda", "Ctrl+Shift+D", () => open("db", "Base de datos")]]);
+  }
+  group("Agente", [[I.bot, "Claude Code", "Ctrl+Shift+A", () => open("ai", "Claude Code")], [I.bot, "Codex", "", () => open("ai", "Codex")]]);
+  document.body.append(menu);
+  anchor.setAttribute("aria-expanded", "true");
+  const r = anchor.getBoundingClientRect(), h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - 260)) + "px";
+  menu.style.top = (r.bottom + h + 6 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+  menu.querySelector(".item").focus({ preventScroll: true });
+}
+function tool(html, label, run, cls = "") {
+  const b = el(`<button class="tool ${cls}" aria-label="${label}" title="${label}">${html}</button>`);
+  b.onclick = (e) => { e.stopPropagation(); run(b); };
+  return b;
+}
+function tab(icon, label, on, run, onclose) {
+  const t = el(`<span class="tab ${on ? "on" : ""}"><button>${icon}<span>${label}</span></button></span>`);
+  t.firstChild.onclick = run;
+  if (onclose) { const x = el(`<button class="x" aria-label="Cerrar ${label}">×</button>`); x.onclick = onclose; t.append(x); }
+  return t;
+}
+const results = () => [tab(I.out, "Salida", view === "salida", () => { view = "salida"; render(); }), tab(I.table, "public.clientes", view === "clientes", () => { view = "clientes"; render(); }, () => {})];
+const terminals = () => sessions.map((s) => tab(s.kind === "ai" ? I.bot : '<span class="mark">&gt;_</span>', s.label, view === s.id,
+  () => { view = last = s.id; render(); },
+  () => { sessions = sessions.filter((o) => o !== s); last = sessions.at(-1)?.id ?? null; if (view === s.id) view = last ?? "clientes"; render(); }));
+const newButton = () => tool(I.plus + I.down, "Nueva terminal o agente", (b) => showMenu(b));
+function corner(count) {
+  const s = el('<span class="split push"></span>');
+  s.append(tool(I.term + (count && sessions.length ? `<span>${sessions.length}</span>` : ""), "Terminal (Ctrl+T)", terminal, inTerminal() && variant === "b" ? "on" : ""), tool(I.down, "Elegir terminal", (b) => showMenu(b)));
+  return [s, tool(I.bot + "<span>IA</span>", "Agente (Ctrl+Shift+A)", (b) => showMenu(b, "ai"))];
+}
+
+function render() {
+  document.querySelector("#how").textContent = HOW[variant];
+  document.querySelectorAll("#choices button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === variant));
+  const strip = el('<div class="strip"></div>');
+  if (variant === "hoy") {
+    if (!inTerminal()) strip.append(...results(), tool(I.term, "Terminal (Ctrl+T)", terminal, "push"), tool(I.bot + "<span>IA</span>", "Agente", (b) => showMenu(b, "ai")));
+    else strip.append(...terminals(), tool(I.plus, "Nueva terminal", () => open("shell", "Local")), tool(I.db, "Terminal de la base de datos", () => open("db", "Base de datos")), tool(I.bot, "Agente", (b) => showMenu(b, "ai")), tool(I.back, "Volver (Ctrl+T)", () => { view = "clientes"; render(); }, "push"));
+  } else if (variant === "a") {
+    if (!inTerminal()) strip.append(...results(), ...corner(false));
+    else strip.append(...terminals(), newButton(), tool(I.back + "<span>Resultados</span>", "Volver (Ctrl+T)", () => { view = "clientes"; render(); }, "push"));
+  } else if (variant === "b") {
+    if (!inTerminal()) strip.append(...results(), ...corner(true));
+    else strip.append(tab(I.table, "Resultados", false, () => { view = "clientes"; render(); }), el('<span class="divider"></span>'), ...terminals(), ...corner(true));
+  } else {
+    strip.append(...results());
+    if (sessions.length) strip.append(el('<span class="divider"></span>'), ...terminals());
+    const add = newButton(); strip.append(add);
+  }
+  const s = sessions.find((o) => o.id === view);
+  const body = s
+    ? el(`<pre class="body">${{ shell: "[demo@rowly ~]$ █", db: "tienda=> █", ai: `${s.name}\n\n&gt; █` }[s.kind]}</pre>`)
+    : el(`<img class="body" src="${view === "salida" ? "salida" : "resultado"}.png" alt="">`);
+  document.querySelector("#app").replaceChildren(el('<img src="arriba.png" alt="">'), el('<img src="izquierda.png" alt="">'), strip, body);
+}
+function fit() {
+  const scale = Math.min((document.documentElement.clientWidth - 50) / 1280, (innerHeight - 140) / 800, 1.4);
+  document.querySelector("#app").style.zoom = scale;
+}
+["hoy", "a", "b", "c"].forEach((id) => {
+  const b = el(`<button data-id="${id}">${{ hoy: "Hoy", a: "A. Menú único", b: "B. Mismo lugar (recomendada)", c: "C. Una fila" }[id]}</button>`);
+  b.onclick = () => { variant = id; view = "clientes"; sessions = []; last = null; close(); render(); };
+  document.querySelector("#choices").append(b);
+});
+document.addEventListener("click", (e) => { if (menu && !e.composedPath().includes(menu)) close(); });
+document.addEventListener("keydown", (e) => {
+  if (!menu) return;
+  if (e.key === "Escape") return close();
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const items = [...menu.querySelectorAll(".item")];
+  items[(items.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+});
+addEventListener("resize", fit);
+document.querySelector("#app").addEventListener("click", () => document.body.classList.add("used"), true);
+document.querySelector("#reset").onclick = () => { view = "clientes"; sessions = []; last = null; document.body.classList.remove("used"); close(); render(); };
+render(); fit();
+</script>
+</html>
