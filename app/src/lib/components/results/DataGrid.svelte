@@ -973,9 +973,26 @@
   const measuredRows = $derived(rows);
   const measuredColumns = $derived(columns);
 
-  // Las celdas alinean sus cifras (tabular-nums) y el canvas no: todas ocupan lo
-  // que un cero.
+  // El canvas no alinea las cifras: todas se cuentan como un cero.
   const textWidth = (context: CanvasRenderingContext2D, text: string) => context.measureText(text.replace(/\d/g, "0")).width;
+
+  // Las celdas numericas si las alinean (tabular-nums), y ahi cada una ocupa mas
+  // que un cero suelto: sin contarlo, a un numero largo le falta el principio.
+  let tabularDigit: { font: string; extra: number } | null = null;
+  function tabularExtra(context: CanvasRenderingContext2D, font: string): number {
+    if (tabularDigit?.font === font) return tabularDigit.extra;
+    const digits = "0".repeat(100);
+    const probe = document.createElement("span");
+    probe.textContent = digits;
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;";
+    probe.style.font = font;
+    probe.style.fontVariantNumeric = "tabular-nums";
+    document.body.append(probe);
+    const extra = Math.max(0, (probe.getBoundingClientRect().width - context.measureText(digits).width) / digits.length);
+    probe.remove();
+    tabularDigit = { font, extra };
+    return extra;
+  }
 
   function measuringContext() {
     textMeasureContext ??= document.createElement("canvas").getContext("2d");
@@ -990,12 +1007,13 @@
     if (known && known.font === fonts.body && known.widths.length === measuredColumns.length) return known.widths;
     context.font = fonts.body;
     const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => textWidth(context, character));
-    const textWidths = widest.map((candidates) =>
-      candidates.reduce(
-        (max, candidate) => Math.max(max, candidate.estimate, textWidth(context, candidate.text)),
+    const textWidths = widest.map((candidates, index) => {
+      const perDigit = columnKind(measuredColumns[index].type) === "number" ? tabularExtra(context, fonts.body) : 0;
+      return candidates.reduce(
+        (max, { estimate, text }) => Math.max(max, Math.max(estimate, textWidth(context, text)) + perDigit * (text.match(/\d/g)?.length ?? 0)),
         0,
-      ),
-    );
+      );
+    });
     context.font = fonts.nullValue;
     const nullWidth = context.measureText("NULL").width;
     const widths = textWidths.map((width, index) =>
