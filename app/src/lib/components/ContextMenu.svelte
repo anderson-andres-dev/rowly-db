@@ -4,6 +4,7 @@
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
+  import { closeWithoutDrag } from "$lib/closeWithoutDrag";
 
   let {
     x,
@@ -99,12 +100,16 @@
 
   onMount(() => {
     const close = () => onclose();
+    const outside = (event: PointerEvent) => {
+      closeWithoutDrag(event);
+      onclose();
+    };
     // La rueda, y no cualquier desplazamiento: la salida de una terminal o una
     // pestaña que se acomoda tambien lo son, y cerraban el menu recien abierto.
     const wheel = (event: WheelEvent) => {
       if (!menu.contains(event.target as Node)) onclose();
     };
-    document.addEventListener("pointerdown", close);
+    document.addEventListener("pointerdown", outside);
     document.addEventListener("contextmenu", close);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
@@ -113,7 +118,7 @@
     void placeMenu().then(() => menu.querySelector<HTMLElement>(search ? "input" : "button:not(:disabled)")?.focus());
 
     return () => {
-      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("pointerdown", outside);
       document.removeEventListener("contextmenu", close);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);

@@ -6,6 +6,7 @@
   import SpaceLogos from "$lib/components/SpaceLogos.svelte";
   import { itemDetail } from "$lib/connections/startText";
   import { t } from "$lib/i18n";
+  import { closeWithoutDrag } from "$lib/closeWithoutDrag";
   import { scrollFade } from "$lib/scrollFade";
   import { switcher, type MenuPlace } from "$lib/stores/connectionFlow";
   import { matchesItem, type StartItem } from "$lib/stores/spaces";
@@ -61,7 +62,9 @@
     input?.focus();
     input?.select();
     const outside = (event: PointerEvent) => {
-      if (isOutside(event.target as Node)) dismiss();
+      if (!isOutside(event.target as Node)) return;
+      closeWithoutDrag(event);
+      dismiss();
     };
     window.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", dismiss);
@@ -204,11 +207,17 @@
 
   .finder.above {
     top: auto;
-    right: calc(100vw - var(--x));
+    right: min(calc(100vw - var(--x)), calc(100vw - var(--width) - var(--space-2)));
     bottom: calc(100vh - var(--y));
     left: auto;
     max-height: min(28rem, calc(var(--y) - var(--space-2)));
     transform-origin: bottom;
+  }
+
+  /* En la lista la marca es el fondo; las acciones de abajo si toman el foco. */
+  .finder > .ui-menu-item:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   .list {

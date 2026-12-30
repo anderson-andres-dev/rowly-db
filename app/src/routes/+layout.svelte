@@ -495,7 +495,8 @@
     if (getCurrentWindow().label === "main") void checkOnStartup();
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
-    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || !!document.querySelector("dialog[open]");
+    // Un menu abierto recibe sus teclas: Esc lo cierra, no cancela la consulta.
+    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || !!document.querySelector("dialog[open], .context-menu");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
@@ -931,6 +932,12 @@
 
   .shell.tinted::before {
     opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shell::before {
+      transition: none;
+    }
   }
 
   /* Sobre la barra clara el mismo porcentaje de color satura mucho mas que
