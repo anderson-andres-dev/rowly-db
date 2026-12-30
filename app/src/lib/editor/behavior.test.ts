@@ -27,3 +27,10 @@ describe("uppercaseKeywordEdit", () => {
     expect(editFor("SELECT")).toBeNull();
   });
 });
+
+describe("nombres de columna corrientes", () => {
+  it("no sube a mayusculas lo que casi siempre es un nombre", () => {
+    expect(editFor("select id")).toBeNull();
+    expect(editFor("where name")).toBeNull();
+  });
+});

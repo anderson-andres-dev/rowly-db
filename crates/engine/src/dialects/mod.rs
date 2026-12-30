@@ -83,6 +83,9 @@ pub struct CliClient {
     pub args: &'static [&'static [&'static str]],
     /// La variable de entorno de la contraseña, solo para ese proceso.
     pub password_env: &'static str,
+    /// Lo que hay que decirle para que la pida cuando no la hay. Vacio: la
+    /// pide solo si el servidor la exige.
+    pub ask_password: &'static [&'static str],
 }
 
 impl CliClient {

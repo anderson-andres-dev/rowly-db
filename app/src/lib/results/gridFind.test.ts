@@ -48,4 +48,13 @@ describe("findInPage", () => {
     expect(result.capped).toBe(true);
     expect(result.matches).toHaveLength(MAX_MATCHES);
   });
+
+  it("para ocultar filas cuenta todas las que coinciden, pasado el tope", () => {
+    const wide = Array.from({ length: 2000 }, (_, row) => Array.from({ length: 120 }, () => (row === 7 ? "no" : "1")));
+    const found = findInPage(wide, 120, EMPTY_EDITS, "1", base, true);
+    expect([found.matches.length, found.capped]).toEqual([MAX_MATCHES, true]);
+    expect(found.rows!.size).toBe(1999);
+    expect(found.rows!.has(7)).toBe(false);
+    expect(findInPage(wide, 120, EMPTY_EDITS, "1", base).rows).toBeUndefined();
+  });
 });

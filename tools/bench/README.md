@@ -7,6 +7,7 @@ Reproducible measurements that every performance-sensitive change is compared ag
 ```text
 tools/bench/
   linux/desktop.py          startup, memory and idle of the real app (Linux/Hyprland)
+  flows/flows.mjs           waits, frames and memory of the common flows in the real app (PostgreSQL)
   frontend/                 per-keystroke cost of the editor's pure modules (Node, no WebView)
   compare.py                compares a new measurement with a reference folder
   baseline/<label>/         reference summaries (JSON); full traces stay out of Git
@@ -43,6 +44,9 @@ cargo run --release -p rowly-server-tests --example catalog_bench -- <dir>/catal
 
 # Keystroke-to-paint and grid frames in the real app (see below)
 cd app && xvfb-run --auto-servernum node tests/e2e/resources.mjs --app <binary> --measure <dir>/linux-rowly-latency.json
+
+# Common flows in the real app (see below)
+node tools/bench/flows/flows.mjs --app <binary> --out <dir>/linux-rowly-flows.json
 
 # Compare with the reference
 python3 tools/bench/compare.py tools/bench/baseline/v0.3.0 <dir>
@@ -97,5 +101,23 @@ Locally: `xvfb-run node app/tests/e2e/resources.mjs --app <binary>`, with `run.m
 | Grid frames, 2000 × 120 | A 2000-row, 120-column result (page size 2000), scrolled once per frame: 210 frames down, 90 to the right. Each frame interval is kept, and the most `<td>` mounted at once. | p50 17, p95 27, p99 41 ms; 23 of 300 frames over 25 ms, none over 50 ms; at most 17,920 cells mounted |
 
 What these numbers say: with ordinary text, typing is painted on the next frame; scrolling the grid does not drop more than a frame at a time, and its DOM stays bounded by what is visible. With 10,000 lines, the median is the same but some keystrokes take 200–400 ms. Nothing measured this before, so it is not known to be a regression. Finding the cause needs a profile of those keystrokes, and that is still pending.
+
+## Common flows
+
+`flows/flows.mjs` measures the waits of using the app, from the action to the painted frame. Each scenario opens its own app with an empty profile, under Xvfb and with a private D-Bus. It requires `rowly-test-postgres` (`tools/test-dbs/up.sh postgres`), where it creates the `rowly_bench` database and drops it at the end. The app connects through a proxy in the script itself, which adds latency and simulates a server outage without stopping the container.
+
+| Scenario | What it measures |
+|---|---|
+| `results`, `wide` | Queries of 1 row, 5000 × 42 and 10,000 × 201, and frames while scrolling the grid |
+| `editor` | Keystroke and paste with a short text, with 20,000 and with 100,000 lines |
+| `explorer` | Filtering, clearing the filter and reloading the tree |
+| `consoles`, `tabs` | New console; memory of 15 consoles with a result and switching between them |
+| `script` | 200 statements in a row |
+| `offline` | Reloading and querying with the server down, and querying once it is back |
+| `report` | Opening a report with truncated data and getting its total row count |
+| `busy` | Querying and typing with eight queries running, and cancelling one |
+| `session`, `memory` | Time and memory per process after 80 queries and after large results |
+
+`--only results,offline` picks scenarios, `--latency 40` adds 40 ms per round trip and `--tables 20000` changes the size of the schema. The `--out` file is compared with `compare.py`. It is not a CI gate: times depend on the machine. A scenario that does not reach the expected state fails, and the process exits with code 1.
 
 Windows/WebView2 and macOS/WKWebView are measured on those machines. A missing scenario is reported as missing, never as passed.

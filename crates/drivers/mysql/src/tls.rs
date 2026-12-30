@@ -10,8 +10,8 @@ use crate::RawStatement;
 use khipu_driver_core::{
     ConnectionErrorKind, DriverError, TlsMode, TlsStatus, io_error_kind, tls_failure_kind,
 };
-use sqlx::mysql::{MySqlConnectOptions, MySqlDatabaseError, MySqlSslMode};
-use sqlx::{Executor, MySqlPool, Row};
+use sqlx::mysql::{MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlSslMode};
+use sqlx::{Executor, Row};
 use std::io::ErrorKind;
 
 pub fn ssl_mode(mode: TlsMode) -> MySqlSslMode {
@@ -90,8 +90,8 @@ pub fn connection_error(error: sqlx::Error, mode: TlsMode) -> DriverError {
 /// Reads `Ssl_version`/`Ssl_cipher` for the session: both are empty strings
 /// on an unencrypted connection. Unprepared on purpose (`RawStatement`):
 /// not every server version accepts `SHOW STATUS` as a prepared statement.
-pub async fn read_status(pool: &MySqlPool, fell_back: bool) -> TlsStatus {
-    let rows = pool
+pub async fn read_status(conn: &mut MySqlConnection, fell_back: bool) -> TlsStatus {
+    let rows = conn
         .fetch_all(RawStatement(
             "SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_version', 'Ssl_cipher')",
         ))

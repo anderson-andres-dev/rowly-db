@@ -1,0 +1,223 @@
+/* Una sola barra de desplazamiento en toda la app: la dibuja scrollbars.ts y
+   aparece solo en el panel que esta bajo el puntero. */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll-layer {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.scroll-layer.shown {
+  opacity: 1;
+}
+
+.scroll-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  touch-action: none;
+}
+
+.scroll-layer.shown .scroll-thumb {
+  pointer-events: auto;
+}
+
+.scroll-thumb.vertical {
+  width: 14px;
+}
+
+.scroll-thumb.horizontal {
+  height: 14px;
+}
+
+/* Lo que se agarra es mas ancho que lo que se ve. */
+.scroll-thumb::after {
+  content: "";
+  position: absolute;
+  border-radius: 4px;
+  background: var(--scrollbar-thumb);
+  transition:
+    width 160ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    height 160ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    background-color 160ms ease;
+}
+
+.scroll-thumb.vertical::after {
+  inset: 0 1px 0 auto;
+  width: 3px;
+}
+
+.scroll-thumb.horizontal::after {
+  inset: auto 0 1px;
+  height: 3px;
+}
+
+.scroll-thumb.vertical.wide::after {
+  width: 7px;
+}
+
+.scroll-thumb.horizontal.wide::after {
+  height: 7px;
+}
+
+.scroll-thumb.wide::after {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.scroll-thumb.held::after {
+  background: color-mix(in srgb, var(--scrollbar-thumb-hover) 85%, var(--text-primary));
+}
+
+/* Bordes que se desvanecen donde queda contenido (scrollFade.ts). --fade-top y
+   --fade-bottom estan registradas en controls.css para poder animarse. */
+.scroll-fade {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  transition:
+    --fade-top 180ms ease,
+    --fade-bottom 180ms ease;
+}
+
+.scroll-fade.fade-top {
+  --fade-top: 1.5rem;
+}
+
+.scroll-fade.fade-bottom {
+  --fade-bottom: 1.5rem;
+}
+
+/* El contenedor puede dejar libre lo que tiene fijo (--edge-top, --edge-left)
+   y decir su color (--edge-color; --edge-head, el de su encabezado). */
+.edge-fade {
+  --edge-fade: 18px;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: var(--edge-color, var(--surface-content));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.edge-fade.shown {
+  opacity: 1;
+}
+
+.edge-fade.top {
+  top: var(--edge-top, 0px);
+  bottom: auto;
+  height: calc(var(--edge-fade) * 0.6);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+}
+
+.edge-fade.bottom {
+  top: auto;
+  height: var(--edge-fade);
+  mask-image: linear-gradient(to top, #000, transparent);
+}
+
+.edge-fade.left,
+.edge-fade.right {
+  width: var(--edge-fade);
+  background: linear-gradient(
+    var(--edge-head, var(--edge-color, var(--surface-content))) var(--edge-top, 0px),
+    var(--edge-color, var(--surface-content)) var(--edge-top, 0px)
+  );
+}
+
+.edge-fade.left {
+  right: auto;
+  left: var(--edge-left, 0px);
+  mask-image: linear-gradient(to right, #000, transparent);
+}
+
+.edge-fade.right {
+  left: auto;
+  mask-image: linear-gradient(to left, #000, transparent);
+}
+
+/* La terminal dibuja la suya (xterm): con la misma forma y los mismos pasos. */
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  right: 1px;
+  left: auto !important;
+  width: 3px !important;
+  border-radius: 4px;
+  background: var(--scrollbar-thumb) !important;
+  transition:
+    width 160ms cubic-bezier(0.2, 0.9, 0.3, 1) 110ms,
+    background-color 160ms ease 110ms;
+}
+
+.xterm .xterm-scrollable-element > .scrollbar:hover > .slider,
+.xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+  width: 7px !important;
+  background: var(--scrollbar-thumb-hover) !important;
+}
+
+/* Divisores entre paneles: la linea aparece si el puntero se queda, no al
+   cruzarlos. `--divider` es su color; cada uno pone su lugar. */
+.panel-divider {
+  --divider: color-mix(in srgb, var(--text-secondary) 60%, transparent);
+  outline: none;
+}
+
+.panel-divider::after {
+  content: "";
+  position: absolute;
+  border-radius: 1px;
+  /* Se desvanece hacia los extremos: un corte recto no calza con las esquinas
+     redondas de los paneles. */
+  background: linear-gradient(var(--divider-axis, to right), transparent, var(--divider) min(20%, 72px), var(--divider) calc(100% - min(20%, 72px)), transparent);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.panel-divider:hover::after {
+  opacity: 1;
+  transition-delay: 130ms;
+}
+
+.panel-divider:active::after,
+.panel-divider:focus-visible::after {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+.panel-divider:active,
+.panel-divider:focus-visible {
+  --divider: var(--accent);
+}
+
+.panel-divider[aria-orientation="vertical"]::after {
+  --divider-axis: to bottom;
+  inset: var(--card-radius) calc(50% - 1px);
+}
+
+.panel-divider[aria-orientation="horizontal"]::after {
+  inset: calc(50% - 1px) var(--card-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-layer,
+  .scroll-fade,
+  .edge-fade,
+  .scroll-thumb::after,
+  .panel-divider::after,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider {
+    transition-duration: 0ms;
+  }
+}

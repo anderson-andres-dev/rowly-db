@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
   import { onMount, tick } from "svelte";
   import { FilePenLine } from "@lucide/svelte";
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
@@ -96,9 +97,12 @@
       <h2 id="agent-write-title">{$t(`agent.write.${verb}`, { agent: AGENT_NAMES[agent] })}</h2>
       <p class="review-heading-summary" id="agent-write-summary">{effect}</p>
       <p class="review-place">
+        {#if profile}<DriverLogo driver={profile.driver} color={profile.color} size={13} tile />{/if}
         {profile?.name ?? ""}
         {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
       </p>
+      <!-- El nombre lo puso el usuario: el servidor dice cual es de verdad. -->
+      {#if profile}<p class="server">{profile.host}:{profile.port} / {profile.database || request.schema}</p>{/if}
     </div>
   </header>
   <!-- Con foco, un SQL largo se recorre con el teclado. -->
@@ -135,6 +139,14 @@
 </dialog>
 
 <style>
+  .server {
+    margin: var(--space-1) 0 0;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
   .agent-write {
     --review-tone: var(--danger);
     width: min(30rem, calc(100vw - 2rem));

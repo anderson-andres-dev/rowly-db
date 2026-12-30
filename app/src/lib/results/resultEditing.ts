@@ -43,6 +43,16 @@ export interface PendingEdits {
 
 export const EMPTY_EDITS: PendingEdits = { updates: new Map(), deleted: new Set(), inserted: [] };
 
+// El borrador sin lo que cambia esa fila; una nueva desaparece.
+export function withoutRow(edits: PendingEdits, rowCount: number, row: number): PendingEdits {
+  if (row >= rowCount) return { ...edits, inserted: edits.inserted.filter((_, index) => index !== row - rowCount) };
+  const updates = new Map(edits.updates);
+  const deleted = new Set(edits.deleted);
+  updates.delete(row);
+  deleted.delete(row);
+  return { ...edits, updates, deleted };
+}
+
 export function pendingCount(edits: PendingEdits): number {
   let count = edits.deleted.size + edits.inserted.length;
   for (const [row] of edits.updates) if (!edits.deleted.has(row)) count++;
@@ -167,14 +177,19 @@ export interface RowRange {
   maxCol: number;
 }
 
-// Marca como eliminadas las filas del rango. Las nuevas, directamente se
-// quitan (nunca existieron en la base).
-export function deleteRows(edits: PendingEdits, rowCount: number, range: RowRange): PendingEdits {
+// Marca como eliminadas las filas de los rangos. Las nuevas, directamente se
+// quitan (nunca existieron en la base). Las ocultas por "Filtrar filas" no se
+// tocan: quien elige el rango no las ve.
+//
+// Todos los rangos a la vez: quitar una nueva corre los indices de las que
+// siguen, y uno solapado alcanzaria a una que nadie eligio.
+export function deleteRows(edits: PendingEdits, rowCount: number, ranges: readonly RowRange[], hidden: ReadonlySet<number> | null = null): PendingEdits {
   const deleted = new Set(edits.deleted);
-  for (let row = range.minRow; row <= Math.min(range.maxRow, rowCount - 1); row++) deleted.add(row);
+  for (const range of ranges)
+    for (let row = range.minRow; row <= Math.min(range.maxRow, rowCount - 1); row++) if (!hidden?.has(row)) deleted.add(row);
   const inserted = edits.inserted.filter((_, index) => {
     const row = rowCount + index;
-    return row < range.minRow || row > range.maxRow;
+    return !ranges.some((range) => row >= range.minRow && row <= range.maxRow);
   });
   return { ...edits, deleted, inserted };
 }
@@ -248,52 +263,6 @@ export function buildChanges(edits: PendingEdits, info: ResultEditInfo, rows: re
   return { deletes, updates, inserts };
 }
 
-// Como llamar a una fila: lo que la nombra (un nombre, un titulo) o, si no
-// hay, el primer texto corto; y siempre su clave.
-export function rowLabels(edits: PendingEdits, info: ResultEditInfo, rows: readonly QueryRow[]): { deletes: string[]; updates: string[] } {
-  const texts = info.columns.flatMap((column, col) => (column && /char|text/i.test(column.dataType) && !info.keyColumns.includes(column.name) ? [col] : []));
-  const naming = texts.find((col) => /nom|name|titul|title|descri|asunto|subject/i.test(info.columns[col]!.name)) ?? texts[0];
-  const keys = info.keyColumns.map((key) => info.columns.findIndex((column) => column?.name.toLowerCase() === key.toLowerCase()));
-  const label = (row: number) => {
-    const key = keys.map((col, index) => `${info.keyColumns[index]} ${rows[row][col] ?? ""}`).join(", ");
-    const name = naming === undefined ? null : rows[row][naming]?.trim();
-    return name && name.length <= 60 ? `${name} (${key})` : key;
-  };
-  return {
-    deletes: [...edits.deleted].sort((a, b) => a - b).map(label),
-    updates: [...edits.updates.keys()].filter((row) => !edits.deleted.has(row)).sort((a, b) => a - b).map(label),
-  };
-}
-
-export type Author = "agent" | "user" | "both";
-
-// De quien es cada fila del borrador, en el orden de buildChanges. `added` es
-// lo que puso el agente.
-export function rowAuthors(edits: PendingEdits, added: PendingEdits): Author[] {
-  const inserted = (values: readonly CellValue[]): Author => {
-    if (added.inserted.includes(values)) return "agent";
-    // Una fila suya que el usuario retoco conserva algo de lo que puso.
-    const kept = added.inserted.some((own) => !edits.inserted.includes(own) && own.some((value, col) => value.kind === "text" && sameValue(value, values[col])));
-    return kept ? "both" : "user";
-  };
-  const byRow = (a: number, b: number) => a - b;
-  return [
-    ...[...edits.deleted].sort(byRow).map((row): Author => (added.deleted.has(row) ? "agent" : "user")),
-    ...[...edits.updates.keys()]
-      .filter((row) => !edits.deleted.has(row))
-      .sort(byRow)
-      .map((row): Author => {
-        const cells = [...edits.updates.get(row)!];
-        const own = cells.filter(([col, value]) => {
-          const put = added.updates.get(row)?.get(col);
-          return put !== undefined && sameValue(put, value);
-        }).length;
-        return own === cells.length ? "agent" : own === 0 ? "user" : "both";
-      }),
-    ...edits.inserted.map(inserted),
-  ];
-}
-
 // Cuantas de las filas guardadas ya no estan entre las que se ven.
 export function rowsGone(updates: ResultChanges["updates"], info: ResultEditInfo, rows: readonly QueryRow[]): number {
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -323,19 +292,24 @@ export interface ChangeError {
   code: string | null;
 }
 
-export async function fetchEditInfo(sql: string, columnNames: string[]): Promise<ResultEditInfo> {
-  return await invoke<ResultEditInfo>("result_edit_info", { sql, columnNames });
+export async function fetchEditInfo(connection: number | null, sql: string, columnNames: string[]): Promise<ResultEditInfo> {
+  return await invoke<ResultEditInfo>("result_edit_info", { connection, sql, columnNames });
 }
 
-export async function previewChanges(target: EditTarget, changes: ResultChanges): Promise<string[]> {
-  return await invoke<string[]>("preview_result_changes", { target, changes });
+export async function previewChanges(connection: number | null, target: EditTarget, changes: ResultChanges): Promise<string[]> {
+  return await invoke<string[]>("preview_result_changes", { connection, target, changes });
 }
 
 // Resuelve con las filas afectadas; rechaza con un ChangeError (todo se
 // revirtio: nada quedo aplicado). En produccion el backend exige
 // `confirmed`: que el usuario confirmo estos cambios en la vista previa.
-export async function applyChanges(target: EditTarget, changes: ResultChanges, confirmed: boolean): Promise<number> {
-  return await invoke<number>("apply_result_changes", { target, changes, confirmed });
+export async function applyChanges(
+  connection: number | null,
+  target: EditTarget,
+  changes: ResultChanges,
+  confirmed: boolean,
+): Promise<number> {
+  return await invoke<number>("apply_result_changes", { connection, target, changes, confirmed });
 }
 
 // --- Pegar --------------------------------------------------------------
@@ -357,6 +331,9 @@ export interface PasteResult {
 // Con un solo valor y `fill` (varias celdas seleccionadas), ese valor se
 // copia en todas, como en una planilla.
 //
+// Las filas ocultas por "Filtrar filas" no se tocan: el bloque sigue en la
+// siguiente que se ve.
+//
 // En lote: los Maps se construyen una vez aunque se peguen miles de celdas.
 export function pasteBlock(
   edits: PendingEdits,
@@ -366,26 +343,33 @@ export function pasteBlock(
   anchorCol: number,
   block: readonly (readonly (CellValue | undefined)[])[],
   fill: RowRange | null = null,
+  hidden: ReadonlySet<number> | null = null,
 ): PasteResult | null {
   if (block.length === 0) return null;
+  const base = rows.length;
+  const isHidden = (row: number) => row < base && !!hidden?.has(row);
   const single = block.length === 1 && block[0].length === 1 && block[0][0] !== undefined;
-  const area: RowRange =
-    single && fill
-      ? fill
-      : {
-          minRow: anchorRow,
-          maxRow: anchorRow + block.length - 1,
-          minCol: anchorCol,
-          maxCol: anchorCol + Math.max(...block.map((row) => row.length)) - 1,
-        };
-  const valueFor = (row: number, col: number): CellValue | undefined =>
-    single && fill ? block[0][0] : block[row - area.minRow]?.[col - area.minCol];
+  // Las filas donde cae el bloque, en orden.
+  const targets: number[] = [];
+  if (single && fill) {
+    for (let row = fill.minRow; row <= fill.maxRow; row++) if (!isHidden(row)) targets.push(row);
+  } else {
+    for (let row = anchorRow; targets.length < block.length; row++) if (!isHidden(row)) targets.push(row);
+  }
+  if (targets.length === 0) return null;
+  const area: RowRange = {
+    minRow: targets[0],
+    maxRow: targets[targets.length - 1],
+    minCol: single && fill ? fill.minCol : anchorCol,
+    maxCol: single && fill ? fill.maxCol : anchorCol + Math.max(...block.map((row) => row.length)) - 1,
+  };
+  const valueFor = (index: number, col: number): CellValue | undefined =>
+    single && fill ? block[0][0] : block[index][col - area.minCol];
 
   const updates = new Map<number, Map<number, CellValue>>(
     [...edits.updates].map(([row, cols]) => [row, new Map(cols)]),
   );
   const inserted = edits.inserted.map((values) => [...values]);
-  const base = rows.length;
   let firstNewRow: number | null = null;
   while (base + inserted.length <= area.maxRow) {
     if (firstNewRow === null) firstNewRow = base + inserted.length;
@@ -393,11 +377,11 @@ export function pasteBlock(
   }
 
   const lastCol = Math.min(area.maxCol, info.columns.length - 1);
-  for (let row = area.minRow; row <= area.maxRow; row++) {
+  for (const [index, row] of targets.entries()) {
     if (row < base && edits.deleted.has(row)) continue;
     for (let col = area.minCol; col <= lastCol; col++) {
       const column = info.columns[col];
-      const value = valueFor(row, col);
+      const value = valueFor(index, col);
       if (!column || column.generated || value === undefined) continue;
       if (row >= base) {
         inserted[row - base][col] = value;

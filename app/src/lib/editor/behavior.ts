@@ -10,6 +10,12 @@ export interface UppercaseKeywordEdit {
   cursor: number;
 }
 
+// El dialecto las marca como palabra clave sin reservarlas, y casi siempre son
+// nombres de columna: se dejan como se escribieron.
+const COMMON_NAMES = new Set(
+  "action code comment content count data id language level message name names owner path position result role size source state status target text title type value".split(" "),
+);
+
 // Se ejecuta justo cuando el usuario escribe el separador que termina una
 // palabra. El parser SQL decide si lo anterior es realmente Keyword, por lo
 // que identificadores, comentarios y strings quedan intactos.
@@ -34,7 +40,7 @@ export function uppercaseKeywordEdit(
   if (node.name !== "Keyword" || node.from !== wordFrom || node.to !== from) return null;
 
   const upper = word.toUpperCase();
-  if (upper === word) return null;
+  if (upper === word || COMMON_NAMES.has(word.toLowerCase())) return null;
   return { from: wordFrom, to: from, insert: upper + text, cursor: from + text.length };
 }
 
@@ -125,6 +131,9 @@ function measureStatementLines(view: EditorView): number {
   const range = document.createRange();
   for (const line of view.contentDOM.querySelectorAll<HTMLElement>(".cm-activeStatement")) {
     range.selectNodeContents(line);
+    // «Restablecer» va fuera del recuadro.
+    const reset = line.querySelector(".cm-resetStatement");
+    if (reset) range.setEndBefore(reset);
     const contentLeft = line.getBoundingClientRect().left + parseFloat(getComputedStyle(line).paddingLeft);
     width = Math.max(width, range.getBoundingClientRect().right - contentLeft);
   }

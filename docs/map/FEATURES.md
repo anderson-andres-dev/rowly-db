@@ -10,7 +10,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 
 - [`agent-reports`](#agent-reports): Reports and explanations the AI agent creates: validated definition, datasets read by Rowly, their tab and the isolated drawing.
 - [`ai-agent`](#ai-agent): The AI agent: an official CLI in a terminal session, its local MCP server and its actions.
-- [`app-shell`](#app-shell): The app shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.
+- [`app-shell`](#app-shell): App shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.
 - [`build-config`](#build-config): Project configuration files: Cargo workspace and app manifests, Vite, Vitest, Svelte and TypeScript config, and the Tauri configuration.
 - [`ci-release`](#ci-release): Continuous integration and releases: the workflows, the area planner, release evidence, packaging and signing.
 - [`connection-profiles`](#connection-profiles): Saved connections: the form, the landing page, the switcher, colours, environments and the stored password.
@@ -25,7 +25,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`engine-core`](#engine-core): The engine core: the public API of the SQL engine crate and the version-line data it reads.
 - [`engine-registration`](#engine-registration): How an engine is registered and described: driver registry, frontend profile, dialect. The path to add an engine.
 - [`execution-guard`](#execution-guard): Guard that confirms destructive statements: classifies each one and asks first; also covers SQL the app generates.
-- [`explorer-tree`](#explorer-tree): The database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.
+- [`explorer-tree`](#explorer-tree): Database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.
 - [`i18n`](#i18n): Interface languages: the message catalogs by area, the locale, and the translation of backend error keys.
 - [`keyboard-shortcuts`](#keyboard-shortcuts): Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.
 - [`language-server`](#language-server): The engine language server, a stub for now: it answers initialize and shutdown only.
@@ -40,8 +40,9 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`results-grid`](#results-grid): The results grid: virtual scrolling, cell navigation and selection, drag-select autoscroll, find in results, JSON cells and grid settings.
 - [`results-paging`](#results-paging): Paging and counting rows: the pager, page size, total count and the pagination the engine writes.
 - [`settings-theming`](#settings-theming): Settings panel, themes, icons and motion.
+- [`spaces`](#spaces): Workspaces: several connections opened together, their page, logos and the switcher.
 - [`sql-diagnostics`](#sql-diagnostics): Static analysis of SQL while typing: parser, diagnostics, error positions, popup and error help. Informs; never gates execution.
-- [`sql-editor`](#sql-editor): The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
+- [`sql-editor`](#sql-editor): The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
 - [`statement-execution`](#statement-execution): Running SQL: splitting statements, executing the selection or the statement under the cursor, cancelling and the execution log.
 - [`support-packs`](#support-packs): Version support packs: downloading and verifying updated engine version lines.
 - [`terminal`](#terminal): The integrated terminal: bottom-panel sessions on a PTY, flow control, and a client session already connected to the active database.
@@ -59,7 +60,7 @@ Reports and explanations the AI agent creates: validated definition, datasets re
 - Terms (es): reporte, informe, explicación, gráfico, dibujo, reportes guardados, exportar HTML, imprimir, dataset, tendencia, ranking
 - Terms (en): report, explanation, chart, drawing, saved reports, export HTML, print, dataset, trend, ranking, ECharts
 - Files: `app/src/lib/report/`, `app/src/lib/components/report/`, `app/src-tauri/src/services/report_query.rs`, `app/src-tauri/src/services/report_schema.json`, `app/src-tauri/src/commands/report.rs`, `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/commands/artifacts.rs`
-- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/validate.test.ts`
+- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/swap.test.ts`, `app/src/lib/report/validate.test.ts`
 - Related: [`ai-agent`](#ai-agent), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -70,20 +71,20 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Domain: `backend`
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
-- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/shellControls.ts`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPicker.svelte`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/Loader.svelte`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/dataActions.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`, `app/src/lib/data/liveData.test.ts`, `app/src/lib/data/liveSql.test.ts`, `app/src/lib/data/motion.test.ts`, `app/src/lib/data/transition.test.ts`
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_usage.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_files.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/shellControls.ts`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPanel.svelte`, `app/src/lib/components/AgentUsage.svelte`, `app/src/lib/components/AgentChooser.svelte`, `app/src/lib/stores/agentPanel.ts`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/AgentFilesDialog.svelte`, `app/src/lib/components/Loader.svelte`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_files.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_usage.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/dataActions.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/target.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`, `app/src/lib/data/liveData.test.ts`, `app/src/lib/data/liveSql.test.ts`, `app/src/lib/data/motion.test.ts`, `app/src/lib/data/transition.test.ts`, `app/src/lib/stores/agentPanel.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
 ## app-shell
 
-The app shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.
+App shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.
 
 - Domain: `backend`
 - Terms (es): IPC, comando, Tauri, estado de la app, arranque, portal, ventana principal, backend
 - Terms (en): IPC, Tauri command, app state, startup, portal, main window, backend
-- Files: `app/src-tauri/src/lib.rs`, `app/src-tauri/src/main.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/commands/mod.rs`, `app/src-tauri/src/services/mod.rs`, `app/src/lib/backend.ts`, `app/src/lib/types.ts`, `app/src/routes/`, `app/src/app.html`
-- Tests: `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src/lib/backend.test.ts`
+- Files: `app/src-tauri/src/lib.rs`, `app/src-tauri/src/main.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/window_background.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/commands/mod.rs`, `app/src-tauri/src/services/mod.rs`, `app/src/lib/backend.ts`, `app/src/lib/types.ts`, `app/src/routes/`, `app/src/app.html`
+- Tests: `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/window_background.rs`, `app/src/lib/backend.test.ts`
 - Related: [`engine-registration`](#engine-registration), [`connection-profiles`](#connection-profiles)
 - Docs: [docs/ARCHITECTURE.md#rules-for-the-app](../../docs/ARCHITECTURE.md#rules-for-the-app)
 
@@ -117,8 +118,8 @@ Saved connections: the form, the landing page, the switcher, colours, environmen
 - Domain: `frontend`
 - Terms (es): conexión, conexiones, perfil, base de datos, servidor, contraseña, entorno, producción, color, grupo, probar conexión
 - Terms (en): connection, profile, database, host, password, environment, production, test connection
-- Files: `app/src/lib/components/ConnectionForm.svelte`, `app/src/lib/components/ConnectionLanding.svelte`, `app/src/lib/components/ConnectionSwitcher.svelte`, `app/src/lib/components/ConnectionAvatar.svelte`, `app/src/lib/components/DriverPicker.svelte`, `app/src/lib/components/DriverLogo.svelte`, `app/src/lib/components/GroupPicker.svelte`, `app/src/lib/components/EnvironmentBadge.svelte`, `app/src/lib/connections/`, `app/src/lib/stores/connectionProfiles.ts`, `app/src/lib/stores/connection.ts`, `app/src/lib/connectionColors.ts`, `app/src/lib/connectionWindow.ts`, `app/src/lib/credentials.ts`, `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`
-- Tests: `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`, `app/src/lib/connections/connectionErrors.test.ts`, `app/src/lib/connections/connectionIdentity.test.ts`, `app/src/lib/connections/connectionTest.test.ts`, `app/src/lib/connections/explorerTree.test.ts`, `app/src/lib/stores/connectionCatalog.test.ts`, `app/src/lib/stores/connectionProfiles.test.ts`
+- Files: `app/src/lib/components/ConnectionForm.svelte`, `app/src/lib/components/ConnectionLanding.svelte`, `app/src/lib/components/AllConnections.svelte`, `app/src/lib/components/ConnectionFinder.svelte`, `app/src/lib/components/Drawing.svelte`, `app/src/lib/components/drawings/`, `app/src/lib/stores/connectionFlow.ts`, `app/src/lib/styles/start.css`, `app/src/lib/components/TargetSelect.svelte`, `app/src/lib/workspace/consoleTarget.ts`, `app/src/lib/components/EnginePicker.svelte`, `app/src/lib/components/DriverLogo.svelte`, `app/src/lib/components/EnvironmentBadge.svelte`, `app/src/lib/connections/`, `app/src/lib/stores/connectionProfiles.ts`, `app/src/lib/stores/connection.ts`, `app/src/lib/connectionColors.ts`, `app/src/lib/connectionWindow.ts`, `app/src/lib/credentials.ts`, `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`
+- Tests: `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`, `app/src/lib/connections/connectionErrors.test.ts`, `app/src/lib/connections/connectionTest.test.ts`, `app/src/lib/connections/connectionTone.test.ts`, `app/src/lib/connections/connectionUrl.test.ts`, `app/src/lib/connections/explorerTree.test.ts`, `app/src/lib/connections/tableReferences.test.ts`, `app/src/lib/stores/connectionCatalog.test.ts`, `app/src/lib/stores/connectionProfiles.test.ts`
 - Related: [`explorer-tree`](#explorer-tree), [`engine-registration`](#engine-registration), [`driver-core`](#driver-core)
 - Docs: [docs/ARCHITECTURE.md#who-owns-each-piece-of-state](../../docs/ARCHITECTURE.md#who-owns-each-piece-of-state)
 
@@ -130,7 +131,7 @@ SQL files and folders: open, save and watch .sql files, the file tree, the text 
 - Terms (es): archivos SQL, carpetas, guardar consola, abrir archivo, codificación, árbol de archivos, texto de la consola
 - Terms (en): SQL files, folders, save console, open file, encoding, file tree
 - Files: `app/src/lib/components/FileTree.svelte`, `app/src/lib/components/EncodingPicker.svelte`, `app/src/lib/workspace/consoleFiles.ts`, `app/src/lib/sqlFiles.ts`, `app/src/lib/stores/queryConsoles.ts`, `app/src/lib/stores/sqlFolders.ts`, `app/src/lib/textEncoding.ts`, `app/src-tauri/src/services/sql_files.rs`, `app/src-tauri/src/services/console_texts.rs`, `app/src-tauri/src/commands/files.rs`, `app/src-tauri/src/text_encoding.rs`
-- Tests: `app/src-tauri/src/services/console_texts.rs`, `app/src-tauri/src/services/sql_files.rs`, `app/src-tauri/src/text_encoding.rs`, `app/src/lib/stores/queryConsoles.test.ts`, `app/src/lib/workspace/consoleFiles.test.ts`
+- Tests: `app/src-tauri/src/services/console_texts.rs`, `app/src-tauri/src/services/sql_files.rs`, `app/src-tauri/src/text_encoding.rs`, `app/src/lib/sqlFiles.test.ts`, `app/src/lib/stores/queryConsoles.test.ts`, `app/src/lib/workspace/consoleFiles.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles)
 
 ## driver-core
@@ -141,7 +142,7 @@ The driver contract: the connector trait, sessions and consoles, query cancel, c
 - Terms (es): conector, driver, sesión, consola, cancelar consulta, error de conexión, ensamblado de resultados
 - Terms (en): connector, driver, session, console, cancel query, connection error, result assembly
 - Files: `crates/driver-core/src/`
-- Tests: `crates/driver-core/src/assembly.rs`, `crates/driver-core/src/connection_error.rs`, `crates/driver-core/src/console.rs`, `crates/driver-core/src/lib.rs`, `crates/driver-core/src/message.rs`, `crates/driver-core/src/query_cancel.rs`, `crates/server-tests/tests/contract.rs`
+- Tests: `crates/driver-core/src/assembly.rs`, `crates/driver-core/src/connection_error.rs`, `crates/driver-core/src/console.rs`, `crates/driver-core/src/lib.rs`, `crates/driver-core/src/message.rs`, `crates/driver-core/src/query_cancel.rs`, `crates/driver-core/src/statement.rs`, `crates/driver-core/src/transaction_batch.rs`, `crates/server-tests/tests/contract.rs`
 - Related: [`driver-mysql`](#driver-mysql), [`driver-postgres`](#driver-postgres), [`engine-registration`](#engine-registration)
 - Docs: [ENGINE_GUIDE.md](../../ENGINE_GUIDE.md)
 
@@ -187,8 +188,8 @@ Autocompletion in the editor: catalog tables and columns, call hints, relations,
 - Domain: `frontend`
 - Terms (es): autocompletar, sugerencias, completado, columnas, tablas, pista de llamada, definición
 - Terms (en): autocomplete, completion, suggestions, columns, call hints, go to definition
-- Files: `app/src/lib/editor/catalogCompletions.ts`, `app/src/lib/editor/completionPolicy.ts`, `app/src/lib/editor/completionSource.ts`, `app/src/lib/editor/callHints.ts`, `app/src/lib/editor/relations.ts`, `app/src/lib/editor/createdTables.ts`, `app/src/lib/sqlDefinitionLink.ts`, `app/src/lib/usageStats.ts`
-- Tests: `app/src/lib/editor/backslashHighlight.test.ts`, `app/src/lib/editor/callHints.test.ts`, `app/src/lib/editor/catalogCompletions.server.test.ts`, `app/src/lib/editor/catalogCompletions.test.ts`, `app/src/lib/editor/completionPolicy.test.ts`, `app/src/lib/editor/completionSource.test.ts`, `app/src/lib/editor/createdTables.test.ts`, `app/src/lib/editor/relations.test.ts`, `app/src/lib/editor/writing.test.ts`, `crates/server-tests/tests/generated.rs`
+- Files: `app/src/lib/editor/catalogCompletions.ts`, `app/src/lib/editor/completionPolicy.ts`, `app/src/lib/editor/completionSource.ts`, `app/src/lib/editor/schemaSource.ts`, `app/src/lib/editor/callHints.ts`, `app/src/lib/editor/relations.ts`, `app/src/lib/editor/createdTables.ts`, `app/src/lib/sqlDefinitionLink.ts`, `app/src/lib/usageStats.ts`
+- Tests: `app/src/lib/editor/backslashHighlight.test.ts`, `app/src/lib/editor/callHints.test.ts`, `app/src/lib/editor/catalogCompletions.server.test.ts`, `app/src/lib/editor/catalogCompletions.test.ts`, `app/src/lib/editor/completionPolicy.test.ts`, `app/src/lib/editor/completionSource.test.ts`, `app/src/lib/editor/createdTables.test.ts`, `app/src/lib/editor/relations.test.ts`, `app/src/lib/editor/schemaSource.test.ts`, `app/src/lib/editor/writing.test.ts`, `crates/server-tests/tests/generated.rs`
 - Related: [`sql-editor`](#sql-editor), [`explorer-tree`](#explorer-tree)
 
 ## editor-formatting
@@ -251,13 +252,13 @@ Guard that confirms destructive statements: classifies each one and asks first; 
 
 ## explorer-tree
 
-The database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.
+Database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.
 
 - Domain: `frontend`
 - Terms (es): explorador, schemas, esquema, tablas, vistas, objetos, fijar, filtrar objetos, definición de tabla, selector de base
 - Terms (en): explorer, schema picker, tables, views, pin, filter objects, table definition
-- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/treeKeys.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
-- Tests: `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `app/src/lib/stores/pinnedTables.test.ts`, `app/src/lib/stores/sidebarLayout.test.ts`, `app/src/lib/treeKeys.dom.test.ts`, `crates/engine/src/catalog.rs`
+- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
+- Tests: `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `app/src/lib/stores/pinnedTables.test.ts`, `app/src/lib/stores/sidebarLayout.test.ts`, `app/src/lib/treeKeys.dom.test.ts`, `app/src/lib/treeWindow.test.ts`, `crates/engine/src/catalog.rs`
 - Related: [`connection-profiles`](#connection-profiles), [`editor-completion`](#editor-completion), [`driver-core`](#driver-core)
 
 ## i18n
@@ -277,9 +278,9 @@ Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog 
 
 - Domain: `frontend`
 - Terms (es): atajos, teclado, vim, foco, zona, hoja de atajos, teclas
-- Terms (en): shortcuts, keyboard, vim mode, focus, focus zones, shortcut sheet, keys
-- Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/dialogKeys.ts`
-- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/workspace/commands.test.ts`
+- Terms (en): shortcuts, keyboard, vim mode, focus, focus zones, shortcut sheet, menu bar, app menu, keys
+- Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/workspace/appMenu.ts`, `app/src/lib/components/AppMenu.svelte`, `app/src/lib/dialogKeys.ts`
+- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles), [`ui-components`](#ui-components)
 - Docs: [docs/specs/atajos-de-teclado.md](../../docs/specs/atajos-de-teclado.md)
 
@@ -360,7 +361,7 @@ Editing data from the grid: changing cells, NULL and DEFAULT, inserting and dele
 - Domain: `frontend`
 - Terms (es): editar celdas, insertar fila, NULL, DEFAULT, aplicar cambios, vista previa de cambios, eliminar fila, guardar cambios
 - Terms (en): edit cells, insert row, delete row, NULL, DEFAULT, apply changes, changes preview
-- Files: `app/src/lib/results/localFormats.ts`, `app/src/lib/results/constraintErrors.ts`, `app/src/lib/components/results/ChangesPreview.svelte`, `app/src/lib/results/resultEditing.ts`, `app/src/lib/workspace/resultChanges.ts`, `app/src/lib/stores/resultEdits.ts`, `app/src-tauri/src/services/result_editing.rs`, `crates/engine/src/editing.rs`
+- Files: `app/src/lib/results/localFormats.ts`, `app/src/lib/results/constraintErrors.ts`, `app/src/lib/components/results/ChangesPreview.svelte`, `app/src/lib/components/results/SqlStatements.svelte`, `app/src/lib/results/resultEditing.ts`, `app/src/lib/workspace/resultChanges.ts`, `app/src/lib/stores/resultEdits.ts`, `app/src-tauri/src/services/result_editing.rs`, `crates/engine/src/editing.rs`
 - Tests: `app/src-tauri/src/services/result_editing.rs`, `app/src/lib/results/constraintErrors.test.ts`, `app/src/lib/results/localFormats.test.ts`, `app/src/lib/results/resultEditing.test.ts`, `app/src/lib/stores/resultEdits.test.ts`, `app/src/lib/workspace/resultChanges.test.ts`, `crates/engine/src/editing.rs`
 - Related: [`results-grid`](#results-grid), [`execution-guard`](#execution-guard)
 
@@ -382,8 +383,8 @@ Filtering and sorting results: the filter builder, per-column filters and sort k
 - Domain: `frontend`
 - Terms (es): filtrar, ordenar, filtro de columna, WHERE, ORDER BY, valores de la columna
 - Terms (en): filter, sort, column filter, WHERE, ORDER BY, column values
-- Files: `app/src/lib/components/results/TableFilters.svelte`, `app/src/lib/components/results/ColumnFilterPopover.svelte`, `app/src/lib/results/filterBuilder.ts`, `app/src/lib/results/columnFilters.ts`, `app/src/lib/results/gridSort.ts`, `app/src/lib/workspace/tableQueries.ts`
-- Tests: `app/src/lib/results/columnFilters.test.ts`, `app/src/lib/results/filterBuilder.test.ts`, `app/src/lib/results/gridSort.test.ts`, `app/src/lib/workspace/tableQueries.test.ts`
+- Files: `app/src/lib/components/results/TableFilters.svelte`, `app/src/lib/components/results/ColumnFilterPopover.svelte`, `app/src/lib/results/filterBuilder.ts`, `app/src/lib/editor/statementRewrite.ts`, `crates/engine/src/rewrite.rs`, `app/src/lib/results/columnFilters.ts`, `app/src/lib/results/gridSort.ts`, `app/src/lib/workspace/tableQueries.ts`
+- Tests: `app/src/lib/editor/statementRewrite.test.ts`, `app/src/lib/results/columnFilters.test.ts`, `app/src/lib/results/filterBuilder.test.ts`, `app/src/lib/results/gridSort.test.ts`, `app/src/lib/workspace/tableQueries.test.ts`, `crates/engine/src/rewrite.rs`
 - Related: [`results-grid`](#results-grid), [`results-paging`](#results-paging)
 
 ## results-grid
@@ -393,8 +394,8 @@ The results grid: virtual scrolling, cell navigation and selection, drag-select 
 - Domain: `frontend`
 - Terms (es): grilla, rejilla, celdas, selección, scroll, JSON, buscar en resultados, columnas, filas
 - Terms (en): grid, cells, selection, virtual scrolling, autoscroll, find in results, rows
-- Files: `app/src/lib/components/results/DataGrid.svelte`, `app/src/lib/components/results/FindBar.svelte`, `app/src/lib/components/results/ToolbarButton.svelte`, `app/src/lib/results/cellTypes.ts`, `app/src/lib/results/gridAutoScroll.ts`, `app/src/lib/results/gridFind.ts`, `app/src/lib/results/gridNavigation.ts`, `app/src/lib/results/gridSelectionSummary.ts`, `app/src/lib/results/gridStage.ts`, `app/src/lib/results/gridWindow.ts`, `app/src/lib/results/jsonHighlight.ts`, `app/src/lib/stores/gridSettings.ts`
-- Tests: `app/src/lib/results/cellTypes.test.ts`, `app/src/lib/results/gridAutoScroll.test.ts`, `app/src/lib/results/gridFind.test.ts`, `app/src/lib/results/gridNavigation.dom.test.ts`, `app/src/lib/results/gridNavigation.test.ts`, `app/src/lib/results/gridSelectionSummary.test.ts`, `app/src/lib/results/gridWindow.test.ts`, `app/src/lib/results/jsonHighlight.test.ts`, `app/src/lib/stores/gridSettings.test.ts`
+- Files: `app/src/lib/components/results/DataGrid.svelte`, `app/src/lib/components/results/ResultActions.svelte`, `app/src/lib/results/toolbarFit.ts`, `app/src/lib/results/columnIcon.ts`, `app/src/lib/results/columnKind.ts`, `app/src/lib/components/results/FindBar.svelte`, `app/src/lib/components/results/ToolbarButton.svelte`, `app/src/lib/results/cellTypes.ts`, `app/src/lib/results/gridAutoScroll.ts`, `app/src/lib/results/gridFind.ts`, `app/src/lib/results/gridNavigation.ts`, `app/src/lib/results/gridSelectionSummary.ts`, `app/src/lib/results/gridStage.ts`, `app/src/lib/results/gridWindow.ts`, `app/src/lib/results/warmGrid.ts`, `app/src/lib/results/widestTexts.ts`, `app/src/lib/results/jsonHighlight.ts`, `app/src/lib/stores/gridSettings.ts`
+- Tests: `app/src/lib/results/cellTypes.test.ts`, `app/src/lib/results/columnKind.test.ts`, `app/src/lib/results/gridAutoScroll.test.ts`, `app/src/lib/results/gridFind.test.ts`, `app/src/lib/results/gridNavigation.dom.test.ts`, `app/src/lib/results/gridNavigation.test.ts`, `app/src/lib/results/gridSelectionSummary.test.ts`, `app/src/lib/results/gridWindow.test.ts`, `app/src/lib/results/jsonHighlight.test.ts`, `app/src/lib/results/toolbarFit.test.ts`, `app/src/lib/results/widestTexts.test.ts`, `app/src/lib/stores/gridSettings.test.ts`
 - Related: [`results-editing`](#results-editing), [`results-filter-sort`](#results-filter-sort), [`results-export-copy`](#results-export-copy), [`result-tabs`](#result-tabs)
 
 ## results-paging
@@ -415,9 +416,20 @@ Settings panel, themes, icons and motion.
 - Domain: `frontend`
 - Terms (es): ajustes, configuración, tema, oscuro, claro, paleta, animaciones, movimiento
 - Terms (en): settings, preferences, theme, dark, light, palette, motion, animations
-- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/styles/`
-- Tests: `app/src/lib/motion.dom.test.ts`, `app/src/lib/onePerFrame.test.ts`, `app/src/lib/theming/codemirrorTheme.test.ts`, `app/src/lib/theming/palettes.test.ts`
+- Files: `app/src/lib/components/SettingsPanel.svelte`, `app/src/lib/components/FormatPreview.svelte`, `app/src/lib/components/GridPreview.svelte`, `app/src/lib/stores/settingsPanel.ts`, `app/src/lib/theming/`, `app/src/lib/iconOptics.ts`, `app/src/lib/iconStroke.ts`, `app/src/lib/motion.ts`, `app/src/lib/onePerFrame.ts`, `app/src/lib/scrollbars.ts`, `app/src/lib/scrollFade.ts`, `app/src/lib/styles/`
+- Tests: `app/src/lib/motion.dom.test.ts`, `app/src/lib/onePerFrame.test.ts`, `app/src/lib/scrollFade.dom.test.ts`, `app/src/lib/scrollbars.dom.test.ts`, `app/src/lib/theming/codemirrorTheme.test.ts`, `app/src/lib/theming/palettes.test.ts`
 - Related: [`ui-components`](#ui-components), [`i18n`](#i18n)
+
+## spaces
+
+Workspaces: several connections opened together, their page, logos and the switcher.
+
+- Domain: `frontend`
+- Terms (es): espacio de trabajo, espacios, varias conexiones, cambiar de espacio
+- Terms (en): workspace, spaces, several connections, switch workspace
+- Files: `app/src/lib/stores/spaces.ts`, `app/src/lib/components/SpaceSwitcher.svelte`, `app/src/lib/components/SpaceEditor.svelte`, `app/src/lib/components/SpaceLogos.svelte`, `app/src-tauri/src/commands/spaces.rs`, `app/src-tauri/src/services/spaces.rs`
+- Tests: `app/src-tauri/src/services/spaces.rs`, `app/src/lib/stores/saveSpace.test.ts`, `app/src/lib/stores/spaces.test.ts`
+- Related: [`connection-profiles`](#connection-profiles), [`workspace-tiles`](#workspace-tiles)
 
 ## sql-diagnostics
 
@@ -433,13 +445,13 @@ Static analysis of SQL while typing: parser, diagnostics, error positions, popup
 
 ## sql-editor
 
-The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
+The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
 
 - Domain: `frontend`
 - Terms (es): editor, consola SQL, código, comentarios, sangría, resaltado, pegar, configuración del editor
 - Terms (en): editor, SQL console, comments, indentation, syntax highlighting, paste, editor settings
-- Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
-- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/sqlComments.test.ts`
+- Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/dialogFocus.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
+- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
 - Related: [`editor-completion`](#editor-completion), [`sql-diagnostics`](#sql-diagnostics), [`editor-formatting`](#editor-formatting), [`editor-search`](#editor-search), [`statement-execution`](#statement-execution)
 
 ## statement-execution
@@ -449,7 +461,7 @@ Running SQL: splitting statements, executing the selection or the statement unde
 - Domain: `frontend`
 - Terms (es): ejecutar, Ctrl+Enter, sentencia, consulta, cancelar, registro de ejecución, dividir sentencias
 - Terms (en): run, execute, statement, query, cancel, execution log, split statements
-- Files: `app/src/lib/workspace/executionSession.ts`, `app/src/lib/workspace/staleResults.ts`, `app/src/lib/queryExecution.ts`, `app/src/lib/sqlStatements.ts`, `app/src/lib/editor/executionMarker.ts`, `app/src/lib/editor/statementIndex.ts`, `app/src/lib/stores/executionLog.ts`, `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `crates/driver-core/src/query_cancel.rs`
+- Files: `app/src/lib/workspace/executionSession.ts`, `app/src/lib/workspace/staleResults.ts`, `app/src/lib/queryExecution.ts`, `app/src/lib/sqlStatements.ts`, `app/src/lib/editor/executionMarker.ts`, `app/src/lib/editor/statementIndex.ts`, `app/src/lib/stores/executionLog.ts`, `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/commands/console.rs`, `app/src-tauri/src/services/query_execution.rs`, `crates/driver-core/src/query_cancel.rs`
 - Tests: `app/src-tauri/src/commands/query.rs`, `app/src-tauri/src/services/query_execution.rs`, `app/src/lib/editor/blankLines.test.ts`, `app/src/lib/editor/executionMarker.test.ts`, `app/src/lib/editor/largeDocuments.test.ts`, `app/src/lib/editor/statementIndex.test.ts`, `app/src/lib/sqlMixedCorpus.test.ts`, `app/src/lib/sqlStatements.test.ts`, `app/src/lib/workspace/executionSession.test.ts`, `app/src/lib/workspace/staleResults.test.ts`, `app/tests/e2e/run.mjs`, `crates/driver-core/src/query_cancel.rs`
 - Related: [`execution-guard`](#execution-guard), [`query-parameters`](#query-parameters), [`result-tabs`](#result-tabs), [`sql-editor`](#sql-editor)
 - Docs: [docs/ARCHITECTURE.md#how-sql-flows](../../docs/ARCHITECTURE.md#how-sql-flows)
@@ -473,7 +485,7 @@ The integrated terminal: bottom-panel sessions on a PTY, flow control, and a cli
 - Domain: `frontend`
 - Terms (es): terminal, shell, psql, mysql, consola integrada, sesión conectada, PTY
 - Terms (en): terminal, shell, psql, mysql, integrated terminal, connected session, PTY
-- Files: `app/src/lib/components/Terminal.svelte`, `app/src/lib/components/TerminalSession.svelte`, `app/src/lib/terminal.ts`, `app/src-tauri/src/terminal.rs`
+- Files: `app/src/lib/components/Terminal.svelte`, `app/src/lib/components/TerminalSession.svelte`, `app/src/lib/components/NewTerminalButton.svelte`, `app/src/lib/components/StripTab.svelte`, `app/src/lib/terminal.ts`, `app/src-tauri/src/terminal.rs`
 - Tests: `app/src-tauri/src/terminal.rs`, `app/src/lib/terminal.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles), [`connection-profiles`](#connection-profiles)
 - Docs: [docs/ARCHITECTURE.md#integrated-terminal](../../docs/ARCHITECTURE.md#integrated-terminal)
@@ -485,8 +497,8 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Domain: `frontend`
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
-- Files: `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/contextMenu.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
-- Tests: `app/src/lib/dialogMotion.test.ts`
+- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
+- Tests: `app/src/lib/dialogMotion.test.ts`, `app/src/lib/tooltip.dom.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 
 ## updates
@@ -496,8 +508,8 @@ Updates and release highlights: the new-version prompt, the updates section, the
 - Domain: `frontend`
 - Terms (es): actualización, nueva versión, destacado, release, instalar actualización, versión disponible
 - Terms (en): update, new version, release highlight, install update, version available
-- Files: `app/src/lib/components/UpdatePrompt.svelte`, `app/src/lib/components/UpdatesSection.svelte`, `app/src/lib/stores/updates.ts`, `app/src-tauri/src/updates.rs`, `app/src-tauri/src/release_highlight.rs`
-- Tests: `app/src-tauri/src/release_highlight.rs`, `app/src-tauri/src/updates.rs`, `app/src/lib/stores/updates.test.ts`, `app/src/lib/stores/updatesCache.test.ts`, `app/src/lib/stores/updatesInstall.test.ts`, `app/src/lib/stores/updatesPrompt.test.ts`
+- Files: `app/src/lib/components/UpdatePrompt.svelte`, `app/src/lib/components/HighlightPoints.svelte`, `app/src/lib/components/ReleaseArt.svelte`, `app/src/lib/releaseArt.ts`, `app/src/lib/components/UpdatesSection.svelte`, `app/src/lib/stores/updates.ts`, `app/src-tauri/src/updates.rs`, `app/src-tauri/src/release_highlight.rs`
+- Tests: `app/src-tauri/src/release_highlight.rs`, `app/src-tauri/src/updates.rs`, `app/src/lib/releaseArt.test.ts`, `app/src/lib/stores/updates.test.ts`, `app/src/lib/stores/updatesCache.test.ts`, `app/src/lib/stores/updatesInstall.test.ts`, `app/src/lib/stores/updatesPrompt.test.ts`
 - Related: [`support-packs`](#support-packs), [`ci-release`](#ci-release)
 
 ## version-lines
@@ -530,7 +542,7 @@ The workspace: console tabs, tiled groups, drag to reorder and split, tab outlin
 - Domain: `frontend`
 - Terms (es): mosaico, pestañas, consola, grupos, arrastrar, reordenar, dividir, área de trabajo, ventana
 - Terms (en): tiles, tabs, groups, drag, reorder, split, workspace, mosaic
-- Files: `app/src/lib/components/Workspace.svelte`, `app/src/lib/components/MosaicArea.svelte`, `app/src/lib/components/TilePicker.svelte`, `app/src/lib/components/TabOutline.svelte`, `app/src/lib/workspace/mosaic.ts`, `app/src/lib/workspace/tabGroups.ts`, `app/src/lib/workspace/tabCommands.ts`, `app/src/lib/stores/consoleMosaic.ts`, `app/src/lib/reorder.ts`, `app/src/lib/dragGhost.ts`, `app/src/lib/tabScroll.ts`, `app/src/lib/sessionMount.ts`, `app/src/lib/settleTransitions.ts`
+- Files: `app/src/lib/components/Workspace.svelte`, `app/src/lib/components/MosaicArea.svelte`, `app/src/lib/components/TilePicker.svelte`, `app/src/lib/workspace/mosaic.ts`, `app/src/lib/workspace/tabGroups.ts`, `app/src/lib/workspace/tabCommands.ts`, `app/src/lib/stores/consoleMosaic.ts`, `app/src/lib/reorder.ts`, `app/src/lib/dragGhost.ts`, `app/src/lib/tabScroll.ts`, `app/src/lib/sessionMount.ts`, `app/src/lib/settleTransitions.ts`
 - Tests: `app/src/lib/dragGhost.dom.test.ts`, `app/src/lib/reorder.dom.test.ts`, `app/src/lib/sessionMount.dom.test.ts`, `app/src/lib/tabScroll.dom.test.ts`, `app/src/lib/workspace/consoleLifecycle.test.ts`, `app/src/lib/workspace/mosaic.test.ts`, `app/src/lib/workspace/tabCommands.test.ts`, `app/src/lib/workspace/tabGroups.test.ts`, `app/tests/e2e/run.mjs`
 - Related: [`result-tabs`](#result-tabs), [`terminal`](#terminal), [`console-files`](#console-files)
 - Docs: [docs/ARCHITECTURE.md#tiled-tab-groups-consoles-and-results](../../docs/ARCHITECTURE.md#tiled-tab-groups-consoles-and-results)

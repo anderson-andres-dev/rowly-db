@@ -1,7 +1,9 @@
+import type { Form } from "$lib/report/swap";
 import { flushSync, mount, unmount } from "svelte";
 import {
   ArrowDownWideNarrow, Building2, Calendar, ChartColumn, CircleCheck, Clock, Coins, Combine, CreditCard, Database,
-  Funnel, KeyRound, Layers, Mail, MapPin, NotebookPen, Package, Search, ShoppingBag, Sigma, Table, Truck, User, Users,
+  AlignLeft, CalendarDays, ChartArea, ChartBar, ChartBarStacked, ChartColumnStacked, ChartLine, ChartNoAxesColumn, ChartNoAxesColumnDecreasing,
+  ChartNoAxesCombined, ChartPie, Funnel, GitCommitHorizontal, KeyRound, LayoutGrid, Layers, Mail, MapPin, NotebookPen, Package, Search, ShoppingBag, Sigma, Table, Truck, User, Users,
 } from "@lucide/svelte";
 import type { IdeaIcon } from "$lib/report/schema";
 
@@ -13,10 +15,18 @@ export const ICONS: Record<IdeaIcon, typeof User> = {
   pin: MapPin, chart: ChartColumn, layers: Layers, key: KeyRound,
 };
 
+// Las formas en que se puede volver a dibujar una pieza (report/swap.ts).
+export const FORM_ICONS: Partial<Record<Form, typeof User>> = {
+  barList: AlignLeft, horizontalBar: ChartBar, bar: ChartColumn, lollipop: GitCommitHorizontal, donut: ChartPie,
+  stackedBar: ChartBarStacked, treemap: LayoutGrid, pareto: ChartNoAxesColumnDecreasing, line: ChartLine, area: ChartArea, stackedArea: ChartArea,
+  stepLine: ChartLine, groupedBar: ChartNoAxesColumn, stackedBars: ChartColumnStacked, percentBars: ChartColumnStacked,
+  combo: ChartNoAxesCombined, calendar: CalendarDays,
+};
+
 // El mismo dibujo como texto, para exportarlo.
 export function iconMarkup(name: IdeaIcon): string {
   const target = document.createElement("div");
-  const icon = mount(ICONS[name], { target, props: { size: 40, strokeWidth: 1.6 } });
+  const icon = mount(ICONS[name], { target, props: { size: 40, strokeWidth: 2, absoluteStrokeWidth: true } });
   flushSync();
   const markup = target.querySelector("svg")?.outerHTML ?? "";
   void unmount(icon);

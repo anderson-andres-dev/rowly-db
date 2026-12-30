@@ -113,6 +113,7 @@ Obligatorios: `connect`, `server`, `tls_status`, `list_schemas`, `current_schema
 Reglas que el contrato documenta y los tests comprueban:
 
 - `execute_query` y `stream_query` ejecutan **una** sentencia en la conexión de consola de la ventana (`ConsoleConnection`); preparan antes de ejecutar cuando el protocolo lo permite (defensa en profundidad, SQL_ENGINE §8).
+- `stream_query` se puede cancelar (`QueryCancel`) y entonces nunca termina su destino. Detenerla, o detener un conteo (`keeps_transaction`), deja viva la transacción abierta de la sesión; donde un error aborta la transacción, el driver la protege con un savepoint.
 - El catálogo, la introspección y cancelar usan el pool; la edición de resultados usa el pool en una transacción (`execute_in_transaction`).
 - Los errores de conexión se clasifican (`ConnectionErrorKind`) y el TLS sigue el modo del perfil, cada driver en su propio `tls.rs`.
 

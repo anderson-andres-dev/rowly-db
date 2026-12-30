@@ -782,6 +782,26 @@
         },
         {
           "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_limited_read_answers_the_same_as_any_other",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_statement_known_by_its_text_answers_the_same",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
           "name": "a_result_set_keeps_values_and_nulls",
           "scope": "real",
           "engines": [
@@ -1122,7 +1142,7 @@
         },
         {
           "file": "app/src/lib/stores/connectionCatalog.test.ts",
-          "name": "descarta los resultados si cambia la conexion durante el refresh",
+          "name": "descarta los resultados si la conexion se cierra durante el refresh",
           "scope": "unit",
           "engines": [
             "mysql",
@@ -1141,7 +1161,7 @@
         },
         {
           "file": "app/src-tauri/src/state.rs",
-          "name": "a_new_mode_is_a_new_generation_and_a_new_connection_is_a_reset",
+          "name": "a_new_mode_belongs_to_one_console_and_a_new_connection_is_a_reset",
           "scope": "unit",
           "engines": [
             "mysql",
@@ -1171,8 +1191,18 @@
         },
         {
           "file": "app/src/lib/stores/connectionCatalog.test.ts",
-          "name": "a SET sql_mode in the console moves the editor to the new session mode, never back",
+          "name": "a SET sql_mode moves only its console to the new session mode, never back",
           "scope": "unit",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "each_console_has_its_own_session",
+          "scope": "real",
           "engines": [
             "mysql",
             "mariadb",
@@ -1211,7 +1241,67 @@
         },
         {
           "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_stopped_export_keeps_the_session_and_its_transaction",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "an_export_waiting_for_a_lock_can_be_cancelled",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "an_export_on_its_own_connection_can_be_cancelled",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_stopped_count_keeps_the_open_transaction",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
           "name": "cancelling_a_query_keeps_the_session_and_its_transaction",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "cancelling_works_when_the_server_takes_no_more_connections",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "a_large_transaction_keeps_the_failing_row_and_leaves_nothing",
           "scope": "real",
           "engines": [
             "mysql",

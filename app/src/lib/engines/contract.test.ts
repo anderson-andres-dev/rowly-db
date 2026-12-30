@@ -286,6 +286,7 @@ describe("lineas de version", () => {
 
   it("una reservada que trae un paquete de soporte se cita en esa conexion (P, G6)", () => {
     const context = (reservedWords: string[], noBackslashEscapes = false): ConnectionEngineContext => ({
+      connection: 1,
       generation: 1,
       engineId: "mysql",
       server: { engine: "mysql", version: [8, 4, 11], label: "MySQL 8.4.11" },

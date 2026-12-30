@@ -1,3 +1,5 @@
+import { ICON_STROKE } from "$lib/iconStroke";
+
 // Piezas de DOM plano comunes a las barras de buscar y reemplazar (las crea
 // CodeMirror fuera de Svelte; estilos en styles/editorSearch.css).
 
@@ -14,7 +16,7 @@ const ICONS = {
 };
 
 export function icon(name: keyof typeof ICONS, size = 14): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(ICON_STROKE * 24) / size}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 }
 
 export function element<K extends keyof HTMLElementTagNameMap>(

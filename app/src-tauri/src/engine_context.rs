@@ -20,6 +20,10 @@ use std::sync::{Arc, LazyLock};
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectionEngineContext {
+    /// Que conexion es: lo que lleva todo lo que pide la ventana
+    /// (`state::Wanted`). Volver a conectar al mismo destino la conserva; ir
+    /// a otro servidor u otra base es otra, y nada de la anterior corre ahi.
+    pub(crate) connection: u64,
     /// Sube en cada `connect` de la app (`AppState::generations`) y cuando
     /// cambia el modo de la sesion de la consola (`follow_console`): lo que
     /// se pidio con otra generacion ya no vale.
@@ -135,6 +139,7 @@ impl ConnectionEngineContext {
         profile_lines: &EngineLines,
     ) -> Self {
         Self {
+            connection: generation,
             generation,
             engine_id: dialect.id(),
             line: lines.as_ref().map(|lines| identity(lines, &server.version)),
@@ -515,6 +520,7 @@ mod tests {
         assert_eq!(
             value,
             serde_json::json!({
+                "connection": 7,
                 "generation": 7,
                 "engineId": "mysql",
                 "server": { "engine": "mariadb", "version": [11, 8, 9], "label": "MariaDB 11.8.9" },

@@ -83,8 +83,8 @@
         class="ui-menu-item"
         onclick={() => choose(item.value)}
       >
-        <span class="ui-menu-check">{#if item.value === value}<Check size={13} aria-hidden="true" />{/if}</span>
-        <span>{item.label}</span>
+        <span class="ui-menu-label">{item.label}</span>
+        <span class="ui-menu-check">{#if item.value === value}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
     {/each}
   </div>
@@ -115,7 +115,7 @@
 
   .encoding:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   .encoding-menu {

@@ -8,12 +8,19 @@ import { invoke } from "$lib/backend";
 import { notifyError } from "$lib/stores/notifications";
 import type { DestructiveStatement, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
 
-const STORAGE_KEY = "khipu:query-consoles:v1";
+// Una clave por espacio: cada ventana escribe solo el suyo. Con una para todos,
+// dos ventanas que guardaban a la vez se borraban lo ultimo escrito.
+const SPACE_PREFIX = "khipu:query-consoles:v2:";
+// La de antes, con todos los espacios: se reparte al abrir.
+const LEGACY_KEY = "khipu:query-consoles:v1";
 
 export interface QueryConsole {
   id: string;
   profileId: string;
   title: string;
+  // La conexion (perfil) contra la que corre, si no es la de la ventana
+  // (`profileId`). Cambia solo con su selector.
+  target?: string;
   sql: string;
   // Ruta absoluta del .sql en disco si la pestaña es un archivo; null para
   // una consola. Consolas y archivos usan el mismo editor y se ejecutan
@@ -50,8 +57,8 @@ export function isSqlConsole(item: QueryConsole): boolean {
   return !item.table && !item.surface;
 }
 
-// Con su propia grilla en el editor: una tabla o una pestaña de datos.
-export function hasOwnGrid(item: QueryConsole): boolean {
+// Con su propia grilla, en el panel de abajo: una tabla o una pestaña de datos.
+export function hasOwnGrid(item: Pick<QueryConsole, "table" | "surface">): boolean {
   return !!item.table || item.surface === "data";
 }
 
@@ -79,6 +86,8 @@ function parseCondition(value: unknown): FilterCondition | null {
 }
 
 export interface PendingQueryConfirmation {
+  // La conexion para la que se pidio: confirmar tarde no la cambia.
+  connection: number | null;
   sql: string;
   statement: DestructiveStatement;
   // Un script: se confirma una sola vez antes de ejecutar nada. Cada
@@ -98,6 +107,9 @@ export interface QueryExecutionState {
   // vigente del editor, que puede haber cambiado desde entonces. Sirve para
   // rotular a que consulta pertenece el resultado (p.ej. de que tabla es).
   resultSql: string | null;
+  // La conexion que dio `result`: paginarlo, contarlo, exportarlo o editarlo
+  // va a ella o no va.
+  connection: number | null;
   // Momento (epoch ms) en que termino la ejecucion que produjo `result`:
   // el panel de resultados lo muestra como marca de tiempo del log.
   resultAt: number | null;
@@ -129,6 +141,7 @@ const EMPTY_EXECUTION_STATE: QueryExecutionState = {
   isExecuting: false,
   result: null,
   resultSql: null,
+  connection: null,
   resultAt: null,
   page: null,
   totalRows: null,
@@ -193,11 +206,17 @@ interface PersistedConsole extends Omit<QueryConsole, "sql" | "savedSql" | "text
   sqlOnDisk?: boolean;
   savedOnDisk?: boolean;
   savedSame?: boolean;
+  // Cambia con cada escritura: el texto va aparte, y sin esto otra ventana no
+  // se enteraria de que hay uno nuevo.
+  diskVersion?: number;
 }
 
 // Consolas cuyo texto quedo en disco, tal como se leyeron: mientras se
 // cargan se vuelven a guardar igual, sin pisar nada.
 const pendingPersisted = new Map<string, PersistedConsole>();
+
+// Como quedo guardada cada consola la ultima vez.
+const lastStored = new Map<string, PersistedConsole>();
 
 function parseConsole(value: unknown): QueryConsole | null {
   if (!value || typeof value !== "object") return null;
@@ -211,12 +230,14 @@ function parseConsole(value: unknown): QueryConsole | null {
   const sql = typeof candidate.sql === "string" ? candidate.sql : "";
   const pending = candidate.sqlOnDisk === true || candidate.savedOnDisk === true;
   if (pending) pendingPersisted.set(candidate.id, candidate);
+  lastStored.set(candidate.id, candidate);
   // Consolas de antes del nombre "consola_N" pasan al formato nuevo; las
   // renombradas a mano se respetan.
   const legacyOrdinal = /^Consola (\d+)$/.exec(candidate.title)?.[1];
   return {
     id: candidate.id,
     profileId: candidate.profileId,
+    ...(typeof candidate.target === "string" ? { target: candidate.target } : {}),
     title: legacyOrdinal ? consoleTitle(Number(legacyOrdinal)) : candidate.title,
     sql,
     filePath: typeof candidate.filePath === "string" ? candidate.filePath : null,
@@ -228,14 +249,44 @@ function parseConsole(value: unknown): QueryConsole | null {
   };
 }
 
+// Lo guardado de cada espacio y, de la clave de antes, los que aun no tienen
+// la suya.
 function loadState(): QueryConsoleState {
   if (!browser) return EMPTY_STATE;
+  const spaces = storedSpaces();
+  const legacy = parseState(localStorage.getItem(LEGACY_KEY));
+  legacy.consoles = legacy.consoles.filter((item) => {
+    if (!spaces.has(item.profileId)) return true;
+    // Ni su texto en disco: el de la clave nueva es mas reciente.
+    pendingPersisted.delete(item.id);
+    lastStored.delete(item.id);
+    return false;
+  });
+  const states = [...spaces.values()].map(parseState);
+  legacy.activeByProfile = Object.fromEntries(Object.entries(legacy.activeByProfile).filter(([space]) => !spaces.has(space)));
+  const all = [legacy, ...states];
+  return {
+    consoles: all.flatMap((state) => state.consoles),
+    activeByProfile: Object.assign({}, ...all.map((state) => state.activeByProfile)),
+    nextOrdinal: Math.max(...all.map((state) => state.nextOrdinal)),
+    executionByConsole: {},
+  };
+}
 
+function storedSpaces(): Map<string, string> {
+  const spaces = new Map<string, string>();
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(SPACE_PREFIX)) spaces.set(key.slice(SPACE_PREFIX.length), localStorage.getItem(key) ?? "");
+  }
+  return spaces;
+}
+
+function parseState(raw: string | null): QueryConsoleState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_STATE;
+    if (!raw) return { ...EMPTY_STATE };
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return EMPTY_STATE;
+    if (!parsed || typeof parsed !== "object") return { ...EMPTY_STATE };
 
     const candidate = parsed as Partial<QueryConsoleState>;
     const consoles = Array.isArray(candidate.consoles)
@@ -259,7 +310,7 @@ function loadState(): QueryConsoleState {
       executionByConsole: {},
     };
   } catch {
-    return EMPTY_STATE;
+    return { ...EMPTY_STATE };
   }
 }
 
@@ -285,10 +336,117 @@ function nextConsoleOrdinal(state: QueryConsoleState, profileId: string): number
   return ordinal;
 }
 
-function appendConsole(state: QueryConsoleState, profileId: string): { state: QueryConsoleState; id: string } {
+// El destino de una consola: su conexion o la de la ventana.
+export function targetOf(item: Pick<QueryConsole, "profileId" | "target">): string {
+  return item.target ?? item.profileId;
+}
+
+function withTarget(profileId: string, target: string): { target?: string } {
+  return target === profileId ? {} : { target };
+}
+
+// La conexion principal de la ventana que muestra cada espacio. El espacio
+// propio de un perfil coincide con ella y no hace falta anotarlo.
+const spaceHomes = new Map<string, string>();
+
+export function setSpaceHome(spaceId: string, home: string): void {
+  spaceHomes.set(spaceId, home);
+}
+
+// Las conexiones de cada espacio abierto en la ventana.
+const spaceMembers = new Map<string, string[]>();
+
+export function setSpaceMembers(spaceId: string, members: string[]): void {
+  spaceMembers.set(spaceId, members);
+}
+
+// Lo nuevo hereda la conexion de la consola activa.
+function activeTarget(state: QueryConsoleState, profileId: string): string {
+  const active = state.consoles.find((item) => item.id === state.activeByProfile[profileId]);
+  return active ? targetOf(active) : (spaceHomes.get(profileId) ?? profileId);
+}
+
+// La ultima conexion de cada archivo en cada espacio, para volver a ella al
+// abrirlo de nuevo. El mismo archivo en otro espacio no la hereda: podria
+// apuntar a produccion sin que nada lo dijera.
+const FILE_TARGET_KEY = "khipu:file-target:v2";
+
+function fileTargets(): Record<string, string> {
+  if (!browser) return {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FILE_TARGET_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+const fileKey = (spaceId: string, filePath: string) => JSON.stringify([spaceId, filePath]);
+
+// La recordada. "" si ya no es del espacio (hay que elegirla: no se pone otra
+// en su lugar); undefined si nunca hubo una.
+function rememberedTarget(spaceId: string, filePath: string): string | undefined {
+  const target = fileTargets()[fileKey(spaceId, filePath)];
+  const members = spaceMembers.get(spaceId);
+  if (target === undefined) return undefined;
+  return !members || members.includes(target) ? target : "";
+}
+
+function rememberFileTarget(spaceId: string, filePath: string, target: string): void {
+  if (!browser) return;
+  try {
+    localStorage.setItem(FILE_TARGET_KEY, JSON.stringify({ ...fileTargets(), [fileKey(spaceId, filePath)]: target }));
+  } catch {
+    // Sin almacenamiento, el archivo toma la de la consola activa.
+  }
+}
+
+// El usuario elige la conexion de una consola: la confirmacion pendiente era
+// para la anterior y se descarta. Los resultados se quedan, con la suya.
+export function setQueryConsoleTarget(id: string, target: string): void {
+  queryConsoles.update((state) => {
+    const item = state.consoles.find((candidate) => candidate.id === id);
+    if (!item || targetOf(item) === target) return state;
+    if (item.filePath) rememberFileTarget(item.profileId, item.filePath, target);
+    const { target: _previous, ...rest } = item;
+    const next = {
+      ...state,
+      consoles: state.consoles.map((candidate) =>
+        candidate.id === id ? { ...rest, ...withTarget(item.profileId, target) } : candidate,
+      ),
+    };
+    return executionForConsole(next, id).pendingConfirmation
+      ? withExecution(next, id, { pendingConfirmation: null })
+      : next;
+  });
+}
+
+// Quitar una conexion del espacio es definitivo: sus consolas quedan sin
+// ninguna (hay que elegirla) y sus tablas, que sin ella no muestran nada, se
+// cierran. Devuelve las claves cerradas.
+export function dropQueryConsoleTarget(spaceId: string, target: string): string[] {
+  const state = get(queryConsoles);
+  const uses = (item: QueryConsole) => item.profileId === spaceId && targetOf(item) === target;
+  const tables = state.consoles.filter((item) => uses(item) && item.table).map((item) => item.id);
+  for (const item of state.consoles) {
+    if (uses(item) && !item.table) setQueryConsoleTarget(item.id, "");
+  }
+  for (const id of tables) closeQueryConsole(spaceId, id);
+  if (spaceHomes.get(spaceId) === target) {
+    spaceHomes.set(spaceId, (spaceMembers.get(spaceId) ?? []).find((id) => id !== target) ?? "");
+  }
+  return tables;
+}
+
+function appendConsole(
+  state: QueryConsoleState,
+  profileId: string,
+  target = activeTarget(state, profileId),
+): { state: QueryConsoleState; id: string } {
   const item: QueryConsole = {
     id: createId(),
     profileId,
+    ...withTarget(profileId, target),
     title: consoleTitle(nextConsoleOrdinal(state, profileId)),
     sql: "",
     filePath: null,
@@ -316,9 +474,14 @@ export const queryConsoles = writable<QueryConsoleState>(loadState());
 export const LARGE_TEXT = 256 * 1024;
 const DISK_DELAY_MS = 1000;
 
-// Lo ultimo escrito (o leido) por clave; el mismo string no se reescribe.
+// Lo ultimo mandado a escribir (o leido) por clave; el mismo string no se
+// reescribe. `pendingDisk` espera su retraso y `writing` va de camino.
 const diskTexts = new Map<string, string>();
 const pendingDisk = new Map<string, string>();
+const writing = new Map<string, Promise<boolean>>();
+// Las claves que el disco ya tiene, en alguna version: solo esas se pueden
+// nombrar en localStorage. Una marca sin su archivo abriria la consola vacia.
+const onDisk = new Map<string, number>();
 let diskTimer: ReturnType<typeof setTimeout> | null = null;
 let persistFailureShown = false;
 
@@ -326,91 +489,187 @@ function textKey(id: string, kind: "sql" | "saved"): string {
   return kind === "sql" ? id : `${id}-saved`;
 }
 
+const ownerOf = (key: string) => get(queryConsoles).consoles.find((item) => key === textKey(item.id, "sql") || key === textKey(item.id, "saved"));
+
 function reportPersistFailure() {
   if (persistFailureShown) return;
   persistFailureShown = true;
   notifyError(translate("workspace.persistFailed"));
 }
 
-function writeDiskTexts() {
+// Termina cuando todo lo mandado, tambien lo de antes, se escribio; false si
+// algo no llego.
+function writeDiskTexts(): Promise<boolean> {
+  if (diskTimer !== null) clearTimeout(diskTimer);
   diskTimer = null;
   const batch = [...pendingDisk];
   pendingDisk.clear();
   for (const [key, contents] of batch) {
-    void invoke("write_console_text", { key, contents }).then(
-      () => diskTexts.set(key, contents),
-      () => reportPersistFailure(),
-    );
+    diskTexts.set(key, contents);
+    const send = () => invoke<void>("write_console_text", { key, contents });
+    // De a una por clave: dos a la vez podrian terminar al reves.
+    const before = writing.get(key);
+    const write: Promise<boolean> = (before ? before.then(send) : send())
+      .then(() => {
+        onDisk.set(key, Math.max(Date.now(), (onDisk.get(key) ?? 0) + 1));
+        const owner = ownerOf(key);
+        if (owner) {
+          unsettle(owner.profileId);
+          persistSoon();
+        }
+        return true;
+      })
+      .catch(() => {
+        // No llego: que el proximo guardado lo intente otra vez.
+        if (diskTexts.get(key) === contents) diskTexts.delete(key);
+        const owner = ownerOf(key);
+        if (owner) {
+          unsettle(owner.profileId);
+          unsaved = true;
+        }
+        reportPersistFailure();
+        return false;
+      })
+      .finally(() => {
+        if (writing.get(key) === write) writing.delete(key);
+      });
+    writing.set(key, write);
   }
+  return Promise.all(writing.values()).then((results) => results.every(Boolean));
+}
+
+// Para no cerrar la ventana con un texto grande a medio escribir. null si no
+// hay nada que esperar.
+export function flushDiskTexts(): Promise<boolean> | null {
+  return pendingDisk.size > 0 || writing.size > 0 ? writeDiskTexts() : null;
 }
 
 function queueDiskText(key: string, contents: string) {
-  if (diskTexts.get(key) === contents || pendingDisk.get(key) === contents) return;
+  if ((pendingDisk.get(key) ?? diskTexts.get(key)) === contents) return;
+  // Se deshizo hasta lo que ya esta en el disco: lo que esperaba no va.
+  if (diskTexts.get(key) === contents) {
+    pendingDisk.delete(key);
+    return;
+  }
   pendingDisk.set(key, contents);
   // Tras la pausa: mandar 30 MB al backend mientras se escribe se notaria.
   if (diskTimer !== null) clearTimeout(diskTimer);
-  diskTimer = setTimeout(writeDiskTexts, DISK_DELAY_MS);
+  diskTimer = setTimeout(() => void writeDiskTexts(), DISK_DELAY_MS);
 }
 
 function asSaved({ surface: _surface, origin, ...item }: QueryConsole): QueryConsole {
   return origin ? { ...item, table: origin } : item;
 }
 
-function persistedConsole(item: QueryConsole): PersistedConsole {
+// null: su texto grande aun no llego al disco y no hay otra version guardada.
+// `settled` falso: se guardo la anterior, y se repite cuando llegue.
+function persistedConsole(item: QueryConsole): { stored: PersistedConsole | null; settled: boolean } {
   const pending = item.textPending ? pendingPersisted.get(item.id) : undefined;
-  if (pending) return pending;
   const { sql, savedSql, textPending: _textPending, ...rest } = item;
+  // Su texto sigue como estaba guardado; lo demas pudo cambiar (otro espacio,
+  // otro nombre).
+  if (pending) {
+    const { sql: text, savedSql: savedText, sqlOnDisk, savedOnDisk, savedSame, diskVersion } = pending;
+    return { stored: { ...rest, sql: text, savedSql: savedText, sqlOnDisk, savedOnDisk, savedSame, diskVersion }, settled: true };
+  }
   const persisted: PersistedConsole = { ...rest };
-  if (sql.length > LARGE_TEXT) {
-    persisted.sqlOnDisk = true;
+  let settled = true;
+  if (sql.length <= LARGE_TEXT) persisted.sql = sql;
+  else {
     queueDiskText(textKey(item.id, "sql"), sql);
-  } else {
-    persisted.sql = sql;
+    if (onDisk.has(textKey(item.id, "sql"))) persisted.sqlOnDisk = true;
+    else {
+      const last = lastStored.get(item.id);
+      if (!last) return { stored: null, settled: false };
+      persisted.sql = last.sql;
+      persisted.sqlOnDisk = last.sqlOnDisk;
+      settled = false;
+    }
   }
-  if (savedSql === sql) {
-    persisted.savedSame = true;
-  } else if (savedSql.length > LARGE_TEXT) {
-    persisted.savedOnDisk = true;
+  if (savedSql === sql) persisted.savedSame = true;
+  else if (savedSql.length <= LARGE_TEXT) persisted.savedSql = savedSql;
+  else {
     queueDiskText(textKey(item.id, "saved"), savedSql);
-  } else {
-    persisted.savedSql = savedSql;
+    if (onDisk.has(textKey(item.id, "saved"))) persisted.savedOnDisk = true;
+    else {
+      // Con cambios, mientras tanto: darla por guardada dejaria que lo del
+      // archivo pisara lo escrito.
+      persisted.savedSql = "";
+      settled = false;
+    }
   }
-  return persisted;
+  const version = Math.max(persisted.sqlOnDisk ? (onDisk.get(textKey(item.id, "sql")) ?? 0) : 0, persisted.savedOnDisk ? (onDisk.get(textKey(item.id, "saved")) ?? 0) : 0);
+  if (version > 0) persisted.diskVersion = version;
+  lastStored.set(item.id, persisted);
+  return { stored: persisted, settled };
 }
 
 // Al arrancar: los textos que quedaron en disco. Hasta tenerlos, esas
 // consolas no montan el editor (textPending). Despues se borran los
 // archivos de consolas que ya no existen.
-async function hydrateLargeTexts() {
-  const read = async (key: string): Promise<string> => {
-    try {
-      const text = (await invoke<string | null>("read_console_text", { key })) ?? "";
-      diskTexts.set(key, text);
-      return text;
-    } catch (error) {
-      notifyError(error);
-      return "";
-    }
-  };
-  await Promise.all(
-    [...pendingPersisted.values()].map(async (persisted) => {
-      const sql = persisted.sqlOnDisk ? await read(textKey(persisted.id, "sql")) : (persisted.sql ?? "");
-      const savedSql = persisted.savedOnDisk
-        ? await read(textKey(persisted.id, "saved"))
-        : persisted.savedSame || typeof persisted.savedSql !== "string"
-          ? sql
-          : persisted.savedSql;
-      pendingPersisted.delete(persisted.id);
-      queryConsoles.update((state) => ({
-        ...state,
-        consoles: state.consoles.map((item) =>
-          item.id === persisted.id ? { ...item, sql, savedSql, textPending: undefined } : item,
-        ),
-      }));
-    }),
-  );
-  const keep = get(queryConsoles).consoles.flatMap((item) => [textKey(item.id, "sql"), textKey(item.id, "saved")]);
+let hydrating: Promise<void> | null = null;
+
+function hydrateLargeTexts(): Promise<void> {
+  hydrating ??= readLargeTexts().finally(() => (hydrating = null));
+  return hydrating;
+}
+
+async function readLargeTexts() {
+  // Mientras se lee pueden llegar mas, o una version nueva de los mismos.
+  const tried = new Set<PersistedConsole>();
+  const next = () => [...pendingPersisted.values()].filter((persisted) => !tried.has(persisted));
+  for (let batch = next(); batch.length > 0; batch = next()) {
+    for (const persisted of batch) tried.add(persisted);
+    await Promise.all(batch.map(readLargeText));
+  }
+  const keep = [...consoleIds(get(queryConsoles).consoles), ...storedConsoleIds()].flatMap((id) => [textKey(id, "sql"), textKey(id, "saved")]);
   void invoke("prune_console_texts", { keep }).catch(() => {});
+}
+
+const consoleIds = (consoles: readonly { id: string }[]) => consoles.map((item) => item.id);
+
+// Las que otra ventana guardo y aqui aun no llegaron: su texto no se borra.
+function storedConsoleIds(): string[] {
+  try {
+    return [localStorage.getItem(LEGACY_KEY), ...storedSpaces().values()].flatMap((raw) => consoleIds(JSON.parse(raw || "{}").consoles ?? []));
+  } catch {
+    return [];
+  }
+}
+
+async function readLargeText(persisted: PersistedConsole) {
+  const read = async (key: string): Promise<string> => {
+    const text = await invoke<string | null>("read_console_text", { key });
+    if (text === null) return "";
+    diskTexts.set(key, text);
+    onDisk.set(key, persisted.diskVersion ?? 0);
+    return text;
+  };
+  let sql: string;
+  let savedSql: string;
+  try {
+    sql = persisted.sqlOnDisk ? await read(textKey(persisted.id, "sql")) : (persisted.sql ?? "");
+    savedSql = persisted.savedOnDisk
+      ? await read(textKey(persisted.id, "saved"))
+      : persisted.savedSame || typeof persisted.savedSql !== "string"
+        ? sql
+        : persisted.savedSql;
+  } catch (error) {
+    // Sigue esperando su texto: mostrarla vacia la guardaria vacia.
+    notifyError(error);
+    return;
+  }
+  if (pendingPersisted.get(persisted.id) !== persisted) return;
+  pendingPersisted.delete(persisted.id);
+  // Leer un texto no es un cambio: escribirlo pisaria lo que otra ventana haya
+  // guardado mientras tanto.
+  const space = get(queryConsoles).consoles.find((item) => item.id === persisted.id)?.profileId;
+  const clean = space !== undefined && isSaved(space);
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => (item.id === persisted.id && item.textPending ? { ...item, sql, savedSql, textPending: undefined } : item)),
+  }));
+  if (clean) rememberSaved(space);
 }
 
 // Se guarda solo cuando cambia lo que se persiste, y a lo sumo una vez cada
@@ -420,37 +679,170 @@ async function hydrateLargeTexts() {
 // muchas pestañas abiertas eso pesaba en cada consulta (uso de horas).
 const PERSIST_DELAY_MS = 300;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+// Algo no se pudo guardar: se vuelve a intentar al cerrar, aunque no se haya
+// escrito nada mas.
+let unsaved = false;
 let lastPersisted: Pick<QueryConsoleState, "consoles" | "activeByProfile" | "nextOrdinal"> | null = null;
+
+function persistSoon(): void {
+  persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
+}
+
+// Lo que hay guardado de cada espacio: solo se escribe el que cambio.
+const savedSpaces = new Map<string, { consoles: QueryConsole[]; active: string | undefined }>();
+
+// Los que esperan que un texto grande llegue al disco.
+const partial = new Set<string>();
+
+function unsettle(space: string): void {
+  savedSpaces.delete(space);
+  partial.add(space);
+}
+
+function consolesBySpace(consoles: readonly QueryConsole[]): Map<string, QueryConsole[]> {
+  const spaces = new Map<string, QueryConsole[]>();
+  for (const item of consoles) {
+    if (item.surface && !item.origin) continue;
+    const own = spaces.get(item.profileId);
+    if (own) own.push(item);
+    else spaces.set(item.profileId, [item]);
+  }
+  return spaces;
+}
+
+// Da por guardado lo que se acaba de leer.
+function rememberSaved(space: string): void {
+  const { consoles, activeByProfile } = get(queryConsoles);
+  savedSpaces.set(space, { consoles: consolesBySpace(consoles).get(space) ?? [], active: activeByProfile[space] });
+}
+
+function isSaved(space: string): boolean {
+  const { consoles, activeByProfile } = get(queryConsoles);
+  const saved = savedSpaces.get(space);
+  const own = consolesBySpace(consoles).get(space) ?? [];
+  return !!saved && saved.active === activeByProfile[space] && saved.consoles.length === own.length && own.every((item, index) => item === saved.consoles[index]);
+}
+
+// false: algo no quedo guardado, y se repite.
+function writeSpaces(): boolean {
+  const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
+  const spaces = consolesBySpace(consoles);
+  let complete = true;
+  for (const space of new Set([...spaces.keys(), ...savedSpaces.keys(), ...partial])) {
+    const own = spaces.get(space) ?? [];
+    const active = activeByProfile[space];
+    const saved = savedSpaces.get(space);
+    if (saved && saved.active === active && saved.consoles.length === own.length && own.every((item, index) => item === saved.consoles[index])) continue;
+    // De la clave de antes, pero su ventana ya lo guardo aparte: vale lo suyo.
+    if (!saved && space !== ownSpace && !partial.has(space) && localStorage.getItem(SPACE_PREFIX + space) !== null) continue;
+    const written = own.map((item) => persistedConsole(asSaved(item)));
+    const stored = written.flatMap((item) => (item.stored ? [item.stored] : []));
+    // Sin consolas queda vacia, no se borra: la clave de antes no las devuelve.
+    localStorage.setItem(SPACE_PREFIX + space, JSON.stringify({ consoles: stored, activeByProfile: active ? { [space]: active } : {}, nextOrdinal }));
+    if (written.every((item) => item.settled)) {
+      savedSpaces.set(space, { consoles: own, active });
+      partial.delete(space);
+    } else {
+      unsettle(space);
+      complete = false;
+    }
+  }
+  return complete;
+}
 
 function writeConsoles() {
   persistTimer = null;
-  const { consoles, activeByProfile, nextOrdinal } = get(queryConsoles);
+  unsaved = false;
+  const { consoles } = get(queryConsoles);
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ consoles: consoles.filter((item) => !item.surface || item.origin).map((item) => persistedConsole(asSaved(item))), activeByProfile, nextOrdinal }),
-    );
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    try {
+      if (writeSpaces()) {
+        // Otro fallo mas adelante se vuelve a avisar.
+        persistFailureShown = false;
+        if (legacy !== null) localStorage.removeItem(LEGACY_KEY);
+      }
+    } catch (error) {
+      if (legacy === null) throw error;
+      // No caben las dos copias: la de antes deja su lugar o, si aun asi no
+      // alcanza, vuelve.
+      const before = new Set(storedSpaces().keys());
+      localStorage.removeItem(LEGACY_KEY);
+      try {
+        writeSpaces();
+      } catch (second) {
+        // Solo lo de este intento: las que ya estaban son mas nuevas que esa.
+        for (const space of storedSpaces().keys()) {
+          if (before.has(space)) continue;
+          localStorage.removeItem(SPACE_PREFIX + space);
+          savedSpaces.delete(space);
+        }
+        localStorage.setItem(LEGACY_KEY, legacy);
+        throw second;
+      }
+    }
   } catch {
     // Una cuota llena no impide seguir editando durante esta sesion.
+    unsaved = true;
     reportPersistFailure();
   }
   // La copia de los textos grandes de consolas que ya se cerraron no hace
   // falta (sus archivos los borra prune_console_texts al abrir).
+  const open = new Set(consoleIds(consoles));
+  for (const id of lastStored.keys()) if (!open.has(id)) lastStored.delete(id);
   if (diskTexts.size > 0) {
     const keep = new Set(consoles.flatMap((item) => [textKey(item.id, "sql"), textKey(item.id, "saved")]));
     for (const key of diskTexts.keys()) if (!keep.has(key)) diskTexts.delete(key);
+    for (const key of onDisk.keys()) if (!keep.has(key)) onDisk.delete(key);
   }
 }
 
 // Lo que esperaba su retraso se guarda ya (al cerrar la ventana; en las
 // pruebas, antes de leer localStorage).
-export function flushConsolePersistence(): void {
-  if (persistTimer === null) return;
-  clearTimeout(persistTimer);
-  writeConsoles();
+// false: algo no se pudo guardar.
+export function flushConsolePersistence(): boolean {
+  if (persistTimer !== null || unsaved) {
+    if (persistTimer !== null) clearTimeout(persistTimer);
+    writeConsoles();
+  }
+  return !unsaved;
+}
+
+// Lo que otra ventana guarda de sus espacios se adopta; el abierto aqui solo lo
+// escribe esta.
+let ownSpace: string | null = null;
+
+export function setOwnSpace(spaceId: string | null): void {
+  ownSpace = spaceId;
+  // Los textos grandes que escribio otra ventana se leen al abrir su espacio.
+  if (spaceId !== null && pendingPersisted.size > 0) void hydrateLargeTexts();
+}
+
+// `raw`: lo que otra ventana dejo guardado de ese espacio; null, nada.
+export function adoptStored(space: string, raw: string | null): void {
+  if (space === ownSpace) return;
+  const other = parseState(raw);
+  queryConsoles.update((state) => {
+    const { [space]: _active, ...activeByProfile } = state.activeByProfile;
+    return {
+      ...state,
+      consoles: [...state.consoles.filter((item) => item.profileId !== space), ...other.consoles.filter((item) => item.profileId === space)],
+      activeByProfile: other.activeByProfile[space] ? { ...activeByProfile, [space]: other.activeByProfile[space] } : activeByProfile,
+      nextOrdinal: Math.max(state.nextOrdinal, other.nextOrdinal),
+    };
+  });
+  // Ya esta guardado: no se reescribe.
+  rememberSaved(space);
+  // Lo que se registro de consolas que ya se cerraron.
+  const waiting = new Set(consoleIds(get(queryConsoles).consoles.filter((item) => item.textPending)));
+  for (const id of [...pendingPersisted.keys()]) if (!waiting.has(id)) pendingPersisted.delete(id);
 }
 
 if (browser) {
+  globalThis.addEventListener?.("storage", (event) => {
+    if (event.key?.startsWith(SPACE_PREFIX)) adoptStored(event.key.slice(SPACE_PREFIX.length), event.newValue);
+  });
+  for (const space of storedSpaces().keys()) rememberSaved(space);
   queryConsoles.subscribe((state) => {
     const { consoles, activeByProfile, nextOrdinal } = state;
     if (
@@ -462,7 +854,7 @@ if (browser) {
       return;
     }
     lastPersisted = { consoles, activeByProfile, nextOrdinal };
-    persistTimer ??= setTimeout(writeConsoles, PERSIST_DELAY_MS);
+    persistSoon();
   });
   if (pendingPersisted.size > 0) void hydrateLargeTexts();
   // Al cerrar, lo que esperaba su retraso sale ya. Tambien al ocultarse la
@@ -476,10 +868,7 @@ if (browser) {
   globalThis.addEventListener?.("pagehide", () => {
     flushConsoleTexts();
     flushConsolePersistence();
-    if (diskTimer !== null) {
-      clearTimeout(diskTimer);
-      writeDiskTexts();
-    }
+    if (diskTimer !== null) void writeDiskTexts();
   });
 }
 
@@ -552,6 +941,7 @@ export function finishQueryExecution(
   result: QueryExecutionResult,
   page: ResultPage | null = null,
   paging = false,
+  connection: number | null = null,
 ): void {
   queryConsoles.update((state) => {
     const previous = executionForConsole(state, consoleId);
@@ -564,6 +954,7 @@ export function finishQueryExecution(
       isExecuting: false,
       result,
       resultSql: sql,
+      connection,
       resultAt: Date.now(),
       page: result.type === "resultSet" ? page : null,
       totalRows: result.type === "resultSet" ? totalRows : null,
@@ -678,14 +1069,23 @@ export function ensureQueryConsole(profileId: string): string {
   return created.id;
 }
 
-export function createQueryConsole(profileId: string): string {
-  const created = appendConsole(get(queryConsoles), profileId);
+export function createQueryConsole(profileId: string, target?: string): string {
+  const created = appendConsole(get(queryConsoles), profileId, target);
   queryConsoles.set(created.state);
   return created.id;
 }
 
+// La ultima consola SQL de cada espacio, para volver a ella al cerrar una tabla.
+const lastSql = new Map<string, string>();
+
+function rememberSql(state: QueryConsoleState, profileId: string): void {
+  const active = state.consoles.find((item) => item.id === state.activeByProfile[profileId]);
+  if (active && !active.table) lastSql.set(profileId, active.id);
+}
+
 export function activateQueryConsole(profileId: string, id: string): void {
   queryConsoles.update((state) => {
+    rememberSql(state, profileId);
     if (!state.consoles.some((item) => item.id === id && item.profileId === profileId)) return state;
     return { ...state, activeByProfile: { ...state.activeByProfile, [profileId]: id } };
   });
@@ -704,6 +1104,23 @@ export function updateQueryConsoleSql(id: string, sql: string): void {
       ? withExecution(next, id, { pendingConfirmation: null })
       : next;
   });
+}
+
+// El disco cambio y la pestaña no tenia nada propio: toma lo del disco.
+export function reloadQueryConsoleFile(id: string, contents: string, encoding: TextEncoding): void {
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => (item.id === id ? { ...item, sql: contents, savedSql: contents, encoding, savedEncoding: encoding } : item)),
+  }));
+}
+
+// La primera conexion de un espacio que no tenia ninguna: la toman las
+// consolas que nunca tuvieron. Las que la perdieron (destino "") siguen sin ella.
+export function adoptFirstConnection(spaceId: string, connectionId: string): void {
+  spaceHomes.set(spaceId, connectionId);
+  for (const item of get(queryConsoles).consoles) {
+    if (item.profileId === spaceId && item.target === undefined && !item.table) setQueryConsoleTarget(item.id, connectionId);
+  }
 }
 
 // Un archivo tiene cambios sin guardar si su texto difiere de lo que hay en
@@ -731,20 +1148,31 @@ export function setQueryConsoleEncoding(id: string, encoding: TextEncoding): voi
   }));
 }
 
+// Cada vez que se pide abrir una tabla, aunque ya fuera la activa.
+export const tableOpened = writable<{ id: string } | null>(null);
+
 // Doble clic en una tabla del explorador: la abre en su pestaña (o activa la
-// que ya estaba abierta para esa tabla en esta conexion).
-export function openTableConsole(profileId: string, schema: string, name: string): string {
+// que ya estaba abierta para esa tabla en la conexion de esa raiz).
+export function openTableConsole(
+  profileId: string,
+  schema: string,
+  name: string,
+  target = spaceHomes.get(profileId) ?? profileId,
+): string {
   const state = get(queryConsoles);
   const existing = state.consoles.find(
-    (item) => item.profileId === profileId && item.table?.schema === schema && item.table.name === name,
+    (item) => item.profileId === profileId && targetOf(item) === target && item.table?.schema === schema && item.table.name === name,
   );
   if (existing) {
     activateQueryConsole(profileId, existing.id);
+    tableOpened.set({ id: existing.id });
     return existing.id;
   }
+  rememberSql(state, profileId);
   const item: QueryConsole = {
     id: createId(),
     profileId,
+    ...withTarget(profileId, target),
     title: name,
     sql: "",
     filePath: null,
@@ -756,6 +1184,7 @@ export function openTableConsole(profileId: string, schema: string, name: string
     consoles: [...state.consoles, item],
     activeByProfile: { ...state.activeByProfile, [profileId]: item.id },
   });
+  tableOpened.set({ id: item.id });
   return item.id;
 }
 
@@ -765,9 +1194,11 @@ export function openSurfaceConsole(
   title: string,
   surface: NonNullable<QueryConsole["surface"]>,
   activate: boolean,
+  // La conexion que lee; sin ella, la de la consola activa.
+  target?: string,
 ): string {
   const state = get(queryConsoles);
-  const item: QueryConsole = { id: createId(), profileId, title, sql: "", filePath: null, savedSql: "", table: null, surface };
+  const item: QueryConsole = { id: createId(), profileId, ...withTarget(profileId, target ?? activeTarget(state, profileId)), title, sql: "", filePath: null, savedSql: "", table: null, surface };
   queryConsoles.set({
     ...state,
     consoles: [...state.consoles, item],
@@ -806,6 +1237,8 @@ export function fileNameFromPath(path: string): string {
 // si el usuario siguio tecleando mientras se guardaba). Una consola pasa a
 // ser un archivo y toma el nombre de este.
 export function markQueryConsoleSaved(id: string, filePath: string, sql: string, encoding: TextEncoding): void {
+  const saved = get(queryConsoles).consoles.find((item) => item.id === id);
+  if (saved) rememberFileTarget(saved.profileId, filePath, targetOf(saved));
   queryConsoles.update((state) => ({
     ...state,
     consoles: state.consoles.map((item) =>
@@ -819,6 +1252,11 @@ export function markQueryConsoleSaved(id: string, filePath: string, sql: string,
 // El archivo cambio de ruta (renombrado desde la pestaña o desde el arbol
 // de archivos): toda pestaña que lo tuviera abierto sigue apuntandolo.
 export function retargetQueryConsoleFile(oldPath: string, newPath: string): void {
+  // Su conexion recordada sigue al archivo, en cada espacio.
+  for (const [key, target] of Object.entries(fileTargets())) {
+    const [spaceId, filePath] = JSON.parse(key) as [string, string];
+    if (filePath === oldPath) rememberFileTarget(spaceId, newPath, target);
+  }
   queryConsoles.update((state) => ({
     ...state,
     consoles: state.consoles.map((item) =>
@@ -854,6 +1292,7 @@ export function openSqlFileConsole(
   const item: QueryConsole = {
     id: createId(),
     profileId,
+    ...withTarget(profileId, rememberedTarget(profileId, filePath) ?? activeTarget(state, profileId)),
     title: fileNameFromPath(filePath),
     sql: contents,
     filePath,
@@ -862,6 +1301,9 @@ export function openSqlFileConsole(
     savedEncoding: encoding,
     table: null,
   };
+  // Desde la primera vez: al reabrirlo no puede heredar otra.
+  const target = targetOf(item);
+  if (spaceMembers.get(profileId)?.includes(target)) rememberFileTarget(profileId, filePath, target);
   queryConsoles.set({
     ...state,
     consoles: [...state.consoles, item],
@@ -921,7 +1363,9 @@ export function closeQueryConsole(profileId: string, id: string, returnTo?: stri
 
   const currentActive = state.activeByProfile[profileId];
   const nextActive = currentActive === id
-    ? (remaining.find((item) => item.id === returnTo) ?? remaining[Math.min(closedIndex, remaining.length - 1)]).id
+    ? (remaining.find((item) => item.id === returnTo) ??
+        (profileConsoles[closedIndex].table ? remaining.find((item) => item.id === lastSql.get(profileId)) : undefined) ??
+        remaining[Math.min(closedIndex, remaining.length - 1)]).id
     : currentActive;
   queryConsoles.set({
     ...state,
@@ -930,11 +1374,44 @@ export function closeQueryConsole(profileId: string, id: string, returnTo?: stri
   });
 }
 
+// Todas las consolas de un espacio pasan a otro, cada una con su conexion: la
+// que era la del propio espacio queda escrita.
+export function moveSpaceConsoles(from: string, to: string): void {
+  // Tambien los archivos cerrados: al reabrirlos vuelven a su conexion.
+  for (const [key, target] of Object.entries(fileTargets())) {
+    const [spaceId, filePath] = JSON.parse(key) as [string, string];
+    if (spaceId === from) rememberFileTarget(to, filePath, target);
+  }
+  queryConsoles.update((state) => {
+    const { [from]: active, ...activeByProfile } = state.activeByProfile;
+    return {
+      ...state,
+      consoles: state.consoles.map((item) => {
+        if (item.profileId !== from) return item;
+        const target = targetOf(item);
+        if (item.filePath) rememberFileTarget(to, item.filePath, target);
+        const { target: _previous, ...rest } = item;
+        return { ...rest, profileId: to, ...withTarget(to, target) };
+      }),
+      activeByProfile: active ? { ...activeByProfile, [to]: active } : activeByProfile,
+    };
+  });
+  const last = lastSql.get(from);
+  if (last) lastSql.set(to, last);
+  lastSql.delete(from);
+}
+
 // Quita todas las consolas de un perfil (y su estado de ejecucion), para
 // cuando el perfil se elimina.
 export function forgetProfileConsoles(profileId: string): void {
   queryConsoles.update((state) => {
-    const removed = new Set(state.consoles.filter((item) => item.profileId === profileId).map((item) => item.id));
+    // Sus consolas y, en otros espacios, sus tablas. Las consolas de otro
+    // espacio que la usaban conservan el destino: no pasan solas a otra base.
+    const removed = new Set(
+      state.consoles
+        .filter((item) => item.profileId === profileId || (item.table && targetOf(item) === profileId))
+        .map((item) => item.id),
+    );
     const executionByConsole = Object.fromEntries(
       Object.entries(state.executionByConsole).filter(([key]) => !removed.has(key)),
     );

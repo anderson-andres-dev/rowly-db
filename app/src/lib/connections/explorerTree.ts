@@ -71,7 +71,19 @@ function columnList(columns: string[]): string {
   return `(${columns.join(", ")})`;
 }
 
+// Una tabla del catalogo no cambia: su nodo se arma una vez, no con cada letra
+// del filtro.
+const tableNodes = new WeakMap<ExplorerTable, Map<string, ExplorerNode>>();
+
 function tableNode(table: ExplorerTable, parentKey: string): ExplorerNode {
+  let nodes = tableNodes.get(table);
+  if (!nodes) tableNodes.set(table, (nodes = new Map()));
+  let node = nodes.get(parentKey);
+  if (!node) nodes.set(parentKey, (node = buildTableNode(table, parentKey)));
+  return node;
+}
+
+function buildTableNode(table: ExplorerTable, parentKey: string): ExplorerNode {
   const key = `${parentKey}/${table.name}`;
 
   const columns = table.columns.map(

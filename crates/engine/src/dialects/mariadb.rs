@@ -33,6 +33,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         programs: &["mariadb", "mysql"],
         args: mysql::CLI_ARGS,
         password_env: "MYSQL_PWD",
+        ask_password: &["-p"],
     },
 };
 

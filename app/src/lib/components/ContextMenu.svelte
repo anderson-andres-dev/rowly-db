@@ -1,25 +1,46 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import type { ContextMenuItem } from "$lib/contextMenu";
+  import { Check, Search } from "@lucide/svelte";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
+  import { closeWithoutDrag } from "$lib/closeWithoutDrag";
 
   let {
     x,
     y,
     align = "start",
+    above = false,
+    head = null,
+    label,
+    search,
     items,
     onclose,
   }: {
     // El borde del menu que cae en x: el derecho si sale de un boton.
     align?: "start" | "end";
+    // `y` es su borde de abajo: para lo que esta al pie.
+    above?: boolean;
     x: number;
     y: number;
+    head?: ContextMenuHead | null;
+    // Nombre accesible, si no es un menu contextual.
+    label?: string;
+    // Un campo arriba que filtra, para una lista larga: lo que dice el campo.
+    search?: string;
     items: ContextMenuItem[];
     onclose: () => void;
   } = $props();
 
   let menu: HTMLDivElement;
+  let query = $state("");
   let left = $state(0);
+
+  // Lo que va aparte (tras un separador) no se filtra.
+  const shown = $derived.by(() => {
+    const text = query.trim().toLocaleLowerCase();
+    return text ? items.filter((item) => item.separatorBefore || item.label.toLocaleLowerCase().includes(text)) : items;
+  });
   let top = $state(0);
 
   async function placeMenu() {
@@ -29,7 +50,7 @@
     if (!menu) return;
     const bounds = menu.getBoundingClientRect();
     left = Math.max(8, Math.min(align === "end" ? requestedX - bounds.width : requestedX, window.innerWidth - bounds.width - 8));
-    top = Math.max(8, Math.min(requestedY, window.innerHeight - bounds.height - 8));
+    top = Math.max(8, Math.min(above ? requestedY - bounds.height : requestedY, window.innerHeight - bounds.height - 8));
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -39,13 +60,27 @@
       return;
     }
 
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    // Tab sale del menu: se cierra y el recorrido sigue desde quien lo abrio.
+    if (event.key === "Tab") return onclose();
+
+    const typing = event.target instanceof HTMLInputElement;
+    if (event.isComposing) return;
+    if (typing && event.key === "Enter") {
+      event.preventDefault();
+      const first = shown.find((item) => !item.disabled);
+      if (first) void run(first);
+      return;
+    }
+    if (!(typing ? ["ArrowDown", "ArrowUp"] : ["ArrowDown", "ArrowUp", "Home", "End"]).includes(event.key)) return;
     event.preventDefault();
     const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
     if (buttons.length === 0) return;
-    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const step = event.key === "ArrowDown" ? 1 : -1;
-    buttons[(current + step + buttons.length) % buttons.length].focus();
+    // Desde el campo, abajo es la primera y arriba la ultima.
+    const current = typing ? (step > 0 ? -1 : 0) : buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "Home") buttons[0].focus();
+    else if (event.key === "End") buttons[buttons.length - 1].focus();
+    else buttons[(current + step + buttons.length) % buttons.length].focus();
   }
 
   async function run(item: ContextMenuItem) {
@@ -53,6 +88,9 @@
     onclose();
     await item.action();
   }
+
+  // Con alguna marca, todas dejan su lugar: los textos quedan alineados.
+  const marks = $derived(items.some((item) => item.checked !== undefined));
 
   $effect(() => {
     x;
@@ -62,30 +100,39 @@
 
   onMount(() => {
     const close = () => onclose();
-    document.addEventListener("pointerdown", close);
+    const outside = (event: PointerEvent) => {
+      closeWithoutDrag(event);
+      onclose();
+    };
+    // La rueda, y no cualquier desplazamiento: la salida de una terminal o una
+    // pestaña que se acomoda tambien lo son, y cerraban el menu recien abierto.
+    const wheel = (event: WheelEvent) => {
+      if (!menu.contains(event.target as Node)) onclose();
+    };
+    document.addEventListener("pointerdown", outside);
     document.addEventListener("contextmenu", close);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("wheel", wheel, { capture: true, passive: true });
     window.addEventListener("khipu:context-menu", close);
-    void placeMenu().then(() => menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
+    void placeMenu().then(() => menu.querySelector<HTMLElement>(search ? "input" : "button:not(:disabled)")?.focus());
 
     return () => {
-      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("pointerdown", outside);
       document.removeEventListener("contextmenu", close);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("wheel", wheel, true);
       window.removeEventListener("khipu:context-menu", close);
     };
   });
 </script>
 
 <div
-  class="context-menu"
+  class="ui-menu context-menu"
   role="menu"
   tabindex="-1"
-  aria-label={$t("shell.contextMenu")}
+  aria-label={label ?? $t("shell.contextMenu")}
   bind:this={menu}
   style:left={`${left}px`}
   style:top={`${top}px`}
@@ -93,18 +140,40 @@
   oncontextmenu={(event) => event.preventDefault()}
   onkeydown={handleKeydown}
 >
-  {#each items as item}
-    {#if item.separatorBefore}<div class="separator" role="separator"></div>{/if}
+  {#if head}
+    {@const Icon = head.icon}
+    <div class="ui-menu-head">
+      {#if Icon}<Icon size={14} aria-hidden="true" />{/if}
+      <strong>{head.title}</strong>
+      {#if head.detail}<span class:code={head.code}>{head.detail}</span>{/if}
+    </div>
+  {/if}
+  {#if search}
+    <div class="ui-field search">
+      <Search size={14} aria-hidden="true" />
+      <input type="text" bind:value={query} placeholder={search} aria-label={search} autocomplete="off" spellcheck="false" />
+    </div>
+  {/if}
+  <div class="items" class:scrolls={search !== undefined} class:engines={items.some((item) => item.engine)}>
+  {#each shown as item}
+    {@const Icon = item.icon}
+    {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
     <button
       type="button"
-      role="menuitem"
+      class="ui-menu-item"
+      role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={item.checked}
       disabled={item.disabled}
       onclick={() => run(item)}
     >
-      <span>{item.label}</span>
-      {#if item.shortcut}<kbd>{item.shortcut}</kbd>{/if}
+      {#if item.engine}<DriverLogo driver={item.engine.driver} color={item.engine.color} size={13} tile />{:else if Icon}<Icon size={14} aria-hidden="true" />{/if}
+      <span class="ui-menu-label">{item.label}</span>
+      {#if item.environment}<span class="environment" class:production={item.environment === "production"}>{$t(`connections.environment.${item.environment}`)}</span>{/if}
+      {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
+      {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>
   {/each}
+  </div>
 </div>
 
 <style>
@@ -112,58 +181,55 @@
     position: fixed;
     z-index: 1000;
     min-width: 12rem;
-    padding: var(--space-1);
-    box-sizing: border-box;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
-    box-shadow: var(--shadow-elevated);
-    color: var(--text-primary);
-    font-family: var(--font-family);
-    font-size: 0.8125rem;
   }
 
-  button {
-    display: flex;
-    width: 100%;
-    min-height: 1.875rem;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-5);
-    padding: var(--space-1) var(--space-2);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  button:hover,
-  button:focus-visible {
-    outline: none;
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface-elevated));
-  }
-
-  button:disabled {
-    color: var(--control-disabled);
-    cursor: default;
-  }
-
-  button:disabled:hover {
-    background: transparent;
-  }
-
-  kbd {
+  .environment {
+    flex-shrink: 0;
     color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
+    font-size: 0.6875rem;
   }
 
-  .separator {
-    height: 1px;
-    margin: var(--space-1) calc(var(--space-1) * -1);
-    background: var(--border);
+  .environment.production {
+    color: var(--danger);
+  }
+
+  .search {
+    flex-shrink: 0;
+    margin-bottom: var(--space-1);
+  }
+
+  .items {
+    display: contents;
+  }
+
+  /* Los iconos ocupan lo que la ficha de un motor: los textos quedan alineados. */
+  .engines .ui-menu-item > :global(svg:first-child) {
+    width: 18px;
+  }
+
+  .items.scrolls {
+    display: flex;
+    max-height: 20rem;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .ui-menu-head {
+    max-width: 20rem;
+  }
+
+  .ui-menu-head span {
+    min-width: 3rem;
+    margin-left: auto;
+    overflow: hidden;
+    padding-left: var(--space-3);
+    font-size: 0.75rem;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-menu-head .code {
+    font-family: var(--font-mono);
   }
 </style>

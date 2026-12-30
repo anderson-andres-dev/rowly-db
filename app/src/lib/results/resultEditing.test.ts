@@ -12,7 +12,7 @@ import {
   pendingCount,
   resolveCell,
   revert,
-  rowAuthors,
+  withoutRow,
   rowsGone,
   setCellValue,
   typedCell,
@@ -45,7 +45,7 @@ describe("resultEditing", () => {
 
   it("arma deletes, updates e inserts con la clave original", () => {
     let edits = setCellValue(EMPTY_EDITS, rows, 2, 1, { kind: "text", value: "error" });
-    edits = deleteRows(edits, rows.length, { minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 });
+    edits = deleteRows(edits, rows.length, [{ minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 }]);
     edits = addRow(edits, info);
     edits = setCellValue(edits, rows, 3, 1, { kind: "text", value: "high" });
 
@@ -62,15 +62,16 @@ describe("resultEditing", () => {
     });
   });
 
-  it("dice de quien es cada fila de un borrador compartido, en el orden de las sentencias", () => {
-    const text = (value: string) => ({ kind: "text", value }) as const;
-    const added = { updates: new Map([[0, new Map([[1, text("a")]])], [2, new Map([[1, text("c")]])]]), deleted: new Set([1]), inserted: [[text("8"), text("nueva"), text("x")]] };
-    const own = added.inserted[0];
-    // El usuario corrigio la fila 2 y agrego una suya; la del agente sigue.
-    const edits = { updates: new Map([[0, new Map([[1, text("a")]])], [2, new Map([[1, text("otra")]])]]), deleted: new Set([1]), inserted: [own, [text("9"), text("mia"), text("y")]] };
-    expect(rowAuthors(edits, added)).toEqual(["agent", "agent", "user", "agent", "user"]);
-    // Retocada por el usuario, es de los dos.
-    expect(rowAuthors({ ...edits, inserted: [[text("8"), text("corregida"), text("x")]] }, added).at(-1)).toBe("both");
+  it("quita los cambios de una fila y deja los demas", () => {
+    let edits = setCellValue(EMPTY_EDITS, rows, 0, 1, { kind: "text", value: "otra" });
+    edits = setCellValue(edits, rows, 2, 1, { kind: "text", value: "error" });
+    edits = deleteRows(edits, rows.length, [{ minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 }]);
+    edits = addRow(addRow(edits, info), info);
+    const kept = edits.inserted[1];
+    edits = [rows.length, 2, 1].reduce((current, row) => withoutRow(current, rows.length, row), edits);
+    expect([...edits.updates.keys()]).toEqual([0]);
+    expect(edits.deleted.size).toBe(0);
+    expect(edits.inserted).toEqual([kept]);
   });
 
   it("cuenta las filas guardadas que ya no estan, aunque cambiara su clave", () => {
@@ -82,11 +83,11 @@ describe("resultEditing", () => {
 
   it("eliminar una fila nueva la quita y revertir deshace el rango", () => {
     let edits = addRow(EMPTY_EDITS, info);
-    edits = deleteRows(edits, rows.length, { minRow: 3, maxRow: 3, minCol: 0, maxCol: 0 });
+    edits = deleteRows(edits, rows.length, [{ minRow: 3, maxRow: 3, minCol: 0, maxCol: 0 }]);
     expect(edits.inserted).toHaveLength(0);
 
     edits = setCellValue(edits, rows, 0, 1, { kind: "null" });
-    edits = deleteRows(edits, rows.length, { minRow: 2, maxRow: 2, minCol: 0, maxCol: 0 });
+    edits = deleteRows(edits, rows.length, [{ minRow: 2, maxRow: 2, minCol: 0, maxCol: 0 }]);
     edits = revert(edits, rows.length, { minRow: 2, maxRow: 2, minCol: 0, maxCol: 2 });
     expect(edits.deleted.size).toBe(0);
     expect(pendingCount(edits)).toBe(1);
@@ -105,8 +106,22 @@ describe("fillCells: escribir con varias celdas seleccionadas", () => {
     expect([0, 1, 2].map((row) => edits.updates.get(row)?.get(1))).toEqual([value, value, value]);
   });
 
+  it("con rangos solapados solo salen las filas nuevas elegidas", () => {
+    const added = [0, 1, 2, 3].reduce((current) => addRow(current, info), EMPTY_EDITS);
+    const range = (minRow: number, maxRow: number) => ({ minRow: rows.length + minRow, maxRow: rows.length + maxRow, minCol: 0, maxCol: 1 });
+    // La segunda esta en los dos rangos; la ultima, en ninguno.
+    const edits = deleteRows(added, rows.length, [range(0, 1), range(1, 2)]);
+    expect(edits.inserted).toHaveLength(1);
+    expect(edits.inserted[0]).toBe(added.inserted[3]);
+  });
+
+  it("eliminar un rango no marca las filas ocultas por el filtro", () => {
+    const edits = deleteRows(EMPTY_EDITS, 4, [{ minRow: 0, maxRow: 2, minCol: 0, maxCol: 1 }], new Set([1]));
+    expect([...edits.deleted]).toEqual([0, 2]);
+  });
+
   it("salta las columnas de solo lectura o generadas y las filas a eliminar", () => {
-    const deleted = deleteRows(EMPTY_EDITS, rows.length, { minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 });
+    const deleted = deleteRows(EMPTY_EDITS, rows.length, [{ minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 }]);
     const edits = fillCells(deleted, info, rows, [{ minRow: 0, maxRow: 2, minCol: 0, maxCol: 2 }], value);
     // id (generada) y la columna calculada no se tocan; la fila 1 tampoco.
     expect([...edits.updates.keys()].sort()).toEqual([0, 2]);

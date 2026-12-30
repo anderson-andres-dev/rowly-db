@@ -111,7 +111,8 @@ Antes del tag, decide si la versión tiene una novedad que contar. Si la tiene, 
 
 - Formato: [`docs/release/highlight.example.json`](docs/release/highlight.example.json). `format` es `1`; `title` es obligatorio; `badge`, hasta cuatro `items`, `image` e `imageAlt` son opcionales. Cada texto es un mapa por idioma (`es`, `en`, `pt-BR`, `fr`, `de`) y debe incluir `en`, que es el de respaldo.
 - Iconos de los `items`: `sparkles`, `database`, `table`, `pencil`, `eye`, `shield-check`, `zap`, `keyboard`, `search`, `history`, `file-code`, `palette`, `undo`, `check`, `rocket`, `wand`. Uno desconocido muestra `sparkles`.
-- Imagen: un nombre de archivo plano junto a `highlight.json`, PNG, WebP o JPEG, hasta 1,5 MB. Unos 900 px de ancho se leen bien.
+- Arte: cada novedad lleva su propia `image`, un nombre de archivo plano junto a `highlight.json`, PNG, WebP o JPEG, hasta 1,5 MB. Se dibuja apaisada, de 1600 x 640 px, con el motivo en el centro: Ajustes recorta los costados y funde el borde superior con el panel, y el aviso de actualización la muestra entera. Sin imagen, la app dibuja un paisaje propio de esa versión (`app/src/lib/releaseArt.ts`).
+- El workflow de release publica `docs/release/<tag>.json` como `highlight.json`, junto con la imagen que nombra, tomada de `docs/release/`.
 - La app revisa el archivo y ante cualquier error muestra el aviso clásico (`app/src-tauri/src/release_highlight.rs`); sus tests validan el ejemplo.
 
 ## Sitio web

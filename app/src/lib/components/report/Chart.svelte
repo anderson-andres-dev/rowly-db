@@ -70,7 +70,6 @@
   });
 </script>
 
-<span class="report-label">{label}</span>
 <!-- El clic en un mes o en un dato lo elige; en el resto, señala la pieza. Con
      el teclado, los dos se eligen en la cabecera. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->

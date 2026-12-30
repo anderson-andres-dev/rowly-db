@@ -25,7 +25,7 @@ Lee el archivo antes de afirmar un valor.
 
 - Reutiliza botones, campos, `Select`, `Checkbox`, diálogos, pestañas, menús, tooltips, iconos Lucide y atajos existentes.
 - Solo tokens semánticos. No inventes colores, tipografías, radios, sombras, espaciados ni componentes duplicados.
-- Valores actuales: espacio 4, 8, 12, 16, 20 y 24 px. Radio 6 px en controles, 8 px en menús, 12 px en diálogos. Movimiento 150 ms, cero con movimiento reducido.
+- Valores actuales: espacio 4, 8, 12, 16, 20 y 24 px. Radio 6 px en controles, 8 px en menús, 12 px en diálogos. Movimiento 150 ms en color y respuesta, 240 ms en lo que se desplaza (`motion.ts`), cero con movimiento reducido.
 - Conserva todos los temas y sus variantes. One Dark, Dracula y Nord no tienen claro.
 - Cinco idiomas: español, inglés, portugués de Brasil, francés y alemán. Ningún texto visible dentro de un componente.
 - Foco visible, todo operable por teclado, contraste AA. El color nunca es la única señal.

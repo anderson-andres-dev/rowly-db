@@ -6,7 +6,7 @@
   import { selectAll } from "@codemirror/commands";
   import { EditorState } from "@codemirror/state";
   import { sql } from "@codemirror/lang-sql";
-  import { activeEngine } from "$lib/stores/connection";
+  import { engineOf, openConnection, profileOfConnection, spaceConnections } from "$lib/stores/connection";
   import { standardSql } from "$lib/engines";
   import { dialectFor } from "$lib/editor/completionSource";
   import { Check, Copy, X } from "@lucide/svelte";
@@ -21,11 +21,13 @@
 
   let {
     dataSource,
+    connection,
     schema,
     table,
     onclose,
   }: {
     dataSource: string;
+    connection: number | null;
     schema: string;
     table: string;
     onclose: () => void;
@@ -55,6 +57,12 @@
 
   // Lo que se ve (y se copia): con "Alineacion en columnas" (Ajustes >
   // Editor), nombre, tipo y restricciones de cada columna en columnas.
+  // El de la conexion de la que se pidio la definicion.
+  function engine() {
+    const profileId = profileOfConnection(get(spaceConnections), connection);
+    return engineOf((profileId ? openConnection(profileId)?.explorer : null) ?? null) ?? standardSql;
+  }
+
   const shownDdl = $derived.by(() => {
     const clean = cleanDdl(ddl);
     return $editorSettings.formatterAlignColumns ? alignColumnDefinitions(clean) : clean;
@@ -78,7 +86,7 @@
         EditorState.readOnly.of(true),
         drawSelection(),
         keymap.of([{ key: "Mod-a", run: selectAll }]),
-        sql({ dialect: dialectFor(get(activeEngine) ?? standardSql) }),
+        sql({ dialect: dialectFor(engine()) }),
         buildCmTheme(get(editorPalette), get(effectiveScheme)),
       ],
     });
@@ -110,7 +118,7 @@
 
   async function load() {
     status = "loading";
-    const result = await fetchTableDefinition(schema, table);
+    const result = await fetchTableDefinition(connection, schema, table);
     if (result.ok) {
       ddl = result.ddl;
       status = "ok";
@@ -141,10 +149,10 @@
       use:tooltip={$t(copied ? "workspace.definition.copied" : "workspace.definition.copy")}
       onclick={() => void copyDdl()}
     >
-      {#if copied}<Check size={15} aria-hidden="true" />{:else}<Copy size={15} aria-hidden="true" />{/if}
+      {#if copied}<Check size={16} aria-hidden="true" />{:else}<Copy size={16} aria-hidden="true" />{/if}
     </button>
     <button type="button" class="dialog-close" aria-label={$t("common.close")} onclick={() => dialogEl?.close()}>
-      <X size={15} aria-hidden="true" />
+      <X size={16} aria-hidden="true" />
     </button>
   </div>
   <dl class="meta">
@@ -186,7 +194,7 @@
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-elevated);
+    background: var(--surface-modal);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
   }
@@ -316,7 +324,7 @@
   }
 
   .ddl :global(.cm-scroller) {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     line-height: 1.5;
   }
 

@@ -10,7 +10,7 @@
 
   // Sobre la grilla: los pasos por los que se llego a estas filas, lo
   // resaltado y los cambios que propone el agente. Sin nada de eso no existe.
-  let { live, base, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, ondiscard, onreview, oncomplete }: {
+  let { live, base, shared = false, missing = [], pending, deleting, inserting, busy, onstep, onsql, onrow, onunmark, oncomplete }: {
     live: LiveTab;
     // El usuario tambien toco el borrador.
     shared?: boolean;
@@ -29,8 +29,6 @@
     onsql: (sql: string) => void;
     onrow: (row: number) => void;
     onunmark: () => void;
-    ondiscard: () => void;
-    onreview: () => void;
     // Ir a la primera celda que falta.
     oncomplete: () => void;
   } = $props();
@@ -168,7 +166,7 @@
           </button>
         {/if}
         <button type="button" class="icon" aria-label={$t("data.unmark")} use:tooltip={$t("data.unmark")} onclick={onunmark}>
-          <X size={13} aria-hidden="true" />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
     {/if}
@@ -177,8 +175,10 @@
         <span id="data-proposal" role="status">
           {shared ? $t("data.shared", { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) }) : $t(`data.${deleting === pending ? "deletes" : inserting === pending ? "inserts" : "proposes"}${pending === 1 ? "One" : "Other"}`, { agent: AGENT_NAMES[proposal], count: $numberFormat.format(pending) })}{#if missing.length > 0}. {$t("data.missing", { columns: missing.join(", ") })}{/if}
         </span>
-        <button type="button" class="action-button secondary small" disabled={busy} onclick={ondiscard}>{$t("data.discard")}</button>
-        <button type="button" class="action-button primary small" disabled={busy} onclick={missing.length > 0 ? oncomplete : onreview}>{$t(missing.length > 0 ? "data.complete" : "data.review")}</button>
+        <!-- Revisar y descartar estan en el pie, con el resto de los cambios. -->
+        {#if missing.length > 0}
+          <button type="button" class="action-button secondary small" disabled={busy} onclick={oncomplete}>{$t("data.complete")}</button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -247,13 +247,13 @@
 
   .step[aria-current] {
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: 500;
     cursor: default;
   }
 
   /* Los pasos de despues del que se ve: se puede volver a ellos. */
   .later {
-    font-style: italic;
+    opacity: 0.7;
   }
 
   button.step:not([aria-current], :disabled):hover,

@@ -6,9 +6,9 @@ use crate::services::agent_bridge::AgentError;
 use crate::services::agent_query::{database_error, unbound};
 use crate::services::query_execution::{
     AGENT_LIMITS, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT, ExecuteQueryResponse,
-    MAX_QUERY_ROW_LIMIT, Origin, PageRequest, UNREADABLE, execute, isolated,
+    MAX_QUERY_ROW_LIMIT, Origin, PageRequest, UNREADABLE, execute, isolated, read_only,
 };
-use crate::state::{AppState, RunningQuery};
+use crate::state::{AppState, Running, RunningQuery, Unavailable, Wanted, connection_of};
 use khipu_driver_core::{
     DbConnector, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow,
@@ -48,9 +48,8 @@ pub(crate) enum DatasetRun {
     Rows {
         columns: Vec<QueryColumn>,
         rows: Vec<QueryRow>,
+        /// Llegaron solo las primeras; cuantas hay se pide aparte (`count`).
         truncated: bool,
-        /// Cuantas filas hay si no llegaron todas y se pudo contar.
-        total: Option<u64>,
     },
     Failed {
         /// Para el usuario, con el texto de la base.
@@ -62,41 +61,83 @@ pub(crate) enum DatasetRun {
     },
 }
 
-pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest) -> DatasetRun {
+/// La consulta lista para correr: con sus valores escritos y en la conexion
+/// para la que se armo.
+struct Prepared {
+    sql: String,
+    dialect: Dialect,
+    production: bool,
+    options: GuardOptions,
+    connector: Arc<dyn DbConnector>,
+}
+
+fn prepare(
+    state: &AppState,
+    window: &str,
+    sql: &str,
+    params: BTreeMap<String, TypedValue>,
+    generation: u64,
+) -> Result<Prepared, Box<DatasetRun>> {
     let found = {
-        let connections = state
+        let mut connections = state
             .connections
             .lock()
             .expect("connections mutex poisoned");
-        connections.get(window).map(|active| {
+        connection_of(&mut connections, window, Wanted::Generation(generation)).map(|active| {
             (
                 active.dialect,
+                active.production,
                 active.pool_options(),
                 Arc::clone(&active.connector),
             )
         })
     };
-    let Some((dialect, options, connector)) = found else {
-        return DatasetRun::Failed {
-            message: Message::key("noActiveConnection"),
-            offline: true,
-            agent: AgentError::new(
-                "no_connection",
-                "This window is not connected to a database.",
-                true,
-            ),
-        };
+    let (dialect, production, options, connector) = match found {
+        Ok(found) => found,
+        Err(reason) => {
+            return Err(Box::new(DatasetRun::Failed {
+                message: reason.into(),
+                offline: true,
+                agent: match reason {
+                    Unavailable::NotConnected => AgentError::new(
+                        "no_connection",
+                        "This window is not connected to a database.",
+                        true,
+                    ),
+                    Unavailable::Changed => crate::services::agent_bridge::connection_changed(),
+                },
+            }));
+        }
     };
-    let sql = match bind_used(&request.sql, request.params, dialect, options) {
-        Ok(sql) => sql,
+    match bind_used(sql, params, dialect, options) {
+        Ok(sql) => Ok(Prepared {
+            sql,
+            dialect,
+            production,
+            options,
+            connector,
+        }),
         Err(error) => {
             let agent = unbound(error);
-            return DatasetRun::Failed {
+            Err(Box::new(DatasetRun::Failed {
                 message: agent.message.as_str().into(),
                 offline: false,
                 agent,
-            };
+            }))
         }
+    }
+}
+
+pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest) -> DatasetRun {
+    let Prepared { sql, dialect, .. } = match prepare(
+        state,
+        window,
+        &request.sql,
+        request.params,
+        request.generation,
+    ) {
+        Ok(prepared) => prepared,
+        Err(failed) => return *failed,
     };
     let rows = request
         .limit
@@ -111,11 +152,10 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
         filters: Vec::new(),
         isolated: true,
     };
-    let execution_id = request.execution_id;
     let origin = Origin::Read {
-        generation: Some(request.generation),
+        wanted: Wanted::Generation(request.generation),
         limits,
-        execution_id: Some(execution_id.clone()),
+        execution_id: Some(request.execution_id),
     };
     let response = execute(state, window, &sql, Some(page), origin).await;
     let ExecuteQueryResponse::Completed { result, .. } = response else {
@@ -127,22 +167,11 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
             rows,
             truncated,
             ..
-        } => {
-            let total = if truncated {
-                // En la misma conexion: la ventana pudo cambiar de base.
-                let query = Arc::new(QueryCancel::default());
-                let _running = RunningQuery::start(state, &execution_id, &query);
-                count(&*connector, &sql, dialect, options, &query).await
-            } else {
-                None
-            };
-            DatasetRun::Rows {
-                columns,
-                rows,
-                truncated,
-                total,
-            }
-        }
+        } => DatasetRun::Rows {
+            columns,
+            rows,
+            truncated,
+        },
         QueryExecutionResult::Command { .. } => only_reads(),
         QueryExecutionResult::Error {
             message,
@@ -205,21 +234,42 @@ fn bind_used(
     }
 }
 
-async fn count(
-    connector: &dyn DbConnector,
-    sql: &str,
-    dialect: Dialect,
-    options: GuardOptions,
-    query: &QueryCancel,
-) -> Option<u64> {
-    let sql = khipu_engine::pagination::count_sql(sql, dialect, options)?;
-    let counted = isolated(
+/// Cuantas filas tiene un dataset que llego cortado; `None` si no se pudo o
+/// tarda mas de `COUNT_TIMEOUT`. Va aparte para no retener las que ya llegaron.
+pub(crate) async fn count(state: &AppState, window: &str, request: DatasetRequest) -> Option<u64> {
+    let Prepared {
+        sql,
+        dialect,
+        production,
+        options,
         connector,
+    } = prepare(
+        state,
+        window,
+        &request.sql,
+        request.params,
+        request.generation,
+    )
+    .ok()?;
+    // El texto llega de la ventana: el guard decide aqui tambien.
+    if !read_only(&sql, dialect, production, options).ok()? {
+        return None;
+    }
+    let sql = khipu_engine::pagination::count_sql(&sql, dialect, options)?;
+    let query = Arc::new(QueryCancel::default());
+    let running = Running {
+        window: window.into(),
+        connector: Arc::clone(&connector),
+        cancel: Arc::clone(&query),
+    };
+    let _running = RunningQuery::start(state, &request.execution_id, running);
+    let counted = isolated(
+        &*connector,
         &sql,
         IsolatedAccess::ReadOnly,
         QueryExecutionOptions::rows(1),
         COUNT_TIMEOUT,
-        (&CancellationToken::new(), query),
+        (&CancellationToken::new(), &query),
     )
     .await;
     match counted {
@@ -255,6 +305,35 @@ mod tests {
         assert_eq!(run["message"]["key"], "noActiveConnection");
     }
 
+    #[tokio::test]
+    async fn a_report_does_not_read_from_another_connection() {
+        let state = AppState::default();
+        let ran = crate::services::agent_query::tests::connect(&state, 2);
+        let run = run(&state, "main", request("SELECT 1")).await;
+        let run = serde_json::to_value(run).unwrap();
+        assert_eq!(run["message"]["key"], "query.connectionChanged");
+        assert_eq!(run["offline"], true);
+        assert!(ran.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn counting_reads_the_same_query_and_only_if_it_is_a_read() {
+        let state = AppState::default();
+        assert_eq!(count(&state, "main", request("SELECT 1")).await, None);
+        let ran = crate::services::agent_query::tests::connect(&state, 1);
+        let read = request("SELECT * FROM pay WHERE d >= :month_from");
+        assert_eq!(count(&state, "main", read).await, Some(1));
+        assert_eq!(
+            count(&state, "main", request("DELETE FROM pay RETURNING id")).await,
+            None
+        );
+        let ran = ran.lock().unwrap();
+        let [(sql, IsolatedAccess::ReadOnly)] = ran.as_slice() else {
+            panic!("only the count runs, as a read: {ran:?}");
+        };
+        assert!(sql.contains("COUNT(*)") && sql.contains("DATE '2026-01-01'"));
+    }
+
     #[test]
     fn a_name_the_engine_does_not_read_as_a_parameter_is_ignored() {
         let params = request("").params;
@@ -288,11 +367,10 @@ mod tests {
             columns: Vec::new(),
             rows: vec![vec![None]],
             truncated: true,
-            total: Some(1240),
         };
         assert_eq!(
             serde_json::to_value(run).unwrap(),
-            serde_json::json!({ "type": "rows", "columns": [], "rows": [[null]], "truncated": true, "total": 1240 })
+            serde_json::json!({ "type": "rows", "columns": [], "rows": [[null]], "truncated": true })
         );
     }
 }

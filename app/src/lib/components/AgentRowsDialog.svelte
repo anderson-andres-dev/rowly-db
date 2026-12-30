@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { Send } from "@lucide/svelte";
   import Checkbox from "$lib/components/Checkbox.svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { AGENT_COMPANIES, AGENT_NAMES } from "$lib/agent/bridge";
   import type { RowsPrompt } from "$lib/agent/prompts";
   import { closeOnAbort, ignoresTyping } from "$lib/agent/promptDialog";
@@ -58,6 +59,11 @@
       <p class="review-heading-summary" id="agent-rows-summary">
         {$t("agent.rows.summary", { company: AGENT_COMPANIES[agent], connection: profile?.name ?? "" })}
       </p>
+      <!-- Cuanto sale, sin tener que abrir la muestra. -->
+      <p class="volume">
+        {$t("agent.rows.volume", { rows: request.rows.length, columns: request.columns.length })}
+        {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
+      </p>
     </div>
   </header>
   <button type="button" class="review-more" aria-expanded={shown} onclick={() => (shown = !shown)}>
@@ -94,6 +100,14 @@
 </dialog>
 
 <style>
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    font-size: 0.8125rem;
+  }
+
   .agent-rows {
     width: min(26rem, calc(100vw - 2rem));
   }

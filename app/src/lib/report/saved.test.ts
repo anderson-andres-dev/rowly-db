@@ -26,7 +26,7 @@ vi.mock("./reports", async () => {
     sql.includes("monthly") ? rowsOf(["month", "total"], ["2026-01", "7"]) : sql.includes("customers") ? rowsOf(["city"], ["Quito"]) : rowsOf(["name", "total"], ["Secreta S. A.", "7"]);
   return {
     surfaces: createSurfaces(
-      { connect: () => ({ source: 1, read }), lexical: () => STANDARD_LEXICAL },
+      { connect: () => ({ source: 1, read, count: async () => null }), lexical: () => STANDARD_LEXICAL },
       { open: () => `s${++next}`, close: () => {}, rename: () => {} },
       () => ++next,
     ),
@@ -193,4 +193,12 @@ it("un archivo tocado a mano se comprueba como lo del agente", () => {
   for (const bad of [null, {}, { definition: { ...definition, schemaVersion: 2 } }, { definition: { ...definition, nodes: [{ id: "x", type: "script" }] } }]) {
     expect(() => read(bad)).toThrow();
   }
+});
+
+it("tras guardar, la lista del espacio sigue con todas sus conexiones", async () => {
+  await refreshSaved(["p1", "p2"]);
+  disk.calls.length = 0;
+  await refreshSaved("p2");
+  expect(disk.calls.map((call) => call.args.profile)).toEqual(["p1", "p2"]);
+  expect(get(savedReports).profileId).toBe("p1 p2");
 });

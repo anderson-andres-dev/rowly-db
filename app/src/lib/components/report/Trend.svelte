@@ -63,7 +63,6 @@
   });
 </script>
 
-<span class="report-label">{title}</span>
 <!-- El clic en un punto cambia el mes; en el resto, señala la pieza. Con el
      teclado, el mes se elige en la cabecera. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->

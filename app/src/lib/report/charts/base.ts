@@ -8,6 +8,26 @@ export const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${
 
 export const truncate = (text: string, max = 22) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
+// Un nombre largo va en dos lineas, partido por palabras. Si ni asi cabe se
+// corta al final, salvo que varios empiecen igual: entonces la segunda linea
+// es su final, que es lo que los distingue.
+export function shortNames(names: string[], max: number): string[] {
+  const split = (name: string, tail: boolean) => {
+    if (name.length <= max) return name;
+    const words = name.split(/\s+/);
+    let first = "";
+    while (words.length > 1 && `${first} ${words[0]}`.trim().length <= max) first = `${first} ${words.shift()}`.trim();
+    const rest = words.join(" ");
+    if (!first) return truncate(name, max);
+    if (rest.length <= max || !tail) return `${first}\n${truncate(rest, max)}`;
+    let last = "";
+    while (words.length > 0 && `${words.at(-1)} ${last}`.trim().length < max) last = `${words.pop()} ${last}`.trim();
+    return `${first}\n…${last || rest.slice(1 - max)}`;
+  };
+  const plain = names.map((name) => split(name, false));
+  return names.map((name, index) => (plain.filter((other) => other === plain[index]).length > 1 ? split(name, true) : plain[index]));
+}
+
 export const number = (view: ChartView, value: number | null) => (value === null || !Number.isFinite(value) ? "–" : formatNumber(value, view.locale));
 // En el tooltip, exacto y con su unidad.
 export function amount(view: ChartView, value: number | null): string {

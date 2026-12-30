@@ -30,6 +30,9 @@ function load(): Record<string, PinnedTable[]> {
   }
 }
 
+// La tabla cuyas filas estan a la vista: el explorador la señala.
+export const tableInSight = writable<PinnedTable | null>(null);
+
 export const pinnedTables = writable<Record<string, PinnedTable[]>>(load());
 
 if (browser) {

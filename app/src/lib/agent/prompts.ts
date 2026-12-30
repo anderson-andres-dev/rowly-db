@@ -6,6 +6,8 @@ import type { AgentKind } from "$lib/agent/bridge";
 import type { DestructiveStatement } from "$lib/types";
 
 export interface WriteRequest {
+  // El perfil de la conexion donde se ejecutaria.
+  connection?: string | null;
   sql: string;
   schema: string;
   statement: DestructiveStatement;
@@ -21,6 +23,7 @@ export interface WriteRequest {
 export type WriteAnswer = { decision: "approve" | "cancel" | "renew" };
 
 export interface RowsRequest {
+  connection?: string | null;
   columns: string[];
   // Exactamente las que saldrian.
   rows: (string | null)[][];
@@ -30,6 +33,13 @@ export interface RowsRequest {
 }
 
 export type RowsAnswer = { share: boolean; remember: boolean };
+
+export interface FilesRequest {
+  // La carpeta del espacio, para que el usuario sepa cual es.
+  folder: string;
+}
+
+export type FilesAnswer = { share: boolean };
 
 interface Prompt<Kind extends string, Request, Answer> {
   kind: Kind;
@@ -44,12 +54,14 @@ interface Prompt<Kind extends string, Request, Answer> {
 
 export type WritePrompt = Prompt<"write", WriteRequest, WriteAnswer>;
 export type RowsPrompt = Prompt<"rows", RowsRequest, RowsAnswer>;
-export type AgentPrompt = WritePrompt | RowsPrompt;
+export type FilesPrompt = Prompt<"files", FilesRequest, FilesAnswer>;
+export type AgentPrompt = WritePrompt | RowsPrompt | FilesPrompt;
 
 export interface AgentPrompts {
   current: Readable<AgentPrompt | null>;
   confirmWrite(agent: AgentKind, request: WriteRequest, signal: AbortSignal): Promise<WriteAnswer>;
   shareRows(agent: AgentKind, request: RowsRequest, signal: AbortSignal): Promise<RowsAnswer>;
+  shareFiles(agent: AgentKind, request: FilesRequest, signal: AbortSignal): Promise<FilesAnswer>;
 }
 
 export function createAgentPrompts(): AgentPrompts {
@@ -77,5 +89,7 @@ export function createAgentPrompts(): AgentPrompts {
       show<WriteAnswer>((answer, done) => ({ kind: "write", agent, request, signal, answer, done })),
     shareRows: (agent, request, signal) =>
       show<RowsAnswer>((answer, done) => ({ kind: "rows", agent, request, signal, answer, done })),
+    shareFiles: (agent, request, signal) =>
+      show<FilesAnswer>((answer, done) => ({ kind: "files", agent, request, signal, answer, done })),
   };
 }

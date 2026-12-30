@@ -28,7 +28,6 @@
   });
 </script>
 
-<span class="report-label">{node.label}</span>
 {#if drawn}
   <!-- Mas pequeño que esto su texto no se lee: se desplaza. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

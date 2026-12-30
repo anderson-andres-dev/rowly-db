@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ROWS, GROUP_COLS, chunkWindow, groupCount, groupWindow, initialColumnWidth, rowAtVisual } from "./gridWindow";
+import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupCount, groupWindow, initialColumnWidth, insertedWindow, rowAtVisual, shownRowAt } from "./gridWindow";
 
 function prefix(rowCount: number, hidden: Set<number>): Int32Array {
   const out = new Int32Array(rowCount + 1);
@@ -33,13 +33,13 @@ describe("chunkWindow", () => {
   });
 
   it("arriba del todo: solo el primer tramo es visible", () => {
-    const window = chunkWindow({ ...base, top: 0, height: 400, rowCount: 500 })!;
+    const window = chunkWindow({ ...base, top: 0, height: (CHUNK_ROWS - 2) * 28, rowCount: 500 })!;
     expect(window.visible).toEqual({ from: 0, to: 0 });
   });
 
   it("lo visible cruza el borde entre dos tramos", () => {
-    const top = (CHUNK_ROWS - 5) * 28;
-    const window = chunkWindow({ ...base, top, height: 400, rowCount: 500 })!;
+    const top = (CHUNK_ROWS - 2) * 28;
+    const window = chunkWindow({ ...base, top, height: 4 * 28, rowCount: 500 })!;
     expect(window.visible).toEqual({ from: 0, to: 1 });
   });
 
@@ -55,7 +55,8 @@ describe("chunkWindow", () => {
 
   it("abajo del todo (o mas alla) queda en el ultimo tramo", () => {
     const window = chunkWindow({ ...base, top: 999_999, height: 400, rowCount: 500 })!;
-    expect(window.visible).toEqual({ from: 12, to: 12 });
+    const last = Math.floor(499 / CHUNK_ROWS);
+    expect(window.visible).toEqual({ from: last, to: last });
   });
 
   it("con filas ocultas, la posicion en pantalla es la visual", () => {
@@ -72,7 +73,7 @@ describe("chunkWindow", () => {
 });
 
 describe("groupWindow", () => {
-  // 100 columnas de 100px: grupos de GROUP_COLS columnas (3200px).
+  // 100 columnas de 100px: grupos de GROUP_COLS columnas.
   const widths = Array.from({ length: 100 }, () => 100);
   const lefts = widths.map((_, index) => index * 100);
   const base = { lefts, widths, margin: 0, keep: 0 };
@@ -82,19 +83,20 @@ describe("groupWindow", () => {
   });
 
   it("pocas columnas: un solo grupo", () => {
-    expect(groupCount(20)).toBe(1);
-    const window = groupWindow({ lefts: lefts.slice(0, 20), widths: widths.slice(0, 20), margin: 5000, keep: 9000, left: 0, width: 800 })!;
+    expect(groupCount(GROUP_COLS)).toBe(1);
+    const window = groupWindow({ lefts: lefts.slice(0, GROUP_COLS), widths: widths.slice(0, GROUP_COLS), margin: 5000, keep: 9000, left: 0, width: 800 })!;
     expect(window).toEqual({ visible: { from: 0, to: 0 }, wanted: { from: 0, to: 0 }, kept: { from: 0, to: 0 } });
   });
 
   it("lo visible dentro de un grupo y cruzando el borde", () => {
-    expect(groupWindow({ ...base, left: 0, width: 800 })!.visible).toEqual({ from: 0, to: 0 });
-    const edge = GROUP_COLS * 100 - 300;
-    expect(groupWindow({ ...base, left: edge, width: 800 })!.visible).toEqual({ from: 0, to: 1 });
+    const inside = (GROUP_COLS - 2) * 100;
+    expect(groupWindow({ ...base, left: 0, width: inside })!.visible).toEqual({ from: 0, to: 0 });
+    const edge = GROUP_COLS * 100 - 100;
+    expect(groupWindow({ ...base, left: edge, width: 200 })!.visible).toEqual({ from: 0, to: 1 });
   });
 
   it("el margen suma grupos vecinos sin pasarse", () => {
-    const window = groupWindow({ ...base, left: GROUP_COLS * 100 + 100, width: 800, margin: 1600, keep: 99_999 })!;
+    const window = groupWindow({ ...base, left: GROUP_COLS * 100 + 50, width: 100, margin: 100, keep: 99_999 })!;
     expect(window.visible).toEqual({ from: 1, to: 1 });
     expect(window.wanted).toEqual({ from: 0, to: 1 });
     expect(window.kept).toEqual({ from: 0, to: groupCount(100) - 1 });
@@ -113,4 +115,34 @@ describe("initialColumnWidth", () => {
     expect(initialColumnWidth(60, 728, 40)).toBe(280);
     expect(initialColumnWidth(650, 40, 40)).toBe(280);
   });
+});
+
+it("con un filtro disperso solo se montan los tramos con alguna fila", () => {
+  const rowCount = 2000;
+  const hiddenBefore = new Int32Array(rowCount + 1);
+  for (let row = 0; row < rowCount; row++) hiddenBefore[row + 1] = hiddenBefore[row] + (row === 0 || row === rowCount - 1 ? 0 : 1);
+  const chunks = Array.from({ length: Math.ceil(rowCount / CHUNK_ROWS) }, (_, chunk) => chunk).filter((chunk) => chunkHasRows(chunk, rowCount, hiddenBefore));
+  expect(chunks).toEqual([0, Math.floor((rowCount - 1) / CHUNK_ROWS)]);
+  expect(chunkHasRows(3, rowCount, null)).toBe(true);
+});
+
+it("la fila de un lugar en pantalla nunca es una oculta", () => {
+  const hidden = prefix(20, new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+  expect([0, 1, 11, 12, -1].map((visual) => shownRowAt(visual, 20, hidden))).toEqual([8, 9, 19, null, null]);
+  expect(shownRowAt(0, 2, prefix(2, new Set([0, 1])))).toBeNull();
+  expect(shownRowAt(3, 20, null)).toBe(3);
+});
+
+it("de miles de filas nuevas monta las que rodean la vista, y siempre alguna", () => {
+  const at = (top: number, count = 5000) => insertedWindow({ top, height: 280, rowHeight: 28, count });
+  expect(at(0, 100)).toEqual({ from: 0, to: 100 });
+  expect(at(-90_000)).toEqual({ from: 0, to: 8 });
+  for (const top of [0, 13, 28_000, 139_720]) {
+    const { from, to } = at(top);
+    expect(from % 8).toBe(0);
+    expect(from * 28).toBeLessThanOrEqual(top);
+    expect(to * 28).toBeGreaterThanOrEqual(Math.min(5000 * 28, top + 280));
+    expect(to - from).toBeLessThan(60);
+  }
+  expect(at(9e9)).toEqual({ from: 4992, to: 5000 });
 });

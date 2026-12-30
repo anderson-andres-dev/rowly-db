@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CompletionContext, type Completion } from "@codemirror/autocomplete";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { MySQL } from "@codemirror/lang-sql";
-import { buildCompletionSource, buildSqlSchema, dialectFor, extractDefaultTable } from "./completionSource";
+import { buildCompletionSource, buildSqlSchema, dialectFor } from "./completionSource";
 import type { CatalogTable } from "../types";
 
 const USERS: CatalogTable = {
@@ -43,16 +43,11 @@ async function complete(withCursor: string, explicit = false) {
   const context = new CompletionContext(state, pos, explicit);
 
   const { schema, defaultSchema, fkIndex, tableIndex } = buildSqlSchema(CATALOG);
-  // SqlEditor.svelte calcula esto en su updateListener a partir del texto
-  // vivo; se replica aca para probar buildCompletionSource tal como lo usa
-  // la app de verdad, no una version mas permisiva.
-  const defaultTable = extractDefaultTable(doc, pos);
   const source = buildCompletionSource({
     dialect: MySQL,
     engine: ENGINES.mysql,
     schema,
     defaultSchema,
-    defaultTable,
     fkIndex,
     tableIndex,
   });

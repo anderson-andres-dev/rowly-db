@@ -5,31 +5,51 @@ mod version;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use khipu_driver_core::{
-    ConnectionConfig, ConnectionErrorKind, ConsoleConnection, DbConnector, DriverError,
-    IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult,
-    QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity, TlsMode, TlsStatus,
-    TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
+    ConnectionConfig, ConnectionErrorKind, ConsoleConnection, ConsoleSessions, DbConnector,
+    DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
+    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
+    SpareSession, StatementShape, StreamStop, TlsMode, TlsStatus, TransactionError,
+    TransactionStatement, probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches,
+    unless_refused,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
 };
-use sqlx::{Column, Connection, Executor, MySqlPool, Row, TypeInfo};
+use sqlx::pool::PoolConnection;
+use sqlx::{Column, ConnectOptions, Connection, Either, Executor, MySql, MySqlPool, Row, TypeInfo};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
+
+/// La conexion de la consola con su id en el servidor.
+struct Console {
+    server_id: u64,
+    connection: MySqlConnection,
+}
 
 pub struct MySqlConnector {
     pool: MySqlPool,
     /// Where the console runs (see `ConsoleConnection`): a connection taken
     /// out of the pool, so it opens with the same options and session.
-    console: ConsoleConnection<MySqlConnection>,
+    consoles: ConsoleSessions<Console>,
+    spare: SpareSession<Console>,
     version: version::ServerVersion,
     /// What introspection reads, decided once on connect from the engine's
     /// active lines: a support pack installed later applies from the next
     /// connection, never halfway through this one.
     capabilities: version::Capabilities,
     tls: TlsStatus,
+    /// The profile's database, as the server names it; `None` without one.
+    selected: Option<String>,
 }
+
+/// How long a pooled connection can sit idle and still be taken without
+/// checking it first.
+const PING_AFTER_IDLE: Duration = Duration::from_secs(1);
+
+/// How long the spare session gets to deliver a cancel before another one is
+/// opened for it.
+const CANCEL_WITH_SPARE: Duration = Duration::from_secs(2);
 
 /// How long the pool waits for a connection before giving up. sqlx's default
 /// (30 s) leaves the app hanging too long on a host that doesn't answer.
@@ -74,6 +94,17 @@ async fn open_pool(config: &ConnectionConfig, mode: TlsMode) -> Result<MySqlPool
     let options = session_options(options);
     MySqlPoolOptions::new()
         .acquire_timeout(CONNECT_TIMEOUT)
+        // Un ping antes de cada uso es un viaje mas al servidor en cada
+        // lectura: solo si llevaba un rato sin usarse (pudo cortarse).
+        .test_before_acquire(false)
+        .before_acquire(|conn, meta| {
+            Box::pin(async move {
+                if meta.idle_for > PING_AFTER_IDLE {
+                    conn.ping().await?;
+                }
+                Ok(true)
+            })
+        })
         .after_connect(|conn, _meta| {
             Box::pin(async move {
                 Executor::execute(&mut *conn, SESSION_DEFAULTS).await?;
@@ -196,7 +227,10 @@ fn mysql_error_to_result(error: sqlx::Error) -> QueryExecutionResult {
     }
 
     QueryExecutionResult::Error {
-        message: error.to_string().into(),
+        message: match error {
+            sqlx::Error::PoolTimedOut | sqlx::Error::Io(_) => Message::key("query.unreachable"),
+            other => other.to_string().into(),
+        },
         code: None,
         position: None,
     }
@@ -220,19 +254,30 @@ impl DbConnector for MySqlConnector {
             }
             Err(error) => return Err(tls::connection_error(error, config.tls_mode)),
         };
-        let raw_version = sqlx::query("SELECT VERSION()")
-            .fetch_one(&pool)
+        // Todo en la misma conexion, sin soltarla (volver al pool es un ping, y
+        // mientras tanto se abriria otra) y sin preparar, que es otro viaje.
+        let failed =
+            |e: sqlx::Error| DriverError::connection(ConnectionErrorKind::Other, e.to_string());
+        let mut conn = pool.acquire().await.map_err(failed)?;
+        let row = Executor::fetch_one(&mut *conn, RawStatement("SELECT VERSION(), DATABASE()"))
             .await
-            .map_err(|e| DriverError::connection(ConnectionErrorKind::Other, e.to_string()))
-            .and_then(|row| text_column(&row, 0))?;
-        let tls = tls::read_status(&pool, fell_back).await;
+            .map_err(failed)?;
+        let raw_version = text_column(&row, 0)?;
+        let selected = row
+            .try_get_unchecked::<Option<Vec<u8>>, _>(1)
+            .map_err(failed)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let tls = tls::read_status(&mut conn, fell_back).await;
+        drop(conn);
         let version = version::ServerVersion::parse(&raw_version);
         Ok(Self {
             pool,
-            console: ConsoleConnection::default(),
+            consoles: ConsoleSessions::default(),
+            spare: SpareSession::default(),
             capabilities: version.capabilities(),
             version,
             tls,
+            selected,
         })
     }
 
@@ -245,25 +290,20 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
-        sqlx::query("SELECT schema_name FROM information_schema.schemata ORDER BY schema_name")
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|e| DriverError::Query(e.to_string()))?
-            .into_iter()
-            .map(|row| text_column(&row, 0))
-            .collect()
+        let mut conn = acquire_for_catalog(&self.pool).await?;
+        conn.fetch_all(RawStatement(
+            "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name",
+        ))
+        .await
+        .map_err(|e| DriverError::Query(e.to_string()))?
+        .into_iter()
+        .map(|row| text_column(&row, 0))
+        .collect()
     }
 
     async fn current_schema(&self) -> Result<String, DriverError> {
-        let row = sqlx::query("SELECT DATABASE()")
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|e| DriverError::Query(e.to_string()))?;
-        let selected: Option<Vec<u8>> = row
-            .try_get_unchecked(0)
-            .map_err(|e| DriverError::Query(e.to_string()))?;
-        if let Some(bytes) = selected {
-            return Ok(String::from_utf8_lossy(&bytes).into_owned());
+        if let Some(selected) = &self.selected {
+            return Ok(selected.clone());
         }
 
         // Perfil sin base: se toma el primer schema de usuario, igual que
@@ -275,6 +315,17 @@ impl DbConnector for MySqlConnector {
             .or_else(|| schemas.first())
             .cloned()
             .unwrap_or_else(|| "information_schema".to_string()))
+    }
+
+    async fn read_setting(&self, sql: &str) -> Result<Option<String>, DriverError> {
+        let failed = |e: sqlx::Error| DriverError::Query(e.to_string());
+        let row = self
+            .pool
+            .fetch_one(RawStatement(sql))
+            .await
+            .map_err(failed)?;
+        let value: Option<Vec<u8>> = row.try_get_unchecked(0).map_err(failed)?;
+        Ok(value.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError> {
@@ -315,69 +366,11 @@ impl DbConnector for MySqlConnector {
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
-        isolated: bool,
+        session: Option<u64>,
         sink: &'a mut dyn RowSink,
+        cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
-        Box::pin(async move {
-            let message = |error: sqlx::Error| match mysql_error_to_result(error) {
-                QueryExecutionResult::Error { message, .. } => message,
-                _ => Message::key("export.readFailed"),
-            };
-            // Propia, soltarla la cierra.
-            let (mut own, mut console) = (None, None);
-            let conn: &mut MySqlConnection = if isolated {
-                let conn = own.insert(self.pool.acquire().await.map_err(message)?.detach());
-                Executor::execute(&mut *conn, RawStatement("START TRANSACTION READ ONLY"))
-                    .await
-                    .map_err(message)?;
-                conn
-            } else {
-                console
-                    .insert(self.open_console().await.map_err(message)?)
-                    .connection()
-            };
-            let describe = conn.describe(sql).await.map_err(message)?;
-            if describe.columns().is_empty() {
-                return Err(Message::key("export.noRows"));
-            }
-            let columns: Vec<QueryColumn> = describe
-                .columns()
-                .iter()
-                .enumerate()
-                .map(|(index, column)| QueryColumn {
-                    name: column.name().to_string(),
-                    data_type: column.type_info().name().to_string(),
-                    nullable: describe.nullable(index),
-                })
-                .collect();
-            sink.begin(&columns)?;
-
-            let mut count = 0u64;
-            let mut values: Vec<QueryValue> = Vec::with_capacity(columns.len());
-            let mut finished = false;
-            let outcome: Result<(), Message> = async {
-                let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
-                while let Some(row) = stream.try_next().await.map_err(message)? {
-                    values.clear();
-                    for index in 0..columns.len() {
-                        values.push(mysql_cell_to_query_value(&row, index).map_err(message)?);
-                    }
-                    sink.row(&values)?;
-                    count += 1;
-                }
-                finished = true;
-                Ok(())
-            }
-            .await;
-            if let Some(console) = console.filter(|_| !finished) {
-                // Quedaron filas sin leer: leerlas todas para seguir usando
-                // la conexion podria tardar sin limite. Se cierra.
-                console.discard();
-            }
-            outcome?;
-            sink.finish()?;
-            Ok(count)
-        })
+        Box::pin(self.run_stream(sql, session, sink, cancel))
     }
 
     fn execute_in_transaction<'a>(
@@ -385,26 +378,35 @@ impl DbConnector for MySqlConnector {
         statements: &'a [TransactionStatement],
     ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>> {
         Box::pin(async move {
-            let mut tx = self.pool.begin().await.map_err(|error| {
-                TransactionError::from_result(None, mysql_error_to_result(error))
-            })?;
+            let failed = |error| TransactionError::from_result(None, mysql_error_to_result(error));
+            let mut conn = acquire(&self.pool).await.map_err(failed)?;
+            let mut tx = conn.begin().await.map_err(failed)?;
             let mut total = 0;
-            for (index, statement) in statements.iter().enumerate() {
-                match Executor::execute(&mut *tx, RawStatement(&statement.sql)).await {
-                    Ok(done) => {
-                        let affected = done.rows_affected();
-                        if statement.expect_one_row && affected != 1 {
-                            let _ = tx.rollback().await;
-                            return Err(TransactionError::unexpected_rows(index, affected));
+            for batch in transaction_batches(statements) {
+                let mut affected = Vec::with_capacity(batch.len);
+                let mut failure = None;
+                {
+                    let mut answers = Executor::fetch_many(&mut *tx, RawStatement(&batch.sql));
+                    loop {
+                        match answers.try_next().await {
+                            Ok(Some(Either::Left(done))) => affected.push(done.rows_affected()),
+                            Ok(Some(Either::Right(_))) => {}
+                            Ok(None) => break,
+                            Err(error) => {
+                                failure = Some(TransactionError::from_result(
+                                    None,
+                                    mysql_error_to_result(error),
+                                ));
+                                break;
+                            }
                         }
-                        total += affected;
                     }
+                }
+                match batch.check(statements, &affected, failure) {
+                    Ok(rows) => total += rows,
                     Err(error) => {
                         let _ = tx.rollback().await;
-                        return Err(TransactionError::from_result(
-                            Some(index),
-                            mysql_error_to_result(error),
-                        ));
+                        return Err(error);
                     }
                 }
             }
@@ -433,13 +435,42 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn cancel_query(&self, cancel: &QueryCancel) -> Result<(), DriverError> {
-        let Some(id) = cancel.request() else {
+        if cancel.request().is_none() {
+            return Ok(());
+        }
+        // Con el servidor lleno no habria con que cancelar: la sesion de
+        // repuesto ya esta abierta. Si no sirve, se pide otra.
+        if self.pool.num_idle() == 0 {
+            let sent = self
+                .spare
+                .spend(CANCEL_WITH_SPARE, async |console| {
+                    // Pudo terminar mientras se esperaba el repuesto, y esa
+                    // conexion ya corre otra.
+                    let Some(target) = cancel.interrupt().await else {
+                        return Ok(());
+                    };
+                    let kill = format!("KILL QUERY {}", target.backend_id);
+                    let sent = console.connection.execute(RawStatement(&kill)).await;
+                    sent.map(|_| ())
+                })
+                .await;
+            self.spare
+                .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
+            if sent {
+                return Ok(());
+            }
+        }
+        let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
+        let mut conn = acquire(&self.pool).await.map_err(failed)?;
+        // Lo mismo tras esperar una del pool.
+        let Some(target) = cancel.interrupt().await else {
             return Ok(());
         };
-        Executor::execute(&self.pool, RawStatement(&format!("KILL QUERY {id}")))
+        let kill = format!("KILL QUERY {}", target.backend_id);
+        Executor::execute(&mut *conn, RawStatement(&kill))
             .await
             .map(|_| ())
-            .map_err(|error| DriverError::Query(error.to_string()))
+            .map_err(failed)
     }
 
     fn execute_isolated<'a>(
@@ -451,7 +482,7 @@ impl DbConnector for MySqlConnector {
     ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
         Box::pin(async move {
             // Fuera del pool: nunca vuelve a el, y soltarla la cierra.
-            let mut conn = match self.pool.acquire().await {
+            let mut conn = match acquire(&self.pool).await {
                 Ok(conn) => conn.detach(),
                 Err(error) => return mysql_error_to_result(error),
             };
@@ -476,8 +507,8 @@ impl DbConnector for MySqlConnector {
                 IsolatedAccess::ReadOnly => MAX_ROWS_TO_DRAIN,
                 IsolatedAccess::ReadWrite => usize::MAX,
             };
-            let outcome = execute_on_connection(&mut conn, sql, options, drain).await;
-            cancel.end();
+            let outcome = execute_on_connection(&mut conn, sql, options, drain, Some(cancel)).await;
+            cancel.end().await;
             // Cerrar termina la sesion y, con ella, la transaccion. Con filas
             // sin leer, soltar el socket corta el envio.
             if outcome.connection_reusable {
@@ -487,66 +518,358 @@ impl DbConnector for MySqlConnector {
         })
     }
 
-    fn console_epoch(&self) -> u64 {
-        self.console.epoch()
+    fn console_epoch(&self, session: u64) -> u64 {
+        self.consoles.epoch(session)
+    }
+
+    fn warm_session(&self) {
+        self.spare
+            .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
+    }
+
+    fn close_console(&self, session: u64) {
+        self.consoles.close(session);
+    }
+
+    fn in_transaction<'a>(
+        &'a self,
+        session: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, DriverError>> + Send + 'a>> {
+        Box::pin(self.probe_transaction(session))
     }
 }
 
 impl MySqlConnector {
+    async fn run_stream(
+        &self,
+        sql: &str,
+        session: Option<u64>,
+        sink: &mut dyn RowSink,
+        cancel: &QueryCancel,
+    ) -> Result<u64, Message> {
+        let count = if let Some(id) = session {
+            let owner = self.consoles.session(id);
+            let mut console = cancel
+                .unless_requested(self.open_console(&owner))
+                .await
+                .ok_or_else(|| Message::key("query.cancelledBeforeStart"))?
+                .map_err(read_failed)?;
+            let Console {
+                server_id,
+                connection: conn,
+            } = console.connection();
+            let (outcome, clean) = self
+                .stream_rows(conn, *server_id, sql, sink, cancel, true)
+                .await;
+            let alive = clean && (outcome.is_ok() || conn.ping().await.is_ok());
+            if !alive {
+                console.discard();
+            }
+            outcome?
+        } else {
+            let mut conn = acquire(&self.pool).await.map_err(read_failed)?.detach();
+            Executor::execute(&mut conn, RawStatement("START TRANSACTION READ ONLY"))
+                .await
+                .map_err(read_failed)?;
+            let server_id = sqlx::query_scalar::<_, u64>("SELECT CONNECTION_ID()")
+                .fetch_one(&mut conn)
+                .await
+                .map_err(read_failed)?;
+            // Propia: soltarla la cierra.
+            let (outcome, _) = self
+                .stream_rows(&mut conn, server_id, sql, sink, cancel, false)
+                .await;
+            outcome?
+        };
+        // Pudo llegar con la ultima fila ya leida: lo cancelado nunca reemplaza
+        // el destino.
+        if cancel.is_requested() {
+            return Err(Message::key("query.cancelled"));
+        }
+        sink.finish()?;
+        Ok(count)
+    }
+
+    /// `read_rows`, que se puede cancelar desde que se prepara: una tabla
+    /// bloqueada ya espera ahi.
+    async fn stream_rows(
+        &self,
+        conn: &mut MySqlConnection,
+        server_id: u64,
+        sql: &str,
+        sink: &mut dyn RowSink,
+        cancel: &QueryCancel,
+        in_session: bool,
+    ) -> (Result<u64, Message>, bool) {
+        if !cancel.begin(server_id) {
+            return (Err(Message::key("query.cancelledBeforeStart")), true);
+        }
+        let (outcome, clean) = self.read_rows(conn, sql, sink, cancel, in_session).await;
+        // Con filas sin leer se cierra: nada que esperar.
+        let settled = if clean {
+            settle(conn, cancel).await
+        } else {
+            cancel.end().await
+        };
+        (outcome, clean && settled)
+    }
+
+    /// Las filas de `sql` a `sink`, y si la conexion queda sin nada por leer.
+    /// Al cancelar o si `sink` falla, el servidor deja de mandar y se termina
+    /// de leer lo que ya venia: cerrar la conexion perderia la transaccion.
+    async fn read_rows(
+        &self,
+        conn: &mut MySqlConnection,
+        sql: &str,
+        sink: &mut dyn RowSink,
+        cancel: &QueryCancel,
+        in_session: bool,
+    ) -> (Result<u64, Message>, bool) {
+        let describe = match conn.describe(sql).await {
+            Ok(describe) => describe,
+            Err(error) => return (Err(stopped_or(error, cancel)), true),
+        };
+        let columns: Vec<QueryColumn> = describe
+            .columns()
+            .iter()
+            .enumerate()
+            .map(|(index, column)| QueryColumn {
+                name: column.name().to_string(),
+                data_type: column.type_info().name().to_string(),
+                nullable: describe.nullable(index),
+            })
+            .collect();
+        if columns.is_empty() {
+            return (Err(Message::key("export.noRows")), true);
+        }
+        if let Err(error) = sink.begin(&columns) {
+            return (Err(error), true);
+        }
+        // Se pudo cancelar mientras se preparaba.
+        if cancel.is_requested() {
+            return (Err(Message::key("query.cancelledBeforeStart")), true);
+        }
+
+        let mut count = 0u64;
+        let mut values: Vec<QueryValue> = Vec::with_capacity(columns.len());
+        let mut failure: Option<Message> = None;
+        let mut stop = StreamStop::new(in_session);
+        let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
+        let clean = loop {
+            let row = match stop.next(cancel, stream.try_next()).await {
+                None => break false,
+                Some(Ok(Some(row))) => row,
+                Some(Ok(None)) => break true,
+                Some(Err(error)) => {
+                    let clean = ends_cleanly(&error);
+                    failure.get_or_insert_with(|| stopped_or(error, cancel));
+                    break clean;
+                }
+            };
+            if cancel.is_requested() {
+                stop.stop();
+            }
+            if stop.is_stopping() {
+                continue;
+            }
+            values.clear();
+            let written = (0..columns.len())
+                .try_for_each(|index| {
+                    values.push(mysql_cell_to_query_value(&row, index).map_err(read_failed)?);
+                    Ok(())
+                })
+                .and_then(|()| sink.row(&values));
+            match written {
+                Ok(()) => count += 1,
+                Err(error) => {
+                    failure = Some(error);
+                    stop.stop();
+                    StreamStop::in_time(self.cancel_query(cancel)).await;
+                }
+            }
+        };
+        drop(stream);
+        // Cortado sin un error del servidor: no estan todas las filas.
+        if !clean {
+            failure.get_or_insert_with(|| Message::key("query.cancelled"));
+        }
+        (failure.map_or(Ok(count), Err), clean)
+    }
+
     async fn run_query(
         &self,
         sql: &str,
         options: QueryExecutionOptions,
         cancel: Option<&QueryCancel>,
     ) -> QueryExecutionResult {
-        let mut console = match self.open_console().await {
-            Ok(console) => console,
-            Err(error) => return mysql_error_to_result(error),
+        let session = self.consoles.session(options.session);
+        let turn = self.open_console(&session);
+        let console = match cancel {
+            Some(cancel) => cancel.unless_requested(turn).await,
+            None => Some(turn.await),
         };
-        let conn = console.connection();
+        let mut console = match console {
+            None => return cancelled_before_start(),
+            Some(Ok(console)) => console,
+            Some(Err(error)) => return mysql_error_to_result(error),
+        };
+        let Console {
+            server_id,
+            connection: conn,
+        } = console.connection();
 
-        // Id de la conexion en el servidor: cancelar la interrumpe desde otra
-        // (ver QueryCancel). Si ya se cancelo mientras se esperaba una
-        // conexion, ni se empieza.
+        // Cancelar interrumpe la conexion desde otra (ver QueryCancel). Si ya
+        // se cancelo mientras se esperaba una conexion, ni se empieza.
         if let Some(cancel) = cancel {
-            match sqlx::query_scalar::<_, u64>("SELECT CONNECTION_ID()")
-                .fetch_one(&mut *conn)
-                .await
-            {
-                Ok(id) if !cancel.begin(id) => return cancelled_before_start(),
-                Ok(_) => {}
-                Err(error) => {
-                    if conn.ping().await.is_err() {
-                        console.discard();
-                    }
-                    return mysql_error_to_result(error);
-                }
+            if !cancel.begin(*server_id) {
+                return cancelled_before_start();
             }
         }
 
-        let outcome = execute_on_connection(conn, sql, options, MAX_ROWS_TO_DRAIN).await;
-        if let Some(cancel) = cancel {
-            cancel.end();
-        }
+        let outcome = execute_on_connection(conn, sql, options, MAX_ROWS_TO_DRAIN, cancel).await;
+        let settled = match cancel {
+            Some(cancel) => settle(conn, cancel).await,
+            None => true,
+        };
         // Seguir usandola obligaria a leer (y tirar) todo lo que el servidor
         // todavia tenga para mandar — ver MAX_ROWS_TO_DRAIN — o ya no
         // responde. Cerrar el socket corta el envio en seco; la siguiente
         // sentencia abre otra sesion.
         let lost = matches!(outcome.result, QueryExecutionResult::Error { .. })
             && conn.ping().await.is_err();
-        if !outcome.connection_reusable || lost {
+        if !outcome.connection_reusable || !settled || lost {
             console.discard();
         }
         outcome.result
     }
 
-    async fn open_console(
+    async fn open_console<'a>(
         &self,
-    ) -> Result<khipu_driver_core::ConsoleGuard<'_, MySqlConnection>, sqlx::Error> {
-        self.console
-            .lock(async || Ok(self.pool.acquire().await?.detach()))
+        session: &'a ConsoleConnection<Console>,
+    ) -> Result<khipu_driver_core::ConsoleGuard<'a, Console>, sqlx::Error> {
+        session
+            .lock(async || {
+                let spare = self
+                    .spare
+                    .take_alive(PING_AFTER_IDLE, CONNECT_TIMEOUT, async |console| {
+                        console.connection.ping().await
+                    })
+                    .await;
+                let console = match spare {
+                    Some(console) => console,
+                    None => new_console(self.pool.clone()).await?,
+                };
+                self.spare
+                    .refill(CONNECT_TIMEOUT, new_console(self.pool.clone()));
+                Ok(console)
+            })
             .await
     }
+
+    /// Sin una variable de servidor comun a MySQL y MariaDB: un `SAVEPOINT`
+    /// fuera de una transaccion no deja nada, asi que soltarlo falla (1305);
+    /// dentro de una, sigue ahi.
+    async fn probe_transaction(&self, session: u64) -> Result<bool, DriverError> {
+        let Some(session) = self.consoles.existing(session) else {
+            return Ok(false);
+        };
+        if session.epoch() % 2 == 0 {
+            return Ok(false);
+        }
+        let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
+        let mut console = self.open_console(&session).await.map_err(failed)?;
+        let conn = &mut console.connection().connection;
+        Executor::execute(&mut *conn, RawStatement("SAVEPOINT rowly_probe"))
+            .await
+            .map_err(failed)?;
+        match Executor::execute(&mut *conn, RawStatement("RELEASE SAVEPOINT rowly_probe")).await {
+            Ok(_) => Ok(true),
+            Err(sqlx::Error::Database(error))
+                if error
+                    .try_downcast_ref::<MySqlDatabaseError>()
+                    .is_some_and(|error| error.number() == 1305) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(failed(error)),
+        }
+    }
+}
+
+/// A connection from the pool, or why not if the server is gone
+/// (`unless_refused`).
+async fn acquire(pool: &MySqlPool) -> Result<PoolConnection<MySql>, sqlx::Error> {
+    let refusal = || {
+        let options = pool.connect_options();
+        async move {
+            let connection = match options.connect().await {
+                Ok(connection) => connection,
+                Err(sqlx::Error::Io(error))
+                    if error.kind() == std::io::ErrorKind::ConnectionRefused =>
+                {
+                    return Some(error);
+                }
+                Err(_) => return None,
+            };
+            let _ = connection.close().await;
+            None
+        }
+    };
+    unless_refused(refusal, pool.acquire())
+        .await
+        .unwrap_or_else(|error| Err(error.into()))
+}
+
+/// The connection for a catalog read, or the cause the app can explain.
+async fn acquire_for_catalog(pool: &MySqlPool) -> Result<PoolConnection<MySql>, DriverError> {
+    acquire(pool).await.map_err(|error| match error {
+        sqlx::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+            DriverError::connection(ConnectionErrorKind::Refused, error.to_string())
+        }
+        error => DriverError::Query(error.to_string()),
+    })
+}
+
+async fn new_console(pool: MySqlPool) -> Result<Console, sqlx::Error> {
+    let mut connection = acquire(&pool).await?.detach();
+    // Una sola vez, al abrir: no cambia mientras viva la conexion.
+    let server_id = connection
+        .fetch_one(RawStatement("SELECT CONNECTION_ID()"))
+        .await?
+        .try_get_unchecked(0)?;
+    Ok(Console {
+        server_id,
+        connection,
+    })
+}
+
+/// El error de una lectura que se pidio cancelar, si el servidor la corto por
+/// eso: cualquier otro se dice tal cual.
+fn stopped_or(error: sqlx::Error, cancel: &QueryCancel) -> Message {
+    if cancel.is_requested() && ends_cleanly(&error) {
+        Message::key("query.cancelled")
+    } else {
+        read_failed(error)
+    }
+}
+
+fn read_failed(error: sqlx::Error) -> Message {
+    match mysql_error_to_result(error) {
+        QueryExecutionResult::Error { message, .. } => message,
+        _ => Message::key("export.readFailed"),
+    }
+}
+
+/// Termina `cancel` y espera a que lo que se haya mandado para interrumpir esta
+/// conexion ya no pueda dar en la sentencia siguiente. `false`: no se sabe, y no
+/// se reutiliza.
+async fn settle(conn: &mut MySqlConnection, cancel: &QueryCancel) -> bool {
+    let settled = cancel.end().await;
+    if settled && cancel.is_requested() {
+        // La recoge el servidor aqui, si llego con la sentencia ya terminada.
+        let _ = conn.ping().await;
+    }
+    settled
 }
 
 fn cancelled_before_start() -> QueryExecutionResult {
@@ -596,8 +919,28 @@ async fn execute_on_connection(
     sql: &str,
     options: QueryExecutionOptions,
     drain: usize,
+    cancel: Option<&QueryCancel>,
 ) -> ExecutionOutcome {
     let start = Instant::now();
+    // Cancelar entre dos sentencias de las que preparan la lectura no interrumpe
+    // nada: lo que falta no se manda.
+    let cancelled = || cancel.is_some_and(QueryCancel::is_requested);
+
+    if options.limited_read {
+        return read_result_set(conn, sql, None, options, drain, start).await;
+    }
+
+    match statement_shape(sql) {
+        StatementShape::Command => {
+            return run_without_columns(conn, sql, options, drain, start).await;
+        }
+        // Sin tocar `sql_select_limit`: ademas de los viajes, el SET borraba los
+        // avisos que pide SHOW WARNINGS. Se lee entero, que es corto.
+        StatementShape::Listing => {
+            return read_result_set(conn, sql, None, options, usize::MAX, start).await;
+        }
+        StatementShape::Unknown => {}
+    }
 
     // describe() prepara la sentencia para saber si devuelve columnas. MySQL
     // no deja preparar algunas (CREATE TRIGGER/PROCEDURE/FUNCTION/EVENT, entre
@@ -608,6 +951,10 @@ async fn execute_on_connection(
         Err(error) if is_unsupported_in_prepared_protocol(&error) => None,
         Err(error) => return mysql_error_to_result(error).into(),
     };
+
+    if cancelled() {
+        return cancelled_before_start().into();
+    }
 
     let Some(describe) = describe.filter(|describe| !describe.columns().is_empty()) else {
         return run_without_columns(conn, sql, options, drain, start).await;
@@ -630,7 +977,12 @@ async fn execute_on_connection(
     .await
     .is_ok();
 
-    let mut outcome = read_result_set(conn, sql, &describe, options, drain, start).await;
+    let mut outcome = if cancelled() {
+        cancelled_before_start().into()
+    } else {
+        let columns = Some(described_columns(&describe));
+        read_result_set(conn, sql, columns, options, drain, start).await
+    };
 
     // La sesion sigue: la sentencia siguiente no puede quedar limitada a
     // estas filas. Si no se pudo restaurar, no se reutiliza.
@@ -689,16 +1041,7 @@ async fn run_without_columns(
             }
             sqlx::Either::Right(_) if first_set_done => {}
             sqlx::Either::Right(row) => {
-                let columns = columns.get_or_insert_with(|| {
-                    row.columns()
-                        .iter()
-                        .map(|column| QueryColumn {
-                            name: column.name().to_string(),
-                            data_type: column.type_info().name().to_string(),
-                            nullable: None,
-                        })
-                        .collect()
-                });
+                let columns = columns.get_or_insert_with(|| row_columns(&row));
                 if truncated || rows.len() >= options.max_rows {
                     truncated = true;
                     discarded += 1;
@@ -752,15 +1095,8 @@ async fn run_without_columns(
     }
 }
 
-async fn read_result_set(
-    conn: &mut MySqlConnection,
-    sql: &str,
-    describe: &sqlx::Describe<sqlx::MySql>,
-    options: QueryExecutionOptions,
-    drain: usize,
-    start: Instant,
-) -> ExecutionOutcome {
-    let columns: Vec<QueryColumn> = describe
+fn described_columns(describe: &sqlx::Describe<sqlx::MySql>) -> Vec<QueryColumn> {
+    describe
         .columns()
         .iter()
         .enumerate()
@@ -769,8 +1105,29 @@ async fn read_result_set(
             data_type: column.type_info().name().to_string(),
             nullable: describe.nullable(index),
         })
-        .collect();
+        .collect()
+}
 
+fn row_columns(row: &MySqlRow) -> Vec<QueryColumn> {
+    row.columns()
+        .iter()
+        .map(|column| QueryColumn {
+            name: column.name().to_string(),
+            data_type: column.type_info().name().to_string(),
+            nullable: None,
+        })
+        .collect()
+}
+
+/// `columns` son las que ya se conocen; sin ellas salen de la primera fila.
+async fn read_result_set(
+    conn: &mut MySqlConnection,
+    sql: &str,
+    mut columns: Option<Vec<QueryColumn>>,
+    options: QueryExecutionOptions,
+    drain: usize,
+    start: Instant,
+) -> ExecutionOutcome {
     let mut stream = Executor::fetch(&mut *conn, RawStatement(sql));
     let mut rows: Vec<QueryRow> = Vec::new();
     let mut bytes = 0;
@@ -792,6 +1149,7 @@ async fn read_result_set(
             }
         };
 
+        let columns = columns.get_or_insert_with(|| row_columns(&row));
         if truncated || rows.len() >= options.max_rows {
             truncated = true;
             discarded += 1;
@@ -823,13 +1181,31 @@ async fn read_result_set(
         rows.push(query_row);
     }
     drop(stream);
+    let execution_time_ms = start.elapsed().as_millis() as u64;
+
+    // Sin filas no llegan las columnas: ahi si se preguntan.
+    let columns = match columns {
+        Some(columns) => columns,
+        None => match conn.describe(sql).await {
+            Ok(describe) => described_columns(&describe),
+            // SHOW WARNINGS sin avisos: no se deja preparar y no hay columnas.
+            Err(error) if is_unsupported_in_prepared_protocol(&error) => {
+                return QueryExecutionResult::Command {
+                    affected_rows: 0,
+                    execution_time_ms,
+                }
+                .into();
+            }
+            Err(error) => return mysql_error_to_result(error).into(),
+        },
+    };
 
     ExecutionOutcome {
         result: QueryExecutionResult::ResultSet {
             row_count: rows.len() as u64,
             columns,
             rows,
-            execution_time_ms: start.elapsed().as_millis() as u64,
+            execution_time_ms,
             truncated,
         },
         connection_reusable: stream_finished,

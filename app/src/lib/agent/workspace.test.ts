@@ -18,6 +18,7 @@ function workspace() {
   const shown: { consoleId: string; run: ExternalRun; key: string }[] = [];
   let pending = 0;
   const agent = createAgentWorkspace({
+    homeId: () => id,
     profileId: () => id,
     editor: () => undefined,
     showTerminal: () => {},

@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { Component } from "svelte";
+  import { ChevronDown } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
+  import { squeeze } from "$lib/motion";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { opticalIconSize, TOOLBAR_ICON_STROKE } from "$lib/iconOptics";
+  import { opticalIconSize } from "$lib/iconOptics";
+  import { ICON_STROKE } from "$lib/iconStroke";
 
   // Boton de icono de las barras del resultado, con el tooltip de la app
   // (etiqueta + atajo, lib/tooltip.ts).
@@ -16,6 +19,8 @@
     badge = 0,
     size,
     onclick,
+    popup = false,
+    text = "",
   }: {
     icon: Component<{
       size?: number;
@@ -38,7 +43,11 @@
     // Sin valor usa la correccion optica de iconOptics.ts: cada glifo a su
     // tamaño medido para que todos se vean del mismo tamaño.
     size?: number;
-    onclick: () => void;
+    // Recibe el boton: un menu se abre junto a el.
+    onclick: (button: HTMLElement) => void;
+    popup?: boolean;
+    // Junto al icono mientras la barra tiene ancho.
+    text?: string;
   } = $props();
 
   const reason = $derived(disabled ? disabledReason : null);
@@ -55,14 +64,20 @@
   {disabled}
   use:tooltip={reason ? { label: reason } : { label, shortcut }}
   use:settleTransitions
-  {onclick}
+  aria-haspopup={popup ? "menu" : undefined}
+  onclick={(event) => onclick(event.currentTarget)}
 >
   <Icon
     size={size ?? opticalIconSize(Icon as Component<never>)}
-    strokeWidth={TOOLBAR_ICON_STROKE}
+    strokeWidth={ICON_STROKE}
     absoluteStrokeWidth
     aria-hidden="true"
   />
+  {#if text}
+    <span class="text" transition:squeeze>
+      {text}{#if popup}<ChevronDown size={12} aria-hidden="true" />{/if}
+    </span>
+  {/if}
   {#if badge > 0}
     <!-- {#key}: cada cambio del numero vuelve a montar la burbuja y repite
          su pequeño "pop", asi se nota que el contador cambio. -->
@@ -78,18 +93,44 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
+    min-width: 1.75rem;
     height: 1.75rem;
-    padding: 0;
+    padding: 0 5px;
+    box-sizing: border-box;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
     cursor: pointer;
     transition:
+      scale var(--duration-fast) var(--ease-out),
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease,
       opacity var(--duration-fast) ease;
+  }
+
+  .toolbar-button:active:not(:disabled) {
+    scale: 0.92;
+  }
+
+  .toolbar-button :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0 1px 0 6px;
+    color: var(--text-primary);
+  }
+
+  .toolbar-button.active .text,
+  .toolbar-button.danger .text {
+    color: inherit;
   }
 
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
@@ -133,11 +174,11 @@
     box-sizing: border-box;
     padding: 0 2px;
     border-radius: 999px;
-    background: var(--accent);
+    background: var(--accent-solid);
     box-shadow: 0 0 0 1.5px var(--surface);
     color: var(--text-on-accent);
     font-size: 8.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 13px;
     text-align: center;

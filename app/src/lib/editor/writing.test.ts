@@ -4,8 +4,8 @@ import { history, redo, undo } from "@codemirror/commands";
 import { MySQL } from "@codemirror/lang-sql";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { ENGINES } from "../engines";
-import { buildCompletionSource, buildSqlSchema, extractDefaultTable } from "./completionSource";
-import { statementIndexField, statementTextAt } from "./statementIndex";
+import { buildCompletionSource, buildSqlSchema } from "./completionSource";
+import { statementIndexField } from "./statementIndex";
 import type { TableAliasMode } from "../stores/editorSettings";
 import type { CatalogTable } from "../types";
 
@@ -38,14 +38,11 @@ async function suggest(withCursor: string, tableAliases: TableAliasMode = "alway
   // sentencia del cursor.
   const state = EditorState.create({ doc, selection: { anchor: pos }, extensions: [MySQL.language, statementIndexField] });
   const { schema, defaultSchema, fkIndex, tableIndex } = buildSqlSchema(CATALOG);
-  // La tabla por defecto sale de la sentencia del cursor, como en SqlEditor.
-  const current = statementTextAt(state, pos);
   const source = buildCompletionSource({
     dialect: MySQL,
     engine: ENGINES.mysql,
     schema,
     defaultSchema,
-    defaultTable: extractDefaultTable(current.text, current.offset),
     fkIndex,
     tableIndex,
     tableAliases,

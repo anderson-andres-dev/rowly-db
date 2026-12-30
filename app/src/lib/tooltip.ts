@@ -14,7 +14,10 @@ import { shortcutKeyParts } from "$lib/stores/shortcuts";
 // texto (null / undefined / "") no hay tooltip. Sale abajo del elemento, o
 // arriba si abajo no entra (placement: "above" lo prefiere arriba). Un solo
 // elemento compartido; va en la capa superior (popover) para quedar encima
-// de los modales.
+// de los modales. Con un menu abierto, lo de afuera no muestra el suyo: lo
+// taparia. placement: "beside" sale al costado del menu, sin cubrir sus filas.
+
+type Placement = "below" | "above" | "beside";
 
 export type TooltipParams =
   | string
@@ -22,19 +25,47 @@ export type TooltipParams =
   | undefined
   // focus: false, solo al pasar el mouse: las filas de un arbol, que se
   // recorren con las flechas y ya muestran su nombre.
-  | { label: string | null | undefined; shortcut?: string; placement?: "below" | "above"; focus?: boolean };
+  // detail: lo que matiza la etiqueta (el tipo de una columna). was: el valor
+  // anterior de un cambio, tachado antes del nuevo. note: una linea aparte.
+  | {
+      label: string | null | undefined;
+      shortcut?: string;
+      detail?: string;
+      was?: string;
+      note?: string;
+      placement?: Placement;
+      focus?: boolean;
+      // Solo si el texto no entra: entero ya se lee en su lugar.
+      whenCut?: boolean;
+    };
 
 const SHOW_DELAY_MS = 350;
 const GAP_PX = 6;
 const EDGE_PX = 8;
+const MENU = ".ui-menu:not([role=tooltip])";
 
 let element: HTMLDivElement | null = null;
+let wasSpan: HTMLElement;
 let labelSpan: HTMLSpanElement;
+let detailSpan: HTMLSpanElement;
 let shortcutSpan: HTMLSpanElement;
+let noteSpan: HTMLSpanElement;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let owner: HTMLElement | null = null;
 
 const supportsPopover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
+
+// Un solo escucha para toda la app, haya los tooltips que haya.
+let listening = false;
+function listen() {
+  if (listening) return;
+  listening = true;
+  // Al escribir estorba, aunque el puntero siga encima de su dueño; al
+  // desplazar o cambiar la ventana queda lejos de el.
+  window.addEventListener("keydown", () => hide(), true);
+  window.addEventListener("scroll", () => hide(), true);
+  window.addEventListener("resize", () => hide());
+}
 
 function ensureElement(): HTMLDivElement {
   if (element) return element;
@@ -42,20 +73,29 @@ function ensureElement(): HTMLDivElement {
   element.className = "app-tooltip";
   element.setAttribute("role", "tooltip");
   if (supportsPopover) element.setAttribute("popover", "manual");
-  labelSpan = document.createElement("span");
-  shortcutSpan = document.createElement("span");
-  shortcutSpan.className = "app-tooltip-shortcut";
-  element.append(labelSpan, shortcutSpan);
+  const part = (name: string, tag = "span") => {
+    const span = document.createElement(tag);
+    span.className = `app-tooltip-${name}`;
+    return span;
+  };
+  wasSpan = part("was", "del");
+  labelSpan = part("label");
+  detailSpan = part("detail");
+  shortcutSpan = part("shortcut");
+  noteSpan = part("note");
+  element.append(wasSpan, labelSpan, detailSpan, shortcutSpan, noteSpan);
   document.body.append(element);
-  // Al escribir estorba, aunque el puntero siga encima de su dueño.
-  window.addEventListener("keydown", () => hide(), true);
+
   return element;
 }
 
 interface Resolved {
   label: string;
   shortcut: string;
-  placement: "below" | "above";
+  detail: string;
+  was: string;
+  note: string;
+  placement: Placement;
 }
 
 // Atajo al final del texto: "(Shift+Enter)", "(Alt+N)", "(Ctrl+Z)".
@@ -63,7 +103,7 @@ const TRAILING_SHORTCUT = /^(.*\S)\s+\(((?:[A-Za-z0-9]+\+)+[A-Za-z0-9]+|F\d{1,2}
 
 function resolve(params: TooltipParams): Resolved | null {
   if (!params) return null;
-  const raw = typeof params === "string" ? { label: params } : params;
+  const raw: Exclude<TooltipParams, string | null | undefined> = typeof params === "string" ? { label: params } : params;
   if (!raw.label) return null;
   let label = raw.label;
   let shortcut = typeof params === "string" ? "" : (params.shortcut ?? "");
@@ -74,6 +114,9 @@ function resolve(params: TooltipParams): Resolved | null {
   return {
     label,
     shortcut: prettyShortcut(shortcut),
+    detail: raw.detail ?? "",
+    was: raw.was ?? "",
+    note: raw.note ?? "",
     placement: typeof params === "string" ? "below" : (params.placement ?? "below"),
   };
 }
@@ -85,10 +128,21 @@ function prettyShortcut(keys: string): string {
     .join("+");
 }
 
-function place(anchor: HTMLElement, tip: HTMLDivElement, placement: "below" | "above") {
+function place(anchor: HTMLElement, tip: HTMLDivElement, placement: Placement) {
   const rect = anchor.getBoundingClientRect();
   const width = tip.offsetWidth;
   const height = tip.offsetHeight;
+  if (placement === "beside") {
+    const side = (anchor.closest(MENU) ?? anchor).getBoundingClientRect();
+    const right = side.right + GAP_PX;
+    const left = right + width <= window.innerWidth - EDGE_PX ? right : side.left - GAP_PX - width;
+    if (left >= EDGE_PX) {
+      const top = Math.min(Math.max(rect.top + rect.height / 2 - height / 2, EDGE_PX), window.innerHeight - EDGE_PX - height);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+      return;
+    }
+  }
   const fitsBelow = rect.bottom + GAP_PX + height <= window.innerHeight - EDGE_PX;
   const fitsAbove = rect.top - GAP_PX - height >= EDGE_PX;
   const above = placement === "above" ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
@@ -100,11 +154,21 @@ function place(anchor: HTMLElement, tip: HTMLDivElement, placement: "below" | "a
 }
 
 function show(anchor: HTMLElement, resolved: Resolved) {
+  const menu = [...document.querySelectorAll(MENU)].at(-1);
+  if (menu && !menu.contains(anchor)) return;
   const tip = ensureElement();
   owner = anchor;
   labelSpan.textContent = resolved.label;
-  shortcutSpan.textContent = resolved.shortcut;
-  shortcutSpan.hidden = resolved.shortcut === "";
+  for (const [span, text] of [
+    [wasSpan, resolved.was],
+    [detailSpan, resolved.detail],
+    [shortcutSpan, resolved.shortcut],
+    [noteSpan, resolved.note],
+  ] as const) {
+    span.textContent = text;
+    span.hidden = text === "";
+  }
+  tip.classList.toggle("change", resolved.was !== "");
   if (supportsPopover) {
     // Volver a abrirlo lo pone al final de la capa superior: encima de un
     // modal abierto despues.
@@ -131,6 +195,7 @@ function hide(anchor?: HTMLElement) {
 export function scheduleTooltipFor(anchor: HTMLElement, params: TooltipParams) {
   const resolved = resolve(params);
   if (!resolved) return;
+  listen();
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
@@ -144,9 +209,13 @@ export function hideTooltipFor(anchor: HTMLElement) {
 
 const showsOnFocus = (params: TooltipParams) => typeof params !== "object" || params === null || params.focus !== false;
 
+const isCut = (node: HTMLElement) => [node, ...node.children].some((part) => part.scrollWidth > part.clientWidth + 1);
+
 export function tooltip(node: HTMLElement, params: TooltipParams) {
   let resolved = resolve(params);
   let onFocusToo = showsOnFocus(params);
+  const onlyCut = (value: TooltipParams) => typeof value === "object" && value?.whenCut === true;
+  let whenCut = onlyCut(params);
   let ownAriaLabel = false;
 
   // Un boton de solo icono se quedaba sin nombre accesible al quitar el
@@ -164,7 +233,7 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
   }
 
   function schedule() {
-    if (!resolved) return;
+    if (!resolved || (whenCut && !isCut(node))) return;
     const current = resolved;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => show(node, current), SHOW_DELAY_MS);
@@ -185,12 +254,13 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
   node.addEventListener("blur", onLeave);
   node.addEventListener("pointerdown", onLeave);
   node.addEventListener("keydown", onLeave);
-  window.addEventListener("scroll", onLeave, true);
+  listen();
 
   return {
     update(next: TooltipParams) {
       resolved = resolve(next);
       onFocusToo = showsOnFocus(next);
+      whenCut = onlyCut(next);
       syncAriaLabel();
       if (owner === node) {
         if (resolved) show(node, resolved);
@@ -205,7 +275,6 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
       node.removeEventListener("blur", onLeave);
       node.removeEventListener("pointerdown", onLeave);
       node.removeEventListener("keydown", onLeave);
-      window.removeEventListener("scroll", onLeave, true);
     },
   };
 }

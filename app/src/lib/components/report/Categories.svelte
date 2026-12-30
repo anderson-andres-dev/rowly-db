@@ -6,8 +6,7 @@
   import { formatNumber, valueUnit } from "$lib/report/labels";
 
   // Un ranking con barras, o las partes de un total con su leyenda.
-  let { node, data, label, previous, before, ondatum, chosen = null, hint = null }: {
-    label: string;
+  let { node, data, previous, before, ondatum, chosen = null, hint = null }: {
     node: CategoryNode;
     data: Dataset;
     // El mes anterior, solo si se compara.
@@ -39,10 +38,7 @@
   const dimmed = (item: { name: string | null }) => present && item.name !== chosen;
 </script>
 
-<span class="report-label">
-  {label}
-  {#if old}<span class="before"><i></i>{before}</span>{/if}
-</span>
+{#if old}<span class="before"><i></i>{before}</span>{/if}
 <!-- Tocar una fila elige su dato. Con el teclado, en la cabecera. -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -97,7 +93,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-left: var(--space-3);
+    margin-bottom: var(--space-3);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
   }
 
   .before i {

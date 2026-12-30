@@ -4,7 +4,8 @@
 import { get } from "svelte/store";
 import type { AgentWorkspace } from "$lib/agent/actions";
 import { localePreference } from "$lib/i18n";
-import { hasOwnGrid, isSqlConsole, type QueryConsole } from "$lib/stores/queryConsoles";
+import { executionForConsole, hasOwnGrid, isSqlConsole, queryConsoles, type QueryConsole } from "$lib/stores/queryConsoles";
+import { pinnedResults, resultKey } from "$lib/stores/pinnedResults";
 import { settingsPanel } from "$lib/stores/settingsPanel";
 import { sidebarCollapsed } from "$lib/stores/sidebarLayout";
 import { themeChoice } from "$lib/theming/theme";
@@ -28,9 +29,16 @@ export function workspaceContext(workspace: AgentWorkspace) {
     return { name: objects.schema, tables, ...(tables.length < objects.tables.length ? { totalTables: objects.tables.length } : {}) };
   });
   const sql = current && isSqlConsole(current) ? workspace.sql(current.id) : null;
+  const connections = workspace.connections?.() ?? [];
   return {
+    // Con varias, cada llamada nombra la suya; lo de `connection` y `schemas`
+    // es de una sola.
+    ...(connections.length > 1
+      ? { connections: connections.map((item) => ({ connectionId: item.id, name: item.name, environment: item.environment, connected: item.open })) }
+      : {}),
     connection: explorer &&
       profile && {
+        ...(connections.length > 1 ? { connectionId: profile.id } : {}),
         name: profile.name,
         environment: profile.environment ?? null,
         engine: explorer.context.engineId,
@@ -43,9 +51,10 @@ export function workspaceContext(workspace: AgentWorkspace) {
       tabId: tab.id,
       type: tab.surface ?? (tab.table ? "table" : "console"),
       title: workspace.title(tab),
+      ...(connections.length > 1 && workspace.targetOf ? { connectionId: workspace.targetOf(tab) } : {}),
       ...(tab.table ? { schema: tab.table.schema, table: tab.table.name } : {}),
       ...surfaceOf(workspace, tab.id),
-      ...rowsOf(workspace, tab),
+      ...(hasOwnGrid(tab) ? rowsOf(workspace, tab.id) : resultsOf(workspace, tab.id)),
       ...(tab.id === active ? { active: true } : {}),
     })),
     // El de la consola que el usuario tiene delante, para que «esto» tenga
@@ -80,20 +89,37 @@ function surfaceOf(workspace: AgentWorkspace, id: string) {
 
 // En que va el trabajo sobre las filas de una grilla. Conteos y el SQL de sus
 // pasos, que es del agente; ni una fila.
-function rowsOf(workspace: AgentWorkspace, tab: QueryConsole) {
+function rowsOf(workspace: AgentWorkspace, key: string) {
   const { data } = workspace;
-  if (!data || !hasOwnGrid(tab)) return {};
-  const { steps, at, mark, proposal, decided, saved } = data.of(tab.id);
-  data.seen(tab.id);
-  const selected = data.selectedRows(tab.id).length;
-  const pending = data.pending(tab.id);
+  if (!data) return {};
+  const { steps, at, mark, proposal, decided, saved } = data.of(key);
+  data.seen(key);
+  const selected = data.selectedRows(key).length;
+  const pending = data.pending(key);
+  const { result, columnFilters, sort } = executionForConsole(get(queryConsoles), workspace.visible?.(key) === false ? "" : key);
+  const name = (column: number) => (result?.type === "resultSet" ? result.columns[column]?.name : undefined);
   return {
+    // Lo que el usuario filtro u ordeno con los encabezados: solo columnas.
+    ...(columnFilters.size > 0 ? { userFilteredColumns: [...columnFilters.keys()].map(name) } : {}),
+    ...(sort.length > 0 ? { userSortedBy: sort.map(({ column, descending }) => `${name(column)}${descending ? " DESC" : ""}`) } : {}),
     ...(steps.length > 0 ? { steps: steps.map((step, index) => ({ label: step.label, ...(index === at ? { sql: step.sql, current: true } : {}) })) } : {}),
     ...(mark ? { markedRows: { label: mark.label, matches: mark.total } } : {}),
     ...(selected > 0 ? { selectedRows: selected } : {}),
-    ...(pending > 0 ? { unappliedChanges: { rows: pending, by: !proposal ? "the user" : data.shared(tab.id) ? "you and the user, who edited your draft" : "you" } } : {}),
+    ...(pending > 0 ? { unappliedChanges: { rows: pending, by: !proposal ? "the user" : data.shared(key) ? "you and the user, who edited your draft" : "you" } } : {}),
     ...(decided ? { yourLastDraft: saved ? { status: decided, rowsSaved: saved.rows, ...(saved.retouched > 0 ? { changedByUser: saved.retouched } : {}) } : decided } : {}),
   };
+}
+
+// Los resultados de una consola que siguen abiertos, cada uno con su grilla.
+function resultsOf(workspace: AgentWorkspace, consoleId: string) {
+  const { data } = workspace;
+  if (!data) return {};
+  const inSight = data.inSight();
+  const keys = [consoleId, ...(get(pinnedResults)[consoleId] ?? []).map((item) => resultKey(consoleId, item.id))];
+  const results = keys
+    .filter((key) => workspace.visible?.(key) !== false && executionForConsole(get(queryConsoles), key).result?.type === "resultSet")
+    .map((key) => ({ tabId: key, title: data.nameOf(key), ...rowsOf(workspace, key), ...(key === inSight ? { inSight: true } : {}) }));
+  return results.length > 0 ? { results } : {};
 }
 
 // Sin partir un caracter de dos unidades: la mitad suelta no es texto valido

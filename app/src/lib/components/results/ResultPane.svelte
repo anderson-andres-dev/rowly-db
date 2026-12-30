@@ -1,4 +1,7 @@
 <script lang="ts">
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
+  import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
   import { fade } from "svelte/transition";
@@ -8,34 +11,44 @@
   import type { SelectionSummary } from "$lib/results/gridSelectionSummary";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
+  import type { ResultTab } from "$lib/workspace/resultTabs";
+  import AllTabsButton from "$lib/components/AllTabsButton.svelte";
   import { tabScroll } from "$lib/tabScroll";
   import {
+    Copy,
     ArrowUpFromLine,
     Eye,
     Minus,
     Plus,
     RotateCw,
-    SquareArrowRightExit,
-    Table,
     TableProperties,
-    Bot, Redo2, Undo2,
+    Redo2, Undo2,
     X,
     Check,
-    ChevronDown,
-    FileOutput,
+    Bot,
+    CircleSlash2,
+    Funnel,
+    Trash2,
+    ArrowLeft,
+    Download,
     Pin,
     PinOff,
     Search,
     Filter,
-    Icon,
   } from "@lucide/svelte";
-  import type { IconNode } from "@lucide/svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
+  import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
+  import { columnIcon } from "$lib/results/columnIcon";
+  import { columnKind } from "$lib/results/columnKind";
+  import type { GridCell } from "$lib/results/gridNavigation";
+  import type { SortDirection } from "$lib/results/gridSort";
   import FindBar from "$lib/components/results/FindBar.svelte";
   import { reorderable } from "$lib/reorder";
-  import TabOutline from "$lib/components/TabOutline.svelte";
   import { findInPage, type FindOptions, type FindResult } from "$lib/results/gridFind";
 
-  import { COPY_FORMATS, type PasteBlock } from "$lib/results/gridClipboard";
+  import SqlStatements from "./SqlStatements.svelte";
+  import { COPY_FORMATS, type CopyFormat, type PasteBlock } from "$lib/results/gridClipboard";
   import { copySettings } from "$lib/stores/copyFormat";
   import type { EditStep } from "$lib/stores/resultEdits";
   import type { LogEntry } from "$lib/stores/executionLog";
@@ -44,8 +57,10 @@
   import DataGrid from "$lib/components/results/DataGrid.svelte";
   import ResultPager from "$lib/components/results/ResultPager.svelte";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
+  import ResultActions, { type ResultAction } from "$lib/components/results/ResultActions.svelte";
   import {
     EMPTY_EDITS,
+    withoutRow,
     addRow,
     deleteRows,
     pasteBlock,
@@ -68,11 +83,17 @@
   import {
     columnValueCounts,
     rowsHiddenByFilters,
+    NO_FILTER,
+    describeFilter,
+    onlyThese,
+    passes,
+    valueKey,
     withColumnFilter,
     type ColumnFilters,
+    type ColumnValues,
     type ValueCount,
   } from "$lib/results/columnFilters";
-  import { softSwap } from "$lib/motion";
+  import { glide, softSwap } from "$lib/motion";
 
   let {
     isExecuting,
@@ -80,6 +101,8 @@
     resultSql = null,
     resultAt = null,
     sourceLabel = null,
+    quoteString,
+    from,
     columnCatalogInfo = null,
     page = null,
     totalRows = null,
@@ -90,6 +113,7 @@
     sort = [],
     onsort = () => {},
     oncount = async () => null,
+    oncancelcount = () => {},
     editInfo = null,
     editBlockedReason = null,
     edits = EMPTY_EDITS,
@@ -122,6 +146,7 @@
     onunpin = () => {},
     onrepin = () => {},
     filters,
+    trail,
     tableView = false,
     filterCount = 0,
     filterError = false,
@@ -130,16 +155,19 @@
     tiles,
     showOutputTab = true,
     tabCommands = true,
-    onterminal,
-    onagent,
+    terminals,
     dimmed = false,
-    commandZone = "results",
     columnFilters = new Map(),
     onfilterchange = () => {},
     loadColumnValues,
     markedRows = null,
     freshColumns = null,
     compare = false,
+    authorOf = () => null,
+    review = $bindable(null),
+    loadSql,
+    ondiscard,
+    onask,
     ondetach,
   }: {
     isExecuting: boolean;
@@ -147,6 +175,9 @@
     resultSql?: string | null;
     resultAt?: number | null;
     sourceLabel?: string | null;
+    quoteString?: (value: string) => string;
+    // La conexion que dio las filas, cuando hay mas de una abierta.
+    from?: ConnectionProfile;
     columnCatalogInfo?: Map<string, ColumnCatalogInfo> | null;
     page?: ResultPage | null;
     totalRows?: number | null;
@@ -156,8 +187,9 @@
     onnavigate?: (offset: number, pageSize: number) => void;
     // Orden de los encabezados de la pestaña y el clic (Shift = agregar).
     sort?: SortKey[];
-    onsort?: (column: number, additive: boolean) => void;
+    onsort?: (column: number, additive: boolean, direction?: SortDirection) => void;
     oncount?: () => Promise<number | null>;
+    oncancelcount?: () => void;
     editInfo?: ResultEditInfo | null;
     editBlockedReason?: string | null;
     edits?: PendingEdits;
@@ -199,7 +231,7 @@
     // completo en Workspace; este panel muestra la elegida con TODAS sus
     // funciones: fijar es solo para que la proxima ejecucion no la
     // reemplace.
-    tabs?: { key: string; label: string; pinned: boolean }[];
+    tabs?: ResultTab[];
     // "output" o la clave de la pestaña de resultado elegida.
     activeTab?: string;
     onselecttab?: (tab: string) => void;
@@ -214,10 +246,11 @@
     // Barra extra entre la barra de herramientas y el grid (los filtros
     // de una pestaña de tabla: el constructor visual).
     filters?: Snippet;
-    // Pestaña de tabla (abierta desde el explorador): una sola vista, sin la
-    // fila de pestañas del resultado (la pestaña de afuera ya la nombra y los
-    // errores del filtro salen junto al filtro) y con los filtros en
-    // su propia fila bajo la barra de herramientas.
+    // Los pasos y la propuesta del agente, bajo la fila de pestañas.
+    trail?: Snippet;
+    // La pestaña elegida es una tabla (abierta desde el explorador) o una de
+    // datos: no se fija, los errores del filtro salen junto al filtro y los
+    // filtros van en su propia fila bajo la barra de herramientas.
     tableView?: boolean;
     // Vista de tabla: condiciones aplicadas (burbuja del boton de filtro) y
     // si el ultimo filtro fallo (el boton se marca y la barra se abre).
@@ -238,16 +271,11 @@
     tiles?: Snippet;
     showOutputTab?: boolean;
     tabCommands?: boolean;
-    // Con esto, al final de la fila el icono de la terminal (solo el del
-    // grupo de arriba a la derecha): la abre, como Ctrl+T.
-    onterminal?: () => void;
-    // Junto a ella, el agente: con su nombre, para que se sepa que esta.
-    onagent?: () => void;
+    // Las terminales, detras de los resultados en la misma fila (solo en el
+    // grupo de arriba a la derecha): sus pestañas, el + y como elegir una.
+    terminals?: { tabs: Snippet; add: Snippet; keys: string[]; select: (key: string) => void };
     // Un grupo sin el foco: su carpeta elegida en gris, no en acento.
     dimmed?: boolean;
-    // Donde responden los atajos del grid: una tabla abierta en un grupo del
-    // editor esta en la zona "editor".
-    commandZone?: "results" | "editor";
     // Los filtros del embudo de las columnas, del estado de la pestaña
     // (stores/queryConsoles: se conservan al ir a otra y volver). Con
     // `page.filtered` ya los aplico la base; si no, se filtra lo cargado.
@@ -255,17 +283,22 @@
     onfilterchange?: (filters: ColumnFilters) => void;
     // Los valores del embudo en todo el resultado (la base); null: se
     // cuentan los de las filas cargadas.
-    loadColumnValues?: (column: number) => Promise<ValueCount[] | null>;
+    loadColumnValues?: (column: number) => Promise<ColumnValues | null>;
     // Filas resaltadas y, con cambios propuestos, lo anterior en cada celda.
     markedRows?: ReadonlySet<number> | null;
     freshColumns?: ReadonlySet<number> | null;
     compare?: boolean;
+    // La revision de lo pendiente: la misma cuadricula con las filas que
+    // cambian, o su SQL.
+    review?: "rows" | "sql" | null;
+    loadSql?: () => Promise<string[]>;
+    ondiscard?: () => void;
+    // Quien hizo el cambio pendiente de una celda, si no fue solo el usuario.
+    authorOf?: (row: number, col: number) => string | null;
+    // Empieza una pregunta al agente sobre lo elegido.
+    onask?: (about: string) => void;
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
-
-  // El ">_" de Lucide (Terminal), distinto del de la Salida. Con el Icon base
-  // y sus datos: el componente del icono sumaba bytes al JS inicial.
-  const TERMINAL_ICON: IconNode = [["path", { d: "M12 19h8" }], ["path", { d: "m4 17 6-6-6-6" }]];
 
   // Al elegir otra pestaña con otro contenido, este entra con un fundido
   // corto. Fijar/desfijar cambia la clave, pero mueve el MISMO resultado:
@@ -282,7 +315,7 @@
       shownContent = content;
       if (changed) void tick().then(() => {
         if (paneRoot && shownTab === tab && shownContent === content) {
-          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.result-toolbar, .grid-region, .output-region, .centered)"));
+          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.grid-region, .output-region, .centered)"));
         }
       });
     });
@@ -295,13 +328,15 @@
   const hasResultTab = $derived(tabs.length > 0);
   const showingResult = $derived(activeResultTab !== null && result?.type === "resultSet");
   // La pestaña marcada: ninguna del resultado con la Terminal activa.
-  const showingOutput = $derived(!showingResult && !terminalActive);
+  const showingOutput = $derived(!showingResult && !(tableView && activeResultTab) && !terminalActive);
   const selectedKey = $derived(terminalActive ? null : activeResultTab?.key);
   const hasActivity = $derived(consoleRunning || isExecuting || tabs.length > 0 || outputLog.length > 0);
 
   // --- Edicion ---------------------------------------------------------
   let grid = $state<ReturnType<typeof DataGrid>>();
   let gridSelection = $state<RowRange | null>(null);
+  // La barra solo necesita saber si hay algo elegido.
+  const hasSelection = $derived(gridSelection !== null);
   // Filas, celdas y suma de lo seleccionado, a la derecha de la barra.
   let selectionSummary = $state<SelectionSummary | null>(null);
 
@@ -311,7 +346,7 @@
   const readOnlyReason = $derived(editInfo === null ? editBlockedReason : null);
 
   function shortcutKeys(id: string): string {
-    return $shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "";
+    return ($shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "").replace(/\bDelete$/, $t("results.key.delete"));
   }
 
   const cancelQueryKeys = $derived(shortcutKeys("cancel-query"));
@@ -362,7 +397,7 @@
       return;
     }
     // Todas ya marcadas: se les quita la marca, sin tocar sus otros cambios.
-    const chosen = ranges.flatMap(({ minRow, maxRow }) => Array.from({ length: maxRow - minRow + 1 }, (_, index) => minRow + index));
+    const chosen = ranges.flatMap(({ minRow, maxRow }) => Array.from({ length: maxRow - minRow + 1 }, (_, index) => minRow + index)).filter((row) => !hiddenRows?.has(row));
     if (chosen.every((row) => edits.deleted.has(row))) {
       const deleted = new Set([...edits.deleted].filter((row) => !chosen.includes(row)));
       onedits({ ...edits, deleted }, { minRow: Math.min(...chosen), maxRow: Math.max(...chosen), minCol: 0, maxCol: lastCol });
@@ -371,10 +406,7 @@
     // Varios rangos (Ctrl+clic en filas salteadas): se marcan todas sus
     // filas en un solo paso de deshacer.
     const fullRanges = ranges.map((range) => ({ ...range, minCol: 0, maxCol: lastCol }));
-    // De abajo hacia arriba: quitar una fila nueva no corre los indices de
-    // las que quedan por procesar.
-    const ordered = [...fullRanges].sort((a, b) => b.minRow - a.minRow);
-    const next = ordered.reduce((current, range) => deleteRows(current, rows.length, range), edits);
+    const next = deleteRows(edits, rows.length, fullRanges, hiddenRows);
     const at = {
       minRow: Math.min(...fullRanges.map((range) => range.minRow)),
       maxRow: Math.max(...fullRanges.map((range) => range.maxRow)),
@@ -448,7 +480,7 @@
     return () => {
       run();
       void tick().then(() => {
-        if (document.activeElement?.closest(".toolbar-group") || document.activeElement === document.body) grid?.focusCell();
+        if (document.activeElement?.closest(".result-toolbar") || document.activeElement === document.body) grid?.focusCell();
       });
     };
   }
@@ -461,7 +493,7 @@
       onnotice(editBlockedReason ?? $t("results.notEditable"));
       return;
     }
-    const result = pasteBlock(edits, editInfo, rows, anchorRow, anchorCol, block.rows, fill);
+    const result = pasteBlock(edits, editInfo, rows, anchorRow, anchorCol, block.rows, fill, hiddenRows);
     if (!result) return;
     onedits(result.edits, result.range);
     await tick();
@@ -482,7 +514,6 @@
   let findFilter = $state(false);
   let findCurrent = $state(-1);
   let findResult = $state<FindResult>({ matches: [], error: null, capped: false });
-  let findBar = $state<ReturnType<typeof FindBar>>();
 
   // Las filas que toca la seleccion, para el agente («estas»).
   export function selectedRows(): number[] {
@@ -550,6 +581,7 @@
     const query = findQuery;
     const options = findOptions;
     const open = findOpen;
+    const filtering = findFilter;
     const currentRows = rows;
     const currentEdits = edits;
     const columnCount = result?.type === "resultSet" ? result.columns.length : 0;
@@ -557,7 +589,7 @@
     if (!open) return;
     findTimer = setTimeout(
       () => {
-        const next = findInPage(currentRows, columnCount, currentEdits, query, options);
+        const next = findInPage(currentRows, columnCount, currentEdits, query, options, filtering);
         const queryChanged = query !== lastFindQuery;
         lastFindQuery = query;
         findResult = next;
@@ -568,7 +600,7 @@
           grid?.revealMatch(next.matches[0]);
         }
       },
-      query === "" ? 0 : 120,
+      query === "" || query === untrack(() => lastFindQuery) ? 0 : 120,
     );
     return () => {
       if (findTimer) clearTimeout(findTimer);
@@ -586,7 +618,9 @@
   // (las nuevas siempre se ven).
   const findHiddenRows = $derived.by(() => {
     if (!findOpen || !findFilter || findQuery === "" || findResult.error) return null;
-    const matched = new Set(findResult.matches.map((match) => match.row));
+    // Recien pulsado: hasta tener todas las filas no se oculta ninguna.
+    const matched = findResult.rows;
+    if (!matched) return null;
     const hidden = new Set<number>();
     for (let row = 0; row < rows.length; row++) if (!matched.has(row)) hidden.add(row);
     return hidden;
@@ -597,7 +631,7 @@
   // filas son las que pasan y sus valores vienen de todo el resultado; si
   // no, se ocultan de las cargadas. Se suma a "Filtrar filas", que es
   // siempre local.
-  let filterPopover = $state<{ column: number; position: { left: number; top: number } } | null>(null);
+  let filterPopover = $state<{ column: number; position: { left: number; top: number; above: number } } | null>(null);
   const columnSignature = $derived(result?.type === "resultSet" ? result.columns.map((column) => column.name).join("\u0000") : "");
   const filteredOnServer = $derived(page?.filtered === true);
 
@@ -609,6 +643,52 @@
     });
   });
 
+  // --- Revision -----------------------------------------------------------
+  const reviewing = $derived(review !== null && pending > 0 && result?.type === "resultSet");
+  let reviewSql = $state.raw<string[] | null>(null);
+
+  // Sin nada pendiente (aplicado, descartado, deshecho) se vuelve a los datos.
+  $effect(() => {
+    if (pending === 0 && review !== null) review = null;
+  });
+
+  $effect(() => {
+    void edits;
+    if (!reviewing || review !== "sql" || !loadSql) return;
+    let stale = false;
+    loadSql().then(
+      (statements) => !stale && (reviewSql = statements),
+      (error) => !stale && onnotice(String(error)),
+    );
+    return () => {
+      stale = true;
+    };
+  });
+
+  export function openReview(): boolean {
+    if (reviewing || pending === 0 || !showingResult) return false;
+    if (findOpen) closeFind();
+    filterPopover = null;
+    review = "rows";
+    const first = [...edits.deleted, ...edits.updates.keys()].sort((a, b) => a - b)[0] ?? rows.length;
+    void tick().then(() => {
+      grid?.goToCell(first, 0);
+      requestAnimationFrame(() => grid?.focusCell());
+    });
+    return true;
+  }
+
+  function closeReview() {
+    review = null;
+    void tick().then(() => grid?.focusCell());
+  }
+
+  function revertRow(row: number) {
+    onedits(withoutRow(edits, rows.length, row), { minRow: row, maxRow: row, minCol: 0, maxCol: lastCol });
+  }
+
+  const changed = (row: number) => row >= rows.length || edits.updates.has(row) || edits.deleted.has(row);
+
   function setColumnFilters(next: ColumnFilters) {
     onfilterchange(next);
   }
@@ -617,6 +697,7 @@
   const filteredColumns = $derived(new Set(columnFilters.keys()));
 
   const hiddenRows = $derived.by(() => {
+    if (reviewing) return new Set(rows.flatMap((_, row) => (changed(row) ? [] : [row])));
     if (filterHiddenRows.size === 0) return findHiddenRows;
     if (!findHiddenRows) return filterHiddenRows;
     return new Set([...findHiddenRows, ...filterHiddenRows]);
@@ -625,7 +706,7 @@
   // Los valores de la base para el embudo abierto. Se piden al abrirlo y con
   // cada cambio de filtros; mientras llegan, siguen los anteriores de esa
   // columna (las casillas cambian al instante, los conteos al llegar).
-  let serverValues = $state<{ column: number; values: ValueCount[] } | null>(null);
+  let serverValues = $state<({ column: number } & ColumnValues) | null>(null);
   // La columna de la que ya respondio la base, aunque no los haya dado.
   let answeredColumn = $state<number | null>(null);
   $effect(() => {
@@ -639,7 +720,7 @@
     let stale = false;
     void loadColumnValues(column).then((values) => {
       if (stale) return;
-      serverValues = values ? { column, values } : null;
+      serverValues = values ? { column, ...values } : null;
       answeredColumn = column;
     });
     return () => {
@@ -657,12 +738,17 @@
   // suma de los marcados (cada uno ya cuenta los filtros de las otras).
   const filterMatches = $derived.by(() => {
     if (!filterPopover || serverValues?.column !== filterPopover.column) return rows.length - (hiddenRows?.size ?? 0);
-    const excluded = columnFilters.get(filterPopover.column);
-    return serverValues.values.reduce((sum, item) => (excluded?.has(item.key) ? sum : sum + item.count), 0);
+    const filter = columnFilters.get(filterPopover.column) ?? NO_FILTER;
+    return serverValues.values.reduce((sum, item) => (passes(filter, item.key) ? sum + item.count : sum), 0);
   });
 
-  function openColumnFilter(column: number, position: { left: number; top: number }) {
+  function openColumnFilter(column: number, position: { left: number; top: number; above: number }) {
     filterPopover = filterPopover?.column === column ? null : { column, position };
+  }
+
+  function sortedBy(column: number): SortDirection | null {
+    const key = sort.find((item) => item.column === column);
+    return key ? (key.descending ? "descending" : "ascending") : null;
   }
 
   function closeColumnFilter() {
@@ -670,12 +756,109 @@
     void tick().then(() => gridScroll?.querySelector<HTMLElement>('[role="grid"]')?.focus({ preventScroll: true }));
   }
 
-  // --- Formato de copia ---------------------------------------------------
-  let formatMenuOpen = $state(false);
-  let formatButton = $state<HTMLButtonElement>();
-  let formatMenu = $state<HTMLDivElement>();
-  let formatMenuPosition = $state({ right: 0, top: 0 });
-  const formatLabel = $derived(COPY_FORMATS.find((item) => item.id === $copySettings.format)?.label ?? "TSV");
+  // --- Menus --------------------------------------------------------------
+  // El de «Copiar como» y el de una celda: uno a la vez, con el menu de la app.
+  let menu = $state.raw<{ x: number; y: number; align: "start" | "end"; head: ContextMenuHead; items: ContextMenuItem[]; from: HTMLElement | null } | null>(null);
+  const resultColumns = $derived(result?.type === "resultSet" ? result.columns : []);
+  const catalogOf = (name: string) => columnCatalogInfo?.get(name.toLowerCase());
+  const iconOf = (column: number) => {
+    const { name, type } = resultColumns[column];
+    const info = catalogOf(name);
+    return columnIcon(columnKind(type), !!info?.isPrimaryKey || !!info?.isForeignKey);
+  };
+  const typeOf = (column: number) => {
+    const { name, type } = resultColumns[column];
+    return catalogOf(name)?.isPrimaryKey ? `${type}, ${$t("grid.column.primaryKey")}` : type;
+  };
+  const countRows = (count: number) => $t(count === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", { count: $numberFormat.format(count) });
+
+  function closeMenu() {
+    const from = menu?.from;
+    menu = null;
+    if (from?.isConnected) from.focus();
+    else grid?.focusCell();
+  }
+
+  // Elegir un formato copia y queda para Ctrl+C.
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  function copyAs(format: CopyFormat) {
+    copySettings.update((current) => ({ ...current, format }));
+    void tick().then(() => grid?.copyAs(format));
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1100);
+  }
+
+  async function openCopyMenu(button: HTMLElement) {
+    const box = button.getBoundingClientRect();
+    // El pointerdown de un menu abierto ya lo cerro.
+    await tick();
+    const several = selectionSummary && selectionSummary.cells > 1;
+    menu = {
+      x: box.right,
+      y: box.bottom + 4,
+      align: "end",
+      from: button,
+      head: {
+        title: $t("results.copyFormat.heading"),
+        detail: several ? $t("results.selection.cells", { count: $numberFormat.format(selectionSummary!.cells) }) : countRows(rows.length - (hiddenRows?.size ?? 0) + edits.inserted.length),
+      },
+      items: [
+        ...COPY_FORMATS.map((item) => ({ label: item.label, checked: $copySettings.format === item.id, action: () => copyAs(item.id) })),
+        {
+          label: $t("results.includeHeaders"),
+          separatorBefore: true,
+          checked: $copySettings.headers,
+          action: () => copySettings.update((current) => ({ ...current, headers: !current.headers })),
+        },
+      ],
+    };
+  }
+
+  async function openCellMenu(cell: GridCell, at: { x: number; y: number }) {
+    await tick();
+    if (!grid || !resultColumns[cell.col]) return;
+    const value = grid.currentValue(cell);
+    const text = value.kind === "text" ? value.value : value.kind === "null" ? "NULL" : $t("grid.value.default");
+    const { name } = resultColumns[cell.col];
+    const stored = cell.row < rows.length;
+    const blocked = grid.blockedAt(cell);
+    const several = grid.selectedRanges().some((range) => range.maxRow > range.minRow);
+    const nullable = editInfo?.columns[cell.col]?.nullable !== false;
+    menu = {
+      ...at,
+      align: "start",
+      from: null,
+      head: { icon: iconOf(cell.col), title: name, code: true, detail: text === "" ? $t("grid.filter.empty") : text.slice(0, 80) },
+      items: [
+        { icon: Copy, label: $t("grid.cell.copy"), shortcut: "Ctrl+C", action: () => grid?.copy() },
+        ...(stored
+          ? [{ icon: Funnel, label: $t("grid.cell.filter"), disabled: isExecuting, action: () => setColumnFilters(withColumnFilter(columnFilters, cell.col, onlyThese([valueKey(rows[cell.row][cell.col] ?? null)]))) }]
+          : []),
+        ...(editable
+          ? [
+              { icon: CircleSlash2, label: $t("grid.edit.setNull"), shortcut: $t("results.key.delete"), separatorBefore: true, disabled: blocked !== null || !nullable, action: () => grid?.clear(cell) },
+              { icon: Trash2, label: $t(several ? "grid.cell.deleteRows" : "grid.cell.deleteRow"), shortcut: shortcutKeys("delete-result-rows"), action: deleteSelectedRows },
+            ]
+          : []),
+        ...(editable && changed(cell.row)
+          ? [{ icon: Undo2, label: $t("grid.cell.revert"), action: () => revertRow(cell.row) }]
+          : []),
+        ...(onask && stored
+          ? [{ icon: Bot, label: $t("grid.cell.ask"), separatorBefore: true, action: () => onask(askAbout(cell)) }]
+          : []),
+      ],
+    };
+  }
+
+  // Nombra lo elegido sin copiar su contenido: verlo depende del permiso.
+  function askAbout(cell: GridCell): string {
+    const chosen = selectedRows();
+    return chosen.length > 1
+      ? $t("grid.cell.askRows", { count: $numberFormat.format(chosen.length) })
+      : $t("grid.cell.askCell", { column: resultColumns[cell.col].name, row: $numberFormat.format((page?.offset ?? 0) + cell.row + 1) });
+  }
 
   // --- Barra de filtros (vista de tabla) --------------------------------
   // Como la barra de buscar: el boton la abre y la cierra, Esc la cierra y
@@ -695,21 +878,56 @@
     if (filterError && tableView) filtersOpen = true;
   });
 
-  function toggleFormatMenu() {
-    if (formatMenuOpen) {
-      formatMenuOpen = false;
-      return;
+  // Las acciones de la barra, en su orden. Una pestaña fijada es de solo
+  // lectura: lo que edita queda deshabilitado.
+  const actions = $derived.by((): ResultAction[] => {
+    const list: ResultAction[] = [
+      { id: "reload", icon: RotateCw, label: $t("results.rerun"), text: $t("results.rerun"), disabled: isExecuting, run: onreload },
+      { id: "add", icon: Plus, label: $t("results.addRow"), text: $t("results.short.add"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
+      {
+        id: "delete", icon: Minus, label: $t("results.deleteRows"), text: $t("results.short.delete"), shortcut: shortcutKeys("delete-result-rows"),
+        disabled: !editable || !hasSelection,
+        disabledReason: readOnlyReason ?? (hasSelection ? null : $t("results.actions.noRow")),
+        run: fromToolbar(deleteSelectedRows),
+      },
+      {
+        id: "undo", icon: Undo2, label: $t(canRevert || !onrestore ? "results.undo" : "results.undoSaved"), text: $t("results.short.undo"), shortcut: shortcutKeys("revert-result-changes"),
+        disabled: (!canRevert && !(onrestore && pending === 0)) || isExecuting,
+        // Lo ya guardado solo se deshace desde aca: siempre a la vista.
+        forced: !canRevert && pending === 0 && onrestore !== undefined,
+        run: fromToolbar(undoOrRestore),
+      },
+      { id: "redo", icon: Redo2, label: $t("shortcuts.redo-result-changes.label"), text: $t("results.short.redo"), shortcut: shortcutKeys("redo-result-changes"), disabled: !canRedo || isExecuting, run: fromToolbar(() => void redoChanges()) },
+      { id: "preview", icon: Eye, label: pending === 0 ? $t("results.actions.review") : pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending }), text: $t("results.actions.review"), badge: pending, disabled: pending === 0 || isExecuting, run: () => void openReview() },
+      { id: "apply", icon: ArrowUpFromLine, label: $t("results.applyUnreviewed"), text: $t("results.short.apply"), shortcut: shortcutKeys("submit-result-changes"), tone: "submit", disabled: pending === 0 || isExecuting, run: () => onsubmit?.() },
+    ];
+    // Una tabla no se fija: se vuelve a abrir desde el explorador.
+    if (!tableView) {
+      if (activeResultTab?.pinned) list.push({ id: "pin", icon: PinOff, label: $t("results.unpin"), text: $t("results.short.unpin"), run: () => onunpin?.() });
+      else if (activeResultTab && activeResultTab.key.includes("#pin")) list.push({ id: "pin", icon: Pin, label: $t("results.pin"), text: $t("results.short.pin"), run: () => onrepin?.() });
+      else list.push({ id: "pin", icon: Pin, label: $t("results.pin"), text: $t("results.short.pin"), disabled: isExecuting, run: () => onpin?.() });
     }
-    const rect = formatButton?.getBoundingClientRect();
-    if (rect) formatMenuPosition = { right: window.innerWidth - rect.right, top: rect.bottom + 4 };
-    formatMenuOpen = true;
-  }
+    if (tableView && filters) {
+      list.push({
+        id: "filter", icon: Filter, label: $t("results.filters.toggle"), text: $t("results.filters.toggle"), badge: filterCount,
+        tone: filterError ? "danger" : filterCount > 0 || filtersOpen ? "active" : "default",
+        forced: !!filterError || filterCount > 0 || filtersOpen,
+        run: toggleFilters,
+      });
+    }
+    list.push(
+      { id: "search", icon: Search, label: $t("results.find.label"), text: $t("results.short.search"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
+      { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), text: COPY_FORMATS.find((item) => item.id === $copySettings.format)?.label ?? "", popup: true, run: (button) => void openCopyMenu(button) },
+      { id: "export", icon: Download, label: $t("results.export.title"), text: $t("results.short.export"), disabled: isExecuting, run: () => onexport?.() },
+    );
+    return list;
+  });
 
-  function onWindowPointerDown(event: PointerEvent) {
-    if (!formatMenuOpen) return;
-    const target = event.target as Node;
-    if (formatMenu?.contains(target) || formatButton?.contains(target)) return;
-    formatMenuOpen = false;
+  function leaveReview(event: KeyboardEvent) {
+    if (!reviewing || event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeReview();
   }
 
   // Comandos del grid (lib/workspace/commands.ts): solo con el foco en el grid y no
@@ -721,42 +939,42 @@
     return () => {
       const active = document.activeElement;
       if (!gridScroll || !active || active.closest("input, textarea")) return false;
-      const toolbar = active.closest(".result-toolbar");
+      const toolbar = active.closest<HTMLElement>(".result-toolbar");
       if (!gridScroll.contains(active) && !(toolbar && paneRoot?.contains(toolbar))) return false;
       run();
     };
   }
 
   $effect(() =>
-    registerCommands(commandZone, {
+    registerCommands("results", {
       "add-result-row": inGrid(addNewRow),
       "delete-result-rows": inGrid(deleteSelectedRows),
       "revert-result-changes": inGrid(undoOrRestore),
       "redo-result-changes": inGrid(() => void redoChanges()),
       "submit-result-changes": inGrid(() => {
-        if (pending > 0) onsubmit();
+        if (pending > 0) (reviewing ? onpreview : onsubmit)();
       }),
       // Ctrl+S en el grid con cambios pendientes: aplicarlos. Sin cambios,
       // sigue el guardar de siempre.
-      "save-query-console": () => pending > 0 && inGrid(onsubmit)() !== false,
+      "save-query-console": () => pending > 0 && inGrid(reviewing ? onpreview : onsubmit)() !== false,
     }),
   );
 
   // Ctrl+Tab y Ctrl+1..9 en el panel: Salida y los resultados, en el orden
-  // de la fila. La terminal no entra (tiene su atajo, Ctrl+T); dentro de
-  // ella, las mismas teclas recorren sus sesiones.
+  // de la fila, y detras las terminales.
   let tabStrip = $state<HTMLElement>();
-  const showsResultTabs = $derived(!tableView && hasActivity);
-  const stripKeys = $derived(showsResultTabs ? [...(showOutputTab ? ["output"] : []), ...tabs.map((tab) => tab.key)] : []);
+  const stripKeys = $derived(hasActivity ? [...(showOutputTab ? ["output"] : []), ...tabs.map((tab) => tab.key)] : []);
+  const rowKeys = $derived([...stripKeys, ...(terminals?.keys ?? [])]);
 
   $effect(() => {
     // Con grupos, cada uno recorre la suya y solo el enfocado responde.
     if (tiles) return;
     return registerTabCommands("results", {
       applies: () => tabCommands,
-      keys: () => stripKeys,
+      keys: () => rowKeys,
       current: () => (terminalActive ? null : showingOutput ? "output" : (selectedKey ?? null)),
       select: (key) => {
+        if (terminals?.keys.includes(key)) return terminals.select(key);
         onselecttab(key);
         // El foco va a la pestaña elegida, como al hacer clic.
         void tick().then(() => tabStrip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
@@ -765,13 +983,6 @@
   });
 
 </script>
-
-<svelte:window
-  onpointerdown={onWindowPointerDown}
-  onkeydown={(event) => {
-    if (formatMenuOpen && event.key === "Escape") formatMenuOpen = false;
-  }}
-/>
 
 {#snippet cancelButton()}
   {#if oncancelquery}
@@ -787,53 +998,81 @@
   {/if}
 {/snippet}
 
+<!-- Las herramientas del resultado; al revisar cambios, volver y como verlos.
+     Una pestaña fijada es de solo lectura: lo que edita queda deshabilitado. -->
+{#snippet toolbar()}
+  <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions onkeydown={leaveReview}>
+    {#if reviewing}
+      <ToolbarButton icon={ArrowLeft} label={$t("results.review.back")} shortcut="Esc" onclick={closeReview} />
+      <div class="ui-segmented review-views" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("results.actions.review")}>
+        {#each [["rows", $t("results.review.rows")], ["sql", "SQL"]] as const as [id, label] (id)}
+          <button type="button" role="radio" aria-checked={review === id} onclick={() => (review = id)}>{label}</button>
+        {/each}
+      </div>
+    {:else}
+      <ResultActions {actions} />
+    {/if}
+  </div>
+{/snippet}
+
+<!-- Buscar se abre en la propia barra: los datos no se mueven. -->
+{#snippet findField()}
+  <FindBar
+    bind:query={findQuery}
+    bind:options={findOptions}
+    bind:filterRows={findFilter}
+    count={findResult.matches.length}
+    current={findCurrent}
+    capped={findResult.capped}
+    error={findResult.error}
+    partial={result?.type === "resultSet" && result.truncated ? result.rows.length : null}
+    onnext={() => stepFind(1)}
+    onprevious={() => stepFind(-1)}
+    onclose={closeFind}
+  />
+{/snippet}
+
 <div class="result-pane" bind:this={paneRoot}>
-  <!-- La fila sale siempre (salvo en una tabla sin la terminal abierta): a la
-       derecha, el boton de la terminal, que es de la ventana y no un
-       resultado mas. -->
-  {#if !tiles && (!tableView || terminal)}
+  <!-- Dos filas: que se mira (pestañas) y que se hace con ello. -->
+  {#if !tiles}
     <div
       class="result-tabs tab-strip"
       class:dimmed
-      role="tablist"
-      aria-label={$t("results.tabs")}
       bind:this={tabStrip}
       use:settleTransitions
     >
-      {#if showsResultTabs}
-      {#if showOutputTab}
+      {#if hasActivity || terminals}
+      <div class="strip-tabs" use:glide={".result-tab.active"} role="tablist" aria-label={$t("results.tabs")}>
+      {#if hasActivity && showOutputTab}
       <button
         type="button"
         role="tab"
         class="result-tab"
-        style:--tab-active="var(--surface-content)"
         class:active={showingOutput}
         aria-selected={showingOutput}
         onclick={() => onselecttab("output")}
       >
-        <TabOutline />
-        <SquareArrowRightExit size={12} aria-hidden="true" />
+        <WorkIcon kind="output" />
         <span>{$t("results.tab.output")}</span>
       </button>
       {/if}
-      <!-- Salida y Terminal quedan fijas; los resultados se desplazan entre
-           ellas, como las pestañas de las consolas. -->
+      <!-- La Salida queda fija; lo demas se desplaza a su lado, como las pestañas de las consolas. -->
       <div
         class="result-tabs-scroll"
         use:tabScroll={`${selectedKey}|${tabs.length}`}
         use:reorderable={{
-          items: ".result-tab.closable",
+          items: ".result-tab[data-result-key]",
           onmove: (from, to) => onreordertabs(from, to),
           detach: ondetach ? (item, event, grab) => !!item.dataset.resultKey && ondetach(item.dataset.resultKey, event, item, grab) : undefined,
         }}
       >
-      {#each tabs as tab (tab.key)}
+      {#if hasActivity}{#each tabs as tab (tab.key)}
         <div
           class="result-tab closable"
           class:active={selectedKey === tab.key}
+          class:dirty={tab.dirty}
           data-result-key={tab.key}
         >
-          <TabOutline />
           <button
             type="button"
             role="tab"
@@ -841,237 +1080,71 @@
             aria-selected={selectedKey === tab.key}
             onclick={() => onselecttab(tab.key)}
           >
-            {#if tab.pinned}
+            {#if tab.busy && selectedKey !== tab.key}
+              <Loader size={12} label={$t("report.querying")} />
+            {:else if tab.pinned && selectedKey !== tab.key}
               <Pin size={12} aria-hidden="true" />
             {:else}
-              <Table size={12} aria-hidden="true" />
+              <WorkIcon kind="table" />
             {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
-            <span use:tooltip={tab.label}>{tab.label}</span>
+            <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>
+            {#if tab.dirty}<span class="unapplied" role="img" aria-label={$t("results.tab.unapplied")}></span>{/if}
           </button>
+          {#if selectedKey === tab.key && !tableView && !isExecuting}
+            <button
+              type="button"
+              class="tab-close tab-pin"
+              aria-pressed={tab.pinned}
+              aria-label={$t(tab.pinned ? "results.unpin" : "results.pin")}
+              use:tooltip={{ label: $t(tab.pinned ? "results.unpin" : "results.pin"), note: tab.pinned ? "" : $t("results.pinNote") }}
+              onclick={() => (tab.pinned ? onunpin() : tab.key.includes("#pin") ? onrepin() : onpin())}
+            >
+              <Pin size={11} aria-hidden="true" />
+            </button>
+          {/if}
           <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: tab.label })} onclick={() => onclosetab(tab.key)}>
             <X size={11} aria-hidden="true" />
           </button>
         </div>
-      {/each}
+      {/each}{/if}
+      {@render terminals?.tabs()}
+      </div>
+      <AllTabsButton />
       </div>
       {/if}
-      {#if onterminal}
-        <!-- Solo el icono: la terminal es otro espacio, no una pestaña. -->
-        <button
-          type="button"
-          class="strip-terminal"
-          tabindex="-1"
-          data-no-zone-focus
-          aria-label={$t("workspace.terminal.title")}
-          use:tooltip={{ label: $t("workspace.terminal.title"), shortcut: shortcutKeys("toggle-terminal") }}
-          onclick={onterminal}
-        >
-          <Icon iconNode={TERMINAL_ICON} size={14} aria-hidden="true" />
-        </button>
-        {#if onagent}
-          <button
-            type="button"
-            class="strip-agent"
-            data-no-zone-focus
-            use:tooltip={{ label: $t("agent.ask"), shortcut: shortcutKeys("open-agent") }}
-            onclick={onagent}
-          >
-            <Bot size={14} aria-hidden="true" />{$t("agent.ask")}
-          </button>
-        {/if}
-      {/if}
+      {@render terminals?.add()}
     </div>
   {/if}
   <!-- Los datos siguen montados debajo de la terminal (grids, scroll,
        grupos): al volver estan tal como se dejaron. -->
-  <div class="pane-view">
+  <div class="pane-view" class:covered={terminalActive}>
   {#if tiles}
     {@render tiles()}
   {:else}
   {#if hasActivity}
     {#if showingResult}
-      <!-- Barra de herramientas del resultado: fila propia debajo de las
-           pestañas. Una pestaña fijada es de solo lectura: solo copia y
-           exporta. -->
-      <div class="result-toolbar" role="toolbar" aria-label={$t("results.toolbar")} use:settleTransitions>
-        <!-- Misma barra para una pestaña fijada: lo que edita queda
-             deshabilitado (es solo lectura) y el alfiler pasa a "Desfijar". -->
-        <div class="toolbar-group">
-          <ToolbarButton
-            icon={RotateCw}
-            label={$t("results.rerun")}
-            disabled={isExecuting}
-            onclick={onreload}
-          />
-        </div>
-        <div class="toolbar-group">
-          <ToolbarButton
-            icon={Plus}
-            label={$t("results.addRow")}
-            shortcut={shortcutKeys("add-result-row")}
-            disabled={!editable}
-            disabledReason={readOnlyReason}
-            onclick={addNewRow}
-          />
-          <ToolbarButton
-            icon={Minus}
-            label={$t("results.deleteRows")}
-            shortcut={shortcutKeys("delete-result-rows")}
-            disabled={!editable || gridSelection === null}
-            disabledReason={readOnlyReason}
-            onclick={fromToolbar(deleteSelectedRows)}
-          />
-          <ToolbarButton
-            icon={Undo2}
-            label={$t(canRevert || !onrestore ? "results.undo" : "results.undoSaved")}
-            shortcut={shortcutKeys("revert-result-changes")}
-            disabled={(!canRevert && !(onrestore && pending === 0)) || isExecuting}
-            onclick={fromToolbar(undoOrRestore)}
-          />
-          <ToolbarButton
-            icon={Redo2}
-            label={$t("shortcuts.redo-result-changes.label")}
-            shortcut={shortcutKeys("redo-result-changes")}
-            disabled={!canRedo || isExecuting}
-            onclick={fromToolbar(() => void redoChanges())}
-          />
-        </div>
-        <div class="toolbar-group">
-          <ToolbarButton
-            icon={Eye}
-            label={pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending })}
-            badge={pending}
-            disabled={pending === 0 || isExecuting}
-            onclick={onpreview}
-          />
-          <ToolbarButton
-            icon={ArrowUpFromLine}
-            label={$t("results.applyChanges")}
-            shortcut={shortcutKeys("submit-result-changes")}
-            tone="submit"
-            disabled={pending === 0 || isExecuting}
-            onclick={onsubmit}
-          />
-        </div>
-        <div class="toolbar-group">
-          {#if tableView}
-            <!-- Una tabla no se fija: se vuelve a abrir desde el explorador. -->
-          {:else if activeResultTab?.pinned}
-            <ToolbarButton icon={PinOff} label={$t("results.unpin")} onclick={onunpin} />
-          {:else if activeResultTab && activeResultTab.key.includes("#pin")}
-            <!-- Desfijada pero todavia abierta: se puede volver a fijar. -->
-            <ToolbarButton icon={Pin} label={$t("results.pin")} onclick={onrepin} />
-          {:else}
-            <ToolbarButton icon={Pin} label={$t("results.pin")} disabled={isExecuting} onclick={onpin} />
-          {/if}
-          {#if tableView && filters}
-            <ToolbarButton
-              icon={Filter}
-              label={$t("results.filters.toggle")}
-              badge={filterCount}
-              tone={filterError ? "danger" : filterCount > 0 || filtersOpen ? "active" : "default"}
-              onclick={toggleFilters}
-            />
-          {/if}
-          <ToolbarButton
-            icon={Search}
-            label={$t("results.find.label")}
-            shortcut="Ctrl+F"
-            onclick={openFind}
-          />
-        </div>
-        <!-- A la derecha, juntos: con que formato copia Ctrl+C varias celdas
-             y exportar (misma familia: sacar datos del resultado). -->
-        <div class="toolbar-group end">
-        <button
-          type="button"
-          class="format-button"
-          class:open={formatMenuOpen}
-          aria-haspopup="menu"
-          aria-expanded={formatMenuOpen}
-          use:tooltip={$t("results.copyFormat.title")}
-          bind:this={formatButton}
-          onclick={toggleFormatMenu}
-        >
-          <span>{formatLabel}</span>
-          <ChevronDown size={13} aria-hidden="true" />
-        </button>
-          <ToolbarButton
-            icon={FileOutput}
-            label={$t("results.export.title")}
-            disabled={isExecuting}
-            onclick={onexport}
-          />
-        </div>
-      </div>
-      {#if filters && (!tableView || filtersOpen)}{@render filters()}{/if}
-      {#if findOpen}
-        <FindBar
-          bind:this={findBar}
-          bind:query={findQuery}
-          bind:options={findOptions}
-          bind:filterRows={findFilter}
-          count={findResult.matches.length}
-          current={findCurrent}
-          capped={findResult.capped}
-          error={findResult.error}
-          partial={result?.type === "resultSet" && result.truncated ? result.rows.length : null}
-          onnext={() => stepFind(1)}
-          onprevious={() => stepFind(-1)}
-          onclose={closeFind}
-        />
-      {/if}
+      {@render toolbar()}
+      {#if filters && !reviewing && (!tableView || filtersOpen)}{@render filters()}{/if}
+      {@render trail?.()}
       {#if filterPopover && result?.type === "resultSet"}
         {@const column = filterPopover.column}
         <ColumnFilterPopover
           column={result.columns[column]?.name ?? ""}
           values={filterValues}
           loading={loadColumnValues !== undefined && answeredColumn !== column}
-          excluded={columnFilters.get(column) ?? new Set()}
+          complete={serverValues?.column === column ? serverValues.complete : !loadColumnValues && !result.truncated}
+          type={typeOf(column)}
+          icon={iconOf(column)}
+          kind={columnKind(result.columns[column]?.type ?? "")}
+          sorted={sortedBy(column)}
+          onsort={page?.sortable && !isExecuting ? (direction) => onsort(column, false, direction) : undefined}
+          filter={columnFilters.get(column) ?? NO_FILTER}
           matches={filterMatches}
           position={filterPopover.position}
-          onchange={(excluded) => setColumnFilters(withColumnFilter(columnFilters, column, excluded))}
+          onchange={(filter) => setColumnFilters(withColumnFilter(columnFilters, column, filter))}
           onclose={closeColumnFilter}
         />
-      {/if}
-      {#if formatMenuOpen}
-        <div
-          class="ui-menu format-menu"
-          role="menu"
-          aria-label={$t("results.copyFormat.menu")}
-          bind:this={formatMenu}
-          style={`right:${formatMenuPosition.right}px; top:${formatMenuPosition.top}px;`}
-        >
-          <div class="menu-heading">{$t("results.copyFormat.heading")}</div>
-          {#each COPY_FORMATS as item (item.id)}
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={$copySettings.format === item.id}
-              class="ui-menu-item menu-item"
-              onclick={() => {
-                copySettings.update((current) => ({ ...current, format: item.id }));
-                formatMenuOpen = false;
-              }}
-            >
-              <span class="ui-menu-check">{#if $copySettings.format === item.id}<Check size={13} aria-hidden="true" />{/if}</span>
-              <span>{item.label}</span>
-            </button>
-          {/each}
-          <div class="menu-gap" aria-hidden="true"></div>
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={$copySettings.headers}
-            class="ui-menu-item menu-item"
-            onclick={() => copySettings.update((current) => ({ ...current, headers: !current.headers }))}
-          >
-            <span class="ui-menu-check">{#if $copySettings.headers}<Check size={13} aria-hidden="true" />{/if}</span>
-            <span>{$t("results.includeHeaders")}</span>
-            <span class="hint">TSV · CSV</span>
-          </button>
-        </div>
       {/if}
     {/if}
   {/if}
@@ -1102,7 +1175,11 @@
       </div>
     {/if}
   {:else}
-    <div class="grid-region">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="grid-region"
+      onkeydown={leaveReview}
+    >
       <div class="grid-scroll" bind:this={gridScroll}>
 
         <!-- Siempre montado (aunque no haya filas): asi un filtro sin
@@ -1118,6 +1195,7 @@
         {/if}
         {#if result}
           <DataGrid
+            {quoteString}
             bind:this={grid}
             columns={result.columns}
             rows={result.rows}
@@ -1141,13 +1219,24 @@
             {hiddenRows}
             {markedRows}
             {freshColumns}
-            {compare}
+            compare={compare || reviewing}
+            onrevertrow={reviewing ? revertRow : undefined}
+            plainHeader={reviewing}
             {filteredColumns}
             onfilter={openColumnFilter}
+            filterText={(column) => {
+              const filter = columnFilters.get(column);
+              return filter ? describeFilter(result.columns[column].name, filter) : null;
+            }}
+            {authorOf}
+            oncellmenu={(cell, at) => void openCellMenu(cell, at)}
             {sort}
-            sortable={page?.sortable === true && !isExecuting}
+            sortable={page?.sortable === true && !isExecuting && !reviewing}
             {onsort}
           />
+        {/if}
+        {#if reviewing && review === "sql" && reviewSql}
+          <div class="review-sql-view"><SqlStatements statements={reviewSql} /></div>
         {/if}
         {#if (isExecuting || reading) && !arriving}
           <div class="busy-overlay running-state" class:now={loading} out:fade={{ duration: 120 }}>
@@ -1156,12 +1245,13 @@
           </div>
         {/if}
       </div>
-      <!-- Barra fija al pie: estadisticas a la izquierda y la paginacion
-           centrada en el panel (grid de tres columnas: el centro no se
-           corre aunque cambie el ancho del texto de los costados). -->
-      <div class="status-bar">
+      <!-- El pie: cuantas filas a la izquierda, las paginas al centro (grid de
+           tres columnas: no se corren con el texto de los costados) y a la
+           derecha lo seleccionado y los cambios. -->
+      <div class="status-bar" class:pending={pending > 0} class:reviewing>
         <!-- Segun el ancho de la barra (@container, abajo): las columnas y el
              tiempo se van cayendo; las filas quedan siempre. -->
+        {#if !reviewing}
         <span class="stats">
           <!-- Con un filtro (por columna o "Filtrar filas"), cuantas se ven de
                las de esta pagina. Filtradas en la base, en acento: el total y
@@ -1182,17 +1272,18 @@
               count: $numberFormat.format(result.rows.length),
             })}
           {/if}<span class="wide-only"
-            >{" · "}{$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
+            >{", "}{$t(result.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", {
               count: result.columns.length,
             })}</span
-          ><span class="not-narrow">{" · "}{result.executionTimeMs} ms</span>
+          ><span class="not-narrow">{", "}{result.executionTimeMs} ms</span>
           {#if result.truncated && !page?.pageable}
             <span class="truncated" use:tooltip={$t("results.stats.truncatedTitle")}
-              >{" · "}{$t("results.stats.truncated")}</span
+              >{", "}{$t("results.stats.truncated")}</span
             >
           {/if}
         </span>
-        {#if page}
+        {/if}
+        {#if page && !reviewing}
           <ResultPager
             {page}
             rowCount={result.rows.length}
@@ -1204,6 +1295,8 @@
             previousShortcut={previousPageShortcut}
             {onnavigate}
             {oncount}
+            {oncancelcount}
+            cancelShortcut={cancelQueryKeys}
           />
         {/if}
         <!-- A la derecha: con mas de una celda, cuantas filas y celdas y, si
@@ -1211,7 +1304,7 @@
              escritos como en las celdas; y el encoding de la pestaña al
              final. -->
         <div class="status-right">
-          {#if selectionSummary && selectionSummary.cells > 1}
+          {#if !reviewing && selectionSummary && selectionSummary.cells > 1}
             {@const cells = $t("results.selection.cells", { count: $numberFormat.format(selectionSummary.cells) })}
             {@const { sum, average } = selectionSummary}
             <!-- Tres versiones, de la completa a la minima: se ve la que cabe
@@ -1219,15 +1312,51 @@
             <span class="selection-summary wide-only">
               {$t(selectionSummary.rows === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
                 count: $numberFormat.format(selectionSummary.rows),
-              })} · {cells}{#if sum !== null}{" · "}{$t("results.selection.sum", { value: sum })}{/if}{#if average !== null}{" · "}{$t(
+              })}, {cells}{#if sum !== null}{", "}{$t("results.selection.sum", { value: sum })}{/if}{#if average !== null}{", "}{$t(
                   "results.selection.average",
                   { value: average },
                 )}{/if}
             </span>
-            <span class="selection-summary medium-only">{cells}{#if sum !== null}{" · Σ "}{sum}{/if}</span>
+            <span class="selection-summary medium-only">{cells}{#if sum !== null}{", Σ "}{sum}{/if}</span>
             <span class="selection-summary narrow-only">{sum !== null ? `Σ ${sum}` : cells}</span>
           {/if}
-          {#if fileEncoding}
+          {#if pending > 0 || canRevert || canRedo}
+            <div class="changes">
+              {#if pending > 0}
+                <span class="count">{$t(pending === 1 ? "results.changes.one" : "results.changes.other", { count: pending })}</span>
+              {/if}
+              <ToolbarButton
+                icon={Undo2}
+                label={$t("results.undo")}
+                shortcut={shortcutKeys("revert-result-changes")}
+                disabled={!canRevert || isExecuting}
+                onclick={fromToolbar(undoOrRestore)}
+              />
+              <ToolbarButton
+                icon={Redo2}
+                label={$t("shortcuts.redo-result-changes.label")}
+                shortcut={shortcutKeys("redo-result-changes")}
+                disabled={!canRedo || isExecuting}
+                onclick={fromToolbar(() => void redoChanges())}
+              />
+              {#if reviewing}
+                <button type="button" class="review discard" disabled={isExecuting} onclick={ondiscard}>{$t("data.discard")}</button>
+                <button type="button" class="review" disabled={isExecuting} use:tooltip={{ label: $t("results.applyChanges"), shortcut: shortcutKeys("submit-result-changes") }} onclick={onpreview}>{$t("results.applyChanges")}</button>
+              {:else if pending > 0}
+                <button type="button" class="review" disabled={isExecuting} use:tooltip={{ label: $t("results.actions.review"), shortcut: shortcutKeys("submit-result-changes") }} onclick={() => void openReview()}>
+                  {$t("results.actions.review")}
+                </button>
+              {/if}
+            </div>
+          {/if}
+          {#if from}
+            <span class="from" use:tooltip={$t("connections.target.result", { name: from.name })}>
+              <DriverLogo driver={from.driver} color={from.color} size={13} tile />
+              <span class="from-name">{from.name}</span>
+              {#if from.environment}<EnvironmentBadge environment={from.environment} />{/if}
+            </span>
+          {/if}
+          {#if fileEncoding && !reviewing}
             <EncodingPicker value={fileEncoding} onchange={onencodingchange} />
           {/if}
         </div>
@@ -1245,6 +1374,9 @@
   {/if}
   {/if}
   </div>
+  {#if menu}
+    <ContextMenu x={menu.x} y={menu.y} align={menu.align} head={menu.head} items={menu.items} onclose={closeMenu} />
+  {/if}
   {#if terminal}
     <div class="terminal-view" class:hidden={!terminalActive}>
       {@render terminal()}
@@ -1253,6 +1385,14 @@
 </div>
 
 <style>
+  .unapplied {
+    flex-shrink: 0;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
   /* Contenedor de sus barras: en un grupo angosto se compactan
      (@container, abajo). */
   .result-pane {
@@ -1329,182 +1469,52 @@
     }
   }
 
-  /* Pestañas al estilo de las de consola (.console-tab): Salida (fija, sin
-     cerrar) y el resultado (con ×). La activa lleva el acento; las otras
-     son planas y se aclaran al pasar el mouse. */
-  /* Pestañas y barra forman una sola cabecera: sin linea entre ellas, una
-     sola al pie. Nada de cajas: el orden lo dan el espacio y el peso. */
-
-  /* Con la barra debajo, la linea pasa al pie de la barra. */
-
-  .result-toolbar {
+  .strip-tabs {
     display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: var(--space-4);
-    min-height: 2.5rem;
-    padding: 0 var(--space-2);
-    box-sizing: border-box;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-    /* Si aun compacta no cabe, se desplaza: nunca pierde botones. */
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .result-toolbar::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* En un grupo angosto, los grupos de botones se juntan. */
-  @container (max-width: 34rem) {
-    .result-toolbar {
-      gap: var(--space-1);
-      padding: 0 var(--space-1);
-    }
-  }
-
-  /* 4px entre botones: el hover de uno no toca al de al lado y la burbuja
-     de contador no queda encima del vecino. */
-  .format-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    height: 1.75rem;
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
-
-  /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
-  .result-toolbar:not([data-settled]) .format-button,
-  .result-tabs:not([data-settled]) .result-tab {
-    transition: none;
-  }
-
-  .format-button:hover,
-  .format-button.open {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-
-  .format-button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-
-  /* El menu compartido (.ui-menu); aca solo su posicion. */
-  .format-menu {
-    position: fixed;
-    z-index: 1000;
-    min-width: 12.5rem;
-  }
-
-  .menu-heading {
-    padding: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-2) * 2 + 1rem);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-
-
-
-  .hint {
-    margin-left: auto;
-    padding-left: var(--space-3);
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-  }
-
-  .menu-gap {
-    height: var(--space-2);
-  }
-
-  /* Grupos por funcion (datos · editar · cambios · pestaña · copiar y
-     exportar): botones juntos dentro del grupo y aire entre grupos. Sin
-     fondos ni contornos: con cinco cajas seguidas la barra se sentia
-     amontonada. */
-  .toolbar-group {
-    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
+    align-self: stretch;
     align-items: center;
     gap: 2px;
   }
 
-  .toolbar-group.end {
-    margin-left: auto;
-  }
-
-
-
-  /* Scroll nativo sin barra; el desvanecido (tabScroll) indica que hay mas.
-     Reserva a los lados el lugar de las curvas y del contorno que sigue por
-     la linea base de la elegida (si no, contarian como desborde) y baja
-     sobre esa linea para que la elegida la tape; los margenes negativos lo
-     compensan. Las zonas reservadas no toman clics. */
-  /* El icono de la terminal, al final de la fila. */
-  .strip-agent {
+  /* Mas baja que las pestañas y con sus botones alineados a ellas. */
+  .result-toolbar {
     display: flex;
-    flex: none;
-    align-items: center;
-    align-self: center;
-    gap: var(--space-1);
-    height: 1.75rem;
-    margin-right: var(--space-2);
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-
-  .strip-agent:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-
-  .strip-terminal {
-    display: grid;
-    width: 1.75rem;
-    height: 1.75rem;
     flex-shrink: 0;
-    align-self: center;
-    margin-left: auto;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    height: 2rem;
+    padding: 0 var(--space-2) var(--space-1);
+    box-sizing: border-box;
+    background: var(--surface-content);
     color: var(--text-secondary);
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
   }
 
-  .strip-terminal:hover {
-    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-    color: var(--text-primary);
+  .result-toolbar .ui-segmented {
+    margin-right: auto;
   }
 
-  .strip-terminal:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+  .result-toolbar .ui-segmented button {
+    height: 1.375rem;
+    font-size: 0.75rem;
+  }
+
+  /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
+  .result-tabs:not([data-settled]) .result-tab {
+    transition: none;
   }
 
   /* Lo del resultado sin caja propia. */
   .pane-view {
     display: contents;
+  }
+
+  /* La terminal dividida deja ver el marco entre sus tarjetas, no los datos
+     que siguen montados debajo. */
+  .pane-view.covered {
+    visibility: hidden;
   }
 
   /* El espacio de la terminal: encima de todo el panel, con su propia fila. */
@@ -1582,21 +1592,22 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: var(--space-3);
-    min-height: 2.5rem;
-    padding: var(--space-1) var(--space-3);
+    min-height: 2.25rem;
+    padding: 0 var(--space-3);
     box-sizing: border-box;
-    border-top: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--surface-content);
     color: var(--text-secondary);
     font-size: 0.75rem;
   }
 
-  /* Siempre en la tercera columna, aunque no haya paginacion en el centro.
-     Ocupa su columna y nada mas: lo que no cabe se recorta, nunca se monta
-     sobre la paginacion. */
+  /* Siempre en la tercera columna, aunque no haya paginas en el centro. Lo que
+     no cabe se recorta. */
   .status-right {
     display: flex;
     grid-column: 3;
+    /* Lugar para el anillo de foco, que el recorte cortaria. */
+    margin: -4px;
+    padding: 4px;
     justify-content: flex-end;
     align-items: center;
     gap: var(--space-3);
@@ -1604,12 +1615,78 @@
     overflow: hidden;
   }
 
+  .changes {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .changes .count {
+    margin-right: var(--space-2);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .review {
+    height: 1.5rem;
+    margin-left: var(--space-2);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent-solid);
+    color: var(--text-on-accent);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .review.discard {
+    background: transparent;
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  .review.discard:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  .review-sql-view {
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    display: grid;
+    background: var(--surface-content);
+  }
+
+  .review:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .from {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .from-name {
+    overflow: hidden;
+    max-width: 9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .status-right :global(.encoding) {
     flex-shrink: 0;
+    /* Su texto, no su caja, llega al margen de la barra. */
+    margin-right: calc(-1 * var(--space-1));
   }
 
   /* Prioridades por el ancho de la barra: amplio, todo; medio, lo esencial;
-     angosto, lo minimo. La paginacion y el encoding se ven siempre. */
+     angosto, lo minimo. El encoding se ve siempre. */
   .status-bar {
     container-type: inline-size;
   }
@@ -1640,12 +1717,38 @@
     }
   }
 
-  .stats .filtered {
-    color: var(--accent);
+  /* Con cambios por revisar, angosto: el conteo cede su lugar y despues
+     deshacer y rehacer, que siguen en "···" y en el teclado. */
+  @container (max-width: 38rem) {
+    .status-bar.pending {
+      grid-template-columns: 0 auto minmax(0, 1fr);
+      column-gap: 0;
+    }
+
+    .pending .stats,
+    .pending .count {
+      display: none;
+    }
+
+    .status-bar.pending :global(.pager) {
+      grid-column: 2;
+    }
   }
 
-  .status-bar.minimal {
-    min-height: 1.75rem;
+  /* Sin paginas que centrar, todo el ancho es de los cambios. */
+  .status-bar.reviewing {
+    grid-template-columns: 0 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  @container (max-width: 27rem) {
+    .pending .changes :global(.toolbar-button) {
+      display: none;
+    }
+  }
+
+  .stats .filtered {
+    color: var(--accent);
   }
 
   .selection-summary {

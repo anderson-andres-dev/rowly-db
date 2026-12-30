@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
   import { ChartBar, ChevronRight, Workflow } from "@lucide/svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
@@ -7,6 +8,7 @@
   import { t } from "$lib/i18n";
   import { openSaved, refreshSaved, savedReports, trashSaved, type SavedReport } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
+  import { openForUse } from "$lib/stores/connection";
   import { notifyError } from "$lib/stores/notifications";
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { tooltip } from "$lib/tooltip";
@@ -14,18 +16,19 @@
 
   // Los reportes guardados de la conexion, bajo el explorador. Sin ninguno, no
   // ocupa sitio.
-  let { profileId }: { profileId: string } = $props();
+  let { connections, spaceId }: { connections: string[]; spaceId: string } = $props();
+  const key = $derived(connections.join(" "));
 
   let collapsed = $state(false);
   let menu = $state<{ x: number; y: number; item: SavedReport } | null>(null);
   let pendingTrash = $state<SavedReport | null>(null);
 
-  const items = $derived($savedReports.profileId === profileId ? $savedReports.items : []);
-  const activeId = $derived($surfaces[$queryConsoles.activeByProfile[profileId]]?.saved?.id ?? null);
+  const items = $derived($savedReports.profileId === key ? $savedReports.items : []);
+  const activeId = $derived($surfaces[$queryConsoles.activeByProfile[spaceId]]?.saved?.id ?? null);
 
-  const refresh = () => void refreshSaved(profileId).catch(notifyError);
+  const refresh = () => void refreshSaved(key.split(" ")).catch(notifyError);
   $effect(() => {
-    void profileId;
+    void key;
     untrack(refresh);
   });
 
@@ -42,7 +45,7 @@
     if (item) void trashSaved(item).catch(notifyError);
   }
 
-  const open = (item: SavedReport) => void openSaved(item).catch(notifyError);
+  const open = (item: SavedReport) => void openForUse(item.profile).then(() => openSaved(item)).catch(notifyError);
 </script>
 
 <!-- Otra ventana pudo guardar o quitar alguno. -->
@@ -57,7 +60,7 @@
       </button>
     </header>
     {#if !collapsed}
-      <nav class="files-scroll" aria-label={$t("report.savedList")}>
+      <nav class="files-scroll" use:scrollFade aria-label={$t("report.savedList")}>
         <ul class="tree" role="tree" use:treeKeys>
           {#each items as item (item.id)}
             <li role="treeitem" aria-selected={item.id === activeId}>

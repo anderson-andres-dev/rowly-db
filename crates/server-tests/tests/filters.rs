@@ -7,6 +7,7 @@ use khipu_engine::execution_guard::GuardOptions;
 use khipu_engine::pagination::{
     ColumnFilter, SortKey, column_values_sql, count_sql, filter_sql, paginate_sql, sort_sql,
 };
+use khipu_engine::rewrite::{OutputColumn, rewrite_select};
 use rowly_server_tests::*;
 use std::collections::BTreeMap;
 
@@ -120,6 +121,7 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: name.clone(),
                 data_type: all.types[column].clone(),
                 excluded,
+                included: None,
             };
             let mut shown: BTreeMap<Option<String>, u64> = BTreeMap::new();
             for row in &all.rows {
@@ -180,6 +182,76 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                     ));
                 }
             }
+
+            // Dejar solo un valor trae exactamente las filas que aquello quito.
+            for value in shown.keys() {
+                let mut only = filter(vec![]);
+                only.included = Some(vec![value.clone()]);
+                let filtered = filter_sql(&base, dialect, options, &[only]).unwrap();
+                let expected: Vec<Vec<Option<String>>> = all
+                    .rows
+                    .iter()
+                    .filter(|row| &row[column] == value)
+                    .cloned()
+                    .collect();
+                match grid(&conn, &filtered).await {
+                    Ok(got) if ids(&got.rows) == ids(&expected) => {}
+                    Ok(got) => failures.push(format!(
+                        "{engine:?} {name} solo {value:?}: quedan {:?}, no {:?}\n{filtered}",
+                        ids(&got.rows),
+                        ids(&expected)
+                    )),
+                    Err(error) => failures.push(format!(
+                        "{engine:?} {name} solo {value:?}: {error}\n{filtered}"
+                    )),
+                }
+
+                // Y la sentencia reescrita dice lo mismo. En un texto manda la
+                // intercalacion de la columna: los que solo cambian en
+                // mayusculas o en espacios al final pueden contar como iguales.
+                let columns: Vec<OutputColumn> = all
+                    .names
+                    .iter()
+                    .map(|name| OutputColumn {
+                        name: name.clone(),
+                        written: name.clone(),
+                    })
+                    .collect();
+                let same = |cell: &Option<String>| {
+                    let fold = |text: &String| text.trim_end().to_lowercase();
+                    cell == value
+                        || (["txt", "lat"].contains(&name.as_str())
+                            && engine.is_mysql_family()
+                            && cell.is_some()
+                            && cell.as_ref().map(fold) == value.as_ref().map(fold))
+                };
+                for exclude in [false, true] {
+                    let mut written = filter(vec![value.clone()]);
+                    if !exclude {
+                        written.included = Some(std::mem::take(&mut written.excluded));
+                    }
+                    let text =
+                        rewrite_select(&base, dialect, options, &[written], &[], &columns).unwrap();
+                    let right = |got: &Grid| {
+                        let got = ids(&got.rows);
+                        all.rows.iter().all(|row| {
+                            let shown = got.contains(row[0].as_ref().unwrap());
+                            let exact = (&row[column] == value) != exclude;
+                            shown == exact || (same(&row[column]) && &row[column] != value)
+                        })
+                    };
+                    match grid(&conn, &text).await {
+                        Ok(got) if right(&got) => {}
+                        Ok(got) => failures.push(format!(
+                            "{engine:?} {name} escrito {value:?}: quedan {:?}\n{text}",
+                            ids(&got.rows)
+                        )),
+                        Err(error) => failures.push(format!(
+                            "{engine:?} {name} escrito {value:?}: {error}\n{text}"
+                        )),
+                    }
+                }
+            }
         }
 
         // Con varios filtros: se ordena y pagina sobre las filas que pasan, y
@@ -189,11 +261,13 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: "txt".into(),
                 data_type: String::new(),
                 excluded: vec![Some("abc".into()), None],
+                included: None,
             },
             ColumnFilter {
                 name: "lat".into(),
                 data_type: String::new(),
                 excluded: vec![Some("ñu".into())],
+                included: None,
             },
         ];
         let passes = |row: &Vec<Option<String>>| {
@@ -236,6 +310,7 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: "lat".into(),
                 data_type: String::new(),
                 excluded: vec![],
+                included: None,
             },
             1000,
         )
@@ -277,6 +352,7 @@ async fn the_funnel_filters_exactly_what_the_grid_shows() {
                 name: "txt".into(),
                 data_type: String::new(),
                 excluded: vec![Some(HOSTILE.into())],
+                included: None,
             }],
         )
         .unwrap();

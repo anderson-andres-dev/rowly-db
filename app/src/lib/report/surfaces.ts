@@ -15,6 +15,7 @@ import {
   type MonthParameter,
   type ParameterValue,
   type ReportDefinition,
+  type ReportNode,
   type SurfaceDefinition,
 } from "./schema";
 import { cleanTitle, Invalid, usedNames } from "./validate";
@@ -38,12 +39,15 @@ export interface Reader {
   // Cual es; null si no hay.
   source: number | null;
   read: ReadDataset;
+  // Cuantas filas hay en uno que llego cortado; null si no se pudo contar.
+  count(...query: Parameters<ReadDataset>): Promise<number | null>;
 }
 
 export interface SurfaceData {
-  connect(): Reader;
-  // Como se escribe SQL en el motor de la ventana.
-  lexical(): SqlLexical;
+  // La del perfil pedido; sin el, la principal de la ventana.
+  connect(connection: string | null): Reader;
+  // Como se escribe SQL en el motor de esa conexion.
+  lexical(connection?: string | null): SqlLexical;
 }
 
 export type ReadDataset = (sql: string, params: Record<string, BoundValue>, signal: AbortSignal) => Promise<Dataset | DatasetFailure>;
@@ -58,6 +62,8 @@ interface Content {
   // El SQL que explica cada pieza, tal como estaba.
   sources: Record<string, { tabId: string; sql: string; title: string }>;
   lexical: SqlLexical;
+  // El perfil de la conexion que lee; null, la principal de la ventana.
+  connection: string | null;
   // De que conexion salieron los datos.
   source: number | null;
 }
@@ -163,6 +169,14 @@ const TOUCH_MS = 1800;
 // Un aviso sin update_report no se queda girando.
 export const PENDING_MS = 120_000;
 
+async function inParallel(jobs: (() => Promise<void>)[]): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) await jobs[next++]();
+  };
+  await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, jobs.length) }, worker));
+}
+
 const isFailure = (result: Dataset | DatasetFailure): result is DatasetFailure => "agent" in result;
 
 // Detener no espera a que conteste quien trabaja.
@@ -234,7 +248,7 @@ export function isEmpty(content: Pick<Content, "definition" | "data" | "lexical"
 }
 
 export interface SurfaceTabs {
-  open(definition: SurfaceDefinition): string;
+  open(definition: SurfaceDefinition, connection: string | null): string;
   close(id: string): void;
   rename(id: string, title: string): void;
 }
@@ -244,6 +258,9 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   const loads = new Map<string, AbortController>();
   const glows = new Map<string, ReturnType<typeof setTimeout>>();
   const expiries = new Map<string, ReturnType<typeof setTimeout>>();
+  const counts = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  // Los que ya se intento contar: no se insiste con cada cambio.
+  const counted = new WeakSet<Dataset>();
   // Los trabajos que el usuario detuvo: su update_report ya no entra.
   const stopped = new Set<string>();
 
@@ -281,7 +298,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     fresh: boolean,
   ): Promise<Content> {
     if (target.definition.kind !== "report") return { ...target, data: {}, previous: {}, source: null };
-    const { source, read } = from.connect();
+    const { source, read } = from.connect(target.connection);
     // Lo leido en otra conexion no vale para esta.
     if (known && source !== null && known.source !== source) known = null;
     const definition = target.definition;
@@ -323,11 +340,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       else schedule(id, before, previous, !target.compare);
     }
 
-    let next = 0;
-    const worker = async () => {
-      while (next < jobs.length) await jobs[next++]();
-    };
-    await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, jobs.length) }, worker));
+    await inParallel(jobs);
 
     const errors = definition.nodes.flatMap((node) => bindingErrors(node, data));
     const gone: string[] = [];
@@ -344,6 +357,35 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
     if (errors.length > 0) throw new Invalid(errors, errors.length === gone.length ? gone : []);
     return { ...target, data, previous, source: known && source === null ? known.source : source };
+  }
+
+  // Las filas ya se ven; cuantas hay en total llega despues. Se anota en el
+  // mismo dataset: es una nota, y con otro los graficos se dibujarian de nuevo.
+  function countRows(id: string) {
+    counts.get(id)?.controller.abort();
+    counts.delete(id);
+    const surface = find(id);
+    if (surface?.definition.kind !== "report") return;
+    const { definition, values, lexical, data } = surface;
+    const missing = definition.datasets.filter((item) => data[item.id]?.truncated && data[item.id].total === null && !counted.has(data[item.id]));
+    if (missing.length === 0) return;
+    const { source, count } = from.connect(surface.connection);
+    // Con otra conexion delante, contaria otra base.
+    if (source === null || source !== surface.source) return;
+    const controller = new AbortController();
+    const done = inParallel(missing.map(({ id: name, sql }) => async () => {
+      const { signal } = controller;
+      if (signal.aborted) return;
+      const total = await count(sql, bindings(definition, sql, values, lexical), signal).catch(() => null);
+      if (signal.aborted) return;
+      counted.add(data[name]);
+      if (total === null) return;
+      data[name].total = total;
+      change(id, {});
+    })).finally(() => {
+      if (counts.get(id)?.controller === controller) counts.delete(id);
+    });
+    counts.set(id, { controller, done });
   }
 
   // Corre una carga y aplica su resultado, si sigue siendo la vigente.
@@ -373,7 +415,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
   }
 
-  const contentOf = ({ definition, values, compare, data, previous, sources, lexical, source, at }: Surface): Seen => ({ definition, values, compare, data, previous, sources, lexical, source, at });
+  const contentOf = ({ definition, values, compare, data, previous, sources, lexical, connection, source, at }: Surface): Seen => ({ definition, values, compare, data, previous, sources, lexical, connection, source, at });
 
   // Lo nuevo pasa a verse; lo anterior queda para deshacer.
   function apply(id: string, content: Content, extra: Partial<Surface> = {}) {
@@ -390,6 +432,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       selected: content.definition.nodes.some((node) => node.id === surface.selected) ? surface.selected : null,
       ...extra,
     });
+    countRows(id);
   }
 
   // Las piezas que cambian si cambian estos valores.
@@ -424,7 +467,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       return;
     }
     const busy = { what: "values" as const, drawing: false, nodes: affected(surface, values, compare), values, compare };
-    const started = run(id, { definition: surface.definition, values, compare, sources: surface.sources, lexical: surface.lexical }, { known: contentOf(surface) });
+    const started = run(id, { definition: surface.definition, values, compare, sources: surface.sources, lexical: surface.lexical, connection: surface.connection }, { known: contentOf(surface) });
     change(id, { busy, notice: null });
     try {
       apply(id, await started);
@@ -452,6 +495,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
 
   function forget(id: string) {
     loads.get(id)?.abort(new Interrupted("closed"));
+    counts.get(id)?.controller.abort();
+    counts.delete(id);
     clearTimeout(glows.get(id));
     glows.delete(id);
     clearTimeout(expiries.get(id));
@@ -467,6 +512,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       signal?: AbortSignal;
       sources?: Surface["sources"];
       prepare?: () => Promise<unknown>;
+      // La conexion que lee.
+      connection?: string | null;
       // Una guardada se abre con lo que tenia elegido.
       stored?: Omit<Stored, "definition" | "sources"> & OnDisk;
     } = {},
@@ -476,13 +523,15 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       const { written: _written, ...own } = definition;
       definition = signed(own, initialValues(own), now());
     }
-    const id = tabs.open(definition);
+    const connection = options.connection ?? null;
+    const id = tabs.open(definition, connection);
     const target = {
       definition,
       values: stored?.values ?? initialValues(definition),
       compare: stored?.compare ?? ((definition.kind === "report" && definition.compare) || false),
       sources: options.sources ?? {},
-      lexical: from.lexical(),
+      lexical: from.lexical(connection),
+      connection,
     };
     const saved = stored ? { id: stored.id, version: stored.version, profile: stored.profile, key: contentKey(target) } : null;
     const busy = { what: "create" as const, drawing: false, nodes: [], values: target.values, compare: target.compare };
@@ -506,6 +555,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       const content = await attempt(target.values);
       if (!find(id)) throw new Interrupted("closed");
       change(id, { ...content, busy: null, at: now(), full: isEmpty(content) ? null : content.values });
+      countRows(id);
       return find(id)!;
     } catch (error) {
       if (find(id)) {
@@ -548,7 +598,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     clearTimeout(glows.get(id));
     clearTimeout(expiries.get(id));
     const prepare = options.prepare && (async () => options.prepare!(patched.definition));
-    const started = run(id, { definition: patched.definition, values, compare, sources, lexical: surface.lexical }, { known: contentOf(surface), signal: options.signal, prepare });
+    const started = run(id, { definition: patched.definition, values, compare, sources, lexical: surface.lexical, connection: surface.connection }, { known: contentOf(surface), signal: options.signal, prepare });
     change(id, { busy, touched: [], notice: null });
     try {
       const content = await started;
@@ -567,6 +617,19 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       announce(id, reason === "cancelled" ? null : (find(id)?.pending ?? null));
       throw error;
     }
+  }
+
+  // El usuario dibuja una pieza de otra forma: los datos son los que hay.
+  function redraw(id: string, node: ReportNode) {
+    const surface = find(id);
+    if (!surface || surface.busy || surface.definition.kind !== "report") return;
+    const { definition } = applyOperations(surface.definition, [{ op: "putNode", node }], surface.lexical);
+    change(id, {
+      definition,
+      revision: surface.revision + 1,
+      past: [...surface.past, contentOf(surface)].slice(-MAX_HISTORY),
+      future: [],
+    });
   }
 
   // El usuario le cambia el nombre: es un cambio como otro.
@@ -595,7 +658,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     change(id, { saved: saved && stored ? { id: saved.id, version: saved.version, profile: saved.profile, key: contentKey(stored) } : null });
   }
 
-  // Deshacer y rehacer vuelven a lo que se vio, con sus datos: no consultan.
+  // Deshacer y rehacer vuelven a lo que se vio, con sus datos: solo consultan
+  // el total que no llego a saberse.
   function travel(id: string, from: "past" | "future", to: "past" | "future") {
     const surface = find(id);
     const target = surface?.[from].at(-1);
@@ -612,6 +676,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       selected: target.definition.nodes.some((node) => node.id === surface.selected) ? surface.selected : null,
     });
     if (target.definition.title !== surface.definition.title) tabs.rename(id, target.definition.title);
+    countRows(id);
   }
 
   // Desde un mes sin datos: al ultimo que los tuvo o, recien creado, al
@@ -636,7 +701,14 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   return {
     subscribe: store.subscribe as Readable<Record<string, Surface>>["subscribe"],
     find,
-    lexical: () => from.lexical(),
+    // Cuando ya se sabe cuantas filas hay en lo que llego cortado.
+    // `signal` deja de esperar; el usuario sigue viendo llegar el total.
+    counted: async (id: string, signal?: AbortSignal) => {
+      const done = counts.get(id)?.done;
+      if (!done || signal?.aborted) return;
+      await (signal ? untilAborted(done, signal).catch(() => {}) : done);
+    },
+    lexical: (connection?: string | null) => from.lexical(connection),
     create,
     update,
     setValues,
@@ -649,6 +721,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     redo: (id: string) => travel(id, "future", "past"),
     select: (id: string, node: string | null) => change(id, { selected: node }),
     rename,
+    redraw,
     setSaved,
     settled: (id: string) => change(id, { fresh: false }),
   };

@@ -83,7 +83,7 @@ async function seedProfiles(session, profiles) {
 async function connect(session, name) {
   const card = await session.findBy(
     `la tarjeta "${name}"`,
-    `return [...document.querySelectorAll(".card-main")].find((card) => card.textContent.includes(arguments[0])) ?? null`,
+    `return [...document.querySelectorAll("[data-start-item]")].find((card) => card.textContent.includes(arguments[0])) ?? null`,
     name,
   );
   await card.click();
@@ -201,6 +201,9 @@ flow("produccion: editar el grid se aplica solo tras confirmar la vista previa",
   await session.keys(KEYS.enter);
   await session.find(".cell-editor");
   await session.keys({ chord: [KEYS.control, "a"] }, "UNO", KEYS.enter);
+  // En produccion, primero las filas que cambian y de ahi el dialogo.
+  await session.keys({ chord: [KEYS.control, KEYS.enter] });
+  await session.find(".review-views");
   await session.keys({ chord: [KEYS.control, KEYS.enter] });
   await session.find("dialog.changes-dialog[open]");
   await session.keys(KEYS.escape);

@@ -7,7 +7,7 @@ import { AgentActionError, type AgentActionHandler, type AgentKind } from "$lib/
 import { tableStructure, workspaceContext } from "$lib/agent/context";
 import { appGuide } from "$lib/agent/guide";
 import { dataActions, similarTables } from "$lib/agent/dataActions";
-import type { AgentPrompts, RowsRequest, WriteRequest } from "$lib/agent/prompts";
+import type { AgentPrompts, FilesRequest, RowsRequest, WriteRequest } from "$lib/agent/prompts";
 import { surfaceActions } from "$lib/agent/surfaceActions";
 import type { LiveData } from "$lib/data/liveData";
 import type { Surfaces } from "$lib/report/surfaces";
@@ -20,7 +20,13 @@ export interface AgentWorkspace {
   // null sin conexion.
   explorer(): DatabaseExplorer | null;
   profile(): ConnectionProfile | null;
-  // Las pestañas de esta conexion: consolas, archivos y tablas.
+  // El perfil contra el que actua.
+  connection?(): string;
+  // Las conexiones del espacio.
+  connections?(): { id: string; name: string; environment: string | null; open: boolean }[];
+  // La conexion de una pestaña.
+  targetOf?(tab: QueryConsole): string;
+  // Las pestañas del espacio: consolas, archivos y tablas.
   tabs(): QueryConsole[];
   activeTab(): string | null;
   title(tab: QueryConsole): string;
@@ -36,12 +42,24 @@ export interface AgentWorkspace {
   showResult(agent: AgentKind, sql: string, response: ExecuteQueryResponse): Promise<void>;
   confirmWrite: AgentPrompts["confirmWrite"];
   shareRows: AgentPrompts["shareRows"];
+  shareFiles: AgentPrompts["shareFiles"];
+  // Abre sin guardar un .sql de la carpeta del espacio, ya comprobado.
+  proposeFile(path: string, contents: string, exists: boolean): Promise<void>;
   // Los reportes y explicaciones abiertos.
-  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update" | "beginUpdate">;
+  surfaces: Pick<Surfaces, "lexical" | "find" | "create" | "update" | "beginUpdate" | "counted">;
   // El dibujo de los graficos, que se descarga la primera vez.
   loadCharts(): Promise<unknown>;
   // Las filas de las grillas: pasos, resaltado y cambios propuestos.
-  data?: LiveData & { selectedRows(key: string): number[]; pending(key: string): number; control(key: string, action: string, column?: string): Promise<string | null> };
+  // Falso: esa pestaña es de otra conexion y no se toca.
+  visible?(key: string): boolean;
+  data?: LiveData & {
+    // La grilla que el usuario tiene delante, y el nombre de cualquiera.
+    inSight(): string | null;
+    nameOf(key: string): string;
+    selectedRows(key: string): number[];
+    pending(key: string): number;
+    control(key: string, action: string, column?: string): Promise<string | null>;
+  };
   // Manejar la aplicacion. Sin ella (pruebas de otras acciones) no hay vista
   // que contar.
   app?: AppWindow;
@@ -84,7 +102,24 @@ export function resolveTable(explorer: DatabaseExplorer, table: string, schema?:
 
 type Action = (args: never, signal: AbortSignal, agent: AgentKind) => unknown;
 
-export function createAgentActions(workspace: AgentWorkspace): AgentActionHandler {
+// `route` da la vista de la ventana contra la conexion de cada accion.
+export function createAgentActions(
+  workspace: AgentWorkspace,
+  route?: (action: string, args: unknown) => AgentWorkspace,
+): AgentActionHandler {
+  return (name, args, signal, agent) => {
+    try {
+      const actions = actionsFor(route?.(name, args) ?? workspace);
+      const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
+      if (!action) throw new AgentActionError("unknown_action", "This version of Rowly DB has no such action.");
+      return Promise.resolve(action(args as never, signal, agent));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+}
+
+function actionsFor(workspace: AgentWorkspace): Record<string, Action> {
   function connected(): DatabaseExplorer {
     const explorer = workspace.explorer();
     if (!explorer) throw new AgentActionError("no_connection", "This window has no database connection.", true);
@@ -134,6 +169,11 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
       workspace.showResult(agent, sql, response),
     confirm_write: (request: WriteRequest, signal, agent) => workspace.confirmWrite(agent, request, signal),
     share_rows: (request: RowsRequest, signal, agent) => workspace.shareRows(agent, request, signal),
+    share_files: (request: FilesRequest, signal, agent) => workspace.shareFiles(agent, request, signal),
+    async propose_file({ path, contents, exists }: { path: string; contents: string; exists: boolean }) {
+      await workspace.proposeFile(path, contents, exists);
+      return {};
+    },
     show_terminal() {
       workspace.showTerminal();
       return { status: "shown" };
@@ -144,9 +184,5 @@ export function createAgentActions(workspace: AgentWorkspace): AgentActionHandle
     },
   };
 
-  return async (name, args, signal, agent) => {
-    const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
-    if (!action) throw new AgentActionError("unknown_action", "This version of Rowly DB has no such action.");
-    return action(args as never, signal, agent);
-  };
+  return actions;
 }

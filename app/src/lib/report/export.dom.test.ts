@@ -15,6 +15,7 @@ async function surfaceOf(kind: "report" | "explanation", content: object, trunca
   const surfaces = createSurfaces(
     {
       connect: () => ({
+        count: async () => null,
         source: 1,
         read: async (sql) =>
           sql.includes("monthly")
@@ -65,11 +66,12 @@ it("dice lo mismo que la pantalla: valores, periodo y lo que falta", async () =>
   expect(cut.match(/6 de 1\.240 filas/g)).toHaveLength(2);
 });
 
-it("lleva la conclusion y las advertencias", async () => {
-  const surface = await surfaceOf("report", { ...reportContent(), finding: "Ana paga casi todo.", notes: "Sin anuladas." });
-  const text = read(reportPage(surface, context).body).page.querySelector("header")!.textContent!;
-  expect(text).toContain("Ana paga casi todo.");
-  expect(text).toContain("Sin anuladas.");
+it("lleva el subtitulo y la conclusion arriba, y las notas al pie", async () => {
+  const surface = await surfaceOf("report", { ...reportContent(), subtitle: "Lo cobrado por cliente", finding: "Ana paga casi todo.", notes: "Sin anuladas." });
+  const { page } = read(reportPage(surface, context).body);
+  expect(page.querySelector("header")!.textContent).toMatch(/Lo cobrado por cliente.*Ana paga casi todo\./);
+  expect(page.querySelector("header")!.textContent).not.toContain("Sin anuladas.");
+  expect(page.querySelector(".notes")!.textContent).toBe("Sin anuladas.");
 });
 
 it("un dibujo va como imagen, quieto y con los colores claros", async () => {
@@ -97,6 +99,8 @@ it("un chart va como imagen SVG, en la reticula y con su ancho", async () => {
   };
   const { page } = read(reportPage(await surfaceOf("report", content), context).body);
   expect([...page.querySelectorAll(".grid section")].map((section) => section.getAttribute("style"))).toEqual(["grid-column:span 6", "grid-column:span 6"]);
+  const whole = read(reportPage(await surfaceOf("report", { ...content, nodes: [reportContent().nodes[1]] }), context).body).page;
+  expect(whole.querySelector(".grid section")!.getAttribute("style")).toBe("grid-column:span 12");
   for (const image of page.querySelectorAll("img")) {
     const svg = decodeURIComponent(image.getAttribute("src")!);
     expect(svg).toMatch(/^data:image\/svg\+xml,<svg/);

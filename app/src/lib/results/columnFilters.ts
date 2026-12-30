@@ -1,8 +1,9 @@
 import type { QueryColumn, QueryRow, ResultPage } from "$lib/types";
 
-// Filtro por columna (el embudo del encabezado). Por cada columna se guardan
-// los valores DESMARCADOS (lo normal es quitar unos pocos de muchos). Una
-// fila se va si alguno de sus valores esta desmarcado en su columna.
+// Filtro por columna (el menu del encabezado). Por cada columna se guarda
+// que valores pasan: todos menos unos desmarcados, o solo unos elegidos. Con
+// solo los desmarcados no alcanzaria: de una columna con miles de valores no
+// se conocen todos, y «solo este» dejaria pasar los que no se vieron.
 //
 // Si la consulta se puede paginar, se filtra en la base
 // (pagination::filter_sql): la paginacion y el total son los de las filas
@@ -13,7 +14,26 @@ import type { QueryColumn, QueryRow, ResultPage } from "$lib/types";
 // NULL y el texto vacio son valores distintos de cualquier texto.
 export const NULL_KEY = "\u0000null";
 
-export type ColumnFilters = ReadonlyMap<number, ReadonlySet<string>>;
+export interface ColumnFilter {
+  // true: pasan solo estas claves; false: pasan todas menos estas.
+  only: boolean;
+  keys: ReadonlySet<string>;
+}
+
+export type ColumnFilters = ReadonlyMap<number, ColumnFilter>;
+
+export const NO_FILTER: ColumnFilter = { only: false, keys: new Set() };
+
+export const onlyThese = (keys: Iterable<string>): ColumnFilter => ({ only: true, keys: new Set(keys) });
+export const allBut = (keys: Iterable<string>): ColumnFilter => ({ only: false, keys: new Set(keys) });
+
+export function passes(filter: ColumnFilter, key: string): boolean {
+  return filter.keys.has(key) === filter.only;
+}
+
+export function isActive(filter: ColumnFilter): boolean {
+  return filter.only || filter.keys.size > 0;
+}
 
 export function valueKey(value: string | null): string {
   return value === null ? NULL_KEY : value;
@@ -30,12 +50,12 @@ export interface ValueCount {
 // Filas que ocultan los filtros, sin mirar la columna `except` (para contar
 // los valores de esa columna como si su propio filtro no estuviera).
 export function rowsHiddenByFilters(rows: readonly QueryRow[], filters: ColumnFilters, except = -1): Set<number> {
-  const active = [...filters].filter(([column, excluded]) => column !== except && excluded.size > 0);
+  const active = [...filters].filter(([column, filter]) => column !== except && isActive(filter));
   const hidden = new Set<number>();
   if (active.length === 0) return hidden;
   for (let row = 0; row < rows.length; row++) {
-    for (const [column, excluded] of active) {
-      if (excluded.has(valueKey(rows[row][column] ?? null))) {
+    for (const [column, filter] of active) {
+      if (!passes(filter, valueKey(rows[row][column] ?? null))) {
         hidden.add(row);
         break;
       }
@@ -75,72 +95,78 @@ function sortValueCounts(values: ValueCount[]): ValueCount[] {
   return values.sort((a, b) => rank(a.value) - rank(b.value) || collator.compare(a.value ?? "", b.value ?? ""));
 }
 
-// Filtros sin la columna, o con sus valores desmarcados reemplazados.
-export function withColumnFilter(filters: ColumnFilters, column: number, excluded: ReadonlySet<string>): ColumnFilters {
+// Los filtros con el de esa columna reemplazado, o sin ella si ya no filtra.
+export function withColumnFilter(filters: ColumnFilters, column: number, filter: ColumnFilter): ColumnFilters {
   const next = new Map(filters);
-  if (excluded.size === 0) next.delete(column);
-  else next.set(column, excluded);
+  if (isActive(filter)) next.set(column, filter);
+  else next.delete(column);
   return next;
 }
 
-// Los desmarcados que dejan solo `kept`. Se conserva lo ya desmarcado que no
-// esta en la lista (un valor de otra pagina).
-export function excludedExcept(
-  values: readonly ValueCount[],
-  excluded: ReadonlySet<string>,
-  kept: readonly ValueCount[],
-): Set<string> {
-  const next = new Set([...excluded, ...values.map((item) => item.key)]);
-  for (const item of kept) next.delete(item.key);
-  return next;
+// Marcar o desmarcar un valor. Con todos marcados de nuevo deja de filtrar, si
+// `values` son de verdad todos (`complete`).
+export function toggleValue(filter: ColumnFilter, key: string, values: readonly ValueCount[], complete: boolean): ColumnFilter {
+  const keys = new Set(filter.keys);
+  if (!keys.delete(key)) keys.add(key);
+  const next = { only: filter.only, keys };
+  return complete && next.only && values.every((item) => keys.has(item.key)) ? NO_FILTER : next;
 }
 
 // Que dice la casilla de arriba. Sin buscar, si estan todos marcados. Al
 // buscar, si lo encontrado es lo unico marcado.
 export function headState(
   values: readonly ValueCount[],
-  excluded: ReadonlySet<string>,
+  filter: ColumnFilter,
   found: readonly ValueCount[],
   searching: boolean,
 ): "true" | "false" | "mixed" {
-  const checked = found.filter((item) => !excluded.has(item.key)).length;
+  const marked = (items: readonly ValueCount[]) => items.filter((item) => passes(filter, item.key)).length;
+  const checked = marked(found);
   if (checked === 0) return "false";
   if (checked < found.length) return "mixed";
-  const total = searching ? values.filter((item) => !excluded.has(item.key)).length : checked;
-  return total === checked ? "true" : "mixed";
+  return (searching ? marked(values) : checked) === checked ? "true" : "mixed";
 }
 
-// Lo que queda desmarcado al pulsarla. Al buscar deja solo lo encontrado y, si
-// ya era asi, vuelve a mostrar todo: nunca quita lo que se acaba de buscar.
+// Lo que queda al pulsarla. Al buscar deja solo lo encontrado y, si ya era
+// asi, vuelve a mostrar todo: nunca quita lo que se acaba de buscar.
 export function toggleHead(
   values: readonly ValueCount[],
-  excluded: ReadonlySet<string>,
+  filter: ColumnFilter,
   found: readonly ValueCount[],
   searching: boolean,
-): Set<string> {
-  const done = headState(values, excluded, found, searching) === "true";
-  if (searching) return done ? new Set() : excludedExcept(values, excluded, found);
-  return done ? new Set([...excluded, ...values.map((item) => item.key)]) : new Set();
+): ColumnFilter {
+  const done = headState(values, filter, found, searching) === "true";
+  if (searching) return done ? NO_FILTER : onlyThese(found.map((item) => item.key));
+  return done ? onlyThese([]) : NO_FILTER;
 }
 
 // Enter en el buscador: solo lo encontrado, o de eso lo que se dejo marcado a
 // mano (`picked`).
-export function confirmSearch(
-  values: readonly ValueCount[],
-  excluded: ReadonlySet<string>,
-  found: readonly ValueCount[],
-  picked: boolean,
-): Set<string> {
-  const chosen = picked ? found.filter((item) => !excluded.has(item.key)) : [];
-  return excludedExcept(values, excluded, chosen.length > 0 ? chosen : found);
+export function confirmSearch(filter: ColumnFilter, found: readonly ValueCount[], picked: boolean): ColumnFilter {
+  const chosen = picked ? found.filter((item) => passes(filter, item.key)) : [];
+  return onlyThese((chosen.length > 0 ? chosen : found).map((item) => item.key));
+}
+
+// La condicion en una linea, como se escribiria en SQL: la dice el tooltip.
+export function describeFilter(name: string, filter: ColumnFilter): string {
+  const MAX = 4;
+  const keys = [...filter.keys];
+  const shown = keys.slice(0, MAX).map((key) => (key === NULL_KEY ? "NULL" : `'${key.length > 40 ? `${key.slice(0, 40)}…` : key}'`));
+  if (keys.length === 1) {
+    const isNull = keys[0] === NULL_KEY;
+    return `${name} ${filter.only ? (isNull ? "IS" : "=") : isNull ? "IS NOT" : "<>"} ${shown[0]}`;
+  }
+  return `${name} ${filter.only ? "IN" : "NOT IN"} (${shown.join(", ")}${keys.length > MAX ? ", …" : ""})`;
 }
 
 // Un filtro como lo pide el backend: la columna por su nombre (y su tipo,
-// que decide como se compara) y sus valores desmarcados, null el NULL.
+// que decide como se compara) y sus valores, null el NULL: los desmarcados o,
+// si estan, los unicos que pasan.
 export interface ColumnFilterRequest {
   name: string;
   dataType: string;
   excluded: (string | null)[];
+  included?: (string | null)[];
 }
 
 // Se filtra en la base si la consulta se pagina ahi y cada columna se
@@ -153,13 +179,14 @@ export function canFilterOnServer(columns: readonly QueryColumn[], page: ResultP
 
 export function filterRequests(columns: readonly QueryColumn[], filters: ColumnFilters): ColumnFilterRequest[] {
   const requests: ColumnFilterRequest[] = [];
-  for (const [column, excluded] of filters) {
+  for (const [column, filter] of filters) {
     const info = columns[column];
-    if (!info || excluded.size === 0) continue;
+    if (!info || !isActive(filter)) continue;
+    const values = [...filter.keys].map((key) => (key === NULL_KEY ? null : key));
     requests.push({
       name: info.name,
       dataType: info.type,
-      excluded: [...excluded].map((key) => (key === NULL_KEY ? null : key)),
+      ...(filter.only ? { excluded: [], included: values } : { excluded: values }),
     });
   }
   return requests;
@@ -171,15 +198,21 @@ export interface ServerColumnValues {
   truncated: boolean;
 }
 
-// Los valores de la base en el orden del embudo. Uno desmarcado que no vino
-// (fuera de los mas frecuentes) se agrega igual, para poder volver a marcarlo.
-export function serverValueCounts(server: ServerColumnValues, excluded: ReadonlySet<string>): ValueCount[] {
+// Los valores de una columna; `complete` si no hay mas que esos.
+export interface ColumnValues {
+  values: ValueCount[];
+  complete: boolean;
+}
+
+// Los valores de la base en el orden del menu. Uno del filtro que no vino
+// (fuera de los mas frecuentes) se agrega igual, para poder cambiarlo.
+export function serverValueCounts(server: ServerColumnValues, filter: ColumnFilter): ValueCount[] {
   const counts = new Map<string, ValueCount>();
   for (const item of server.values) {
     const key = valueKey(item.value);
     counts.set(key, { key, value: item.value, count: item.remaining });
   }
-  for (const key of excluded) {
+  for (const key of filter.keys) {
     if (!counts.has(key)) counts.set(key, { key, value: key === NULL_KEY ? null : key, count: 0 });
   }
   return sortValueCounts([...counts.values()]);

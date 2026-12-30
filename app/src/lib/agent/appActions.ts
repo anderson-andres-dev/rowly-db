@@ -113,7 +113,7 @@ export const COMMAND_POLICIES: Record<string, CommandPolicy> = {
   replace: direct("Open find and replace in the editor", { zone: "editor", needs: "console" }),
   "shortcut-sheet": direct("Show or hide the keyboard shortcut list"),
   "open-settings": direct("Open the settings window"),
-  "switch-connection": asks("Open the connection list to pick another one"),
+  "switch-connection": asks("Pick the connection the console runs against"),
   "new-query-console": direct("Create an empty SQL console", { keepFocus: true, needs: "connection" }),
   "rename-query-console": asks("Start renaming the current tab", "tab"),
   "save-query-console": direct("Save the current report. A console without a file asks where", { keepFocus: true, needs: "tab" }),
@@ -126,6 +126,9 @@ export const COMMAND_POLICIES: Record<string, CommandPolicy> = {
   "close-terminal-session": userOnly("Close the current terminal session"),
   "new-database-terminal": direct("Open a psql or mysql session in the terminal", { needs: "connection" }),
   "open-agent": asks("Open the agent picker"),
+  "open-menu": userOnly("Open the menu bar"),
+  undo: direct("Undo the last change in the editor", { editor: "back", needs: "console" }),
+  redo: direct("Redo the last undone change in the editor", { editor: "back", needs: "console" }),
   "execute-query": userOnly("Run the statement at the cursor", RUN_QUERY),
   "execute-script": userOnly("Run the whole console", RUN_QUERY),
   "cancel-query": direct("Stop the running query", { keepFocus: true, needs: "running" }),
@@ -309,6 +312,7 @@ export const SETTINGS: Record<string, Setting> = {
   },
   // El "predeterminado" del paginador: vale para las consultas siguientes.
   "default-page-size": {
+    section: "general",
     value: () => get(defaultPageSize),
     range: [1, MAX_PAGE_SIZE],
     set: (value: number) => defaultPageSize.set(value),
@@ -317,11 +321,6 @@ export const SETTINGS: Record<string, Setting> = {
     "updates",
     () => get(updatePrefs).autoCheck,
     (autoCheck) => updatePrefs.update((prefs) => ({ ...prefs, autoCheck })),
-  ),
-  "prerelease-updates": boolean(
-    "updates",
-    () => get(updatePrefs).includePrereleases,
-    (includePrereleases) => updatePrefs.update((prefs) => ({ ...prefs, includePrereleases })),
   ),
 };
 

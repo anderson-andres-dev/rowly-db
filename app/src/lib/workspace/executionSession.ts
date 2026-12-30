@@ -15,6 +15,7 @@
 // confirmPending() la retira de forma atomica antes de ejecutar.
 
 import { get, writable, type Readable } from "svelte/store";
+import { backendText } from "$lib/backend";
 import {
   cancelQuery,
   classifyStatements,
@@ -26,21 +27,23 @@ import {
 } from "$lib/queryExecution";
 import { sqlTokens } from "$lib/editor/context";
 import { splitStatements, type SqlLexical } from "$lib/sqlStatements";
-import { nextSort } from "$lib/results/gridSort";
+import { nextSort, type SortDirection } from "$lib/results/gridSort";
 import {
   canFilterOnServer,
   filterRequests,
   serverValueCounts,
   type ColumnFilterRequest,
+  NO_FILTER,
   type ColumnFilters,
+  type ColumnValues,
   type ServerColumnValues,
-  type ValueCount,
 } from "$lib/results/columnFilters";
 import { appendLog } from "$lib/stores/executionLog";
 import { recordQuery, type HistoryOutcome } from "$lib/stores/queryHistory";
 import { forgetResultEdits } from "$lib/stores/resultEdits";
 import { consoleOfKey } from "$lib/stores/pinnedResults";
 import {
+  type QueryExecutionState,
   beginQueryExecution,
   cancelQueryConfirmation,
   clearQueryResult,
@@ -63,6 +66,8 @@ import { OUTPUT_TAB } from "./resultTabs";
 
 export interface ExecutionBackend {
   execute(
+    connection: number | null,
+    consoleId: string,
     sql: string,
     confirmed: DestructiveStatement | null,
     page: PageRequest,
@@ -77,6 +82,7 @@ export interface ExecutionSession {
   cancelling: Readable<Record<string, boolean>>;
   run(
     consoleId: string,
+    connection: number | null,
     sql: string,
     confirmed: DestructiveStatement | null,
     page: PageRequest,
@@ -104,11 +110,11 @@ export function createExecutionSession(backend: ExecutionBackend = tauriExecutio
   return {
     cancelling: { subscribe: cancelling.subscribe },
 
-    async run(consoleId, sql, confirmed, page) {
+    async run(consoleId, connection, sql, confirmed, page) {
       const executionId = backend.newId();
       running.set(consoleId, executionId);
       try {
-        const response = await backend.execute(sql, confirmed, page, executionId);
+        const response = await backend.execute(connection, consoleId, sql, confirmed, page, executionId);
         return { response, cancelled: current[consoleId] === true };
       } finally {
         if (running.get(consoleId) === executionId) {
@@ -169,11 +175,26 @@ export function formatMs(elapsedMs: number, number: (value: number) => string): 
 // Lo que el flujo necesita de la vista: lo que vive en el componente
 // (pestañas, dialogos, marcas del editor) y el contexto de la conexion.
 export interface ExecutionView {
-  profileId(): string;
+  // El perfil de una conexion, para su historial.
+  profileId(connection: number | null): string;
+  // La conexion elegida ahora en la consola de `key`: la de toda ejecucion
+  // nueva. null = sin conectar.
+  connection(key: string): number | null;
+  // El perfil y la base a los que apunta la consola de `key`; null = ya no esta.
+  target(key: string): string | null;
+  // La base de la conexion abierta; null sin conectar. La elegida puede ser ya
+  // otra: la cambia tambien otra ventana.
+  openDatabase?(key: string): string | null;
+  // Su texto es el que se ve: su archivo no se esta leyendo ni cambio al leerlo.
+  textSettled(key: string): Promise<boolean>;
+  // La conecta si hace falta; false = no se pudo y no se ejecuta nada.
+  ensureConnected(key: string): Promise<boolean>;
+  // Sigue abierta en la ventana: lo que dio se puede volver a pedir.
+  isOpen(connection: number | null): boolean;
   // Prefijo de las entradas "query" de la Salida (base o perfil).
-  schema(): string;
-  // Las reglas lexicas del motor conectado.
-  lexical(): SqlLexical;
+  schema(connection: number | null): string;
+  // Las reglas lexicas del motor de la consola de `key`.
+  lexical(key: string): SqlLexical;
   text: Text;
   number(value: number): string;
   defaultPageSize(): number;
@@ -184,6 +205,8 @@ export interface ExecutionView {
   resultReady(key: string, sql: string, result: QueryExecutionResult): void;
   // Lo que hay en la grilla esta por cambiar a `result`: puede despedirlo.
   leaving?(key: string, result: QueryExecutionResult): Promise<void>;
+  // La misma consulta quedo con otro orden u otros filtros.
+  headersChanged?(key: string): void;
   // Pregunta antes de descartar cambios pendientes; false = no seguir.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
   // Las pestañas que una ejecucion nueva reemplaza (la normal y las desfijadas).
@@ -195,9 +218,9 @@ export interface ExecutionView {
   fillParameters(sql: string, lexical: SqlLexical): Promise<string | null>;
   // Marca la sentencia `index` del script en el editor, si la consola sigue a la vista.
   markStatement(consoleId: string, index: number, outcome: "running" | QueryExecutionResult): void;
-  refreshCatalog(): Promise<void>;
+  refreshCatalog(connection: number | null): Promise<void>;
   // Otro cambio datos por fuera de la grilla: lo que los muestra es viejo.
-  dataChanged?(sql: string): void;
+  dataChanged?(sql: string, connection: number | null): void;
   notifyError(error: unknown): void;
 }
 
@@ -207,26 +230,35 @@ export interface ExecutionFlow {
   request(consoleId: string, sql: string): Promise<void>;
   confirmPending(consoleId: string): Promise<void>;
   cancelPending(consoleId: string): void;
-  cancel(consoleId: string): boolean;
+  // `shown`: la pestaña de resultado a la vista.
+  cancel(consoleId: string, shown?: string): boolean;
   reload(key: string): Promise<void>;
   navigate(key: string, offset: number, pageSize: number): Promise<void>;
-  sort(key: string, column: number, additive: boolean): Promise<void>;
+  sort(key: string, column: number, additive: boolean, direction?: SortDirection): Promise<void>;
   // La consulta de una pestaña de tabla (SELECT con sus filtros). Devuelve el
   // error del filtro, null si salio bien, o undefined si no llego a correr
   // (otra ejecucion en curso, cambios sin descartar o una confirmacion).
   // `isolated`: el paso de una pestaña de datos, que se lee en su propia
   // conexion y es otra consulta (sin los filtros de los encabezados).
-  table(consoleId: string, sql: string, isolated?: boolean): Promise<string | null | undefined>;
+  // `connection`: la de ese paso.
+  table(key: string, sql: string, isolated?: boolean, connection?: number | null): Promise<string | null | undefined>;
   // El total de filas de la consulta del resultado (COUNT(*)), con su
-  // registro en la Salida; null si no se pudo.
+  // registro en la Salida; null si no se pudo, se cancelo (cancelCount, o
+  // cancel en su consola) o el resultado ya es otro. Pedido otra vez mientras
+  // cuenta, es el mismo.
   count(key: string): Promise<number | null>;
+  cancelCount(key: string): void;
+  // La pestaña cambio de clave (fijar, desfijar): su conteo va con ella.
+  moveCount(from: string, to: string): void;
   // Los filtros del embudo de las columnas: en la base, de vuelta a la
   // primera pagina; si la consulta no se filtra ahi, solo se guardan (el
   // grid filtra lo cargado).
   filter(key: string, filters: ColumnFilters): Promise<void>;
+  // La consulta sin orden ni filtros de los encabezados.
+  clearHeaders(key: string): Promise<void>;
   // Los valores del embudo de una columna en todo el resultado; null si se
   // filtra lo cargado (o la base no pudo): los cuenta el grid.
-  columnValues(key: string, column: number): Promise<ValueCount[] | null>;
+  columnValues(key: string, column: number): Promise<ColumnValues | null>;
   firstPage(key: string): PageRequest;
   // Algo que ya corrio por otro lado (el agente, en su propia conexion):
   // queda en la Salida y, con filas, en su pestaña.
@@ -252,25 +284,84 @@ export const MAX_SCRIPT_RESULT_TABS = 10;
 export function createExecutionFlow(
   view: ExecutionView,
   session: ExecutionSession = createExecutionSession(),
-  classify: (statements: string[]) => Promise<StatementCheck[]> = classifyStatements,
-  countRows: (sql: string, filters?: ColumnFilterRequest[], isolated?: boolean) => Promise<number> = countQueryRows,
+  classify: (connection: number | null, consoleId: string, statements: string[]) => Promise<StatementCheck[]> = classifyStatements,
+  countRows: (
+    connection: number | null,
+    consoleId: string,
+    sql: string,
+    filters?: ColumnFilterRequest[],
+    isolated?: boolean,
+    executionId?: string,
+  ) => Promise<number> = countQueryRows,
   readValues: (
+    connection: number | null,
+    consoleId: string,
     sql: string,
     filters: ColumnFilterRequest[],
     column: ColumnFilterRequest,
     isolated?: boolean,
   ) => Promise<ServerColumnValues> = columnValues,
+  cancelCounting: (executionId: string) => Promise<void> = cancelQuery,
 ): ExecutionFlow {
+  // Los conteos en curso, por pestaña. `of`: el resultado que se cuenta.
+  interface Count {
+    key: string;
+    of: QueryExecutionState;
+    executionId: string;
+    cancelled: boolean;
+    total: Promise<number | null>;
+  }
+  const counts = new Map<string, Count>();
+  // En la pestaña puede haber ya otro resultado, u otros filtros.
+  const stillCounts = ({ key, of }: Count) => {
+    const now = execution(key);
+    return now.resultSql === of.resultSql && now.connection === of.connection && now.columnFilters === of.columnFilters;
+  };
+  function cancelCount(key: string): boolean {
+    const running = counts.get(key);
+    if (!running) return false;
+    if (!running.cancelled) {
+      running.cancelled = true;
+      void cancelCounting(running.executionId);
+    }
+    return true;
+  }
   const execution = (key: string) => executionForConsole(get(queryConsoles), key);
   const outcomeText = (result: QueryExecutionResult, offset: number, elapsedMs: number) =>
     describeOutcome(result, offset, elapsedMs, view.text, view.number);
 
-  async function refreshAfterDdl(sql: string, result: QueryExecutionResult, cancelled: boolean) {
-    if (cancelled || result.type === "error") return;
-    const first = sqlTokens(sql, view.lexical()).find((token) => token.kind === "word");
-    if (!first || !CATALOG_DDL.has(first.text)) return;
+  // Un resultado cuya conexion se cerro (o paso a otra base) se puede leer,
+  // no volver a pedir. El backend lo rechazaria igual; aqui no se pierde lo
+  // que se ve.
+  function reachable(connection: number | null): boolean {
+    if (view.isOpen(connection)) return true;
+    view.notifyError(backendText({ key: "query.connectionChanged" }));
+    return false;
+  }
+
+  // Las consolas con un DDL que quiza espera su COMMIT.
+  const uncommittedDdl = new Set<string>();
+
+  // Cancelar tarde no la deshace: cuenta lo que contesto el servidor.
+  function changesCatalog(sql: string, result: QueryExecutionResult, key: string): boolean {
+    if (result.type === "error") return false;
+    const first = sqlTokens(sql, view.lexical(key)).find((token) => token.kind === "word");
+    if (!first) return false;
+    // Dentro de una transaccion solo lo ve su sesion: el catalogo se lee por
+    // otra, y hasta el COMMIT no lo encuentra.
+    if (first.text === "commit" || first.text === "end") return uncommittedDdl.delete(key);
+    if (!CATALOG_DDL.has(first.text)) return false;
+    uncommittedDdl.add(key);
+    return true;
+  }
+
+  async function refreshAfterDdl(sql: string, result: QueryExecutionResult, connection: number | null, key: string) {
+    if (changesCatalog(sql, result, key)) await refreshCatalog(connection);
+  }
+
+  async function refreshCatalog(connection: number | null) {
     try {
-      await view.refreshCatalog();
+      await view.refreshCatalog(connection);
     } catch (error) {
       view.notifyError(error);
     }
@@ -304,9 +395,15 @@ export function createExecutionFlow(
     setQueryColumnFilters(key, new Map());
   }
 
-  function applyResponse(key: string, sql: string, response: ExecuteQueryResponse, paging: boolean) {
+  function applyResponse(
+    key: string,
+    connection: number | null,
+    sql: string,
+    response: ExecuteQueryResponse,
+    paging: boolean,
+  ) {
     if (response.type === "confirmationRequired") {
-      requireQueryConfirmation(key, { sql, statement: response.statement });
+      requireQueryConfirmation(key, { connection, sql, statement: response.statement });
       return;
     }
     // Una pestaña fijada que falla al recargar o paginar conserva lo que
@@ -315,7 +412,7 @@ export function createExecutionFlow(
       stopQueryExecution(key);
       return;
     }
-    finishQueryExecution(key, sql, response.result, response.page ?? null, paging);
+    finishQueryExecution(key, sql, response.result, response.page ?? null, paging, connection);
     view.resultReady(key, sql, response.result);
   }
 
@@ -329,6 +426,7 @@ export function createExecutionFlow(
   // `record`: ejecucion nueva desde el editor, queda en el historial (Ctrl+H).
   async function run(
     key: string,
+    connection: number | null,
     sql: string,
     confirmed: DestructiveStatement | null,
     requested: PageRequest,
@@ -341,7 +439,7 @@ export function createExecutionFlow(
     const page = execution(key).isolated ? { ...requested, isolated: true } : requested;
     const startedAt = Date.now();
     const started = performance.now();
-    let { response, cancelled } = await session.run(consoleId, sql, confirmed, page);
+    let { response, cancelled } = await session.run(consoleId, connection, sql, confirmed, page);
     // Un filtro que la base no pudo aplicar (un tipo que no se compara, un
     // nombre que el motor no acepta en una subconsulta): queda en la Salida
     // y la pestaña sigue con la consulta sin filtrar, filtrando lo cargado.
@@ -351,17 +449,17 @@ export function createExecutionFlow(
       response.type === "completed" &&
       response.result.type === "error"
     ) {
-      appendLog(consoleId, { kind: "query", schema: view.schema(), text: sql.trim(), at: startedAt });
+      appendLog(consoleId, { kind: "query", schema: view.schema(connection), text: sql.trim(), at: startedAt });
       appendLog(consoleId, {
         kind: "error",
         text: view.text("workspace.output.filterFailed", { error: response.result.message }),
       });
       setQueryColumnFilters(key, execution(key).columnFilters, true);
-      ({ response, cancelled } = await session.run(consoleId, sql, confirmed, { ...page, filters: undefined }));
+      ({ response, cancelled } = await session.run(consoleId, connection, sql, confirmed, { ...page, filters: undefined }));
     }
     if (response.type === "completed") {
       const elapsed = performance.now() - started;
-      appendLog(consoleId, { kind: "query", schema: view.schema(), text: sql.trim(), at: startedAt });
+      appendLog(consoleId, { kind: "query", schema: view.schema(connection), text: sql.trim(), at: startedAt });
       appendLog(consoleId, {
         kind: response.result.type === "error" && !cancelled ? "error" : "info",
         text: cancelled
@@ -369,7 +467,7 @@ export function createExecutionFlow(
           : outcomeText(response.result, response.page?.offset ?? 0, elapsed),
       });
       if (record) {
-        recordQuery(view.profileId(), {
+        recordQuery(view.profileId(connection), {
           sql,
           at: startedAt,
           durationMs: elapsed,
@@ -378,10 +476,11 @@ export function createExecutionFlow(
       }
     }
     if (moving && response.type === "completed" && !cancelled) await view.leaving?.(key, response.result);
-    applyResponse(key, sql, response, paging);
+    applyResponse(key, connection, sql, response, paging);
     if (response.type === "completed") {
       view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
-      await refreshAfterDdl(sql, response.result, cancelled);
+      if (moving && !cancelled && response.result.type === "resultSet") view.headersChanged?.(key);
+      await refreshAfterDdl(sql, response.result, connection, key);
     }
   }
 
@@ -392,31 +491,32 @@ export function createExecutionFlow(
   // en orden, cada una con autocommit, y el script se detiene si falla o al
   // cancelar. Cada SELECT abre su pestaña (desfijada: la proxima ejecucion
   // la reemplaza); la ultima sentencia que corre queda en la pestaña normal.
-  async function startScript(consoleId: string, sql: string, statements: string[]) {
-    const checks = await classify(statements);
+  async function startScript(consoleId: string, connection: number | null, sql: string, statements: string[]) {
+    const checks = await classify(connection, consoleId, statements);
     const invalid = checks.findIndex((check) => check.error !== undefined);
     if (invalid !== -1) {
-      appendLog(consoleId, { kind: "query", schema: view.schema(), text: statements[invalid].trim(), at: Date.now() });
+      appendLog(consoleId, { kind: "query", schema: view.schema(connection), text: statements[invalid].trim(), at: Date.now() });
       const message = view.text("workspace.output.scriptInvalid", {
         index: invalid + 1,
         error: checks[invalid].error ?? "",
       });
       appendLog(consoleId, { kind: "error", text: message });
-      finishQueryExecution(consoleId, sql, { type: "error", message });
+      finishQueryExecution(consoleId, sql, { type: "error", message }, null, false, connection);
       view.showTab(consoleId, OUTPUT_TAB);
       return;
     }
     const confirmations = checks.map((check) => check.confirmation ?? null);
     const first = confirmations.find((item) => item !== null);
     if (first) {
-      requireQueryConfirmation(consoleId, { sql, statement: first, script: { statements, confirmations } });
+      requireQueryConfirmation(consoleId, { connection, sql, statement: first, script: { statements, confirmations } });
       return;
     }
-    await runScript(consoleId, sql, statements, confirmations);
+    await runScript(consoleId, connection, sql, statements, confirmations);
   }
 
   async function runScript(
     consoleId: string,
+    connection: number | null,
     sql: string,
     statements: string[],
     confirmations: (DestructiveStatement | null)[],
@@ -431,13 +531,16 @@ export function createExecutionFlow(
     let outcome: HistoryOutcome = "ok";
     let lastResultTab: string | null = null;
     let resultTabs = 0;
+    // El catalogo se vuelve a leer una vez, al terminar: leerlo tras cada
+    // CREATE hacia esperar a la sentencia siguiente.
+    let catalogChanged = false;
 
     for (let index = 0; index < statements.length; index += 1) {
       const statement = statements[index].trim();
       const statementStarted = performance.now();
       view.markStatement(consoleId, index, "running");
-      appendLog(consoleId, { kind: "query", schema: view.schema(), text: statement, at: Date.now() });
-      const { response, cancelled } = await session.run(consoleId, statement, confirmations[index], firstPage(consoleId));
+      appendLog(consoleId, { kind: "query", schema: view.schema(connection), text: statement, at: Date.now() });
+      const { response, cancelled } = await session.run(consoleId, connection, statement, confirmations[index], firstPage(consoleId));
       // execute_query vuelve a clasificar cada sentencia: si ahora pide una
       // confirmacion distinta, no se ejecuto y el script se detiene.
       const result: QueryExecutionResult =
@@ -452,11 +555,12 @@ export function createExecutionFlow(
           ? view.text("workspace.output.cancelled")
           : outcomeText(result, page?.offset ?? 0, performance.now() - statementStarted),
       });
-      await refreshAfterDdl(statement, result, cancelled);
+      // Siempre se llama: tambien anota el DDL que queda sin confirmar.
+      if (changesCatalog(statement, result, consoleId)) catalogChanged = true;
 
       const stopped = result.type === "error" || cancelled;
       if (stopped || index === statements.length - 1) {
-        finishQueryExecution(consoleId, statement, result, page);
+        finishQueryExecution(consoleId, statement, result, page, false, connection);
         view.resultReady(consoleId, statement, result);
         if (result.type === "resultSet") lastResultTab = consoleId;
         if (stopped) {
@@ -473,24 +577,40 @@ export function createExecutionFlow(
       }
       if (result.type === "resultSet" && resultTabs < MAX_SCRIPT_RESULT_TABS) {
         const key = view.newScriptTab(consoleId);
-        finishQueryExecution(key, statement, result, page);
+        finishQueryExecution(key, statement, result, page, false, connection);
         view.resultReady(key, statement, result);
         lastResultTab = key;
         resultTabs += 1;
       }
     }
 
-    recordQuery(view.profileId(), { sql, at: startedAt, durationMs: performance.now() - started, outcome });
+    recordQuery(view.profileId(connection), { sql, at: startedAt, durationMs: performance.now() - started, outcome });
     view.showTab(consoleId, outcome === "error" || !lastResultTab ? OUTPUT_TAB : lastResultTab);
+    if (catalogChanged) await refreshCatalog(connection);
   }
 
   return {
     cancelling: session.cancelling,
-    cancel: session.cancel,
+    // Con una consulta esperando a que termine un conteo, los dos. En otra
+    // conexion no se esperan: solo lo que se ve, o la consulta.
+    cancel(consoleId, shown) {
+      const console = consoleOfKey(consoleId);
+      const own = [...counts.values()].filter((count) => consoleOfKey(count.key) === console);
+      if (!execution(console).isExecuting) {
+        for (const { key } of own) cancelCount(key);
+        return session.cancel(consoleId) || own.length > 0;
+      }
+      const elsewhere = (count: Count) => count.of.isolated || count.of.connection !== view.connection(console);
+      const seen = own.find((count) => count.key === shown);
+      if (seen && elsewhere(seen)) return cancelCount(seen.key);
+      for (const count of own) if (!elsewhere(count)) cancelCount(count.key);
+      return session.cancel(consoleId);
+    },
     firstPage,
 
     async external(consoleId, { source, sql, result, page, tab }) {
-      appendLog(consoleId, { kind: "query", schema: `${source} ${view.schema()}`, text: sql, at: Date.now() });
+      const connection = view.connection(consoleId);
+      appendLog(consoleId, { kind: "query", schema: `${source} ${view.schema(connection)}`, text: sql, at: Date.now() });
       appendLog(consoleId, {
         kind: result.type === "error" ? "error" : "info",
         text: outcomeText(result, page?.offset ?? 0, result.type === "error" ? 0 : result.executionTimeMs),
@@ -498,14 +618,14 @@ export function createExecutionFlow(
       if (result.type === "resultSet") {
         const key = tab();
         resetHeaders(key, true);
-        finishQueryExecution(key, sql, result, page);
+        finishQueryExecution(key, sql, result, page, false, connection);
         view.resultReady(key, sql, result);
         // Si mira otro resultado, el nuevo espera en su pestaña.
         const shown = view.shownTab(consoleId);
         if (shown === OUTPUT_TAB || execution(shown).result?.type !== "resultSet") view.showTab(consoleId, key);
       }
-      await refreshAfterDdl(sql, result, false);
-      if (result.type === "command") view.dataChanged?.(sql);
+      await refreshAfterDdl(sql, result, connection, consoleId);
+      if (result.type === "command") view.dataChanged?.(sql, connection);
     },
 
     // Solicita una ejecucion nueva. No hace nada si esa consola ya esta
@@ -513,11 +633,22 @@ export function createExecutionFlow(
     // reemplaza: confirmar ejecuta siempre lo ultimo que se pidio, nunca un
     // bloque anterior. Nada se confirma por si solo.
     async request(consoleId, requested) {
+      const target = view.target(consoleId);
+      const database = view.openDatabase?.(consoleId) ?? null;
+      if (!(await view.textSettled(consoleId))) return;
+      // La conexion de la consola, conectandola si es la primera vez.
+      if (!(await view.ensureConnected(consoleId))) return;
+      // Mientras se esperaba se cerro o paso a otra base: lo pedido era para la
+      // de antes, y nunca corre en otra.
+      if (target === null || view.target(consoleId) !== target) return;
+      if (database !== null && view.openDatabase?.(consoleId) !== database) return;
+      // Antes de preguntar nada: la base elegida al pedirlo.
+      const connection = view.connection(consoleId);
       if (!(await view.confirmDiscard(view.replaceableKeys(consoleId)))) return;
       cancelQueryConfirmation(consoleId);
       // Con las reglas del motor: las mismas con que el editor marca cada
       // sentencia del script. Los parametros se reemplazan antes de dividir.
-      const lexical = view.lexical();
+      const lexical = view.lexical(consoleId);
       const sql = await view.fillParameters(requested, lexical);
       if (sql === null || !beginQueryExecution(consoleId)) return;
       resetHeaders(consoleId);
@@ -527,10 +658,10 @@ export function createExecutionFlow(
         return;
       }
       if (statements.length > 1) {
-        await startScript(consoleId, sql, statements);
+        await startScript(consoleId, connection, sql, statements);
         return;
       }
-      await run(consoleId, statements[0], null, firstPage(consoleId), false, true);
+      await run(consoleId, connection, statements[0], null, firstPage(consoleId), false, true);
       view.dropUnpinned(consoleId);
     },
 
@@ -542,10 +673,10 @@ export function createExecutionFlow(
       if (!pending || !beginQueryExecution(consoleId)) return;
       resetHeaders(consoleId);
       if (pending.script) {
-        await runScript(consoleId, pending.sql, pending.script.statements, pending.script.confirmations);
+        await runScript(consoleId, pending.connection, pending.sql, pending.script.statements, pending.script.confirmations);
         return;
       }
-      await run(consoleId, pending.sql, pending.statement, firstPage(consoleId), false, true);
+      await run(consoleId, pending.connection, pending.sql, pending.statement, firstPage(consoleId), false, true);
       view.dropUnpinned(consoleId);
     },
 
@@ -559,9 +690,14 @@ export function createExecutionFlow(
     async reload(key) {
       const current = execution(key);
       const sql = current.resultSql;
-      if (!sql || !(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
+      if (!sql) return;
+      // Una tabla se vuelve a abrir en la base de ahora, como desde el explorador.
+      const isTable = get(queryConsoles).consoles.some((item) => item.id === key && item.table);
+      if (isTable && !(await view.ensureConnected(key))) return;
+      const connection = isTable ? view.connection(key) : current.connection;
+      if (!reachable(connection) || !(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
       const page = current.page ?? firstPage(key);
-      await run(key, sql, null, {
+      await run(key, connection, sql, null, {
         offset: page.offset,
         pageSize: page.pageSize,
         sort: current.sort,
@@ -576,21 +712,23 @@ export function createExecutionFlow(
     async navigate(key, offset, pageSize) {
       const current = execution(key);
       const sql = current.resultSql;
-      if (!sql || !(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
-      await run(key, sql, null, { offset, pageSize, sort: current.sort, filters: serverFilters(key) }, true);
+      if (!sql || !reachable(current.connection)) return;
+      if (!(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
+      await run(key, current.connection, sql, null, { offset, pageSize, sort: current.sort, filters: serverFilters(key) }, true);
     },
 
     // Clic en un encabezado: nuevo orden, de vuelta a la primera pagina
     // (mismo tamaño). Es la misma consulta, asi que el total se conserva.
-    async sort(key, column, additive) {
+    async sort(key, column, additive, direction) {
       const current = execution(key);
       const sql = current.resultSql;
-      if (!sql || !current.page?.sortable) return;
+      if (!sql || !current.page?.sortable || !reachable(current.connection)) return;
       if (!(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
-      const sort = nextSort(current.sort, column, additive);
+      const sort = nextSort(current.sort, column, additive, direction);
       setQuerySort(key, sort);
       await run(
         key,
+        current.connection,
         sql,
         null,
         { offset: 0, pageSize: current.page.pageSize, sort, filters: serverFilters(key) },
@@ -603,76 +741,116 @@ export function createExecutionFlow(
     // Los filtros se ejecutan mientras se arman. Un filtro con error no
     // borra lo que se estaba viendo: el error queda al lado de los filtros
     // y en la Salida. Los del embudo se conservan: son las mismas columnas.
-    async table(consoleId, sql, isolated = false) {
-      if (!(await view.confirmDiscard(view.replaceableKeys(consoleId))) || !beginQueryExecution(consoleId)) {
+    async table(key, sql, isolated = false, step) {
+      const consoleId = consoleOfKey(key);
+      // El paso de un resultado solo cambia ese resultado.
+      const shown = execution(key);
+      const own = step === undefined && !(isolated && shown.resultSql !== null);
+      if (own && !(await view.ensureConnected(key))) return undefined;
+      const connection = step !== undefined ? step : own ? view.connection(key) : shown.connection;
+      if (!reachable(connection)) return undefined;
+      const replaced = isolated ? key : view.replaceableKeys(key);
+      if (!(await view.confirmDiscard(replaced)) || !beginQueryExecution(key)) {
         return undefined;
       }
-      if (!isolated) setQuerySort(consoleId, []);
+      if (!isolated) setQuerySort(key, []);
       const startedAt = Date.now();
       const started = performance.now();
-      const { response, cancelled } = await session.run(consoleId, sql, null, {
-        ...firstPage(consoleId),
-        ...(isolated ? { isolated } : { filters: serverFilters(consoleId) }),
+      const { response, cancelled } = await session.run(consoleId, connection, sql, null, {
+        ...firstPage(key),
+        ...(isolated ? { isolated } : { filters: serverFilters(key) }),
       });
       if (response.type !== "completed") {
-        applyResponse(consoleId, sql, response, false);
+        applyResponse(key, connection, sql, response, false);
         return undefined;
       }
-      appendLog(consoleId, { kind: "query", schema: view.schema(), text: sql, at: startedAt });
+      appendLog(consoleId, { kind: "query", schema: view.schema(connection), text: sql, at: startedAt });
       appendLog(consoleId, {
         kind: response.result.type === "error" && !cancelled ? "error" : "info",
         text: cancelled
           ? view.text("workspace.output.cancelled")
           : outcomeText(response.result, response.page?.offset ?? 0, performance.now() - started),
       });
-      const hadRows = execution(consoleId).result?.type === "resultSet";
+      const hadRows = execution(key).result?.type === "resultSet";
       const error = response.result.type === "error" ? outcomeText(response.result, 0, 0) : null;
       if (error !== null && hadRows) {
-        stopQueryExecution(consoleId);
+        stopQueryExecution(key);
         return error;
       }
       if (isolated) {
-        await view.leaving?.(consoleId, response.result);
-        resetHeaders(consoleId, true);
+        await view.leaving?.(key, response.result);
+        resetHeaders(key, true);
       }
-      applyResponse(consoleId, sql, response, false);
-      view.showTab(consoleId, response.result.type === "resultSet" ? consoleId : OUTPUT_TAB);
-      view.dropUnpinned(consoleId);
+      applyResponse(key, connection, sql, response, false);
+      view.showTab(consoleId, response.result.type === "resultSet" ? key : OUTPUT_TAB);
+      if (!isolated) view.dropUnpinned(consoleId);
       return error;
     },
 
-    async count(key) {
+    count(key) {
+      const running = counts.get(key);
+      if (running && !running.cancelled && stillCounts(running)) return running.total;
+      cancelCount(key);
       const consoleId = consoleOfKey(key);
       const current = execution(key);
       const sql = current.resultSql;
-      if (!sql) return null;
+      if (!sql || !reachable(current.connection)) return Promise.resolve(null);
       const filters = serverFilters(key);
       setQueryCounting(key, true);
       const started = performance.now();
       appendLog(consoleId, {
         kind: "query",
-        schema: view.schema(),
+        schema: view.schema(current.connection),
         text: `SELECT COUNT(*) FROM (${sql.trim()})${filters ? ` -- ${view.text("workspace.output.filteredSuffix")}` : ""}`,
       });
-      try {
-        const total = await countRows(sql, filters, current.isolated);
-        // Si mientras contaba cambiaron los filtros, el total es de otras filas.
-        if (execution(key).columnFilters === current.columnFilters) setQueryTotalRows(key, sql, total);
-        else setQueryCounting(key, false);
-        appendLog(consoleId, {
-          kind: "info",
-          text: view.text(total === 1 ? "workspace.output.totalOne" : "workspace.output.totalOther", {
-            count: view.number(total),
-            ms: formatMs(performance.now() - started, view.number),
-          }),
-        });
-        return total;
-      } catch (error) {
-        setQueryCounting(key, false);
-        appendLog(consoleId, { kind: "error", text: String(error) });
-        view.notifyError(error);
+      const entry: Count = { key, of: current, executionId: crypto.randomUUID(), cancelled: false, total: Promise.resolve(null) };
+      // Si otro conteo ya ocupa la pestaña, el giro es suyo.
+      const settle = () => {
+        if (counts.get(entry.key) === entry && execution(entry.key).counting) setQueryCounting(entry.key, false);
+      };
+      const read = async (): Promise<number | null> => {
+        try {
+          const total = await countRows(current.connection, consoleId, sql, filters, current.isolated, entry.executionId);
+          if (entry.cancelled) return stopped();
+          const valid = stillCounts(entry);
+          if (valid) setQueryTotalRows(entry.key, sql, total);
+          settle();
+          appendLog(consoleId, {
+            kind: "info",
+            text: view.text(total === 1 ? "workspace.output.totalOne" : "workspace.output.totalOther", {
+              count: view.number(total),
+              ms: formatMs(performance.now() - started, view.number),
+            }),
+          });
+          return valid ? total : null;
+        } catch (error) {
+          if (entry.cancelled) return stopped();
+          settle();
+          appendLog(consoleId, { kind: "error", text: String(error) });
+          view.notifyError(error);
+          return null;
+        } finally {
+          if (counts.get(entry.key) === entry) counts.delete(entry.key);
+        }
+      };
+      const stopped = () => {
+        settle();
+        appendLog(consoleId, { kind: "info", text: view.text("workspace.output.cancelled") });
         return null;
-      }
+      };
+      counts.set(key, entry);
+      entry.total = read();
+      return entry.total;
+    },
+
+    cancelCount: (key) => void cancelCount(key),
+
+    moveCount(from, to) {
+      const running = counts.get(from);
+      if (!running) return;
+      counts.delete(from);
+      counts.set(to, running);
+      running.key = to;
     },
 
     // Desmarcar valores en el embudo. En la base es otra consulta (las mismas
@@ -688,14 +866,25 @@ export function createExecutionFlow(
         setQueryColumnFilters(key, filters);
         return;
       }
+      if (!reachable(current.connection)) return;
       if (!(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
       setQueryColumnFilters(key, filters);
-      await run(key, sql, null, {
+      await run(key, current.connection, sql, null, {
         offset: 0,
         pageSize: current.page?.pageSize ?? view.defaultPageSize(),
         sort: current.sort,
         filters: serverFilters(key),
       }, false, false, true);
+    },
+
+    async clearHeaders(key) {
+      const current = execution(key);
+      const sql = current.resultSql;
+      if (!sql || !reachable(current.connection)) return;
+      if (!(await view.confirmDiscard(key)) || !beginQueryExecution(key)) return;
+      setQuerySort(key, []);
+      setQueryColumnFilters(key, new Map());
+      await run(key, current.connection, sql, null, firstPage(key), false, false, true);
     },
 
     async columnValues(key, column) {
@@ -706,14 +895,14 @@ export function createExecutionFlow(
         return null;
       }
       const info = result.columns[column];
-      if (!info) return null;
+      if (!info || !view.isOpen(current.connection)) return null;
       try {
-        const server = await readValues(sql, serverFilters(key) ?? [], {
+        const server = await readValues(current.connection, consoleOfKey(key), sql, serverFilters(key) ?? [], {
           name: info.name,
           dataType: info.type,
           excluded: [],
         }, current.isolated);
-        return serverValueCounts(server, current.columnFilters.get(column) ?? new Set());
+        return { values: serverValueCounts(server, current.columnFilters.get(column) ?? NO_FILTER), complete: !server.truncated };
       } catch (error) {
         appendLog(consoleOfKey(key), { kind: "error", text: String(error) });
         return null;

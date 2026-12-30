@@ -10,7 +10,7 @@ import {
   orderTabs,
   pinnedIdOf,
   replaceTabKey,
-  visibleTab,
+  distinctLabels, visibleTab,
 } from "./resultTabs";
 
 const tab = (key: string) => ({ key });
@@ -145,5 +145,24 @@ describe("createResultTabActions", () => {
     tabs.actions.forgetConsole(tabs.consoleId);
     expect(tabs.tabs()).toEqual([]);
     expect(tabs.state(pinned).result).toBeNull();
+  });
+});
+
+describe("distinctLabels", () => {
+  const tabs = [{ key: "a", label: "items" }, { key: "b", label: "items" }, { key: "c", label: "clientes" }];
+  const env = (name: string) => `E:${name}`;
+
+  it("usa el entorno cuando distingue las dos", () => {
+    const places = { a: { name: "Uno", environment: "development" }, b: { name: "Dos", environment: "production" }, c: { name: "Uno" } };
+    expect(distinctLabels(tabs, (key) => places[key as "a"], env).map((tab) => tab.label)).toEqual(["items (E:development)", "items (E:production)", "clientes"]);
+  });
+
+  it("usa el nombre de la conexion cuando el entorno no basta", () => {
+    const places = { a: { name: "Uno", environment: "production" }, b: { name: "Dos", environment: "production" }, c: undefined };
+    expect(distinctLabels(tabs, (key) => places[key as "a"], env).map((tab) => tab.label)).toEqual(["items (Uno)", "items (Dos)", "clientes"]);
+  });
+
+  it("no toca los nombres repetidos de una misma conexion", () => {
+    expect(distinctLabels(tabs, () => ({ name: "Uno" }), env)).toEqual(tabs);
   });
 });

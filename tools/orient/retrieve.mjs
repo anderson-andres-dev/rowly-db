@@ -12,6 +12,9 @@ export const PARAMS = {
   file: { name: 3, path: 1.5, symbols: 2, ui: 1, lead: 1 },
   lambda: 1.5,
   exact: 0,
+  // El primer archivo de una funcionalidad en el catalogo es el principal: sin esto, uno
+  // auxiliar que no comparte ni una palabra con la tarea puede quedar por delante.
+  main: 0.3,
   prior: 0.05,
   neighbor: 0.1,
   test: { name: 2, property: 2, owner: 1 },
@@ -101,7 +104,8 @@ export function retrieve(prepared, task, params = PARAMS) {
       const feature = index.featureById.get(id);
       const base = featureNorm.get(id) ?? 0;
       const exact = feature.entry.includes(file.path) ? params.exact : 0;
-      const value = base > 0 ? base + exact : 0;
+      const main = feature.entry[0] === file.path ? params.main * base : 0;
+      const value = base > 0 ? base + exact + main : 0;
       if (value > boost) {
         boost = value;
         owner = id;

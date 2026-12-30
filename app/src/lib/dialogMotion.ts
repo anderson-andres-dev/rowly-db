@@ -11,8 +11,8 @@
 // terminada.
 //
 // Esc tambien pasa por aca: el "cancel" nativo cerraria de golpe, asi que se
-// cancela y se llama a close(). Los componentes que escuchan oncancel siguen
-// recibiendolo igual.
+// cancela y se llama a close(), salvo que el oncancel del componente lo cancele
+// tambien.
 //
 // Clic en el fondo: los modales que se cierran asi (target === el dialogo)
 // solo reciben ese clic si de verdad fue en el fondo (ver isBackdropClick).
@@ -119,9 +119,16 @@ export function installDialogMotion(): void {
       const target = event.target;
       if (!(target instanceof HTMLDialogElement)) return;
       event.preventDefault();
-      // Despues de que el componente procese su propio oncancel (que suele
-      // llamar a close() el mismo; el segundo llamado no hace nada).
-      queueMicrotask(() => target.close());
+      // El componente que tambien lo cancela decide el: cierra, o se queda
+      // para preguntar por lo escrito. Una tarea y no una microtarea, que
+      // correria antes que su oncancel.
+      let handled = false;
+      event.preventDefault = () => {
+        handled = true;
+      };
+      setTimeout(() => {
+        if (!handled) target.close();
+      });
     },
     true,
   );

@@ -1,28 +1,15 @@
 <script lang="ts">
-  import { tick, type Component } from "svelte";
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
+  import { tick } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import {
     ArrowDownToLine,
-    Check,
     CircleCheck,
-    Database,
-    Eye,
-    FileCode2,
-    History,
-    Keyboard,
-    Palette,
-    Pencil,
-    Rocket,
     RotateCcw,
-    Search,
-    ShieldCheck,
-    Sparkles,
-    Table2,
-    Undo2,
-    Wand2,
     X,
-    Zap,
   } from "@lucide/svelte";
+  import ReleaseArt from "$lib/components/ReleaseArt.svelte";
+  import HighlightPoints from "$lib/components/HighlightPoints.svelte";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { locale, t, type MessageKey } from "$lib/i18n";
   import {
@@ -53,27 +40,6 @@
   const notes = $derived(release.notes.trim());
   const highlight = $derived($releaseHighlights[release.tag] ?? null);
   const version = $derived(`v${release.version}`);
-
-  // Los iconos que puede pedir una novedad; uno desconocido usa el de
-  // novedad. La lista esta en CONTRIBUTING (novedad de la version).
-  const ICONS: Record<string, Component<{ size?: number; "aria-hidden"?: "true" }>> = {
-    sparkles: Sparkles,
-    database: Database,
-    table: Table2,
-    pencil: Pencil,
-    eye: Eye,
-    "shield-check": ShieldCheck,
-    zap: Zap,
-    keyboard: Keyboard,
-    search: Search,
-    history: History,
-    "file-code": FileCode2,
-    palette: Palette,
-    undo: Undo2,
-    check: Check,
-    rocket: Rocket,
-    wand: Wand2,
-  };
 
   $effect(() => {
     void tick().then(() => {
@@ -147,7 +113,7 @@
 <dialog
   class="update-prompt"
   class:rich={!!highlight}
-  class:with-visual={!!highlight?.image}
+  class:with-visual={!!highlight}
   tabindex="-1"
   aria-labelledby="update-prompt-title"
   bind:this={dialog}
@@ -173,18 +139,7 @@
         </p>
 
         {#if highlight.items.length > 0 && !install}
-          <ul class="points">
-            {#each highlight.items as item, index (index)}
-              {@const Icon = ICONS[item.icon ?? ""] ?? Sparkles}
-              <li>
-                <span class="point-icon"><Icon size={16} aria-hidden="true" /></span>
-                <span class="point-text">
-                  <strong>{localizedText(item.title, $locale)}</strong>
-                  {#if item.text}<span>{localizedText(item.text, $locale)}</span>{/if}
-                </span>
-              </li>
-            {/each}
-          </ul>
+          <div class="points"><HighlightPoints items={highlight.items} /></div>
         {/if}
 
         {@render status()}
@@ -214,11 +169,14 @@
         {/if}
       </div>
 
-      {#if highlight.image}
-        <div class="visual">
-          <img src={highlight.image} alt={highlight.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""} />
-        </div>
-      {/if}
+      <div class="visual" class:drawn={!highlight.image}>
+        <ReleaseArt
+          version={release.version}
+          shape="tall"
+          image={highlight.image}
+          alt={highlight.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""}
+        />
+      </div>
     </div>
 
     <button class="ui-icon-button close" type="button" aria-label={$t("common.close")} disabled={busy} onclick={close}>
@@ -227,9 +185,9 @@
   {:else}
     <span class="hero" class:ready={install?.phase === "done"} aria-hidden="true">
       {#if install?.phase === "done"}
-        <CircleCheck size={22} strokeWidth={2} />
+        <CircleCheck size={22} strokeWidth={ICON_STROKE_STRONG} />
       {:else}
-        <ArrowDownToLine size={22} strokeWidth={2} />
+        <ArrowDownToLine size={22} strokeWidth={ICON_STROKE_STRONG} />
       {/if}
     </span>
 
@@ -277,7 +235,7 @@
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-elevated);
+    background: var(--surface-modal);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
     text-align: center;
@@ -472,40 +430,7 @@
   }
 
   .points {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    margin: var(--space-5) 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .points li {
-    display: flex;
-    gap: var(--space-3);
-  }
-
-  .point-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    padding-top: 1px;
-    color: var(--accent);
-  }
-
-  .point-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.8125rem;
-    line-height: 1.45;
-  }
-
-  .point-text strong {
-    font-weight: 600;
-  }
-
-  .point-text span {
-    color: var(--text-secondary);
+    margin-top: var(--space-5);
   }
 
   /* La accion principal arriba y ancha; el resto al pie. */
@@ -549,8 +474,18 @@
     background: color-mix(in srgb, var(--accent) 6%, var(--surface));
   }
 
-  .visual img {
+  /* El paisaje llega a los bordes; una imagen se ve entera. */
+  .visual.drawn {
+    padding: 0;
+    align-items: stretch;
+    overflow: hidden;
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  }
+
+  .visual :global(img) {
     display: block;
+    width: auto;
+    height: auto;
     max-width: 100%;
     max-height: 24rem;
     border-radius: var(--radius-sm);
@@ -565,7 +500,7 @@
   }
 
   .with-visual .close {
-    background: color-mix(in srgb, var(--surface-elevated) 80%, transparent);
+    background: color-mix(in srgb, var(--surface-modal) 80%, transparent);
   }
 
   @media (max-width: 40rem) {
@@ -580,7 +515,7 @@
       border-bottom: 1px solid var(--border);
     }
 
-    .visual img {
+    .visual :global(img) {
       max-height: 11rem;
     }
   }

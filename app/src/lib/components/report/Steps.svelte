@@ -17,7 +17,7 @@
         {@const Icon = ICONS[step.icon]}
         <li style:--delay={`${index * 160}ms`} style:--color={`var(${COLORS[index]})`}>
           {#if index > 0}<i class="link" aria-hidden="true"></i>{/if}
-          <span class="art" class:square={index % 2 === 1}><Icon size={40} strokeWidth={1.6} aria-hidden="true" /></span>
+          <span class="art" class:square={index % 2 === 1}><Icon size={40} strokeWidth={2} aria-hidden="true" /></span>
           <b>{index + 1}. {step.label}</b>
         </li>
       {/each}

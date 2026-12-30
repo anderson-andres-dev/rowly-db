@@ -42,21 +42,37 @@ export interface Reading {
   label: string;
 }
 
+// Un limite del plan: porcentaje usado y cuando se renueva (segundos Unix).
+export interface UsageLimit {
+  used: number;
+  resetsAt: number | null;
+}
+
+// Lo que informa el CLI (src-tauri/src/services/agent_usage.rs). Codex, nada.
+export interface AgentUsage {
+  model: string | null;
+  context: number | null;
+  session: UsageLimit | null;
+  week: UsageLimit | null;
+}
+
 type AgentEvent =
   | { type: "ready" }
-  | { type: "request"; id: number; action: string; args: unknown; generation: number | null }
+  | { type: "request"; id: number; action: string; args: unknown; generations: number[] }
   // Como acabo una modificacion aprobada; llega aunque la sesion se cerrara.
   | { type: "finished"; args: unknown }
   // Empezo a consultar para una grilla; null, ya termino.
   | { type: "reading"; reading: Reading | null }
+  | { type: "usage"; usage: AgentUsage }
   | { type: "cancelled"; id: number };
 
 // Lo que la ventana pone para atender al agente.
 export interface AgentConnection {
   handle: AgentActionHandler;
-  // La generacion de la conexion al contestar (ConnectionEngineContext).
-  generation: () => number | null;
+  // Las generaciones abiertas al contestar (ConnectionEngineContext).
+  generations: () => number[];
   onready?: () => void;
+  onusage?: (usage: AgentUsage) => void;
   // El usuario le escribe al agente.
   ontyping?: () => void;
   // Lo que devuelve se llama al terminar la consulta.
@@ -95,13 +111,14 @@ export async function startAgentSession(
   let opened: (session: number) => void;
   const session = new Promise<number>((resolve) => (opened = resolve));
 
-  async function answer(id: number, action: string, args: unknown, generation: number | null) {
+  async function answer(id: number, action: string, args: unknown, generations: number[]) {
     const controller = new AbortController();
     running.set(id, controller);
     // Pedida para otra conexion: la tabla del mismo nombre en esta no es la
     // que el agente vio.
+    const open = view.generations();
     const attended =
-      generation === view.generation()
+      generations.every((one) => open.includes(one))
         ? view.handle(action, args, controller.signal, agent)
         : Promise.reject(new AgentActionError("connection_changed", "The database connection changed. Read the context again.", true));
     const outcome = await attended.then(
@@ -112,14 +129,14 @@ export async function startAgentSession(
     await invoke("complete_agent_request", {
       session: await session,
       request: id,
-      generation: view.generation(),
       outcome,
     });
   }
 
   const events = new Channel<AgentEvent>((event) => {
     if (event.type === "ready") view.onready?.();
-    else if (event.type === "request") void answer(event.id, event.action, event.args, event.generation).catch(() => {});
+    else if (event.type === "usage") view.onusage?.(event.usage);
+    else if (event.type === "request") void answer(event.id, event.action, event.args, event.generations).catch(() => {});
     else if (event.type === "finished") {
       void view.handle("show_result", event.args, new AbortController().signal, agent).catch(() => {});
     } else if (event.type === "reading") {
@@ -140,14 +157,14 @@ export async function startAgentSession(
   return info;
 }
 
-// Los agentes que pueden recibir filas de la conexion de esta ventana.
-export function agentRowAccess(): Promise<AgentKind[]> {
-  return invoke<AgentKind[]>("agent_row_access");
+// Los agentes que pueden recibir filas de esa conexion.
+export function agentRowAccess(connection: number | null): Promise<AgentKind[]> {
+  return invoke<AgentKind[]>("agent_row_access", { connection });
 }
 
 // Ninguno las recibe mas: ni las sesiones abiertas ni lo recordado.
-export function revokeAgentRows(): Promise<void> {
-  return invoke("revoke_agent_rows");
+export function revokeAgentRows(connection: number | null): Promise<void> {
+  return invoke("revoke_agent_rows", { connection });
 }
 
 export function agentStatus(): Promise<AgentStatus[]> {
