@@ -158,8 +158,8 @@ export function buildSqlSchema(
         schema: objects.schema,
         name: relation.name,
         kind: relation.kind,
-        columns: relation.columns.map((column) => ({ ...column, comment: column.comment ?? undefined })),
-        foreignKeys: relation.foreignKeys.map((fk) => ({ column: fk.column, referencedTable: fk.referencedTable, referencedColumn: fk.referencedColumn })),
+        columns: relation.columns,
+        foreignKeys: relation.foreignKeys,
       });
     }
   }

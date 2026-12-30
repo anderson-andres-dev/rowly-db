@@ -72,6 +72,12 @@ export const targetProfileId = writable<string | null>(null);
 
 const NO_TABLES: CatalogTable[] = [];
 
+// Las del explorador, sin copiarlas: el schema por defecto va primero, asi que
+// un nombre sin schema encuentra antes la suya.
+function tablesOf(explorer: DatabaseExplorer | null): CatalogTable[] {
+  return explorer?.schemas.flatMap((objects) => objects.tables) ?? NO_TABLES;
+}
+
 function closed(profileId: string): OpenConnection {
   return { profileId, explorer: null, tables: [], connecting: false, error: null, loading: false, sessions: {} };
 }
@@ -327,9 +333,7 @@ async function loadSchemas(profileId: string, names: string[], refresh: boolean)
       await invoke<DatabaseExplorer>("set_visible_schemas", { connection: connectionOf, names, refresh }),
     );
     if (!isCurrent(profileId, attempt)) return null;
-    const tables = await invoke<CatalogTable[]>("list_tables", { connection: connectionOf });
-    if (!isCurrent(profileId, attempt)) return null;
-    patch(profileId, () => ({ explorer, tables }));
+    patch(profileId, () => ({ explorer, tables: tablesOf(explorer) }));
     return explorer;
   } finally {
     if (isCurrent(profileId, attempt)) patch(profileId, () => ({ loading: false }));
@@ -405,12 +409,11 @@ export async function connect(
       return null;
     }
     const explorer = await invoke<DatabaseExplorer | null>("database_explorer", { connection: opened.connection });
-    const tables = await invoke<CatalogTable[]>("list_tables", { connection: opened.connection });
     if (!isCurrent(key, attempt)) return null;
     const next: OpenConnection = {
       ...closed(key),
       explorer: explorer && withTranslatedWarnings(explorer),
-      tables,
+      tables: tablesOf(explorer),
     };
     spaceConnections.update((items) =>
       items.some((item) => item.profileId === key)

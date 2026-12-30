@@ -7,11 +7,23 @@ import { windowSpace } from "$lib/stores/spaces";
 import { closeQueryConsole, openSurfaceConsole, queryConsoles, renameQueryConsole } from "$lib/stores/queryConsoles";
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import type { QueryColumn } from "$lib/types";
-import { createSurfaces, type DatasetFailure, type ReadDataset } from "./surfaces";
+import { createSurfaces, type DatasetFailure, type ReadDataset, type Reader } from "./surfaces";
 
 type DatasetRun =
-  | { type: "rows"; columns: QueryColumn[]; rows: (string | null)[][]; truncated: boolean; total: number | null }
+  | { type: "rows"; columns: QueryColumn[]; rows: (string | null)[][]; truncated: boolean }
   | ({ type: "failed"; message: unknown } & Omit<DatasetFailure, "message">);
+
+// Un pedido que se puede cancelar mientras corre.
+async function cancellable<T>(signal: AbortSignal, ask: (executionId: string) => Promise<T>): Promise<T> {
+  const executionId = crypto.randomUUID();
+  const stop = () => void cancelQuery(executionId);
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await ask(executionId);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
 
 // `limit`: mas filas que las de un reporte (resaltar compara con la grilla).
 export const readFrom = (generation: number | null, limit?: number): ReadDataset => async (sql, params, signal) => {
@@ -22,17 +34,15 @@ export const readFrom = (generation: number | null, limit?: number): ReadDataset
       agent: { code: "no_connection", message: "This window has no database connection." },
     };
   }
-  const executionId = crypto.randomUUID();
-  const stop = () => void cancelQuery(executionId);
-  signal.addEventListener("abort", stop, { once: true });
-  try {
+  return cancellable(signal, async (executionId) => {
     const run = await invoke<DatasetRun>("read_report_dataset", { request: { sql, params, generation, executionId, ...(limit ? { limit } : {}) } });
     if (run.type === "failed") return { message: backendText(run.message), offline: run.offline, agent: run.agent };
-    return { columns: run.columns.map((column) => column.name), rows: run.rows, truncated: run.truncated, total: run.total };
-  } finally {
-    signal.removeEventListener("abort", stop);
-  }
+    return { columns: run.columns.map((column) => column.name), rows: run.rows, truncated: run.truncated, total: null };
+  });
 };
+
+const countFrom = (generation: number | null): Reader["count"] => (sql, params, signal) =>
+  cancellable(signal, (executionId) => invoke<number | null>("count_report_dataset", { request: { sql, params, generation, executionId } }));
 
 // Una pestaña nueva pasa al frente salvo que el usuario este escribiendo en
 // un editor: ahi se crea detras y su loader avisa.
@@ -48,7 +58,7 @@ function explorerOf(connection: string | null) {
 export const surfaces = createSurfaces({
   connect(connection) {
     const source = explorerOf(connection)?.context.generation ?? null;
-    return { source, read: readFrom(source) };
+    return { source, read: readFrom(source), count: countFrom(source) };
   },
   lexical: (connection) => engineOf(explorerOf(connection ?? null))?.lexical ?? STANDARD_LEXICAL,
 }, {

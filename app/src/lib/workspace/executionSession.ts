@@ -307,11 +307,20 @@ export function createExecutionFlow(
     return false;
   }
 
+  // Las consolas con un DDL que quiza espera su COMMIT.
+  const uncommittedDdl = new Set<string>();
+
   // Cancelar tarde no la deshace: cuenta lo que contesto el servidor.
   function changesCatalog(sql: string, result: QueryExecutionResult, key: string): boolean {
     if (result.type === "error") return false;
     const first = sqlTokens(sql, view.lexical(key)).find((token) => token.kind === "word");
-    return !!first && CATALOG_DDL.has(first.text);
+    if (!first) return false;
+    // Dentro de una transaccion solo lo ve su sesion: el catalogo se lee por
+    // otra, y hasta el COMMIT no lo encuentra.
+    if (first.text === "commit" || first.text === "end") return uncommittedDdl.delete(key);
+    if (!CATALOG_DDL.has(first.text)) return false;
+    uncommittedDdl.add(key);
+    return true;
   }
 
   async function refreshAfterDdl(sql: string, result: QueryExecutionResult, connection: number | null, key: string) {
@@ -514,7 +523,8 @@ export function createExecutionFlow(
           ? view.text("workspace.output.cancelled")
           : outcomeText(result, page?.offset ?? 0, performance.now() - statementStarted),
       });
-      catalogChanged ||= changesCatalog(statement, result, consoleId);
+      // Siempre se llama: tambien anota el DDL que queda sin confirmar.
+      if (changesCatalog(statement, result, consoleId)) catalogChanged = true;
 
       const stopped = result.type === "error" || cancelled;
       if (stopped || index === statements.length - 1) {

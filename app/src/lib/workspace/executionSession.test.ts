@@ -360,6 +360,24 @@ describe("createExecutionFlow", () => {
     expect(fixture.refreshed).toEqual(["catalog"]);
   });
 
+  it("reads the catalog again when a transaction with DDL commits, and only then", async () => {
+    const fixture = flowFixture({ BEGIN: command(0), "CREATE TABLE x (id INT)": command(0), COMMIT: command(0) });
+    for (const sql of ["COMMIT", "BEGIN", "CREATE TABLE x (id INT)"]) await fixture.flow.request(fixture.consoleId, sql);
+    expect(fixture.refreshed).toEqual(["catalog"]);
+    for (const sql of ["COMMIT", "COMMIT"]) await fixture.flow.request(fixture.consoleId, sql);
+    expect(fixture.refreshed).toEqual(["catalog", "catalog"]);
+  });
+
+  it("a script that commits and creates again still owes a refresh to the next commit", async () => {
+    const script = ["COMMIT;", "BEGIN;", "CREATE TABLE b (id INT);"];
+    const fixture = flowFixture(Object.fromEntries(["CREATE TABLE a (id INT)", "COMMIT", ...script].map((sql) => [sql, command(0)])));
+    await fixture.flow.request(fixture.consoleId, "CREATE TABLE a (id INT)");
+    await fixture.flow.request(fixture.consoleId, script.join(" "));
+    expect(fixture.refreshed).toEqual(["catalog", "catalog"]);
+    await fixture.flow.request(fixture.consoleId, "COMMIT");
+    expect(fixture.refreshed).toEqual(["catalog", "catalog", "catalog"]);
+  });
+
   it("a script runs in order, opens a tab per SELECT and stops at the first error", async () => {
     const fixture = flowFixture({ "SELECT 2;": failure("boom") });
     await fixture.flow.request(fixture.consoleId, "SELECT 1; SELECT 2; SELECT 3");

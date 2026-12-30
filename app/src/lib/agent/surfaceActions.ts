@@ -131,6 +131,12 @@ export function surfaceActions(workspace: AgentWorkspace) {
     return current;
   }
 
+  // El usuario ya ve el reporte; el agente espera el total de lo cortado.
+  async function read(shown: Surface, signal: AbortSignal) {
+    await surfaces.counted(shown.id, signal);
+    return summary(shown);
+  }
+
   return {
     create_report: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
@@ -138,14 +144,14 @@ export function surfaceActions(workspace: AgentWorkspace) {
         const connection = workspace.connection?.() ?? null;
         const report = readDefinition("report", definition, surfaces.lexical(connection));
         const created = await surfaces.create(report, { connection, signal, prepare: needsCharts(report) ? workspace.loadCharts : undefined });
-        return { status: "created", ...summary(created) };
+        return { status: "created", ...(await read(created, signal)) };
       }),
     create_explanation: ({ definition }: { definition: unknown }, signal: AbortSignal) =>
       translated(async () => {
         const connection = workspace.connection?.() ?? null;
         const explanation = readDefinition("explanation", definition, surfaces.lexical(connection));
         const created = await surfaces.create(explanation, { connection, signal, sources: sourcesOf(explanation) });
-        return { status: "created", ...summary(created) };
+        return { status: "created", ...(await read(created, signal)) };
       }),
     get_report({ surfaceId }: { surfaceId: string }) {
       const { definition, revision, values, compare, selected } = surface(surfaceId);
@@ -166,7 +172,7 @@ export function surfaceActions(workspace: AgentWorkspace) {
           throw new AgentActionError("busy", "The user is changing its month or filters. Wait and read it again.", true);
         }
         const prepare = (definition: SurfaceDefinition) => (needsCharts(definition) ? workspace.loadCharts() : undefined);
-        return { status: "updated", ...summary(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf, prepare })) };
+        return { status: "updated", ...(await read(await surfaces.update(surfaceId, operations, { signal, sources: sourcesOf, prepare }), signal)) };
       }),
     get_chart_catalog: ({ subject }: { subject: string }) => chartGuide(subject),
     get_drawing_guide: () => DRAWING_GUIDE,

@@ -1336,11 +1336,15 @@
   .connection-row {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
   }
 
+  /* El nombre conserva este ancho: si los selectores no caben al lado, bajan a
+     otra linea en vez de taparlo junto con sus marcas. */
   .connection-row > .row {
-    flex: 1;
+    flex: 1 1 7rem;
+    width: auto;
     min-width: 0;
   }
 
@@ -1354,12 +1358,18 @@
 
   .schema-picker {
     display: flex;
-    flex-shrink: 0;
+    max-width: 100%;
+    margin-left: auto;
     gap: 2px;
   }
 
   /* El nombre de la base cede espacio con elipsis, como el de la conexion. */
+  .schema-count:has(.picker-value) {
+    min-width: 0;
+  }
+
   .picker-value {
+    min-width: 0;
     max-width: 9rem;
     overflow: hidden;
     text-overflow: ellipsis;

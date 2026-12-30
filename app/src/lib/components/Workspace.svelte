@@ -411,7 +411,7 @@
     return {
       isPrimaryKey: column.isPrimaryKey,
       isForeignKey: fkColumns.has(column.name.toLowerCase()),
-      comment: column.comment,
+      comment: column.comment ?? undefined,
     };
   }
 

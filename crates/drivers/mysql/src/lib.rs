@@ -9,12 +9,13 @@ use khipu_driver_core::{
     DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
     SpareSession, StatementShape, TlsMode, TlsStatus, TransactionError, TransactionStatement,
-    probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches,
+    probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches, unless_refused,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
 };
-use sqlx::{Column, Connection, Either, Executor, MySqlPool, Row, TypeInfo};
+use sqlx::pool::PoolConnection;
+use sqlx::{Column, ConnectOptions, Connection, Either, Executor, MySql, MySqlPool, Row, TypeInfo};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -288,15 +289,15 @@ impl DbConnector for MySqlConnector {
     }
 
     async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
-        self.pool
-            .fetch_all(RawStatement(
-                "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name",
-            ))
-            .await
-            .map_err(|e| DriverError::Query(e.to_string()))?
-            .into_iter()
-            .map(|row| text_column(&row, 0))
-            .collect()
+        let mut conn = acquire_for_catalog(&self.pool).await?;
+        conn.fetch_all(RawStatement(
+            "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name",
+        ))
+        .await
+        .map_err(|e| DriverError::Query(e.to_string()))?
+        .into_iter()
+        .map(|row| text_column(&row, 0))
+        .collect()
     }
 
     async fn current_schema(&self) -> Result<String, DriverError> {
@@ -379,7 +380,7 @@ impl DbConnector for MySqlConnector {
                 let console = console.insert(self.open_console(owner).await.map_err(message)?);
                 &mut console.connection().connection
             } else {
-                let conn = own.insert(self.pool.acquire().await.map_err(message)?.detach());
+                let conn = own.insert(acquire(&self.pool).await.map_err(message)?.detach());
                 Executor::execute(&mut *conn, RawStatement("START TRANSACTION READ ONLY"))
                     .await
                     .map_err(message)?;
@@ -434,9 +435,9 @@ impl DbConnector for MySqlConnector {
         statements: &'a [TransactionStatement],
     ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>> {
         Box::pin(async move {
-            let mut tx = self.pool.begin().await.map_err(|error| {
-                TransactionError::from_result(None, mysql_error_to_result(error))
-            })?;
+            let failed = |error| TransactionError::from_result(None, mysql_error_to_result(error));
+            let mut conn = acquire(&self.pool).await.map_err(failed)?;
+            let mut tx = conn.begin().await.map_err(failed)?;
             let mut total = 0;
             for batch in transaction_batches(statements) {
                 let mut affected = Vec::with_capacity(batch.len);
@@ -517,7 +518,7 @@ impl DbConnector for MySqlConnector {
             }
         }
         let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
-        let mut conn = self.pool.acquire().await.map_err(failed)?;
+        let mut conn = acquire(&self.pool).await.map_err(failed)?;
         // Lo mismo tras esperar una del pool.
         if cancel.request().is_none() {
             return Ok(());
@@ -537,7 +538,7 @@ impl DbConnector for MySqlConnector {
     ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
         Box::pin(async move {
             // Fuera del pool: nunca vuelve a el, y soltarla la cierra.
-            let mut conn = match self.pool.acquire().await {
+            let mut conn = match acquire(&self.pool).await {
                 Ok(conn) => conn.detach(),
                 Err(error) => return mysql_error_to_result(error),
             };
@@ -688,8 +689,42 @@ impl MySqlConnector {
     }
 }
 
+/// A connection from the pool, or why not if the server is gone
+/// (`unless_refused`).
+async fn acquire(pool: &MySqlPool) -> Result<PoolConnection<MySql>, sqlx::Error> {
+    let refusal = || {
+        let options = pool.connect_options();
+        async move {
+            let connection = match options.connect().await {
+                Ok(connection) => connection,
+                Err(sqlx::Error::Io(error))
+                    if error.kind() == std::io::ErrorKind::ConnectionRefused =>
+                {
+                    return Some(error);
+                }
+                Err(_) => return None,
+            };
+            let _ = connection.close().await;
+            None
+        }
+    };
+    unless_refused(refusal, pool.acquire())
+        .await
+        .unwrap_or_else(|error| Err(error.into()))
+}
+
+/// The connection for a catalog read, or the cause the app can explain.
+async fn acquire_for_catalog(pool: &MySqlPool) -> Result<PoolConnection<MySql>, DriverError> {
+    acquire(pool).await.map_err(|error| match error {
+        sqlx::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+            DriverError::connection(ConnectionErrorKind::Refused, error.to_string())
+        }
+        error => DriverError::Query(error.to_string()),
+    })
+}
+
 async fn new_console(pool: MySqlPool) -> Result<Console, sqlx::Error> {
-    let mut connection = pool.acquire().await?.detach();
+    let mut connection = acquire(&pool).await?.detach();
     // Una sola vez, al abrir: no cambia mientras viva la conexion.
     let server_id = connection
         .fetch_one(RawStatement("SELECT CONNECTION_ID()"))

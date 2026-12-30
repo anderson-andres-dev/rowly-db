@@ -39,6 +39,8 @@ export interface Reader {
   // Cual es; null si no hay.
   source: number | null;
   read: ReadDataset;
+  // Cuantas filas hay en uno que llego cortado; null si no se pudo contar.
+  count(...query: Parameters<ReadDataset>): Promise<number | null>;
 }
 
 export interface SurfaceData {
@@ -167,6 +169,14 @@ const TOUCH_MS = 1800;
 // Un aviso sin update_report no se queda girando.
 export const PENDING_MS = 120_000;
 
+async function inParallel(jobs: (() => Promise<void>)[]): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) await jobs[next++]();
+  };
+  await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, jobs.length) }, worker));
+}
+
 const isFailure = (result: Dataset | DatasetFailure): result is DatasetFailure => "agent" in result;
 
 // Detener no espera a que conteste quien trabaja.
@@ -248,6 +258,9 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   const loads = new Map<string, AbortController>();
   const glows = new Map<string, ReturnType<typeof setTimeout>>();
   const expiries = new Map<string, ReturnType<typeof setTimeout>>();
+  const counts = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  // Los que ya se intento contar: no se insiste con cada cambio.
+  const counted = new WeakSet<Dataset>();
   // Los trabajos que el usuario detuvo: su update_report ya no entra.
   const stopped = new Set<string>();
 
@@ -327,11 +340,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       else schedule(id, before, previous, !target.compare);
     }
 
-    let next = 0;
-    const worker = async () => {
-      while (next < jobs.length) await jobs[next++]();
-    };
-    await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, jobs.length) }, worker));
+    await inParallel(jobs);
 
     const errors = definition.nodes.flatMap((node) => bindingErrors(node, data));
     const gone: string[] = [];
@@ -348,6 +357,35 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     }
     if (errors.length > 0) throw new Invalid(errors, errors.length === gone.length ? gone : []);
     return { ...target, data, previous, source: known && source === null ? known.source : source };
+  }
+
+  // Las filas ya se ven; cuantas hay en total llega despues. Se anota en el
+  // mismo dataset: es una nota, y con otro los graficos se dibujarian de nuevo.
+  function countRows(id: string) {
+    counts.get(id)?.controller.abort();
+    counts.delete(id);
+    const surface = find(id);
+    if (surface?.definition.kind !== "report") return;
+    const { definition, values, lexical, data } = surface;
+    const missing = definition.datasets.filter((item) => data[item.id]?.truncated && data[item.id].total === null && !counted.has(data[item.id]));
+    if (missing.length === 0) return;
+    const { source, count } = from.connect(surface.connection);
+    // Con otra conexion delante, contaria otra base.
+    if (source === null || source !== surface.source) return;
+    const controller = new AbortController();
+    const done = inParallel(missing.map(({ id: name, sql }) => async () => {
+      const { signal } = controller;
+      if (signal.aborted) return;
+      const total = await count(sql, bindings(definition, sql, values, lexical), signal).catch(() => null);
+      if (signal.aborted) return;
+      counted.add(data[name]);
+      if (total === null) return;
+      data[name].total = total;
+      change(id, {});
+    })).finally(() => {
+      if (counts.get(id)?.controller === controller) counts.delete(id);
+    });
+    counts.set(id, { controller, done });
   }
 
   // Corre una carga y aplica su resultado, si sigue siendo la vigente.
@@ -394,6 +432,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       selected: content.definition.nodes.some((node) => node.id === surface.selected) ? surface.selected : null,
       ...extra,
     });
+    countRows(id);
   }
 
   // Las piezas que cambian si cambian estos valores.
@@ -456,6 +495,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
 
   function forget(id: string) {
     loads.get(id)?.abort(new Interrupted("closed"));
+    counts.get(id)?.controller.abort();
+    counts.delete(id);
     clearTimeout(glows.get(id));
     glows.delete(id);
     clearTimeout(expiries.get(id));
@@ -514,6 +555,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       const content = await attempt(target.values);
       if (!find(id)) throw new Interrupted("closed");
       change(id, { ...content, busy: null, at: now(), full: isEmpty(content) ? null : content.values });
+      countRows(id);
       return find(id)!;
     } catch (error) {
       if (find(id)) {
@@ -616,7 +658,8 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
     change(id, { saved: saved && stored ? { id: saved.id, version: saved.version, profile: saved.profile, key: contentKey(stored) } : null });
   }
 
-  // Deshacer y rehacer vuelven a lo que se vio, con sus datos: no consultan.
+  // Deshacer y rehacer vuelven a lo que se vio, con sus datos: solo consultan
+  // el total que no llego a saberse.
   function travel(id: string, from: "past" | "future", to: "past" | "future") {
     const surface = find(id);
     const target = surface?.[from].at(-1);
@@ -633,6 +676,7 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
       selected: target.definition.nodes.some((node) => node.id === surface.selected) ? surface.selected : null,
     });
     if (target.definition.title !== surface.definition.title) tabs.rename(id, target.definition.title);
+    countRows(id);
   }
 
   // Desde un mes sin datos: al ultimo que los tuvo o, recien creado, al
@@ -657,6 +701,13 @@ export function createSurfaces(from: SurfaceData, tabs: SurfaceTabs, now: () => 
   return {
     subscribe: store.subscribe as Readable<Record<string, Surface>>["subscribe"],
     find,
+    // Cuando ya se sabe cuantas filas hay en lo que llego cortado.
+    // `signal` deja de esperar; el usuario sigue viendo llegar el total.
+    counted: async (id: string, signal?: AbortSignal) => {
+      const done = counts.get(id)?.done;
+      if (!done || signal?.aborted) return;
+      await (signal ? untilAborted(done, signal).catch(() => {}) : done);
+    },
     lexical: (connection?: string | null) => from.lexical(connection),
     create,
     update,

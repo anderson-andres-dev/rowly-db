@@ -26,7 +26,7 @@ vi.mock("./reports", async () => {
     sql.includes("monthly") ? rowsOf(["month", "total"], ["2026-01", "7"]) : sql.includes("customers") ? rowsOf(["city"], ["Quito"]) : rowsOf(["name", "total"], ["Secreta S. A.", "7"]);
   return {
     surfaces: createSurfaces(
-      { connect: () => ({ source: 1, read }), lexical: () => STANDARD_LEXICAL },
+      { connect: () => ({ source: 1, read, count: async () => null }), lexical: () => STANDARD_LEXICAL },
       { open: () => `s${++next}`, close: () => {}, rename: () => {} },
       () => ++next,
     ),

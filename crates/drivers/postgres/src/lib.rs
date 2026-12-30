@@ -9,12 +9,16 @@ use khipu_driver_core::{
     DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
     QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
     SpareSession, StatementShape, TlsMode, TlsStatus, TransactionError, TransactionStatement,
-    probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches,
+    probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches, unless_refused,
 };
+use sqlx::pool::PoolConnection;
 use sqlx::postgres::{
     PgColumn, PgConnectOptions, PgConnection, PgDatabaseError, PgErrorPosition, PgPoolOptions,
 };
-use sqlx::{Column, Connection, Either, Executor, PgPool, Row, Statement, TypeInfo};
+use sqlx::{
+    Column, ConnectOptions, Connection, Either, Executor, PgPool, Postgres, Row, Statement,
+    TypeInfo,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
@@ -236,13 +240,14 @@ impl DbConnector for PostgresConnector {
     // los schemas de los que el rol es dueño. Se ocultan los internos de
     // TOAST y los temporales de cada sesion, y los que el rol no puede usar.
     async fn list_schemas(&self) -> Result<Vec<String>, DriverError> {
+        let mut conn = acquire_for_catalog(&self.pool).await?;
         sqlx::query_scalar(
             "SELECT nspname::text FROM pg_namespace \
              WHERE nspname NOT LIKE 'pg\\_toast%' AND nspname NOT LIKE 'pg\\_temp\\_%' \
                AND has_schema_privilege(oid, 'USAGE') \
              ORDER BY nspname",
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(|e| DriverError::Query(e.to_string()))
     }
@@ -250,13 +255,14 @@ impl DbConnector for PostgresConnector {
     // Las bases a las que el rol puede conectarse; las plantillas y las que
     // no aceptan conexiones no se ofrecen.
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
+        let mut conn = acquire_for_catalog(&self.pool).await?;
         sqlx::query_scalar(
             "SELECT datname::text FROM pg_database \
              WHERE datallowconn AND NOT datistemplate \
                AND has_database_privilege(datname, 'CONNECT') \
              ORDER BY datname",
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(|e| DriverError::Query(e.to_string()))
     }
@@ -389,7 +395,7 @@ impl DbConnector for PostgresConnector {
                     .connection()
                     .connection
             } else {
-                let conn = own.insert(self.pool.acquire().await.map_err(message)?.detach());
+                let conn = own.insert(acquire(&self.pool).await.map_err(message)?.detach());
                 Executor::execute(&mut *conn, RawStatement("BEGIN READ ONLY"))
                     .await
                     .map_err(message)?;
@@ -439,9 +445,10 @@ impl DbConnector for PostgresConnector {
         statements: &'a [TransactionStatement],
     ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>> {
         Box::pin(async move {
-            let mut tx = self.pool.begin().await.map_err(|error| {
-                TransactionError::from_result(None, postgres_error_to_result(error))
-            })?;
+            let failed =
+                |error| TransactionError::from_result(None, postgres_error_to_result(error));
+            let mut conn = acquire(&self.pool).await.map_err(failed)?;
+            let mut tx = conn.begin().await.map_err(failed)?;
             let mut total = 0;
             for batch in transaction_batches(statements) {
                 let mut affected = Vec::with_capacity(batch.len);
@@ -522,7 +529,7 @@ impl DbConnector for PostgresConnector {
             }
         }
         let failed = |error: sqlx::Error| DriverError::Query(error.to_string());
-        let mut conn = self.pool.acquire().await.map_err(failed)?;
+        let mut conn = acquire(&self.pool).await.map_err(failed)?;
         // Lo mismo tras esperar una del pool.
         if cancel.request().is_none() {
             return Ok(());
@@ -542,7 +549,7 @@ impl DbConnector for PostgresConnector {
     ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>> {
         Box::pin(async move {
             // Fuera del pool: nunca vuelve a el, y soltarla la cierra.
-            let mut conn = match self.pool.acquire().await {
+            let mut conn = match acquire(&self.pool).await {
                 Ok(conn) => conn.detach(),
                 Err(error) => return postgres_error_to_result(error),
             };
@@ -687,8 +694,42 @@ impl PostgresConnector {
     }
 }
 
+/// A connection from the pool, or why not if the server is gone
+/// (`unless_refused`).
+async fn acquire(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error> {
+    let refusal = || {
+        let options = pool.connect_options();
+        async move {
+            let connection = match options.connect().await {
+                Ok(connection) => connection,
+                Err(sqlx::Error::Io(error))
+                    if error.kind() == std::io::ErrorKind::ConnectionRefused =>
+                {
+                    return Some(error);
+                }
+                Err(_) => return None,
+            };
+            let _ = connection.close().await;
+            None
+        }
+    };
+    unless_refused(refusal, pool.acquire())
+        .await
+        .unwrap_or_else(|error| Err(error.into()))
+}
+
+/// The connection for a catalog read, or the cause the app can explain.
+async fn acquire_for_catalog(pool: &PgPool) -> Result<PoolConnection<Postgres>, DriverError> {
+    acquire(pool).await.map_err(|error| match error {
+        sqlx::Error::Io(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+            DriverError::connection(ConnectionErrorKind::Refused, error.to_string())
+        }
+        error => DriverError::Query(error.to_string()),
+    })
+}
+
 async fn new_console(pool: PgPool) -> Result<Console, sqlx::Error> {
-    let mut connection = pool.acquire().await?.detach();
+    let mut connection = acquire(&pool).await?.detach();
     // Se pide una sola vez, al abrir: dentro de una transaccion abortada el
     // servidor rechaza cualquier consulta, y sin el id no se podria ejecutar ni
     // el ROLLBACK.

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
 import type { ConnectionProfile } from "./connectionProfiles";
-import type { CatalogTable, ConnectionEngineContext, DatabaseExplorer } from "$lib/types";
+import type { CatalogTable, ConnectionEngineContext, DatabaseExplorer, ExplorerTable } from "$lib/types";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("$lib/backend", () => ({ invoke, backendText: (value: unknown) => String(value) }));
@@ -39,16 +39,16 @@ const CONTEXT: ConnectionEngineContext = {
   verification: "unverified",
 };
 
-function explorer(schema: string): DatabaseExplorer {
+function explorer(schema: string, tables: string[] = []): DatabaseExplorer {
   return {
     context: CONTEXT, tls: { encrypted: false, detail: null, fellBack: false },
     defaultSchema: schema, availableSchemas: [schema], database: null, availableDatabases: [],
-    schemas: [{ schema, tables: [], routines: [], sequences: [], events: [], warnings: [] }],
+    schemas: [{ schema, tables: tables.map((name) => ({ schema, name }) as ExplorerTable), routines: [], sequences: [], events: [], warnings: [] }],
   };
 }
 
-const oldExplorer = explorer("old");
-const newExplorer = explorer("new");
+const oldExplorer = explorer("old", ["t"]);
+const newExplorer = explorer("new", ["t"]);
 const oldTables = [{ schema: "old", name: "t" }] as CatalogTable[];
 const newTables = [{ schema: "new", name: "t" }] as CatalogTable[];
 
@@ -65,8 +65,8 @@ beforeEach(() => {
   spaceConnections.set([open("old", oldExplorer, oldTables)]);
 });
 
-it("conserva ambas vistas del catalogo si falla list_tables", async () => {
-  invoke.mockResolvedValueOnce(newExplorer).mockRejectedValueOnce(new Error("fallo"));
+it("conserva ambas vistas del catalogo si falla la recarga", async () => {
+  invoke.mockRejectedValueOnce(new Error("fallo"));
   await expect(refreshCatalog()).rejects.toThrow("fallo");
   expect(get(databaseExplorer)).toBe(oldExplorer);
   expect(get(catalogTables)).toBe(oldTables);
@@ -74,13 +74,13 @@ it("conserva ambas vistas del catalogo si falla list_tables", async () => {
 });
 
 it("descarta los resultados si la conexion se cierra durante el refresh", async () => {
-  let finish!: (tables: CatalogTable[]) => void;
-  invoke.mockResolvedValueOnce(newExplorer).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  let finish!: (explorer: DatabaseExplorer) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   invoke.mockResolvedValue(undefined);
   const pending = refreshCatalog();
-  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
   disconnect("old");
-  finish(newTables);
+  finish(newExplorer);
   await pending;
   expect(get(databaseExplorer)).toBeNull();
   expect(get(catalogTables)).toEqual([]);
@@ -95,22 +95,20 @@ it("dos refrescos seguidos van de a uno: el que leyo antes no repone lo viejo", 
   await vi.waitFor(() => expect(answers).toHaveLength(1));
   answers[0](oldExplorer);
   await vi.waitFor(() => expect(answers).toHaveLength(2));
-  answers[1](oldTables);
+  answers[1](newExplorer);
   await first;
-  await vi.waitFor(() => expect(answers).toHaveLength(3));
-  answers[2](newExplorer);
-  await vi.waitFor(() => expect(answers).toHaveLength(4));
-  answers[3](newTables);
   await later;
-  expect(get(catalogTables)).toBe(newTables);
+  expect(get(catalogTables)).toEqual(newTables);
   expect(get(explorerLoading)).toBe(false);
 });
 
-it("publica juntos el explorador y las tablas si ambos pedidos terminan", async () => {
-  invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
+it("las tablas para completar son las del explorador, sin otro pedido ni copia", async () => {
+  invoke.mockResolvedValueOnce(newExplorer);
   await refreshCatalog();
   expect(get(databaseExplorer)?.defaultSchema).toBe("new");
-  expect(get(catalogTables)).toBe(newTables);
+  expect(get(catalogTables)).toEqual(newTables);
+  expect(get(catalogTables)[0]).toBe(get(databaseExplorer)?.schemas[0].tables[0]);
+  expect(invoke).toHaveBeenCalledTimes(1);
   expect(get(explorerLoading)).toBe(false);
 });
 
@@ -126,11 +124,10 @@ it("going back to the connection list releases every backend connection", async 
 
 it("lo que se pide lleva la conexion de la que salio, y soltar solo suelta esa", async () => {
   spaceConnections.update((items) => [...items, open("billing", second)]);
-  invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
+  invoke.mockResolvedValueOnce(newExplorer);
   await refreshCatalog("old");
   expect(invoke.mock.calls.map(([command, args]) => [command, args.connection])).toEqual([
     ["set_visible_schemas", 1],
-    ["list_tables", 1],
   ]);
   invoke.mockResolvedValue(undefined);
   disconnect("billing");
@@ -180,11 +177,11 @@ it("a SET sql_mode moves only its console to the new session mode, never back", 
 });
 
 it("recargar con la conexion abierta no reconecta: las consolas conservan su sesion y su transaccion", async () => {
-  invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
+  invoke.mockResolvedValueOnce(newExplorer);
   await expect(reloadExplorer({ id: "old" } as ConnectionProfile)).resolves.toEqual({ ok: true });
-  expect(invoke.mock.calls.map(([command]) => command)).toEqual(["set_visible_schemas", "list_tables"]);
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual(["set_visible_schemas"]);
   expect(invoke.mock.calls[0][1]).toMatchObject({ connection: 1, refresh: true });
-  expect(get(catalogTables)).toBe(newTables);
+  expect(get(catalogTables)).toEqual(newTables);
 });
 
 it("tras recargar, una consola con su propio modo analiza con el catalogo nuevo", () => {

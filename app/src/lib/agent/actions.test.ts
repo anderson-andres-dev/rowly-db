@@ -32,7 +32,7 @@ function workspace(overrides: Partial<AgentWorkspace> = {}) {
     shareRows: vi.fn(),
     shareFiles: vi.fn(),
     proposeFile: vi.fn(),
-    surfaces: { lexical: () => STANDARD_LEXICAL, find: vi.fn(), create: vi.fn(), update: vi.fn(), beginUpdate: vi.fn() },
+    surfaces: { lexical: () => STANDARD_LEXICAL, find: vi.fn(), create: vi.fn(), update: vi.fn(), beginUpdate: vi.fn(), counted: vi.fn() },
     loadCharts: vi.fn(async () => {}),
   };
   const run = createAgentActions({
