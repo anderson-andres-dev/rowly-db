@@ -12,7 +12,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { CircleCheck, Plus, TriangleAlert, X } from "@lucide/svelte";
+  import { CircleCheck, FileCode, Pencil, Plus, Save, SaveAll, TriangleAlert, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -475,6 +475,7 @@
     return [
       {
         label: $t("workspace.rename"),
+        icon: Pencil,
         shortcut: shortcutKeys("rename-query-console"),
         action: () => startRename(item.id, item.title),
       },
@@ -482,6 +483,7 @@
         ? [
             {
               label: $t("common.save"),
+              icon: Save,
               shortcut: shortcutKeys("save-query-console"),
               separatorBefore: true,
               action: () => saveReport(item.id),
@@ -490,24 +492,28 @@
         : [
             {
               label: $t("common.save"),
+              icon: Save,
               shortcut: shortcutKeys("save-query-console"),
               separatorBefore: true,
               action: () => void files.save(item),
             },
             {
               label: $t("workspace.saveAs"),
+              icon: SaveAll,
               shortcut: shortcutKeys("save-query-console-as"),
               action: () => void files.saveAs(item),
             },
           ]),
       {
         label: $t(item.surface ? "workspace.menu.closeReport" : item.filePath ? "workspace.menu.closeFile" : "workspace.menu.closeConsole"),
+        icon: X,
         shortcut: shortcutKeys("close-query-console"),
         separatorBefore: true,
         action: () => requestClose(item.id),
       },
       {
         label: $t("workspace.newConsole"),
+        icon: Plus,
         shortcut: shortcutKeys("new-query-console"),
         separatorBefore: true,
         action: () => {
@@ -516,6 +522,7 @@
       },
       {
         label: $t("workspace.menu.openFile"),
+        icon: FileCode,
         shortcut: shortcutKeys("open-sql-file"),
         action: () => void files.open(),
       },

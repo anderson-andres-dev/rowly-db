@@ -5,7 +5,7 @@
   import { treeKeys } from "$lib/treeKeys";
   import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { ChevronRight, FilePlus, Folder, FolderOpen, RefreshCw, TriangleAlert, X } from "@lucide/svelte";
+  import { ChevronRight, FileCode, FilePlus, Folder, FolderOpen, Pencil, RefreshCw, Trash2, TriangleAlert, X } from "@lucide/svelte";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
@@ -205,20 +205,20 @@
 
   function folderMenuItems(dir: string): ContextMenuItem[] {
     const items: ContextMenuItem[] = [
-      { label: $t("workspace.files.newFile"), action: () => void startCreate(dir) },
-      { label: $t("workspace.files.refresh"), action: refreshAll },
+      { label: $t("workspace.files.newFile"), icon: FilePlus, action: () => void startCreate(dir) },
+      { label: $t("workspace.files.refresh"), icon: RefreshCw, action: refreshAll },
     ];
     if (dir === folder) {
-      items.push({ label: $t("workspace.files.closeFolder"), separatorBefore: true, action: () => closeSqlFolder(profileId) });
+      items.push({ label: $t("workspace.files.closeFolder"), icon: X, separatorBefore: true, action: () => closeSqlFolder(profileId) });
     }
     return items;
   }
 
   function fileMenuItems(path: string): ContextMenuItem[] {
     return [
-      { label: $t("workspace.files.open"), action: () => openFile(path) },
-      { label: $t("workspace.rename"), action: () => void startRename(path) },
-      { label: $t("workspace.files.trash"), separatorBefore: true, action: () => void requestTrash(path) },
+      { label: $t("workspace.files.open"), icon: FileCode, action: () => openFile(path) },
+      { label: $t("workspace.rename"), icon: Pencil, action: () => void startRename(path) },
+      { label: $t("workspace.files.trash"), icon: Trash2, separatorBefore: true, action: () => void requestTrash(path) },
     ];
   }
 </script>
