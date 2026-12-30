@@ -1707,6 +1707,7 @@
           "app/src/lib/components/NumberStepper.svelte",
           "app/src/lib/components/RowlyMark.svelte",
           "app/src/lib/components/Select.svelte",
+          "app/src/lib/closeWithoutDrag.ts",
           "app/src/lib/contextMenu.ts",
           "app/src/lib/dialogMotion.ts",
           "app/src/lib/tooltip.ts",
