@@ -98,19 +98,8 @@
     }
   }
 
-  // Un clic en la zona de arrastre con el menu abierto solo lo cierra: si
-  // llegara a Tauri, moveria la ventana en el mismo gesto (ConnectionSwitcher).
-  let closing = false;
-  function guardDrag(event: MouseEvent) {
-    if (!closing || !(event.target instanceof Element) || !event.target.closest("[data-tauri-drag-region]")) return;
-    event.stopPropagation();
-    event.preventDefault();
-  }
-
   $effect(() => registerCommand("open-menu", "global", () => show(0)));
 </script>
-
-<svelte:window onpointerdowncapture={() => (closing = index !== null)} onmousedowncapture={guardDrag} />
 
 <!-- Los clics en la barra no cierran el menu abierto (ContextMenu escucha en
      document): los resuelve cada boton. -->
@@ -159,15 +148,16 @@
 
 <style>
   .app-menu {
-    z-index: 1;
     display: flex;
     flex-shrink: 0;
   }
 
   /* Sobre el hueco de la barra: al salir no mueven nada, y plegados dejan
-     arrastrar la ventana por ahi. */
+     arrastrar la ventana por ahi. El nivel va aqui y no en .app-menu: ahi
+     encerraria al desplegable por debajo de un informe. */
   .names {
     position: absolute;
+    z-index: 1;
     top: 0;
     left: 100%;
     display: flex;

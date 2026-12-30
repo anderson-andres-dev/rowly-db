@@ -5,7 +5,7 @@ import { connectionTone } from "$lib/connections/connectionTone";
 import { palettes, type ColorScheme } from "$lib/theming/palettes";
 
 const SCHEMES: ColorScheme[] = ["dark", "light"];
-const COLORS = [...CONNECTION_COLORS.map((color) => color.value), ...connectionDrivers.map((driver) => driver.tint), "#ffff00", "#ffffff", "#000000", "#00ff00", "#0000ff"];
+const COLORS = [...CONNECTION_COLORS.map((color) => color.value), ...connectionDrivers.map((driver) => driver.tint), "#ffff00", "#ffdd88", "#ffffff", "#000000", "#00ff00", "#0000ff"];
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((offset) => {

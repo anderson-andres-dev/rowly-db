@@ -144,8 +144,18 @@
 
   // Menu del boton de carpeta, anclado debajo del boton.
   let openMenuAt = $state<{ x: number; y: number } | null>(null);
+  let moreButton = $state<HTMLButtonElement>();
 
-  // Bajo su boton. Un clic con el menu abierto solo lo cierra.
+  function closeMoreMenu() {
+    openMenuAt = null;
+    moreButton?.focus({ preventScroll: true });
+  }
+
+  // Un clic en el boton de un menu abierto solo lo cierra: el menu se va en
+  // pointerdown, y el click lo volveria a abrir.
+  let wasOpen = false;
+
+  // Bajo su boton.
   function placeUnder(event: MouseEvent) {
     event.stopPropagation();
     window.dispatchEvent(new Event("khipu:context-menu"));
@@ -511,7 +521,7 @@
     y={openMenuAt.y}
     label={$t("explorer.more")}
     items={panelItems}
-    onclose={() => (openMenuAt = null)}
+    onclose={closeMoreMenu}
   />
 {/if}
 
@@ -649,7 +659,8 @@
         aria-label={$t("explorer.connection.add")}
         aria-haspopup="menu"
         aria-expanded={adding}
-        onclick={(event) => onadd(placeUnder(event))}
+        onpointerdowncapture={() => (wasOpen = adding)}
+        onclick={(event) => (wasOpen && event.detail > 0 ? (wasOpen = false) : onadd(placeUnder(event)))}
       >
         <Plus size={15} aria-hidden="true" />
       </button>
@@ -671,7 +682,9 @@
         aria-label={$t("explorer.more")}
         aria-haspopup="menu"
         aria-expanded={openMenuAt !== null}
-        onclick={(event) => (openMenuAt = placeUnder(event))}
+        bind:this={moreButton}
+        onpointerdowncapture={() => (wasOpen = openMenuAt !== null)}
+        onclick={(event) => (wasOpen && event.detail > 0 ? (wasOpen = false) : (openMenuAt = placeUnder(event)))}
       >
         <EllipsisVertical size={15} aria-hidden="true" />
       </button>
