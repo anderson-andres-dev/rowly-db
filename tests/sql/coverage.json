@@ -1251,6 +1251,16 @@
         },
         {
           "file": "crates/server-tests/tests/contract.rs",
+          "name": "an_export_waiting_for_a_lock_can_be_cancelled",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/contract.rs",
           "name": "an_export_on_its_own_connection_can_be_cancelled",
           "scope": "real",
           "engines": [
