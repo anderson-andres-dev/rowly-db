@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initials, readableTextColor } from "$lib/connections/connectionIdentity";
-
-describe("initials", () => {
-  it("toma la inicial de las dos primeras palabras", () => {
-    expect(initials("Core test")).toBe("CT");
-    expect(initials("billing_prod replica")).toBe("BP");
-  });
-
-  it("usa las dos primeras letras de un nombre de una palabra", () => {
-    expect(initials("core")).toBe("CO");
-    expect(initials("  ")).toBe("?");
-  });
-});
+import { readableTextColor } from "$lib/connections/connectionIdentity";
 
 describe("readableTextColor", () => {
   it("elige texto claro sobre colores oscuros y oscuro sobre claros", () => {

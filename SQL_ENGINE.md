@@ -124,13 +124,6 @@ Vendor support and Rowly DB verification are separate facts. **Every exact serve
 <!-- generated: lines (tools/inventory/status.mjs) -->
 | Engine | Line | Revision | Declared by the line (§5.4) | Vendor releases (EOL of LTS) | Verified |
 |---|---|---|---|---|---|
-| MySQL | 5.7 | 1 | — | 5.7; 1 short-term | — |
-|  | 8.0 | 1 | `checkConstraints` since 8.0.16<br>reserved `rank` | 8.0–8.3; 8.0 (2026-04-21); 3 short-term | 8.0.46 |
-|  | 8.4 | 1 | removed `SHOW SLAVE STATUS …`<br>removed `SHOW MASTER STATUS …` | 8.4; 8.4 (2032-04-30) | 8.4.11 |
-|  | 9 | 1 | — | 9.0–9.7; 9.7 (2034-04-30); 7 short-term | 9.7.2 |
-| MariaDB | 10.3 | 1 | `checkConstraints` since 10.2.1<br>`sequences` since 10.3 | 10.3–10.5; 10.4 (2024-06-18); 10.5 (2025-06-24); 1 short-term | — |
-|  | 10.6 | 1 | — | 10.6–11.6; 10.6 (2026-07-06); 10.11 (2028-02-16); 11.4 (2029-05-29); 10 short-term | 10.6.28 |
-|  | 11.7 | 1 | — | 11.7–13.0; 11.8 (2028-06-04); 12.3 (2029-06-12); 5 short-term | 11.8.9 |
 | PostgreSQL | 10 | 1 | `catalogV10` since 10 | 10; 10 (2022-11-10) | — |
 |  | 11 | 1 | `procedures` since 11<br>`indexIncludeColumns` since 11 | 11; 11 (2023-11-09) | — |
 |  | 12 | 1 | removed `… WITH OIDS` | 12–13; 12 (2024-11-21); 13 (2025-11-13) | 13.23 |
@@ -139,6 +132,13 @@ Vendor support and Rowly DB verification are separate facts. **Every exact serve
 |  | 16 | 1 | — | 16; 16 (2028-11-09) | 16.15 |
 |  | 17 | 1 | — | 17; 17 (2029-11-08) | 17.11 |
 |  | 18 | 1 | — | 18; 18 (2030-11-14) | 18.6 |
+| MySQL | 5.7 | 1 | — | 5.7; 1 short-term | — |
+|  | 8.0 | 1 | `checkConstraints` since 8.0.16<br>reserved `rank` | 8.0–8.3; 8.0 (2026-04-21); 3 short-term | 8.0.46 |
+|  | 8.4 | 1 | removed `SHOW SLAVE STATUS …`<br>removed `SHOW MASTER STATUS …` | 8.4; 8.4 (2032-04-30) | 8.4.11 |
+|  | 9 | 1 | — | 9.0–9.7; 9.7 (2034-04-30); 7 short-term | 9.7.2 |
+| MariaDB | 10.3 | 1 | `checkConstraints` since 10.2.1<br>`sequences` since 10.3 | 10.3–10.5; 10.4 (2024-06-18); 10.5 (2025-06-24); 1 short-term | — |
+|  | 10.6 | 1 | — | 10.6–11.6; 10.6 (2026-07-06); 10.11 (2028-02-16); 11.4 (2029-05-29); 10 short-term | 10.6.28 |
+|  | 11.7 | 1 | — | 11.7–13.0; 11.8 (2028-06-04); 12.3 (2029-06-12); 5 short-term | 11.8.9 |
 <!-- /generated: lines -->
 
 Why each line exists, in words. `tools/inventory/status.mjs` checks that this table has exactly the lines of `support/`:
@@ -146,13 +146,6 @@ Why each line exists, in words. `tools/inventory/status.mjs` checks that this ta
 <!-- checked: line-reasons -->
 | Engine | Line | Differences from the previous line |
 |---|---|---|
-| MySQL | 5.7 | Base: no CTE or window functions, `CHECK` parsed and ignored |
-| | 8.0 | CTE, window functions and `LATERAL`. `rank` becomes reserved. `GROUP BY … DESC`, `PASSWORD()`, `ENCODE()` and `SQL_CACHE` removed. `CHECK` enforced from 8.0.16 |
-| | 8.4 | `SHOW SLAVE STATUS` and `SHOW MASTER STATUS` removed. `mysql_native_password` not loaded by default |
-| | 9 | `VECTOR` type and vector functions (Rowly DB does not read `VECTOR` columns yet: P2 gap, §9) |
-| MariaDB | 10.3 | Base: sequences, `INTERSECT`/`EXCEPT`, system-versioned tables, Oracle mode |
-| | 10.6 | `JSON_TABLE`, `OFFSET … FETCH`, `SKIP LOCKED` |
-| | 11.7 | `VECTOR` type. `DEFAULT` on procedure parameters from 11.8. Optimizer hints `/*+ … */` from 12.0 |
 | PostgreSQL | 10 | Base: identity columns, declarative partitioning, `xlog` → `wal` functions |
 | | 11 | Procedures and `CALL` |
 | | 12 | Generated columns, `WITH OIDS` removed. 13 changes nothing Rowly DB depends on |
@@ -161,6 +154,13 @@ Why each line exists, in words. `tools/inventory/status.mjs` checks that this ta
 | | 16 | SQL/JSON constructors, `IS JSON` |
 | | 17 | `JSON_TABLE`, `MERGE … RETURNING` |
 | | 18 | Virtual generated columns, `OLD`/`NEW` in `RETURNING` |
+| MySQL | 5.7 | Base: no CTE or window functions, `CHECK` parsed and ignored |
+| | 8.0 | CTE, window functions and `LATERAL`. `rank` becomes reserved. `GROUP BY … DESC`, `PASSWORD()`, `ENCODE()` and `SQL_CACHE` removed. `CHECK` enforced from 8.0.16 |
+| | 8.4 | `SHOW SLAVE STATUS` and `SHOW MASTER STATUS` removed. `mysql_native_password` not loaded by default |
+| | 9 | `VECTOR` type and vector functions (Rowly DB does not read `VECTOR` columns yet: P2 gap, §9) |
+| MariaDB | 10.3 | Base: sequences, `INTERSECT`/`EXCEPT`, system-versioned tables, Oracle mode |
+| | 10.6 | `JSON_TABLE`, `OFFSET … FETCH`, `SKIP LOCKED` |
+| | 11.7 | `VECTOR` type. `DEFAULT` on procedure parameters from 11.8. Optimizer hints `/*+ … */` from 12.0 |
 <!-- /checked: line-reasons -->
 
 Datasets: Sakila on MySQL and MariaDB, Pagila on PostgreSQL, pinned in `lines.json` (Sakila by SHA-256, Pagila by commit). The containers are in `tools/test-dbs/`.

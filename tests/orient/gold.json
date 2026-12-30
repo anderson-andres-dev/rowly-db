@@ -852,7 +852,6 @@
       "task": "En el formulario de conexión el grupo salta al elegirlo y el SSL debería ser un interruptor con sus opciones.",
       "files": [
         "app/src/lib/components/ConnectionForm.svelte",
-        "app/src/lib/components/GroupPicker.svelte",
         "app/src/lib/i18n/messages/connections.ts"
       ],
       "tests": []
@@ -1317,7 +1316,7 @@
       "source": "81aa10b (fase 6)",
       "task": "Usar los logotipos de cada base de datos en el selector de motor.",
       "files": [
-        "app/src/lib/components/DriverPicker.svelte",
+        "app/src/lib/components/EnginePicker.svelte",
         "app/src/lib/connections.ts"
       ],
       "tests": []

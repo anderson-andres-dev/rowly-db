@@ -565,8 +565,13 @@ function asSaved({ surface: _surface, origin, ...item }: QueryConsole): QueryCon
 // `settled` falso: se guardo la anterior, y se repite cuando llegue.
 function persistedConsole(item: QueryConsole): { stored: PersistedConsole | null; settled: boolean } {
   const pending = item.textPending ? pendingPersisted.get(item.id) : undefined;
-  if (pending) return { stored: pending, settled: true };
   const { sql, savedSql, textPending: _textPending, ...rest } = item;
+  // Su texto sigue como estaba guardado; lo demas pudo cambiar (otro espacio,
+  // otro nombre).
+  if (pending) {
+    const { sql: text, savedSql: savedText, sqlOnDisk, savedOnDisk, savedSame, diskVersion } = pending;
+    return { stored: { ...rest, sql: text, savedSql: savedText, sqlOnDisk, savedOnDisk, savedSame, diskVersion }, settled: true };
+  }
   const persisted: PersistedConsole = { ...rest };
   let settled = true;
   if (sql.length <= LARGE_TEXT) persisted.sql = sql;
@@ -1367,6 +1372,33 @@ export function closeQueryConsole(profileId: string, id: string, returnTo?: stri
     consoles: state.consoles.filter((item) => item.id !== id),
     activeByProfile: { ...state.activeByProfile, [profileId]: nextActive },
   });
+}
+
+// Todas las consolas de un espacio pasan a otro, cada una con su conexion: la
+// que era la del propio espacio queda escrita.
+export function moveSpaceConsoles(from: string, to: string): void {
+  // Tambien los archivos cerrados: al reabrirlos vuelven a su conexion.
+  for (const [key, target] of Object.entries(fileTargets())) {
+    const [spaceId, filePath] = JSON.parse(key) as [string, string];
+    if (spaceId === from) rememberFileTarget(to, filePath, target);
+  }
+  queryConsoles.update((state) => {
+    const { [from]: active, ...activeByProfile } = state.activeByProfile;
+    return {
+      ...state,
+      consoles: state.consoles.map((item) => {
+        if (item.profileId !== from) return item;
+        const target = targetOf(item);
+        if (item.filePath) rememberFileTarget(to, item.filePath, target);
+        const { target: _previous, ...rest } = item;
+        return { ...rest, profileId: to, ...withTarget(to, target) };
+      }),
+      activeByProfile: active ? { ...activeByProfile, [to]: active } : activeByProfile,
+    };
+  });
+  const last = lastSql.get(from);
+  if (last) lastSql.set(to, last);
+  lastSql.delete(from);
 }
 
 // Quita todas las consolas de un perfil (y su estado de ejecucion), para

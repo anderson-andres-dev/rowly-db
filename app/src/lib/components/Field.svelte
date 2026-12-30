@@ -27,7 +27,6 @@
     max,
     orientation = "stacked",
     readonly = false,
-    list,
     trailing,
   }: {
     label: string;
@@ -47,8 +46,6 @@
     max?: number;
     orientation?: "stacked" | "horizontal" | "compact";
     readonly?: boolean;
-    // id de un <datalist> con sugerencias (p.ej. grupos ya usados).
-    list?: string;
     // Contenido dentro del input, a la derecha (p.ej. el menu de color del
     // campo Nombre). El input reserva el espacio con padding.
     trailing?: Snippet;
@@ -96,7 +93,6 @@
         {required}
         {disabled}
         {readonly}
-        {list}
         {min}
         {max}
         aria-invalid={error ? "true" : undefined}

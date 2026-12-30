@@ -142,8 +142,8 @@ async function open(profileDir, pageSize) {
 }
 
 async function connect() {
-  const card = `[...document.querySelectorAll(".card-main")].find((item) => item.textContent.includes("Bench"))`;
-  await until("la conexion en la lista", `(document.querySelectorAll(".landing-header .tabs button")[1]?.click(), !!${card})`);
+  const card = `[...document.querySelectorAll("[data-start-item]")].find((item) => item.textContent.includes("Bench"))`;
+  await until("la conexion en la lista", `!!${card}`);
   await page.evaluate(`(${card}.click(), true)`);
   await until("la contrasena", `!!document.querySelector("#password")`);
   return timed(

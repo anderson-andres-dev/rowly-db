@@ -81,12 +81,9 @@ async function seedProfiles(session, profiles) {
 }
 
 async function connect(session, name) {
-  // Inicio abre en Recientes: la lista de conexiones es su otra pestana.
-  const tab = await session.findBy("la pestana Conexiones", `return document.querySelectorAll(".landing-header .tabs button")[1] ?? null`);
-  await tab.click();
   const card = await session.findBy(
     `la tarjeta "${name}"`,
-    `return [...document.querySelectorAll(".card-main")].find((card) => card.textContent.includes(arguments[0])) ?? null`,
+    `return [...document.querySelectorAll("[data-start-item]")].find((card) => card.textContent.includes(arguments[0])) ?? null`,
     name,
   );
   await card.click();
