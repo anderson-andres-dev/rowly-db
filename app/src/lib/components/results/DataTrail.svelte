@@ -120,7 +120,7 @@
           {#each shownSteps as step (step.index)}
             {@const index = step.index}
             {#if gapAt(index)}{@render gap(index)}{/if}
-            <li class:later={index > live.at}>
+            <li>
               {#if index > 0}<ChevronRight size={12} aria-hidden="true" />{/if}
               <button
                 type="button"
@@ -249,11 +249,6 @@
     color: var(--text-primary);
     font-weight: 500;
     cursor: default;
-  }
-
-  /* Los pasos de despues del que se ve: se puede volver a ellos. */
-  .later {
-    opacity: 0.7;
   }
 
   button.step:not([aria-current], :disabled):hover,
