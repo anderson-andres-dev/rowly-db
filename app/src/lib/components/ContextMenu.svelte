@@ -17,7 +17,10 @@
     search,
     items,
     onclose,
+    compact = false,
   }: {
+    // Pocas opciones cortas (un intervalo): angosto y de filas bajas.
+    compact?: boolean;
     // El borde del menu que cae en x: el derecho si sale de un boton.
     align?: "start" | "end";
     // `y` es su borde de abajo: para lo que esta al pie.
@@ -178,6 +181,7 @@
 
 <div
   class="ui-menu context-menu"
+  class:compact
   role="menu"
   tabindex="-1"
   aria-label={label ?? $t("shell.contextMenu")}
@@ -229,6 +233,26 @@
     position: fixed;
     z-index: 1000;
     min-width: 12rem;
+  }
+
+  .context-menu.compact {
+    min-width: 0;
+    --menu-padding: 3px;
+    font-size: 0.75rem;
+  }
+
+  .compact .ui-menu-item {
+    min-height: 1.375rem;
+    gap: var(--space-3);
+  }
+
+  .compact .ui-menu-check {
+    width: 12px;
+  }
+
+  .compact .ui-menu-check :global(svg) {
+    width: 12px;
+    height: 12px;
   }
 
   .environment {

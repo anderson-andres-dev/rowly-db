@@ -54,14 +54,13 @@
   const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const interval = (seconds: number) => (seconds === 60 ? $t("results.watch.minute") : $t("results.watch.seconds", { seconds }));
 
-  const items = $derived<ContextMenuItem[]>([
-    ...WATCH_SECONDS.filter((seconds) => !production || seconds >= PRODUCTION_MIN_SECONDS).map((seconds) => ({
+  const items = $derived<ContextMenuItem[]>(
+    WATCH_SECONDS.filter((seconds) => !production || seconds >= PRODUCTION_MIN_SECONDS).map((seconds) => ({
       label: interval(seconds),
       checked: watching?.seconds === seconds,
       action: () => onwatch(seconds),
     })),
-    ...(watching ? [{ label: $t("results.watch.stop"), separatorBefore: true, action: onstop }] : []),
-  ]);
+  );
 
   function openMenu() {
     const rect = root!.getBoundingClientRect();
@@ -164,7 +163,7 @@
 </span>
 
 {#if menu}
-  <ContextMenu x={menu.x} y={menu.y} align="end" label={$t("results.watch.title")} {items} onclose={() => (menu = null)} />
+  <ContextMenu compact x={menu.x} y={menu.y} align="end" label={$t("results.watch.title")} {items} onclose={() => (menu = null)} />
 {/if}
 
 <style>
