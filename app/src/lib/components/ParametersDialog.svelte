@@ -229,7 +229,7 @@
     gap: 1px;
     min-width: 0;
     color: var(--text-primary);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
   }
 
@@ -271,7 +271,7 @@
     border: 0;
     background: transparent;
     color: var(--text-primary);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
     outline: none;
     -webkit-user-select: text;
@@ -322,7 +322,7 @@
   }
 
   code.hint {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   code.hint::before {

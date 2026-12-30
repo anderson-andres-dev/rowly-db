@@ -960,11 +960,10 @@
     const rootStyle = getComputedStyle(document.documentElement);
     const size = `${(parseFloat(rootStyle.fontSize) || 16) * 0.8125}px`; // font-size de .grid-canvas
     const family = getComputedStyle(document.body).fontFamily;
-    const headingWeight = rootStyle.getPropertyValue("--font-weight-heading").trim() || "600";
     return {
       body: `${size} ${family}`,
       nullValue: `italic ${size} ${family}`,
-      header: `${headingWeight} ${size} ${family}`,
+      header: `500 ${size} ${family}`,
     };
   }
 
@@ -973,6 +972,27 @@
   // retrasaba la salida de la consulta. Un derivado igual no avisa a nadie.
   const measuredRows = $derived(rows);
   const measuredColumns = $derived(columns);
+
+  // El canvas no alinea las cifras: todas se cuentan como un cero.
+  const textWidth = (context: CanvasRenderingContext2D, text: string) => context.measureText(text.replace(/\d/g, "0")).width;
+
+  // Las celdas numericas si las alinean (tabular-nums), y ahi cada una ocupa mas
+  // que un cero suelto: sin contarlo, a un numero largo le falta el principio.
+  let tabularDigit: { font: string; extra: number } | null = null;
+  function tabularExtra(context: CanvasRenderingContext2D, font: string): number {
+    if (tabularDigit?.font === font) return tabularDigit.extra;
+    const digits = "0".repeat(100);
+    const probe = document.createElement("span");
+    probe.textContent = digits;
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;";
+    probe.style.font = font;
+    probe.style.fontVariantNumeric = "tabular-nums";
+    document.body.append(probe);
+    const extra = Math.max(0, (probe.getBoundingClientRect().width - context.measureText(digits).width) / digits.length);
+    probe.remove();
+    tabularDigit = { font, extra };
+    return extra;
+  }
 
   function measuringContext() {
     textMeasureContext ??= document.createElement("canvas").getContext("2d");
@@ -986,13 +1006,14 @@
     const known = bodyWidths.get(measuredRows);
     if (known && known.font === fonts.body && known.widths.length === measuredColumns.length) return known.widths;
     context.font = fonts.body;
-    const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => context.measureText(character).width);
-    const textWidths = widest.map((candidates) =>
-      candidates.reduce(
-        (max, candidate) => Math.max(max, candidate.estimate, context.measureText(candidate.text).width),
+    const { widest, hasNull } = widestTexts(measuredRows, measuredColumns.length, (character) => textWidth(context, character));
+    const textWidths = widest.map((candidates, index) => {
+      const perDigit = columnKind(measuredColumns[index].type) === "number" ? tabularExtra(context, fonts.body) : 0;
+      return candidates.reduce(
+        (max, { estimate, text }) => Math.max(max, Math.max(estimate, textWidth(context, text)) + perDigit * (text.match(/\d/g)?.length ?? 0)),
         0,
-      ),
-    );
+      );
+    });
     context.font = fonts.nullValue;
     const nullWidth = context.measureText("NULL").width;
     const widths = textWidths.map((width, index) =>
@@ -3150,7 +3171,7 @@
     background: linear-gradient(var(--grid-mark), var(--grid-mark)) right center / 1px 0.875rem no-repeat var(--head);
     --grid-mark: color-mix(in srgb, var(--text-primary) 16%, transparent);
     color: var(--text-primary);
-    font-weight: var(--font-weight-heading);
+    font-weight: 500;
   }
 
   /* Las columnas y las filas de la seleccion. */

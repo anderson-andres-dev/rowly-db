@@ -1134,7 +1134,7 @@
     min-width: 0;
     overflow: hidden;
     color: var(--text-secondary);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1205,7 +1205,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-5) var(--space-3) calc(var(--space-5) + var(--frame-gap));
+    padding: var(--space-3) calc(var(--space-5) + var(--frame-gap));
   }
 
   .test-area {

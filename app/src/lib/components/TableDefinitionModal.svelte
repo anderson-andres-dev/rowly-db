@@ -324,7 +324,7 @@
   }
 
   .ddl :global(.cm-scroller) {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     line-height: 1.5;
   }
 

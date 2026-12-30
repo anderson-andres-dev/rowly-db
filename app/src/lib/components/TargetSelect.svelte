@@ -2,11 +2,10 @@
   import { ChevronDown, Plus } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
-  import { finder } from "$lib/stores/connectionFlow";
+  import { addMenu } from "$lib/stores/connectionFlow";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { notifyError } from "$lib/stores/notifications";
   import { targetOf, type QueryConsole } from "$lib/stores/queryConsoles";
@@ -18,7 +17,7 @@
   // Desde aqui la lista se filtra escribiendo.
   const SEARCHABLE = 8;
 
-  // Contra que conexion corre la consola, junto a su fila de pestañas. Con una
+  // Contra que conexion corre la consola, al pie de su editor. Con una
   // sola que no es de produccion no se muestra; el atajo abre igual la lista.
   let { console: item, active }: { console: QueryConsole; active: boolean } = $props();
 
@@ -42,7 +41,7 @@
     opener = document.activeElement as HTMLElement | null;
     window.dispatchEvent(new Event("khipu:context-menu"));
     const box = anchor.getBoundingClientRect();
-    menu = { x: box.right, y: box.bottom + 4 };
+    menu = { x: box.right, y: box.top - 4 };
   }
 
   function close() {
@@ -56,6 +55,12 @@
     if (next === target) return;
     const blocked = await changeTarget(item.id, next);
     if (blocked) notifyError($t(`connections.target.${blocked}`));
+  }
+
+  function add() {
+    if (!anchor) return;
+    const box = anchor.getBoundingClientRect();
+    addMenu.set({ x: box.right, y: box.top - 4, above: true, console: item.id });
   }
 
   const items = $derived.by((): ContextMenuItem[] => [
@@ -72,7 +77,7 @@
         },
       ];
     }),
-    { label: `${$t("explorer.connection.add")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: () => finder.set({ mode: "add", console: item.id }) },
+    { label: `${$t("explorer.connection.add")}…`, icon: Plus, separatorBefore: $spaceConnections.length > 0, action: add },
   ]);
 
   $effect(() => {
@@ -89,7 +94,6 @@
     <button
       type="button"
       class="target-select"
-      class:production
       aria-haspopup="menu"
       aria-expanded={menu !== null}
       use:tooltip={{ label: $t("connections.target.label"), shortcut: keys }}
@@ -100,48 +104,43 @@
       }}
     >
       {#if profile}
-        <DriverLogo driver={profile.driver} color={profile.color} size={15} tile />
+        <DriverLogo driver={profile.driver} color={profile.color} size={10} tile />
         <span class="target-name">{profile.name}</span>
-        {#if production}<EnvironmentBadge environment="production" />{/if}
-        {#if offline}<span class="offline">{$t("connections.target.offline")}</span>{/if}
+        {#if production}<span class="environment">{$t("connections.environment.production")}</span>{/if}
+        {#if offline}<span>{$t("connections.target.offline")}</span>{/if}
       {:else}
         <span class="target-name">{$t("connections.target.none")}</span>
       {/if}
-      <ChevronDown size={12} aria-hidden="true" />
+      <ChevronDown size={10} aria-hidden="true" />
     </button>
   {/if}
 </span>
 
 {#if menu}
-  <ContextMenu x={menu.x} y={menu.y} align="end" label={$t("connections.target.label")} search={$spaceConnections.length > SEARCHABLE ? $t("connections.search.connection") : undefined} {items} onclose={close} />
+  <ContextMenu x={menu.x} y={menu.y} align="end" above label={$t("connections.target.label")} search={$spaceConnections.length > SEARCHABLE ? $t("connections.search.connection") : undefined} {items} onclose={close} />
 {/if}
 
 <style>
-  .offline {
-    color: var(--text-secondary);
-    font-size: 0.6875rem;
-  }
-
   .target-anchor {
     display: inline-flex;
-    flex-shrink: 0;
     min-width: 1px;
-    margin-left: auto;
   }
 
   .target-select {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    max-width: 18rem;
-    height: 1.75rem;
-    padding: 0 var(--space-2);
-    border: 1px solid transparent;
+    gap: 6px;
+    min-width: 0;
+    max-width: 16rem;
+    height: 1.375rem;
+    margin-right: var(--space-1);
+    padding: 0 6px;
+    border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--text-primary);
+    color: var(--text-secondary);
     font: inherit;
-    font-size: 0.75rem;
+    font-size: 0.6875rem;
     cursor: pointer;
     transition: background-color var(--duration-fast) ease;
   }
@@ -149,11 +148,11 @@
   .target-select:hover,
   .target-select[aria-expanded="true"] {
     background: var(--surface-hover);
+    color: var(--text-primary);
   }
 
-  .target-select.production {
-    background: color-mix(in srgb, var(--danger) 16%, transparent);
-    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  .environment {
+    color: var(--danger);
   }
 
   .target-select:focus-visible {

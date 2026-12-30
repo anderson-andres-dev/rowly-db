@@ -426,8 +426,8 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--surface-content);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
-    font-size: 0.78rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
     line-height: 1.6;
   }
 

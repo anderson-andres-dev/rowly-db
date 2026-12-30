@@ -17,6 +17,8 @@
   import { installKeybindings } from "$lib/keybindings";
   import { installNumpadFix } from "$lib/numpadKeys";
   import type { Snippet } from "svelte";
+  import { connectionTone } from "$lib/connections/connectionTone";
+  import { effectiveScheme, initThemeEffects } from "$lib/theming/theme";
   import "$lib/styles/tokens.css";
   import "$lib/styles/buttons.css";
   import "$lib/styles/controls.css";
@@ -47,7 +49,7 @@
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
   import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
-  import { finder } from "$lib/stores/connectionFlow";
+  import { addMenu, finder } from "$lib/stores/connectionFlow";
   import { followSpace, windowSpace } from "$lib/stores/spaces";
   import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
@@ -62,7 +64,6 @@
   } from "$lib/stores/sidebarLayout";
   import { registerShellControls } from "$lib/shellControls";
   import { closeSettings, openSettings, settingsPanel } from "$lib/stores/settingsPanel";
-  import { initThemeEffects } from "$lib/theming/theme";
   import { initLocaleEffects, t } from "$lib/i18n";
   import { checkOnStartup, newerRelease } from "$lib/stores/updates";
   import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
@@ -494,7 +495,8 @@
     if (getCurrentWindow().label === "main") void checkOnStartup();
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
-    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || !!document.querySelector("dialog[open]");
+    // Un menu abierto recibe sus teclas: Esc lo cierra, no cancela la consulta.
+    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || !!document.querySelector("dialog[open], .context-menu");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
@@ -547,20 +549,21 @@
 
     window.removeEventListener("contextmenu", blockNativeContextMenu);
   });
+
+  const identity = $derived($connection.connected && $activeProfile?.color ? connectionTone($activeProfile.color, $effectiveScheme).ink : undefined);
 </script>
 
 <div
   class="shell"
   class:with-sidebar={$connection.connected}
-  class:tinted={$connection.connected ? !!$activeProfile?.color : true}
+  class:tinted={!!identity}
   class:resizing-sidebar={dragWidth !== null}
-  style:--identity={$connection.connected ? $activeProfile?.color : "var(--accent)"}
+  style:--identity={identity}
 >
   <!-- El color de la conexion activa tiñe la barra con un degradado que
-       nace a la izquierda y se desvanece, como la fila de la vista de lista
-       en la pantalla de conexiones. -->
+       nace a la izquierda y se desvanece. Sin conexion no hay color. -->
   <header class="topbar">
-    <!-- En la pantalla de conexiones, el logo y el degradado toman el acento
+    <!-- En la pantalla de conexiones, el logo toma el acento
          del tema elegido; con una conexion abierta, el color de la
          conexion. -->
     {#if $connection.connected}
@@ -573,7 +576,6 @@
       >
         <RowlyMark size="1.5rem" mono />
       </button>
-      <AppMenu bind:open={menuOpen} />
       <SpaceSwitcher />
       <!-- Con el panel visible, ocultarlo vive en su propia barra
            (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
@@ -591,6 +593,7 @@
           <PanelLeftOpen size={16} aria-hidden="true" />
         </button>
       {/if}
+      <AppMenu bind:open={menuOpen} />
     {/if}
     {#if !$connection.connected}
       <span class="topbar-brand">
@@ -702,7 +705,8 @@
             const profile = profileOf(id);
             if (profile) void openSpaceWindow(profile).catch(notifyError);
           }}
-          onadd={() => finder.set({ mode: "add" })}
+          onadd={(place) => addMenu.set(place)}
+          adding={$addMenu !== null && !$addMenu.console}
         />
         <SavedReports connections={$spaceConnections.map((item) => item.profileId)} {spaceId} />
         </div>
@@ -844,7 +848,7 @@
     align-items: center;
     min-height: 2.625rem;
     box-sizing: border-box;
-    gap: var(--space-3);
+    gap: var(--space-1);
     padding: var(--space-1) var(--space-3);
     border-bottom: 1px solid transparent;
   }
@@ -896,8 +900,7 @@
   }
 
   /* El color de la conexion pinta el marco, no la barra: sigue sin corte por
-     los huecos entre las tarjetas y se apaga hacia abajo. En la pantalla de
-     conexiones no hay tarjetas y queda solo en la barra. */
+     los huecos entre las tarjetas y se apaga hacia abajo. */
   .shell::before {
     content: "";
     position: absolute;
@@ -913,11 +916,11 @@
     );
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--identity, transparent) 22%, transparent) 0%,
-      color-mix(in srgb, var(--identity, transparent) 19%, transparent) 8%,
-      color-mix(in srgb, var(--identity, transparent) 15%, transparent) 17%,
-      color-mix(in srgb, var(--identity, transparent) 11%, transparent) 27%,
-      color-mix(in srgb, var(--identity, transparent) 7%, transparent) 38%,
+      color-mix(in srgb, var(--identity, transparent) 15%, transparent) 0%,
+      color-mix(in srgb, var(--identity, transparent) 13%, transparent) 8%,
+      color-mix(in srgb, var(--identity, transparent) 10.5%, transparent) 17%,
+      color-mix(in srgb, var(--identity, transparent) 7.5%, transparent) 27%,
+      color-mix(in srgb, var(--identity, transparent) 5%, transparent) 38%,
       color-mix(in srgb, var(--identity, transparent) 4%, transparent) 50%,
       color-mix(in srgb, var(--identity, transparent) 1.5%, transparent) 63%,
       transparent 78%
@@ -931,8 +934,14 @@
     opacity: 1;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .shell::before {
+      transition: none;
+    }
+  }
+
   /* Sobre la barra clara el mismo porcentaje de color satura mucho mas que
-     sobre la oscura: en claro el degradado va a ~60% de intensidad. */
+     sobre la oscura: en claro el degradado va mas suave. */
   :global(:root[data-scheme="light"]) .shell::before {
     background: linear-gradient(
       90deg,
@@ -965,7 +974,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 5px;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;

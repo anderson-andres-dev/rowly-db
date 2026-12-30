@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { readableTextColor } from "$lib/connections/connectionIdentity";
+  import { connectionTone } from "$lib/connections/connectionTone";
   import { getDriver, type ConnectionDriver } from "$lib/connections";
+  import { effectiveScheme } from "$lib/theming/theme";
 
-  // Logo de un motor. Se usa como mascara. Suelto se pinta en un tono pastel del
-  // color de la conexion (o del motor, sin color propio): mezclado con el del
-  // texto contrasta en claro y en oscuro. `tile` lo pone sobre una ficha opaca
-  // de ese color: translucida se mezclaba con la pestaña y el logo se perdia.
+  // Logo de un motor. Se usa como mascara, en el tono que da el tema al color de
+  // la conexion (o del motor, sin color propio). `tile` lo pone en blanco sobre
+  // una ficha opaca: translucida se mezclaba con la pestaña y el logo se perdia.
   let {
     driver,
     size = 32,
@@ -19,20 +19,17 @@
   } = $props();
 
   const definition = $derived(getDriver(driver));
-  const identity = $derived(color ?? definition.tint);
-  const onIdentity = $derived(readableTextColor(identity));
+  const tone = $derived(connectionTone(color ?? definition.tint, $effectiveScheme));
   const box = $derived(tile ? size + 5 : size);
-  const mark = $derived(tile ? box - 2 * definition.tileInset : size);
+  const mark = $derived(tile ? box - 2 * Math.round((box * (1 - definition.tileFill)) / 2) : size);
 </script>
 
 <span
   class="driver-logo"
   class:tile
-  class:light={onIdentity === "#ffffff"}
   data-driver={driver}
   data-color={color}
-  style:--identity={identity}
-  style:--on-identity={onIdentity}
+  style:--tone={tile ? tone.tile : tone.ink}
   style:--logo={`url("${definition.icon}")`}
   style:--box={`${box}px`}
   style:--mark={`${mark}px`}
@@ -50,22 +47,19 @@
   .driver-logo > span {
     width: var(--mark);
     height: var(--mark);
-    background: color-mix(in srgb, var(--identity) 62%, var(--text-primary));
+    translate: var(--logo-shift, 0);
+    scale: var(--logo-scale, 1);
+    background: var(--tone);
     -webkit-mask: var(--logo) center / contain no-repeat;
     mask: var(--logo) center / contain no-repeat;
   }
 
   .tile {
     border-radius: max(var(--radius-sm), 20%);
-    background: var(--identity);
-  }
-
-  /* Bajo un logo blanco el color se oscurece: asi contrasta con cualquiera. */
-  .tile.light {
-    background: color-mix(in srgb, var(--identity) 75%, black);
+    background: var(--tone);
   }
 
   .tile > span {
-    background: var(--on-identity);
+    background: #fff;
   }
 </style>

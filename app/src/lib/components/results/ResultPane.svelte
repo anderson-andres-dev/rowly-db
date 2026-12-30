@@ -1349,7 +1349,7 @@
             <span class="from" use:tooltip={$t("connections.target.result", { name: from.name })}>
               <DriverLogo driver={from.driver} color={from.color} size={13} tile />
               <span class="from-name">{from.name}</span>
-              {#if from.environment === "production"}<EnvironmentBadge environment="production" />{/if}
+              {#if from.environment}<EnvironmentBadge environment={from.environment} />{/if}
             </span>
           {/if}
           {#if fileEncoding && !reviewing}
@@ -1633,7 +1633,7 @@
     background: var(--accent-solid);
     color: var(--text-on-accent);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -1677,6 +1677,8 @@
 
   .status-right :global(.encoding) {
     flex-shrink: 0;
+    /* Su texto, no su caja, llega al margen de la barra. */
+    margin-right: calc(-1 * var(--space-1));
   }
 
   /* Prioridades por el ancho de la barra: amplio, todo; medio, lo esencial;

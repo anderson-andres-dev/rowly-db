@@ -247,13 +247,13 @@
 
   .step[aria-current] {
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: 500;
     cursor: default;
   }
 
   /* Los pasos de despues del que se ve: se puede volver a ellos. */
   .later {
-    font-style: italic;
+    opacity: 0.7;
   }
 
   button.step:not([aria-current], :disabled):hover,

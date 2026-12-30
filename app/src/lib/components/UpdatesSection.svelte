@@ -399,7 +399,7 @@
     background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--accent);
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .status {
@@ -460,7 +460,7 @@
     color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 

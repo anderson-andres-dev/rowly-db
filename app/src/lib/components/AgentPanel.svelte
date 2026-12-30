@@ -371,7 +371,7 @@
     margin: 0;
     padding-left: var(--space-2);
     overflow: hidden;
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -390,7 +390,7 @@
     color: var(--text-primary);
     font: inherit;
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
   }

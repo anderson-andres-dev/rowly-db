@@ -79,7 +79,7 @@
   padding: var(--space-2) var(--space-4) var(--space-1);
   color: var(--text-primary);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* --- Superficie de los controles ------------------------------------------- */
@@ -88,7 +88,7 @@
    leen como el mismo control. */
 :root {
   /* Con algo del acento, para que los campos no se vean de un gris ajeno. */
-  --control-track: color-mix(in srgb, color-mix(in srgb, var(--accent) 35%, var(--text-primary)) 8%, transparent);
+  --control-track: color-mix(in srgb, var(--text-primary) 7%, transparent);
   --control-selected: color-mix(in srgb, var(--accent) 26%, transparent);
   --control-hover-border: color-mix(in srgb, var(--text-primary) 18%, transparent);
   --switch-off: color-mix(in srgb, var(--text-primary) 22%, transparent);

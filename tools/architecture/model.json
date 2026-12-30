@@ -593,8 +593,39 @@
         ]
       },
       {
+        "id": "spaces",
+        "summary": "Workspaces: several connections opened together, their page, logos and the switcher.",
+        "domain": "frontend",
+        "terms": {
+          "es": [
+            "espacio de trabajo",
+            "espacios",
+            "varias conexiones",
+            "cambiar de espacio"
+          ],
+          "en": [
+            "workspace",
+            "spaces",
+            "several connections",
+            "switch workspace"
+          ]
+        },
+        "entry": [
+          "app/src/lib/stores/spaces.ts",
+          "app/src/lib/components/SpaceSwitcher.svelte",
+          "app/src/lib/components/SpaceEditor.svelte",
+          "app/src/lib/components/SpaceLogos.svelte",
+          "app/src-tauri/src/commands/spaces.rs",
+          "app/src-tauri/src/services/spaces.rs"
+        ],
+        "related": [
+          "connection-profiles",
+          "workspace-tiles"
+        ]
+      },
+      {
         "id": "explorer-tree",
-        "summary": "The database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.",
+        "summary": "Database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.",
         "domain": "frontend",
         "terms": {
           "es": [
@@ -641,7 +672,7 @@
       },
       {
         "id": "sql-editor",
-        "summary": "The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.",
+        "summary": "The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.",
         "domain": "frontend",
         "terms": {
           "es": [
@@ -867,9 +898,6 @@
           "app/src/lib/stores/executionLog.ts",
           "app/src-tauri/src/commands/query.rs",
           "app/src-tauri/src/commands/console.rs",
-          "app/src/lib/components/SpaceSwitcher.svelte", "app/src/lib/components/SpaceEditor.svelte", "app/src/lib/components/SpaceLogos.svelte", "app/src/lib/stores/spaces.ts",
-          "app/src-tauri/src/commands/spaces.rs",
-          "app/src-tauri/src/services/spaces.rs",
           "app/src-tauri/src/services/query_execution.rs",
           "crates/driver-core/src/query_cancel.rs"
         ],
@@ -1527,9 +1555,6 @@
           "app/src/lib/components/SettingsPanel.svelte",
           "app/src/lib/components/FormatPreview.svelte",
           "app/src/lib/components/GridPreview.svelte",
-          "app/src/lib/components/HighlightPoints.svelte",
-          "app/src/lib/components/ReleaseArt.svelte",
-          "app/src/lib/releaseArt.ts",
           "app/src/lib/stores/settingsPanel.ts",
           "app/src/lib/theming/",
           "app/src/lib/iconOptics.ts",
@@ -1597,6 +1622,9 @@
         },
         "entry": [
           "app/src/lib/components/UpdatePrompt.svelte",
+          "app/src/lib/components/HighlightPoints.svelte",
+          "app/src/lib/components/ReleaseArt.svelte",
+          "app/src/lib/releaseArt.ts",
           "app/src/lib/components/UpdatesSection.svelte",
           "app/src/lib/stores/updates.ts",
           "app/src-tauri/src/updates.rs",
@@ -1679,6 +1707,7 @@
           "app/src/lib/components/NumberStepper.svelte",
           "app/src/lib/components/RowlyMark.svelte",
           "app/src/lib/components/Select.svelte",
+          "app/src/lib/closeWithoutDrag.ts",
           "app/src/lib/contextMenu.ts",
           "app/src/lib/dialogMotion.ts",
           "app/src/lib/tooltip.ts",
@@ -1691,7 +1720,7 @@
       },
       {
         "id": "app-shell",
-        "summary": "The app shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.",
+        "summary": "App shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.",
         "domain": "backend",
         "terms": {
           "es": [

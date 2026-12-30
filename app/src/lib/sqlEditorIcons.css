@@ -312,7 +312,6 @@
 
 .sql-editor .cm-tooltip-autocomplete ul li[aria-selected] {
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-elevated)) !important;
-  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
   color: var(--text-primary) !important;
 }
 

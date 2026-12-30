@@ -62,7 +62,7 @@
       <!-- Cuanto sale, sin tener que abrir la muestra. -->
       <p class="volume">
         {$t("agent.rows.volume", { rows: request.rows.length, columns: request.columns.length })}
-        {#if profile?.environment === "production"}<EnvironmentBadge environment="production" />{/if}
+        {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
       </p>
     </div>
   </header>

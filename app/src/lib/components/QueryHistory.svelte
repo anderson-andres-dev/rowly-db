@@ -226,7 +226,7 @@
   }
 
   .sql {
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
   }
 

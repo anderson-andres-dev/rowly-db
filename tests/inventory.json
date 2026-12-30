@@ -841,20 +841,23 @@
       "durationMs": 5
     },
     {
-      "path": "app/src/lib/connections/connectionIdentity.test.ts",
+      "path": "app/src/lib/connections/connectionTone.test.ts",
       "domain": "connections",
-      "owner": "app/src/lib/connections/connectionIdentity.ts",
-      "property": "Color legible del logo sobre el color de la conexion (no la identidad del motor)",
+      "owner": "app/src/lib/connections/connectionTone.ts",
+      "property": "El tono de una conexion deja ver su logo blanco y contrasta con el fondo, en claro y en oscuro",
       "risk": "P3",
       "gate": "pr",
       "decision": "keep",
-      "reason": "No prueba identidad de motor: SQL_ENGINE D9 lo citaba por error y se corrigio en C0",
+      "reason": "Sustituye a connectionIdentity.test.ts: el logo es siempre blanco y cambia la ficha",
       "kind": "ts",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "node",
       "dependencies": [
-        "connections/connectionIdentity"
+        "connectionColors",
+        "connections",
+        "connections/connectionTone",
+        "theming/palettes"
       ],
       "external": [
         "vitest"

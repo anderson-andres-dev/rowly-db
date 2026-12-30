@@ -2256,9 +2256,6 @@
           >
             <Plus size={14} aria-hidden="true" />
           </button>
-          {#each mine.filter((item) => item.id === chosen && !item.surface) as shown (shown.id)}
-            <TargetSelect console={shown} active={shown.id === activeId} />
-          {/each}
         </div>
       {/snippet}
       {#snippet consoleBody(group: string)}
@@ -2301,7 +2298,11 @@
                 destination={targetOf(editing)}
                 onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: connectionIdOf(targetOf(editing)) })}
                 onreset={(base, original) => void resetStatement(editing.id, base, original)}
-              />
+              >
+                {#snippet target()}
+                  <TargetSelect console={editing} active={editing.id === activeId} />
+                {/snippet}
+              </SqlEditor>
             {/each}
           </div>
 
@@ -2826,7 +2827,7 @@
     margin-left: var(--space-1);
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: 8px;
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
@@ -2836,7 +2837,7 @@
   }
 
   .new-console:hover {
-    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
     color: var(--text-primary);
   }
 
@@ -3169,7 +3170,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 2px;
   }

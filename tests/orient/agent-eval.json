@@ -579,7 +579,7 @@
           ],
           "tests": [
             "app/tests/e2e/run.mjs",
-            "app/src/lib/connections/connectionIdentity.test.ts",
+            "app/src/lib/connections/connectionTone.test.ts",
             "app/src/lib/stores/connectionProfiles.test.ts"
           ]
         },
@@ -605,7 +605,7 @@
             "app/src/lib/components/TargetSelect.svelte"
           ],
           "tests": [
-            "app/src/lib/connections/connectionIdentity.test.ts",
+            "app/src/lib/connections/connectionTone.test.ts",
             "app/src/lib/stores/connectionProfiles.test.ts"
           ]
         },

@@ -2,14 +2,15 @@
   import { onMount, tick } from "svelte";
   import { Check, Search } from "@lucide/svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
+  import { closeWithoutDrag } from "$lib/closeWithoutDrag";
 
   let {
     x,
     y,
     align = "start",
+    above = false,
     head = null,
     label,
     search,
@@ -18,6 +19,8 @@
   }: {
     // El borde del menu que cae en x: el derecho si sale de un boton.
     align?: "start" | "end";
+    // `y` es su borde de abajo: para lo que esta al pie.
+    above?: boolean;
     x: number;
     y: number;
     head?: ContextMenuHead | null;
@@ -47,7 +50,7 @@
     if (!menu) return;
     const bounds = menu.getBoundingClientRect();
     left = Math.max(8, Math.min(align === "end" ? requestedX - bounds.width : requestedX, window.innerWidth - bounds.width - 8));
-    top = Math.max(8, Math.min(requestedY, window.innerHeight - bounds.height - 8));
+    top = Math.max(8, Math.min(above ? requestedY - bounds.height : requestedY, window.innerHeight - bounds.height - 8));
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -97,12 +100,16 @@
 
   onMount(() => {
     const close = () => onclose();
+    const outside = (event: PointerEvent) => {
+      closeWithoutDrag(event);
+      onclose();
+    };
     // La rueda, y no cualquier desplazamiento: la salida de una terminal o una
     // pestaña que se acomoda tambien lo son, y cerraban el menu recien abierto.
     const wheel = (event: WheelEvent) => {
       if (!menu.contains(event.target as Node)) onclose();
     };
-    document.addEventListener("pointerdown", close);
+    document.addEventListener("pointerdown", outside);
     document.addEventListener("contextmenu", close);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
@@ -111,7 +118,7 @@
     void placeMenu().then(() => menu.querySelector<HTMLElement>(search ? "input" : "button:not(:disabled)")?.focus());
 
     return () => {
-      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("pointerdown", outside);
       document.removeEventListener("contextmenu", close);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
@@ -147,7 +154,7 @@
       <input type="text" bind:value={query} placeholder={search} aria-label={search} autocomplete="off" spellcheck="false" />
     </div>
   {/if}
-  <div class="items" class:scrolls={search !== undefined}>
+  <div class="items" class:scrolls={search !== undefined} class:engines={items.some((item) => item.engine)}>
   {#each shown as item}
     {@const Icon = item.icon}
     {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
@@ -161,7 +168,7 @@
     >
       {#if item.engine}<DriverLogo driver={item.engine.driver} color={item.engine.color} size={13} tile />{:else if Icon}<Icon size={14} aria-hidden="true" />{/if}
       <span class="ui-menu-label">{item.label}</span>
-      {#if item.environment}<EnvironmentBadge environment={item.environment} />{/if}
+      {#if item.environment}<span class="environment" class:production={item.environment === "production"}>{$t(`connections.environment.${item.environment}`)}</span>{/if}
       {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
       {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>
@@ -176,6 +183,16 @@
     min-width: 12rem;
   }
 
+  .environment {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+    font-size: 0.6875rem;
+  }
+
+  .environment.production {
+    color: var(--danger);
+  }
+
   .search {
     flex-shrink: 0;
     margin-bottom: var(--space-1);
@@ -183,6 +200,11 @@
 
   .items {
     display: contents;
+  }
+
+  /* Los iconos ocupan lo que la ficha de un motor: los textos quedan alineados. */
+  .engines .ui-menu-item > :global(svg:first-child) {
+    width: 18px;
   }
 
   .items.scrolls {
