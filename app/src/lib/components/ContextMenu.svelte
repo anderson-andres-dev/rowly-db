@@ -75,6 +75,11 @@
     const bounds = { width: menu.offsetWidth, height: menu.offsetHeight };
     left = Math.max(8, Math.min(align === "end" ? requestedX - bounds.width : requestedX, window.innerWidth - bounds.width - 8));
     top = Math.max(8, Math.min(above ? requestedY - bounds.height : requestedY, window.innerHeight - bounds.height - 8));
+    // Bajo su boton y sin lugar: arriba de el, para no taparlo.
+    const button = opener?.closest('[aria-haspopup="menu"]')?.getBoundingClientRect();
+    if (!button || above || top >= requestedY || Math.abs(requestedY - button.bottom - 4) > 1) return;
+    const over = button.top - 4 - bounds.height;
+    if (over >= 8) top = over;
   }
 
   function handleKeydown(event: KeyboardEvent) {

@@ -208,17 +208,19 @@
   function placePickerMenu(button: HTMLElement) {
     const row = button.closest(".connection-row");
     if (!row) return;
+    // A lo ancho, el de su fila; a lo alto, junto a su boton.
     const rect = row.getBoundingClientRect();
-    const gap = 2;
+    const box = button.getBoundingClientRect();
+    const gap = 4;
     const margin = 8;
-    const below = window.innerHeight - rect.bottom - gap - margin;
-    const above = rect.top - gap - margin;
+    const below = window.innerHeight - box.bottom - gap - margin;
+    const above = box.top - gap - margin;
     const up = below < 160 && above > below;
     pickerMenuPlace = {
       left: rect.left + 8,
       right: window.innerWidth - rect.right + 4,
-      top: rect.bottom + gap,
-      bottom: window.innerHeight - rect.top + gap,
+      top: box.bottom + gap,
+      bottom: window.innerHeight - box.top + gap,
       up,
       maxHeight: Math.min(288, up ? above : below),
     };
