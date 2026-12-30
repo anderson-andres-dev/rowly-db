@@ -174,7 +174,7 @@
     else receiving = await sharing().catch((error) => (onerror(backendText(error)), []));
     await tick();
     if (!menuEl || !menu) return;
-    const size = menuEl.getBoundingClientRect();
+    const size = { width: menuEl.offsetWidth, height: menuEl.offsetHeight };
     menu.left = Math.max(8, Math.min(kind === "options" ? box.right - size.width : box.left, window.innerWidth - size.width - 8));
     if (menu.top + size.height > window.innerHeight - 8) menu.top = Math.max(8, box.top - size.height - 4);
     menuEl.querySelector<HTMLElement>("button")?.focus();

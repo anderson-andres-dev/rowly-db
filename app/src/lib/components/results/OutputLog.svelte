@@ -23,6 +23,7 @@
   import { onDestroy, untrack, type Snippet } from "svelte";
   import { Check, ChevronDown, Copy } from "@lucide/svelte";
   import { t } from "$lib/i18n";
+  import { menuKeys } from "$lib/menuKeys";
   import { tooltip } from "$lib/tooltip";
   import { writeClipboard } from "$lib/clipboard";
   import {
@@ -86,6 +87,7 @@
   let menuOpen = $state(false);
   let custom = $state("");
   let control = $state<HTMLElement>();
+  let menuButton = $state<HTMLButtonElement>();
 
   async function copy() {
     const ok = await writeClipboard(lastLines(entries, amount));
@@ -98,6 +100,7 @@
   function choose(next: CopyAmount) {
     amount = next;
     saveCopyAmount(next);
+    menuButton?.focus({ preventScroll: true });
     menuOpen = false;
     void copy();
   }
@@ -119,9 +122,6 @@
 
 <svelte:window
   onpointerdown={onWindowPointerDown}
-  onkeydown={(event) => {
-    if (menuOpen && event.key === "Escape") menuOpen = false;
-  }}
 />
 
 <div class="output">
@@ -173,6 +173,7 @@
       <button
         type="button"
         class="copy-more"
+        bind:this={menuButton}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         aria-label={$t("results.output.copyMenu")}
@@ -182,7 +183,7 @@
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {#if menuOpen}
-        <div class="ui-menu copy-menu" role="menu" aria-label={$t("results.output.copyMenu")}>
+        <div class="ui-menu copy-menu" use:menuKeys={{ opener: menuButton, onclose: () => (menuOpen = false) }} role="menu" aria-label={$t("results.output.copyMenu")}>
           {#each COPY_CHOICES as choice (choice)}
             <button
               type="button"

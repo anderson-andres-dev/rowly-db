@@ -3,6 +3,7 @@
   import { CONNECTION_COLORS, colorLabel, isPaletteColor } from "$lib/connectionColors";
   import { connectionTone } from "$lib/connections/connectionTone";
   import { t } from "$lib/i18n";
+  import { menuKeys } from "$lib/menuKeys";
   import { effectiveScheme } from "$lib/theming/theme";
 
   // El color de la conexion en su formulario, con el aspecto de un campo: sin
@@ -18,6 +19,7 @@
 
   let open = $state(false);
   let root = $state<HTMLElement>();
+  let trigger = $state<HTMLButtonElement>();
   let customInput = $state<HTMLInputElement>();
   const custom = $derived(value !== undefined && !isPaletteColor(value));
 
@@ -26,16 +28,8 @@
 
   function choose(color: string | undefined) {
     value = color;
+    trigger?.focus({ preventScroll: true });
     open = false;
-  }
-
-  function handleKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape" && open) {
-      // Cierra el menu, no el modal que lo contiene.
-      event.preventDefault();
-      event.stopPropagation();
-      open = false;
-    }
   }
 
   function handleFocusOut(event: FocusEvent) {
@@ -43,10 +37,11 @@
   }
 </script>
 
-<div class="color-picker" bind:this={root} onfocusout={handleFocusOut} onkeydown={handleKeydown} role="presentation">
+<div class="color-picker" bind:this={root} onfocusout={handleFocusOut} role="presentation">
   <button
     type="button"
     class="trigger"
+    bind:this={trigger}
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label={$t("connections.color.buttonLabel", { color: colorLabel(value, $t) })}
@@ -61,7 +56,7 @@
   </button>
 
   {#if open}
-    <div class="ui-menu menu" role="menu" aria-label={$t("connections.color.menu")}>
+    <div class="ui-menu menu" use:menuKeys={{ opener: trigger, onclose: () => (open = false) }} role="menu" aria-label={$t("connections.color.menu")}>
       <button type="button" class="ui-menu-item" role="menuitemradio" aria-checked={!value} onclick={() => choose(undefined)}>
         <Ban size={14} aria-hidden="true" />
         <span class="ui-menu-label">{$t("connections.color.none")}</span>

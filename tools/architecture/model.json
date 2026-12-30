@@ -1709,6 +1709,7 @@
           "app/src/lib/components/Select.svelte",
           "app/src/lib/closeWithoutDrag.ts",
           "app/src/lib/contextMenu.ts",
+          "app/src/lib/menuKeys.ts",
           "app/src/lib/dialogMotion.ts",
           "app/src/lib/tooltip.ts",
           "app/src/lib/stores/notifications.ts"
