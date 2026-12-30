@@ -35,7 +35,7 @@ tools/test-dbs/lines.sh down postgres
 tools/test-dbs/lines.sh list             # líneas, imágenes y puertos
 ```
 
-Se descargan de `public.ecr.aws/docker/library`, el espejo público de las imágenes oficiales, para que veinte servidores no choquen con el límite de descargas anónimas de Docker Hub. Los puertos empiezan en 34001 (MySQL), 34101 (MariaDB) y 34201 (PostgreSQL). Clave de root (o de `postgres`): `rowly`. Levantar un motor entero de una vez ocupa unos 3 GB de RAM con MySQL y menos con los demás.
+Se descargan de `public.ecr.aws/docker/library`, el espejo público de las imágenes oficiales, para que veinte servidores no choquen con el límite de descargas anónimas de Docker Hub. Si ese registro rechaza una descarga, `pull.sh` toma la misma imagen, comprobada por su digest, de `mirror.gcr.io`. Los puertos empiezan en 34001 (MySQL), 34101 (MariaDB) y 34201 (PostgreSQL). Clave de root (o de `postgres`): `rowly`. Levantar un motor entero de una vez ocupa unos 3 GB de RAM con MySQL y menos con los demás.
 
 ## Pruebas contra servidor
 
