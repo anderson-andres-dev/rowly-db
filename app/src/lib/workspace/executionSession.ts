@@ -43,6 +43,7 @@ import { recordQuery, type HistoryOutcome } from "$lib/stores/queryHistory";
 import { forgetResultEdits } from "$lib/stores/resultEdits";
 import { consoleOfKey } from "$lib/stores/pinnedResults";
 import {
+  type QueryExecutionState,
   beginQueryExecution,
   cancelQueryConfirmation,
   clearQueryResult,
@@ -229,7 +230,8 @@ export interface ExecutionFlow {
   request(consoleId: string, sql: string): Promise<void>;
   confirmPending(consoleId: string): Promise<void>;
   cancelPending(consoleId: string): void;
-  cancel(consoleId: string): boolean;
+  // `shown`: la pestaña de resultado a la vista.
+  cancel(consoleId: string, shown?: string): boolean;
   reload(key: string): Promise<void>;
   navigate(key: string, offset: number, pageSize: number): Promise<void>;
   sort(key: string, column: number, additive: boolean, direction?: SortDirection): Promise<void>;
@@ -241,8 +243,13 @@ export interface ExecutionFlow {
   // `connection`: la de ese paso.
   table(key: string, sql: string, isolated?: boolean, connection?: number | null): Promise<string | null | undefined>;
   // El total de filas de la consulta del resultado (COUNT(*)), con su
-  // registro en la Salida; null si no se pudo.
+  // registro en la Salida; null si no se pudo, se cancelo (cancelCount, o
+  // cancel en su consola) o el resultado ya es otro. Pedido otra vez mientras
+  // cuenta, es el mismo.
   count(key: string): Promise<number | null>;
+  cancelCount(key: string): void;
+  // La pestaña cambio de clave (fijar, desfijar): su conteo va con ella.
+  moveCount(from: string, to: string): void;
   // Los filtros del embudo de las columnas: en la base, de vuelta a la
   // primera pagina; si la consulta no se filtra ahi, solo se guardan (el
   // grid filtra lo cargado).
@@ -284,6 +291,7 @@ export function createExecutionFlow(
     sql: string,
     filters?: ColumnFilterRequest[],
     isolated?: boolean,
+    executionId?: string,
   ) => Promise<number> = countQueryRows,
   readValues: (
     connection: number | null,
@@ -293,7 +301,31 @@ export function createExecutionFlow(
     column: ColumnFilterRequest,
     isolated?: boolean,
   ) => Promise<ServerColumnValues> = columnValues,
+  cancelCounting: (executionId: string) => Promise<void> = cancelQuery,
 ): ExecutionFlow {
+  // Los conteos en curso, por pestaña. `of`: el resultado que se cuenta.
+  interface Count {
+    key: string;
+    of: QueryExecutionState;
+    executionId: string;
+    cancelled: boolean;
+    total: Promise<number | null>;
+  }
+  const counts = new Map<string, Count>();
+  // En la pestaña puede haber ya otro resultado, u otros filtros.
+  const stillCounts = ({ key, of }: Count) => {
+    const now = execution(key);
+    return now.resultSql === of.resultSql && now.connection === of.connection && now.columnFilters === of.columnFilters;
+  };
+  function cancelCount(key: string): boolean {
+    const running = counts.get(key);
+    if (!running) return false;
+    if (!running.cancelled) {
+      running.cancelled = true;
+      void cancelCounting(running.executionId);
+    }
+    return true;
+  }
   const execution = (key: string) => executionForConsole(get(queryConsoles), key);
   const outcomeText = (result: QueryExecutionResult, offset: number, elapsedMs: number) =>
     describeOutcome(result, offset, elapsedMs, view.text, view.number);
@@ -559,7 +591,21 @@ export function createExecutionFlow(
 
   return {
     cancelling: session.cancelling,
-    cancel: session.cancel,
+    // Con una consulta esperando a que termine un conteo, los dos. En otra
+    // conexion no se esperan: solo lo que se ve, o la consulta.
+    cancel(consoleId, shown) {
+      const console = consoleOfKey(consoleId);
+      const own = [...counts.values()].filter((count) => consoleOfKey(count.key) === console);
+      if (!execution(console).isExecuting) {
+        for (const { key } of own) cancelCount(key);
+        return session.cancel(consoleId) || own.length > 0;
+      }
+      const elsewhere = (count: Count) => count.of.isolated || count.of.connection !== view.connection(console);
+      const seen = own.find((count) => count.key === shown);
+      if (seen && elsewhere(seen)) return cancelCount(seen.key);
+      for (const count of own) if (!elsewhere(count)) cancelCount(count.key);
+      return session.cancel(consoleId);
+    },
     firstPage,
 
     async external(consoleId, { source, sql, result, page, tab }) {
@@ -741,11 +787,14 @@ export function createExecutionFlow(
       return error;
     },
 
-    async count(key) {
+    count(key) {
+      const running = counts.get(key);
+      if (running && !running.cancelled && stillCounts(running)) return running.total;
+      cancelCount(key);
       const consoleId = consoleOfKey(key);
       const current = execution(key);
       const sql = current.resultSql;
-      if (!sql || !reachable(current.connection)) return null;
+      if (!sql || !reachable(current.connection)) return Promise.resolve(null);
       const filters = serverFilters(key);
       setQueryCounting(key, true);
       const started = performance.now();
@@ -754,25 +803,54 @@ export function createExecutionFlow(
         schema: view.schema(current.connection),
         text: `SELECT COUNT(*) FROM (${sql.trim()})${filters ? ` -- ${view.text("workspace.output.filteredSuffix")}` : ""}`,
       });
-      try {
-        const total = await countRows(current.connection, consoleId, sql, filters, current.isolated);
-        // Si mientras contaba cambiaron los filtros, el total es de otras filas.
-        if (execution(key).columnFilters === current.columnFilters) setQueryTotalRows(key, sql, total);
-        else setQueryCounting(key, false);
-        appendLog(consoleId, {
-          kind: "info",
-          text: view.text(total === 1 ? "workspace.output.totalOne" : "workspace.output.totalOther", {
-            count: view.number(total),
-            ms: formatMs(performance.now() - started, view.number),
-          }),
-        });
-        return total;
-      } catch (error) {
-        setQueryCounting(key, false);
-        appendLog(consoleId, { kind: "error", text: String(error) });
-        view.notifyError(error);
+      const entry: Count = { key, of: current, executionId: crypto.randomUUID(), cancelled: false, total: Promise.resolve(null) };
+      // Si otro conteo ya ocupa la pestaña, el giro es suyo.
+      const settle = () => {
+        if (counts.get(entry.key) === entry && execution(entry.key).counting) setQueryCounting(entry.key, false);
+      };
+      const read = async (): Promise<number | null> => {
+        try {
+          const total = await countRows(current.connection, consoleId, sql, filters, current.isolated, entry.executionId);
+          if (entry.cancelled) return stopped();
+          const valid = stillCounts(entry);
+          if (valid) setQueryTotalRows(entry.key, sql, total);
+          settle();
+          appendLog(consoleId, {
+            kind: "info",
+            text: view.text(total === 1 ? "workspace.output.totalOne" : "workspace.output.totalOther", {
+              count: view.number(total),
+              ms: formatMs(performance.now() - started, view.number),
+            }),
+          });
+          return valid ? total : null;
+        } catch (error) {
+          if (entry.cancelled) return stopped();
+          settle();
+          appendLog(consoleId, { kind: "error", text: String(error) });
+          view.notifyError(error);
+          return null;
+        } finally {
+          if (counts.get(entry.key) === entry) counts.delete(entry.key);
+        }
+      };
+      const stopped = () => {
+        settle();
+        appendLog(consoleId, { kind: "info", text: view.text("workspace.output.cancelled") });
         return null;
-      }
+      };
+      counts.set(key, entry);
+      entry.total = read();
+      return entry.total;
+    },
+
+    cancelCount: (key) => void cancelCount(key),
+
+    moveCount(from, to) {
+      const running = counts.get(from);
+      if (!running) return;
+      counts.delete(from);
+      counts.set(to, running);
+      running.key = to;
     },
 
     // Desmarcar valores en el embudo. En la base es otra consulta (las mismas

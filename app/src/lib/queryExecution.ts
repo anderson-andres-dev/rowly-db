@@ -95,15 +95,17 @@ export async function classifyStatements(
 }
 
 // Total de filas de la consulta (SELECT COUNT(*) FROM (...)), con los
-// filtros si los hay. Lanza un Error con el mensaje del servidor si falla.
+// filtros si los hay. Con `executionId`, cancelQuery() lo interrumpe. Lanza un
+// Error con el mensaje del servidor si falla.
 export async function countQueryRows(
   connection: number | null,
   console: string,
   sql: string,
   filters: ColumnFilterRequest[] = [],
   isolated = false,
+  executionId: string | null = null,
 ): Promise<number> {
-  return await invoke<number>("count_query_rows", { connection, console, sql, filters, isolated });
+  return await invoke<number>("count_query_rows", { connection, console, sql, filters, isolated, executionId });
 }
 
 // Los valores distintos de una columna en todo el resultado, con cuantas

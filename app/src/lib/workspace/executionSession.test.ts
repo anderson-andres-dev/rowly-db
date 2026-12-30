@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
 import type { ExecuteQueryResponse, QueryExecutionResult } from "$lib/types";
 import {
@@ -14,7 +14,7 @@ import type { ColumnFilterRequest, ServerColumnValues } from "$lib/results/colum
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import { executionLog } from "$lib/stores/executionLog";
 import { queryHistory } from "$lib/stores/queryHistory";
-import { executionForConsole, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
+import { executionForConsole, moveExecutionState, openTableConsole, queryConsoles } from "$lib/stores/queryConsoles";
 
 const page = { offset: 0, pageSize: 100 };
 const done: ExecuteQueryResponse = {
@@ -123,7 +123,7 @@ describe("one path to execute SQL", () => {
 
 // --- Flujo de ejecucion ------------------------------------------------------
 
-type Answer = ExecuteQueryResponse | ((sql: string) => ExecuteQueryResponse);
+type Answer = ExecuteQueryResponse | ((sql: string) => ExecuteQueryResponse | Promise<ExecuteQueryResponse>);
 const rows = (count: number): ExecuteQueryResponse =>
   ({
     type: "completed",
@@ -151,7 +151,7 @@ function flowFixture(
   answers: Record<string, Answer> = {},
   options: {
     classify?: StatementCheck[];
-    count?: (sql: string, filters?: ColumnFilterRequest[]) => Promise<number>;
+    count?: (sql: string, filters?: ColumnFilterRequest[], executionId?: string) => Promise<number>;
     values?: (sql: string, filters: ColumnFilterRequest[], column: ColumnFilterRequest) => Promise<ServerColumnValues>;
   } = {},
 ) {
@@ -211,17 +211,26 @@ function flowFixture(
     newId: () => crypto.randomUUID(),
   };
   const classify = async (_connection: number | null, _console: string, statements: string[]) => options.classify ?? statements.map(() => ({}));
-  const count = async (to: number | null, _console: string, sql: string, filters?: ColumnFilterRequest[]) => (
-    sentTo.push(to), (options.count ?? (async () => 0))(sql, filters)
-  );
+  const count = async (
+    to: number | null,
+    _console: string,
+    sql: string,
+    filters?: ColumnFilterRequest[],
+    _isolated?: boolean,
+    executionId?: string,
+  ) => (sentTo.push(to), (options.count ?? (async () => 0))(sql, filters, executionId));
+  const cancelledCounts: string[] = [];
   const values = async (to: number | null, _console: string, sql: string, filters: ColumnFilterRequest[], column: ColumnFilterRequest) => (
     sentTo.push(to), (options.values ?? (async () => ({ values: [], truncated: false })))(sql, filters, column)
   );
-  const flow = createExecutionFlow(view, createExecutionSession(backend), classify, count, values);
+  const flow = createExecutionFlow(view, createExecutionSession(backend), classify, count, values, async (id) => {
+    cancelledCounts.push(id);
+  });
   return {
     consoleId,
     flow,
     executed,
+    cancelledCounts,
     pages,
     sentTo,
     errors,
@@ -459,6 +468,101 @@ describe("createExecutionFlow", () => {
     expect(fixture.state().counting).toBe(false);
     expect(fixture.log().at(-1)).toBe("error: Error: timeout");
     expect(counted).toEqual(["SELECT id FROM t", "SELECT id FROM t"]);
+  });
+
+  it("cancelling a count interrupts it on the server, is no error and leaves the total as it was", async () => {
+    const running: { id: string; fail: (error: Error) => void }[] = [];
+    const fixture = flowFixture(
+      { "SELECT id FROM t": rows(2) },
+      { count: (_sql, _filters, id) => new Promise((_resolve, fail) => running.push({ id: id!, fail })) },
+    );
+    const { flow, consoleId } = fixture;
+    await flow.request(consoleId, "SELECT id FROM t");
+    expect(flow.cancel(consoleId)).toBe(false);
+
+    // Desde su boton. Pedido dos veces mientras cuenta, es un solo conteo.
+    const total = flow.count(consoleId);
+    expect(flow.count(consoleId)).toBe(total);
+    expect(fixture.state().counting).toBe(true);
+    flow.cancelCount(consoleId);
+    flow.cancelCount(consoleId);
+    expect(fixture.cancelledCounts).toEqual([running[0].id]);
+    running[0].fail(new Error("canceling statement due to user request"));
+    expect(await total).toBeNull();
+    expect(fixture.state().counting).toBe(false);
+    // El que ya se conocia, no el de un conteo a medias.
+    expect(fixture.state().totalRows).toBe(2);
+    expect(fixture.errors).toEqual([]);
+    expect(fixture.log().at(-1)).toBe("info: workspace.output.cancelled");
+
+    // Con Esc, el de su consola; terminado, no hay nada que cancelar.
+    const again = flow.count(consoleId);
+    expect(flow.cancel(consoleId)).toBe(true);
+    expect(fixture.cancelledCounts).toEqual(running.map((count) => count.id));
+    running[1].fail(new Error("canceling statement due to user request"));
+    expect(await again).toBeNull();
+    expect(flow.cancel(consoleId)).toBe(false);
+  });
+
+  it("a count belongs to its result: with another one it gives no total, and pinning takes it along", async () => {
+    const running: { id: string; done: (total: number) => void }[] = [];
+    const fixture = flowFixture(
+      { "SELECT id FROM t": rows(2), "SELECT id FROM u": rows(3) },
+      { count: (_sql, _filters, id) => new Promise((done) => running.push({ id: id!, done })) },
+    );
+    const { flow, consoleId } = fixture;
+    await flow.request(consoleId, "SELECT id FROM t");
+    const old = flow.count(consoleId);
+    await flow.request(consoleId, "SELECT id FROM u");
+    // El de otro resultado no sirve: se cancela y se cuenta el nuevo.
+    const fresh = flow.count(consoleId);
+    expect(fresh).not.toBe(old);
+    expect(fixture.cancelledCounts).toEqual([running[0].id]);
+    running[0].done(50000);
+    expect(await old).toBeNull();
+    expect(fixture.state().counting).toBe(true);
+
+    const pinned = `${consoleId}#pin1`;
+    moveExecutionState(consoleId, pinned);
+    flow.moveCount(consoleId, pinned);
+    const moved = () => executionForConsole(get(queryConsoles), pinned);
+    expect(moved().counting).toBe(true);
+    running[1].done(77);
+    expect(await fresh).toBe(77);
+    expect(moved()).toMatchObject({ counting: false, totalRows: 77 });
+
+    const again = flow.count(pinned);
+    flow.cancelCount(pinned);
+    expect(fixture.cancelledCounts.at(-1)).toBe(running[2].id);
+    running[2].done(1);
+    expect(await again).toBeNull();
+    expect(moved()).toMatchObject({ counting: false, totalRows: 77 });
+  });
+
+  it("Esc on a count of another connection leaves the running query alone", async () => {
+    const counts: ((total: number) => void)[] = [];
+    let finish = () => {};
+    const fixture: ReturnType<typeof flowFixture> = flowFixture(
+      { "SELECT id FROM t": rows(2), "SELECT 2": () => new Promise((resolve) => (finish = () => resolve(rows(1)))) },
+      { count: () => new Promise((done) => counts.push(done)) },
+    );
+    const { flow, consoleId } = fixture;
+    await flow.request(consoleId, "SELECT id FROM t");
+    const pinned = `${consoleId}#pin1`;
+    moveExecutionState(consoleId, pinned);
+    const total = flow.count(pinned);
+    fixture.moveTo(2);
+    const query = flow.request(consoleId, "SELECT 2");
+    await vi.waitFor(() => expect(fixture.state().isExecuting).toBe(true));
+
+    expect(flow.cancel(consoleId, consoleId)).toBe(true);
+    expect(fixture.cancelledCounts).toEqual([]);
+    expect(flow.cancel(consoleId, pinned)).toBe(true);
+    expect(fixture.cancelledCounts).toHaveLength(1);
+    counts[0](1);
+    expect(await total).toBeNull();
+    finish();
+    await query;
   });
 
   it("a table tab keeps the rows it showed when a filter fails, and reports the error", async () => {

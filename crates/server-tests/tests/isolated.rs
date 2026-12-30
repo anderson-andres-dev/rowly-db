@@ -238,6 +238,7 @@ async fn bytes_limit_the_result_too() {
                     max_bytes: 4500,
                     session: 0,
                     limited_read: false,
+                    keeps_transaction: false,
                 },
                 &QueryCancel::default(),
             )
@@ -264,6 +265,7 @@ async fn bytes_limit_the_result_too() {
                     max_bytes: 4500,
                     session: 0,
                     limited_read: false,
+                    keeps_transaction: false,
                 },
                 &QueryCancel::default(),
             )

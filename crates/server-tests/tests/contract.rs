@@ -3,9 +3,9 @@
 //! version exacta de tools/test-dbs/lines.json:
 //!   cargo test -p rowly-server-tests --test contract -- --ignored --test-threads=1
 use khipu_driver_core::{
-    ConnectionConfig, ConnectionErrorKind, DbConnector, DriverError, ParameterMode,
-    QueryExecutionOptions, QueryExecutionResult, RelationKind, RoutineKind, TlsMode,
-    TransactionStatement,
+    ConnectionConfig, ConnectionErrorKind, DbConnector, DriverError, Message, ParameterMode,
+    QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult, QueryValue,
+    RelationKind, RoutineKind, RowSink, TlsMode, TransactionStatement,
 };
 use rowly_server_tests::*;
 
@@ -1213,6 +1213,306 @@ async fn cancelling_a_query_keeps_the_session_and_its_transaction() {
             run(connector.as_ref(), "SELECT COUNT(*) FROM rowly_cancel_tmp").await,
         );
         assert_eq!(count[0][0].as_deref(), Some("0"), "{engine:?}");
+    }
+}
+
+/// Un destino que cuenta lo que recibe y, con `fails_at`, falla en esa fila.
+#[derive(Default)]
+struct Counting {
+    rows: u64,
+    fails_at: Option<u64>,
+    finished: bool,
+}
+
+impl RowSink for Counting {
+    fn begin(&mut self, _: &[QueryColumn]) -> Result<(), Message> {
+        Ok(())
+    }
+    fn row(&mut self, _: &[QueryValue]) -> Result<(), Message> {
+        self.rows += 1;
+        if self.fails_at == Some(self.rows) {
+            return Err(Message::key("export.writeFailed"));
+        }
+        Ok(())
+    }
+    fn finish(&mut self) -> Result<(), Message> {
+        self.finished = true;
+        Ok(())
+    }
+}
+
+/// Una transaccion con una fila sin confirmar en la sesion 0.
+async fn open_transaction(engine: Engine, connector: &dyn DbConnector) -> u64 {
+    for statement in [
+        "CREATE TEMPORARY TABLE rowly_read_tmp (id INT)",
+        "BEGIN",
+        "INSERT INTO rowly_read_tmp VALUES (1)",
+    ] {
+        ok(engine, connector, statement).await;
+    }
+    connector.console_epoch(0)
+}
+
+/// La misma sesion, con la transaccion viva y su fila.
+async fn assert_transaction_alive(
+    engine: Engine,
+    connector: &dyn DbConnector,
+    epoch: u64,
+    after: &str,
+) {
+    assert_eq!(
+        connector.console_epoch(0),
+        epoch,
+        "{engine:?}: {after} cambio de sesion"
+    );
+    assert!(
+        connector.in_transaction(0).await.unwrap(),
+        "{engine:?}: {after} cerro la transaccion"
+    );
+    let count = rows(
+        engine,
+        run(connector, "SELECT COUNT(*) FROM rowly_read_tmp").await,
+    );
+    assert_eq!(count[0][0].as_deref(), Some("1"), "{engine:?}: {after}");
+}
+
+/// Filas anchas: al parar hay que leer lo que la red ya tenia (hasta 32 MB en
+/// algun equipo), y en debug millones de filas de un numero no caben en el plazo.
+fn endless(engine: Engine) -> &'static str {
+    if engine.is_mysql_family() {
+        "SELECT a.actor_id, REPEAT('x', 200) FROM sakila.actor a, sakila.actor b, sakila.actor c, sakila.actor d"
+    } else {
+        "SELECT generate_series(1, 1000000000)"
+    }
+}
+
+fn sleeping(engine: Engine) -> &'static str {
+    if engine.is_mysql_family() {
+        "SELECT SLEEP(20)"
+    } else {
+        "SELECT pg_sleep(20)"
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_stopped_export_keeps_the_session_and_its_transaction() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let epoch = open_transaction(engine, connector).await;
+        // Con filas llegando sin parar y con el servidor aun sin mandar nada.
+        for (sql, sends) in [(endless(engine), true), (sleeping(engine), false)] {
+            let cancel = QueryCancel::default();
+            let mut sink = Counting::default();
+            let started = std::time::Instant::now();
+            let (cancelled, exported) = tokio::join!(
+                async {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    connector.cancel_query(&cancel).await
+                },
+                connector.stream_query(sql, Some(0), &mut sink, &cancel)
+            );
+            cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+            assert!(exported.is_err(), "{engine:?}: {sql} no se cancelo");
+            assert!(started.elapsed().as_secs() < 5, "{engine:?}: {sql} tardo");
+            assert_eq!(sink.rows > 0, sends, "{engine:?}: {sql}");
+            assert!(!sink.finished, "{engine:?}: se termino el archivo");
+            assert_transaction_alive(engine, connector, epoch, "cancelar").await;
+        }
+
+        // Esperando a que la sesion acabe con otra cosa.
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let sleep = sleeping(engine).replace("20", "2");
+        let (_, (exported, waited), _) = tokio::join!(
+            connector.execute_query(&sleep, OPTIONS),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                let sql = endless(engine);
+                let exported = connector
+                    .stream_query(sql, Some(0), &mut sink, &cancel)
+                    .await;
+                (exported, started.elapsed())
+            },
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        assert!(exported.is_err(), "{engine:?}");
+        assert!(waited.as_millis() < 1500, "{engine:?}: espero {waited:?}");
+        assert_transaction_alive(engine, connector, epoch, "dejar de esperar").await;
+
+        // El disco se llena a mitad.
+        let mut sink = Counting {
+            fails_at: Some(10),
+            ..Counting::default()
+        };
+        let error = connector
+            .stream_query(endless(engine), Some(0), &mut sink, &QueryCancel::default())
+            .await
+            .unwrap_err();
+        assert_eq!(error, Message::key("export.writeFailed"), "{engine:?}");
+        assert!(!sink.finished, "{engine:?}");
+        assert_eq!(sink.rows, 10, "{engine:?}: siguio escribiendo");
+        assert_transaction_alive(engine, connector, epoch, "un disco lleno").await;
+
+        // Una consulta que falla, y una que termina.
+        let mut sink = Counting::default();
+        let missing = "SELECT * FROM rowly_no_existe";
+        assert!(
+            connector
+                .stream_query(missing, Some(0), &mut sink, &QueryCancel::default())
+                .await
+                .is_err()
+        );
+        assert_transaction_alive(engine, connector, epoch, "un error").await;
+        let exported = connector
+            .stream_query(
+                "SELECT id FROM rowly_read_tmp",
+                Some(0),
+                &mut sink,
+                &QueryCancel::default(),
+            )
+            .await;
+        assert_eq!(exported, Ok(1), "{engine:?}");
+        assert!(sink.finished, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "exportar").await;
+        ok(engine, connector, "ROLLBACK").await;
+    }
+}
+
+/// La tabla bloqueada por otra sesion: la exportacion espera ya al prepararse.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn an_export_waiting_for_a_lock_can_be_cancelled() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let other = |sql: &'static str| connector.execute_query(sql, OPTIONS.in_session(9));
+        let (lock, unlock): (&[&str], _) = if engine.is_mysql_family() {
+            (&["LOCK TABLES rowly_locked WRITE"], "UNLOCK TABLES")
+        } else {
+            (
+                &["BEGIN", "LOCK TABLE rowly_locked IN ACCESS EXCLUSIVE MODE"],
+                "ROLLBACK",
+            )
+        };
+        let before = [
+            "DROP TABLE IF EXISTS rowly_locked",
+            "CREATE TABLE rowly_locked (id int)",
+        ];
+        for sql in before {
+            assert!(!is_error(&other(sql).await), "{engine:?}: {sql}");
+        }
+        let epoch = open_transaction(engine, connector).await;
+        for sql in lock {
+            assert!(!is_error(&other(sql).await), "{engine:?}: {sql}");
+        }
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let (cancelled, exported) = tokio::join!(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            },
+            connector.stream_query("SELECT * FROM rowly_locked", Some(0), &mut sink, &cancel)
+        );
+        let took = started.elapsed();
+        assert!(!is_error(&other(unlock).await), "{engine:?}");
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert_eq!(exported, Err(Message::key("query.cancelled")), "{engine:?}");
+        assert!(took.as_secs() < 4, "{engine:?}: {took:?}");
+        assert!(!sink.finished, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "cancelar el bloqueo").await;
+        ok(engine, connector, "ROLLBACK").await;
+        assert!(
+            !is_error(&other("DROP TABLE rowly_locked").await),
+            "{engine:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn an_export_on_its_own_connection_can_be_cancelled() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let (cancelled, exported) = tokio::join!(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            },
+            connector.stream_query(endless(engine), None, &mut sink, &cancel)
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert!(exported.is_err() && !sink.finished, "{engine:?}");
+        assert!(started.elapsed().as_secs() < 5, "{engine:?}");
+
+        // Cancelada antes de empezar: no manda ni una fila.
+        let cancel = QueryCancel::default();
+        cancel.request();
+        let mut sink = Counting::default();
+        let exported = connector
+            .stream_query(endless(engine), None, &mut sink, &cancel)
+            .await;
+        assert!(exported.is_err() && sink.rows == 0, "{engine:?}");
+    }
+}
+
+/// Contar filas es SQL que el usuario no escribio: ni cancelarlo ni que falle
+/// puede costarle su transaccion.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_stopped_count_keeps_the_open_transaction() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let options = QueryExecutionOptions::rows(1).keeping_transaction();
+        let epoch = open_transaction(engine, connector).await;
+        let cancel = QueryCancel::default();
+        let started = std::time::Instant::now();
+        let (counted, cancelled) = tokio::join!(
+            connector.execute_query_cancellable(sleeping(engine), options, &cancel),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        // SLEEP interrumpido devuelve 1 en vez de un error.
+        assert!(
+            is_error(&counted) || engine.is_mysql_family(),
+            "{engine:?}: no se cancelo"
+        );
+        assert!(started.elapsed().as_secs() < 5, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "cancelar").await;
+
+        // Cancelado antes de empezar, con un error y bien.
+        let cancel = QueryCancel::default();
+        cancel.request();
+        let sql = "SELECT COUNT(*) FROM rowly_read_tmp";
+        let result = connector
+            .execute_query_cancellable(sql, options, &cancel)
+            .await;
+        assert!(is_error(&result), "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "no empezar").await;
+        let missing = "SELECT COUNT(*) FROM rowly_no_existe";
+        assert!(is_error(&connector.execute_query(missing, options).await));
+        assert_transaction_alive(engine, connector, epoch, "un error").await;
+        assert!(!is_error(&connector.execute_query(sql, options).await));
+        assert_transaction_alive(engine, connector, epoch, "contar").await;
+        ok(engine, connector, "ROLLBACK").await;
+        assert!(!connector.in_transaction(0).await.unwrap(), "{engine:?}");
+        assert!(!is_error(
+            &connector.execute_query("SELECT 1", options).await
+        ));
     }
 }
 

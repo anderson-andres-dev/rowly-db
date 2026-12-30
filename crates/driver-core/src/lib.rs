@@ -16,7 +16,7 @@ pub use connection_error::{
 };
 pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, SpareSession, session_lost};
 pub use message::Message;
-pub use query_cancel::QueryCancel;
+pub use query_cancel::{QueryCancel, StreamStop};
 pub use statement::{StatementShape, statement_shape};
 pub use transaction_batch::{TransactionBatch, transaction_batches};
 
@@ -348,6 +348,9 @@ pub struct QueryExecutionOptions {
     /// rows: the driver runs it straight away, without asking first what it
     /// returns or capping it on the server. Each of those is a round trip.
     pub limited_read: bool,
+    /// A read the user did not type (a count): neither its failure nor its
+    /// cancellation may abort the transaction the session has open.
+    pub keeps_transaction: bool,
 }
 
 impl QueryExecutionOptions {
@@ -357,7 +360,13 @@ impl QueryExecutionOptions {
             max_bytes: usize::MAX,
             session: 0,
             limited_read: false,
+            keeps_transaction: false,
         }
+    }
+
+    pub const fn keeping_transaction(mut self) -> Self {
+        self.keeps_transaction = true;
+        self
     }
 
     pub const fn limited_read(mut self, limited: bool) -> Self {
@@ -642,11 +651,16 @@ pub trait DbConnector: Send + Sync {
     ///
     /// `session`: the console session it runs on; `None`, on a connection of
     /// its own and read-only, like `execute_isolated`.
+    ///
+    /// `cancel` interrupts it (see `cancel_query`), and then `sink` is never
+    /// finished. A failure or a cancellation leaves the session and its open
+    /// transaction as they were, unless the server does not stop sending.
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
         session: Option<u64>,
         sink: &'a mut dyn RowSink,
+        cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>>;
 }
 

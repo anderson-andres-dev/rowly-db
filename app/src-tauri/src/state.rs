@@ -14,7 +14,7 @@ use khipu_engine::Dialect;
 use khipu_engine::catalog::SchemaCatalog;
 use khipu_engine::execution_guard::GuardOptions;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -188,6 +188,39 @@ fn record_console(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Cancelar y ejecutar son dos comandos: el primero puede adelantarse.
+    #[test]
+    fn a_cancel_that_arrives_first_is_not_lost() {
+        let state = AppState::default();
+        crate::services::agent_query::tests::connect(&state, 1);
+        let connector = Arc::clone(
+            &state
+                .connections
+                .lock()
+                .unwrap()
+                .of_window("main")
+                .next()
+                .unwrap()
+                .connector,
+        );
+        let requested = |window: &str, id: &str| {
+            let (cancel, _running) = RunningQuery::track(&state, window, &connector, Some(id));
+            cancel.is_requested()
+        };
+        assert!(state.cancelling("main", "e1").is_none());
+        assert!(!requested("main", "e2"));
+        assert!(!requested("otra", "e1"));
+        assert!(requested("main", "e1"));
+        assert!(!requested("main", "e1"));
+        for n in 0..100 {
+            state.cancelling("main", &format!("vieja{n}"));
+        }
+        assert_eq!(
+            state.cancelled_early.lock().unwrap().len(),
+            MAX_EARLY_CANCELS
+        );
+    }
 
     #[test]
     fn only_statements_that_can_change_the_mode_read_it_again() {
@@ -619,6 +652,9 @@ pub(crate) struct AppState {
     /// Queries running now that `cancel_query` can interrupt, by the
     /// execution id the frontend gave them.
     pub(crate) running: Mutex<HashMap<String, Running>>,
+    /// Lo que se pidio cancelar antes de estar en `running` (ventana e id): se
+    /// cancela al entrar. Se toma siempre con `running` tomado.
+    cancelled_early: Mutex<VecDeque<(String, String)>>,
     /// Las terminales integradas abiertas, cada una de su ventana
     /// (terminal.rs).
     pub(crate) terminals: crate::terminal::Registry,
@@ -627,16 +663,27 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    /// La consulta que `window` tiene en curso con ese id.
-    pub(crate) fn running_in(&self, window: &str, id: &str) -> Option<Running> {
-        self.running
+    /// La consulta que `window` pide cancelar, si ya corre. Si no, queda
+    /// anotada: su comando puede estar aun preparandola.
+    pub(crate) fn cancelling(&self, window: &str, id: &str) -> Option<Running> {
+        let running = self.running.lock().expect("running queries mutex poisoned");
+        if let Some(found) = running.get(id) {
+            return (found.window == window).then(|| found.clone());
+        }
+        let mut early = self
+            .cancelled_early
             .lock()
-            .expect("running queries mutex poisoned")
-            .get(id)
-            .filter(|running| running.window == window)
-            .cloned()
+            .expect("early cancels mutex poisoned");
+        // Tambien quedan las que ya habian terminado, que no vuelven a entrar.
+        if early.len() == MAX_EARLY_CANCELS {
+            early.pop_front();
+        }
+        early.push_back((window.into(), id.into()));
+        None
     }
 }
+
+const MAX_EARLY_CANCELS: usize = 32;
 
 /// Una consulta en curso, con el conector donde corre: la ventana puede estar
 /// ya en otra base, y cancelar ahi mataria una sesion ajena.
@@ -655,12 +702,42 @@ pub(crate) struct RunningQuery<'a> {
 }
 
 impl<'a> RunningQuery<'a> {
+    /// Con id, `cancel_query` la encuentra mientras viva lo devuelto.
+    pub(crate) fn track(
+        state: &'a AppState,
+        window: &str,
+        connector: &Arc<dyn DbConnector>,
+        id: Option<&str>,
+    ) -> (Arc<QueryCancel>, Option<Self>) {
+        let cancel = Arc::new(QueryCancel::default());
+        let running = id.map(|id| {
+            let running = Running {
+                window: window.into(),
+                connector: Arc::clone(connector),
+                cancel: Arc::clone(&cancel),
+            };
+            Self::start(state, id, running)
+        });
+        (cancel, running)
+    }
+
     pub(crate) fn start(state: &'a AppState, id: &str, running: Running) -> Self {
-        state
+        let mut all = state
             .running
             .lock()
-            .expect("running queries mutex poisoned")
-            .insert(id.into(), running);
+            .expect("running queries mutex poisoned");
+        let mut early = state
+            .cancelled_early
+            .lock()
+            .expect("early cancels mutex poisoned");
+        if let Some(at) = early
+            .iter()
+            .position(|(window, asked)| *window == running.window && asked == id)
+        {
+            early.remove(at);
+            running.cancel.request();
+        }
+        all.insert(id.into(), running);
         Self {
             state,
             id: id.into(),

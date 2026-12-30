@@ -2,7 +2,8 @@
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
   import { tick, untrack } from "svelte";
-  import { invoke } from "$lib/backend";
+  import { backendText, invoke } from "$lib/backend";
+  import { cancelQuery } from "$lib/queryExecution";
   import { downloadDir, join } from "@tauri-apps/api/path";
   import { save } from "@tauri-apps/plugin-dialog";
   import { FolderOpen } from "@lucide/svelte";
@@ -69,6 +70,9 @@
   let headers = $state(initialHeaders);
   let path = $state("");
   let exporting = $state(false);
+  let executionId = "";
+  let cancelling = $state(false);
+  let cancelled = $state(false);
   let error = $state<string | null>(null);
   let dialog = $state<HTMLDialogElement>();
 
@@ -135,16 +139,28 @@
     if (!path) return;
     exporting = true;
     error = null;
+    cancelled = false;
+    executionId = crypto.randomUUID();
+    // Los botones se apagan: sin esto, el foco se iria fuera del dialogo y con
+    // el las teclas.
+    const focused = document.activeElement;
+    dialog?.focus();
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
-        request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path },
+        request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path, executionId },
       });
       onexported(summary);
       dialog?.close();
     } catch (cause) {
-      error = String(cause);
+      // Cancelar no tapa otro fallo: pudo dejar el archivo a medias.
+      const message = String(cause);
+      cancelled = ["query.cancelled", "query.cancelledBeforeStart"].some((key) => message === backendText({ key }));
+      if (!cancelled) error = message;
     } finally {
       exporting = false;
+      cancelling = false;
+      await tick();
+      if (dialog?.open && document.activeElement === dialog && focused instanceof HTMLElement) focused.focus();
     }
   }
 
@@ -160,8 +176,12 @@
     }
   }
 
+  // Exportando, cancela la exportacion y deja el dialogo como estaba.
   function close() {
-    if (!exporting) dialog?.close();
+    if (!exporting) return dialog?.close();
+    if (cancelling) return;
+    cancelling = true;
+    void cancelQuery(executionId);
   }
 </script>
 
@@ -169,6 +189,12 @@
   class="export-dialog"
   tabindex="-1"
   bind:this={dialog}
+  onkeydown={(event) => {
+    // Un segundo Esc cierra el dialogo aunque oncancel lo impida (Chromium).
+    if (event.key !== "Escape" || !exporting) return;
+    event.preventDefault();
+    close();
+  }}
   oncancel={(event) => {
     event.preventDefault();
     close();
@@ -217,6 +243,8 @@
 
       {#if error}
         <p class="error" role="alert">{error}</p>
+      {:else if cancelled}
+        <p class="hint" role="status">{$t("results.export.cancelled")}</p>
       {/if}
     </div>
 
@@ -238,7 +266,7 @@
       {$t("results.export.copyPage")}
     </button>
     <span class="spacer"></span>
-    <button type="button" class="action-button secondary" disabled={exporting} onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button secondary" disabled={cancelling} onclick={close}>{$t(cancelling ? "results.cancellingQuery" : "common.cancel")}</button>
     <button type="button" class="action-button primary" disabled={exporting} onclick={() => void exportToFile()}>
       {exporting ? $t("results.export.exporting") : $t("results.export.toFile")}
     </button>
@@ -394,6 +422,11 @@
   .icon-button:hover {
     background: var(--surface-hover);
     color: var(--text-primary);
+  }
+
+  /* Lo que acaba de pasar, no una ayuda: con todo su contraste. */
+  .hint[role="status"] {
+    color: var(--text-secondary);
   }
 
   .hint {
