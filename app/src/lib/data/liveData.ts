@@ -428,7 +428,7 @@ export function createLiveData(port: LivePort) {
       let next = current;
       for (const [row, values] of found) {
         if (request.delete) {
-          next = deleteRows(next, rows.length, { minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 });
+          next = deleteRows(next, rows.length, [{ minRow: row, maxRow: row, minCol: 0, maxCol: columns.length - 1 }]);
           continue;
         }
         for (const target of targets) {
@@ -804,7 +804,7 @@ function onNewRows(edits: PendingEdits, rows: readonly QueryRow[], info: ResultE
   let next = edits;
   for (const index of chosen.reverse()) {
     const row = rows.length + index;
-    if (request.delete) next = deleteRows(next, rows.length, { minRow: row, maxRow: row, minCol: 0, maxCol: 0 });
+    if (request.delete) next = deleteRows(next, rows.length, [{ minRow: row, maxRow: row, minCol: 0, maxCol: 0 }]);
     for (const item of request.set ?? []) {
       if (item.expression !== undefined) throw new AgentActionError("invalid_arguments", "A new row takes value, not expression.", true);
       const { index, column } = columnFor(info, item.column);

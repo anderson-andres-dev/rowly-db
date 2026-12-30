@@ -1475,6 +1475,8 @@
 
   // Supr: la seleccion (o la celda) a NULL / DEFAULT, sin abrir el editor.
   function clearCells(row: number, col: number) {
+    // El foco puede quedar en una que el filtro oculto despues.
+    if (row < rows.length && hiddenRows?.has(row)) return;
     const blocked = editableColumn(row, col);
     if (blocked) {
       oneditblocked(blocked);

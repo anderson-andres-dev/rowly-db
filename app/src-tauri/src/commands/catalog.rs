@@ -1,6 +1,7 @@
 //! El catalogo de la conexion: tablas para completar, el explorador, los
 //! schemas visibles y la definicion de una tabla.
 
+use crate::drivers::with_current;
 use crate::state::{AppState, DatabaseExplorer, Wanted, connection_of, with_connection};
 use khipu_driver_core::{Message, SchemaObjects};
 use khipu_engine::catalog::CatalogTable;
@@ -47,7 +48,9 @@ pub(crate) fn schemas_to_load(
 
 /// Muestra `names` mas el schema por defecto. Introspecta los nuevos, o
 /// todos si se pide refresh, y descarta los demas. Ignora nombres que el
-/// servidor no liste. Si un schema falla, conserva su aviso en `warnings`.
+/// servidor no liste. Si un schema falla, conserva su aviso en `warnings`; si
+/// al refrescar tampoco responde la lista de schemas, falla el pedido y queda
+/// lo que habia.
 #[tauri::command]
 pub async fn set_visible_schemas(
     connection: Option<u64>,
@@ -80,10 +83,18 @@ pub async fn set_visible_schemas(
         )
     };
 
-    let available = if refresh.unwrap_or(false) {
-        connector.list_schemas().await.ok()
+    let (available, databases, unreachable) = if refresh.unwrap_or(false) {
+        let (schemas, databases) =
+            tokio::join!(connector.list_schemas(), connector.list_databases());
+        let unreachable = schemas.is_err();
+        // Como al conectar: sin permiso para listarlas, solo la actual.
+        (
+            schemas.ok(),
+            Some(databases.unwrap_or_default()),
+            unreachable,
+        )
     } else {
-        None
+        (None, None, false)
     };
     if let Some(names) = &available {
         wanted.retain(|name| name == &default_schema || names.contains(name));
@@ -94,6 +105,9 @@ pub async fn set_visible_schemas(
     for name in to_load {
         let objects = match connector.introspect_schema(&name).await {
             Ok(objects) => objects,
+            Err(error) if unreachable => {
+                return Err(Message::key("introspect.schema").with("error", error));
+            }
             Err(error) => {
                 let mut objects = SchemaObjects::new(&name);
                 objects
@@ -121,6 +135,9 @@ pub async fn set_visible_schemas(
     }
     if let Some(names) = available {
         active.available_schemas = names;
+    }
+    if let Some(names) = databases {
+        active.available_databases = with_current(names, active.database.as_ref());
     }
     active.set_schemas(|schemas| {
         schemas.retain(|name, _| wanted.contains(name));

@@ -404,10 +404,7 @@
     // Varios rangos (Ctrl+clic en filas salteadas): se marcan todas sus
     // filas en un solo paso de deshacer.
     const fullRanges = ranges.map((range) => ({ ...range, minCol: 0, maxCol: lastCol }));
-    // De abajo hacia arriba: quitar una fila nueva no corre los indices de
-    // las que quedan por procesar.
-    const ordered = [...fullRanges].sort((a, b) => b.minRow - a.minRow);
-    const next = ordered.reduce((current, range) => deleteRows(current, rows.length, range, hiddenRows), edits);
+    const next = deleteRows(edits, rows.length, fullRanges, hiddenRows);
     const at = {
       minRow: Math.min(...fullRanges.map((range) => range.minRow)),
       maxRow: Math.max(...fullRanges.map((range) => range.maxRow)),
@@ -494,7 +491,7 @@
       onnotice(editBlockedReason ?? $t("results.notEditable"));
       return;
     }
-    const result = pasteBlock(edits, editInfo, rows, anchorRow, anchorCol, block.rows, fill);
+    const result = pasteBlock(edits, editInfo, rows, anchorRow, anchorCol, block.rows, fill, hiddenRows);
     if (!result) return;
     onedits(result.edits, result.range);
     await tick();

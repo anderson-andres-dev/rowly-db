@@ -102,7 +102,8 @@ export function profileOfConnection(items: OpenConnection[], id: number | null):
   return items.find((item) => item.explorer?.context.connection === id)?.profileId ?? null;
 }
 
-// El explorador tal como lo ve una consola: con el modo de su sesion. El mismo
+// El explorador tal como lo ve una consola: con el modo de su sesion, y el
+// catalogo mas nuevo, que es de la conexion y no de la sesion. El mismo
 // par devuelve el mismo objeto, para no rehacer el autocompletado sin motivo.
 const sessionViews = new WeakMap<DatabaseExplorer, WeakMap<ConnectionEngineContext, DatabaseExplorer>>();
 
@@ -113,7 +114,11 @@ export function explorerFor(item: OpenConnection | undefined, consoleId?: string
   let views = sessionViews.get(explorer);
   if (!views) sessionViews.set(explorer, (views = new WeakMap()));
   let view = views.get(context);
-  if (!view) views.set(context, (view = { ...explorer, context }));
+  if (!view) {
+    const { schemaEpoch } = explorer.context;
+    view = { ...explorer, context: context.schemaEpoch < schemaEpoch ? { ...context, schemaEpoch } : context };
+    views.set(context, view);
+  }
   return view;
 }
 
@@ -353,6 +358,14 @@ export async function refreshCatalog(profileId = shownProfileId()): Promise<void
   if (!profileId) return;
   // Los visibles cuando le toca, no cuando se pidio.
   await reload(profileId, () => openConnection(profileId)?.explorer?.schemas.map((objects) => objects.schema) ?? null, true);
+}
+
+// Recargar el explorador. Con la conexion abierta relee sobre ella: volver a
+// conectar soltaria las sesiones de las consolas y sus transacciones.
+export async function reloadExplorer(profile: ConnectionProfile): Promise<ConnectResult> {
+  if (connectionIdOf(profile.id) === null) return connectToProfile(profile);
+  await refreshCatalog(profile.id);
+  return { ok: true };
 }
 
 export interface ConnectionConfig {

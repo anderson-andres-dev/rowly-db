@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
+import type { ConnectionProfile } from "./connectionProfiles";
 import type { CatalogTable, ConnectionEngineContext, DatabaseExplorer } from "$lib/types";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -19,6 +20,7 @@ import {
   homeExplorer,
   openConnection,
   refreshCatalog,
+  reloadExplorer,
   reset,
   spaceConnections,
   targetProfileId,
@@ -175,4 +177,19 @@ it("a SET sql_mode moves only its console to the new session mode, never back", 
   reset();
   applySessionContext("a", changed);
   expect(view("a")).toBeNull();
+});
+
+it("recargar con la conexion abierta no reconecta: las consolas conservan su sesion y su transaccion", async () => {
+  invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
+  await expect(reloadExplorer({ id: "old" } as ConnectionProfile)).resolves.toEqual({ ok: true });
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual(["set_visible_schemas", "list_tables"]);
+  expect(invoke.mock.calls[0][1]).toMatchObject({ connection: 1, refresh: true });
+  expect(get(catalogTables)).toBe(newTables);
+});
+
+it("tras recargar, una consola con su propio modo analiza con el catalogo nuevo", () => {
+  const session = { ...CONTEXT, generation: 5, sessionMode: { noBackslashEscapes: true } };
+  const reloaded = { ...newExplorer, context: { ...CONTEXT, schemaEpoch: 3 } };
+  const view = explorerFor({ ...open("old", reloaded), sessions: { a: session } }, "a");
+  expect(view?.context).toMatchObject({ generation: 5, schemaEpoch: 3, sessionMode: { noBackslashEscapes: true } });
 });

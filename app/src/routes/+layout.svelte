@@ -38,6 +38,7 @@
     engineOf,
     openConnection,
     pendingEdit,
+    reloadExplorer,
     removeConnection,
     reset,
     setVisibleSchemas,
@@ -46,7 +47,7 @@
     targetProfileId,
   } from "$lib/stores/connection";
   import { consoleInTransaction } from "$lib/queryExecution";
-  import { connectionProfiles } from "$lib/stores/connectionProfiles";
+  import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
   import { followSpace, requestedSpace, windowSpace } from "$lib/stores/spaces";
   import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
@@ -289,29 +290,26 @@
   const shownProfileId = $derived($targetProfileId ?? homeId);
   const profileOf = (id: string) => $connectionProfiles.find((candidate) => candidate.id === id);
 
-  async function connectProfile(id: string, database?: string) {
+  // Lo que hace el explorador con una conexion, de a una cosa por vez.
+  async function whileRefreshing(id: string, run: (profile: ConnectionProfile) => ReturnType<typeof connectToProfile>) {
     const profile = profileOf(id);
-    if (!profile) return;
-    const result = database === undefined ? await connectToProfile(profile) : await switchDatabase(profile, database);
-    if (!result.ok) pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
+    if (!profile || refreshingTables) return;
+    refreshingTables = true;
+    try {
+      const result = await run(profile);
+      if (!result.ok) pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      refreshingTables = false;
+    }
   }
 
-  // "Recargar tablas" es, en la practica, volver a conectar al mismo perfil:
-  // connect reemplaza su conexion y vuelve a introspectar.
-  async function handleRefreshTables() {
-    if (refreshingTables) return;
-    refreshingTables = true;
-    await connectProfile(shownProfileId);
-    refreshingTables = false;
-  }
+  const handleRefreshTables = () => whileRefreshing(shownProfileId, reloadExplorer);
 
   // Otra base en el explorador (#105), para un perfil sin base fija.
-  async function handleDatabaseChange(id: string, database: string) {
-    if (refreshingTables) return;
-    refreshingTables = true;
-    await connectProfile(id, database);
-    refreshingTables = false;
-  }
+  const handleDatabaseChange = (id: string, database: string) =>
+    whileRefreshing(id, (profile) => switchDatabase(profile, database));
 
   // Abrir una raiz: si no responde, el error se queda en ella y el resto del
   // espacio sigue. Solo una sin contraseña guardada abre el formulario.
