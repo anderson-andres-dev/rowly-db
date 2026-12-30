@@ -1,5 +1,6 @@
 import { EditorView, Decoration, ViewPlugin, type DecorationSet } from "@codemirror/view";
 import { StateEffect, StateField } from "@codemirror/state";
+import { onPointerAway } from "$lib/pointerAway";
 
 export interface CatalogTableRef {
   schema: string;
@@ -47,10 +48,12 @@ class DefinitionLinkPlugin {
   private options: DefinitionLinkOptions;
   private lastPointer: { x: number; y: number } | null = null;
   private current: { from: number; to: number; ref: CatalogTableRef } | null = null;
+  private releasePointerAway: () => void;
 
   constructor(view: EditorView, options: DefinitionLinkOptions) {
     this.view = view;
     this.options = options;
+    this.releasePointerAway = onPointerAway(() => this.mouseleave());
   }
 
   private refresh() {
@@ -85,6 +88,8 @@ class DefinitionLinkPlugin {
   }
 
   mouseleave() {
+    // Sin posicion, pulsar Ctrl despues no vuelve a subrayar.
+    this.lastPointer = null;
     this.clear();
   }
 
@@ -106,6 +111,7 @@ class DefinitionLinkPlugin {
   }
 
   destroy() {
+    this.releasePointerAway();
     this.current = null;
   }
 }

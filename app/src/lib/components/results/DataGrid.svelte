@@ -3,6 +3,8 @@
   import type { Played } from "$lib/data/liveData";
   import type { Transition } from "$lib/data/transition";
   import { columnKind } from "$lib/results/columnKind";
+  import { dataPaste, inverse, mappedRanges, moved, rememberOrder, rememberedOrder, viewEdits } from "$lib/results/columnOrder";
+  import { reorderable } from "$lib/reorder";
   import { columnIcon } from "$lib/results/columnIcon";
   import { motionOf, outOfOrder, type Motion } from "$lib/data/motion";
   import { moves, playStage, travel, type Strip } from "$lib/results/gridStage";
@@ -48,39 +50,37 @@
   } from "$lib/results/resultEditing";
 
   let {
-    columns,
-    rows,
+    columns: dataColumns,
+    rows: dataRows,
     rowOffset = 0,
     columnCatalogInfo = null,
-    editInfo = null,
+    editInfo: dataEditInfo = null,
     editBlockedReason = null,
-    edits = EMPTY_EDITS,
-    oncommitcell = () => {},
-    onfillcells = () => {},
+    edits: dataEdits = EMPTY_EDITS,
+    oncommitcell: commitData = () => {},
+    onfillcells: fillData = () => {},
     oneditblocked = () => {},
     ondeleterows = () => {},
-    onselectionchange = () => {},
+    onselectionchange: selectionData = () => {},
     onselectionsummary = () => {},
     copyFormat = "tsv",
     copyHeaders = false,
     copyTableName = "",
-    onpasteblock = () => {},
-    findMatches = [],
+    onpasteblock: pasteData = () => {},
+    findMatches: dataMatches = [],
     findCurrent = -1,
     hiddenRows = null,
     markedRows = null,
-    freshColumns = null,
+    freshColumns: dataFresh = null,
     compare = false,
-    sort = [],
+    sort: dataSort = [],
     sortable = false,
-    onsort = () => {},
-    filteredColumns = null,
-    onrevertrow,
-    plainHeader = false,
-    onfilter = () => {},
-    filterText = () => null,
-    authorOf = () => null,
-    oncellmenu,
+    onsort: sortData = () => {},
+    filteredColumns: dataFiltered = null,
+    onfilter: filterData = () => {},
+    filterText: dataFilterText = () => null,
+    authorOf: dataAuthorOf = () => null,
+    oncellmenu: cellMenuData,
     quoteString,
   }: {
     columns: QueryColumn[];
@@ -140,15 +140,242 @@
     filterText?: (column: number) => string | null;
     // Quien hizo el cambio pendiente de una celda.
     authorOf?: (row: number, col: number) => string | null;
-    // Clic derecho (o la tecla de menu) en una celda, que ya quedo elegida.
-    // En la revision, cada fila se quita desde su numero.
-    onrevertrow?: (row: number) => void;
-    // Sin menu de columna: esas filas no se filtran ni se ordenan.
-    plainHeader?: boolean;
     oncellmenu?: (cell: GridCell, at: { x: number; y: number }) => void;
     // El del motor que dio estas filas, para copiarlas como SQL.
     quoteString?: (value: string) => string;
   } = $props();
+
+  // --- Orden visible de las columnas ------------------------------------
+  // De aqui para abajo todo va por posicion vista (results/columnOrder.ts); lo
+  // que entra y sale se traduce aqui.
+  let orderVersion = $state(0);
+  const order = $derived.by(() => {
+    orderVersion;
+    return rememberedOrder(dataColumns.map((column) => column.name));
+  });
+  // Indice del resultado -> posicion vista.
+  const position = $derived(order ? inverse(order) : null);
+  const viewCol = (col: number) => position?.[col] ?? col;
+  const dataCol = (col: number) => order?.[col] ?? col;
+  const viewSet = (set: ReadonlySet<number> | null) => (set && position ? new Set([...set].map(viewCol)) : set);
+  const toData = (range: RowRange) => (order ? mappedRanges(range, order) : [range]);
+  const toView = (range: RowRange): RowRange => {
+    if (!position) return range;
+    const parts = mappedRanges(range, position);
+    return { ...range, minCol: parts[0].minCol, maxCol: parts[parts.length - 1].maxCol };
+  };
+  const hull = (range: RowRange): RowRange => {
+    const parts = toData(range);
+    return { ...range, minCol: parts[0].minCol, maxCol: parts[parts.length - 1].maxCol };
+  };
+
+  const columns = $derived(order ? order.map((index) => dataColumns[index]) : dataColumns);
+  const rows = $derived(order ? dataRows.map((row) => order.map((index) => row[index])) : dataRows);
+  const editInfo = $derived(order && dataEditInfo ? { ...dataEditInfo, columns: order.map((index) => dataEditInfo.columns[index]) } : dataEditInfo);
+  const edits = $derived(order ? viewEdits(dataEdits, order) : dataEdits);
+  const findMatches = $derived(order ? dataMatches.map(({ row, col }) => ({ row, col: viewCol(col) })) : dataMatches);
+  const freshColumns = $derived(viewSet(dataFresh));
+  const filteredColumns = $derived(viewSet(dataFiltered));
+  const sort = $derived(position ? dataSort.map((key) => ({ ...key, column: viewCol(key.column) })) : dataSort);
+  const filterText = (col: number) => dataFilterText(dataCol(col));
+  const authorOf = (row: number, col: number) => dataAuthorOf(row, dataCol(col));
+  const oncommitcell = (row: number, col: number, value: CellValue) => commitData(row, dataCol(col), value);
+  const onfillcells = (ranges: RowRange[], value: CellInput, hidden: ReadonlySet<number> | null) => fillData(ranges.flatMap(toData), value, hidden);
+  const onsort = (col: number, additive: boolean) => sortData(dataCol(col), additive);
+  const onfilter = (col: number, anchor: { left: number; top: number; above: number }) => filterData(dataCol(col), anchor);
+  const onselectionchange = (range: RowRange | null) => selectionData(range && hull(range));
+  const oncellmenu = $derived(
+    cellMenuData && ((cell: GridCell, at: { x: number; y: number }) => cellMenuData({ row: cell.row, col: dataCol(cell.col) }, at)),
+  );
+
+  function onpasteblock(anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange) {
+    if (!order) return pasteData(anchorRow, anchorCol, block, fill);
+    // Un solo valor rellena la seleccion: una vez por cada tramo real.
+    if (block.rows.length === 1 && block.rows[0].length === 1) {
+      for (const part of toData(fill)) pasteData(anchorRow, part.minCol, block, part);
+      return;
+    }
+    const placed = dataPaste(block, block.alignedByName ? 0 : anchorCol, order);
+    pasteData(anchorRow, placed.anchor, placed.block, hull(fill));
+  }
+
+  // Solo se reordena: ni el scroll ni las filas cambian.
+  let reordering = false;
+  // Cabecera, celdas y marco van al mismo compas.
+  const SLIDE = { ms: 190, ease: "cubic-bezier(0.22, 1, 0.36, 1)" };
+  // La columna levantada conserva el fondo de la grilla: el contraste del texto
+  // no cambia, y la separan el borde y la sombra.
+  const LIFTED = "var(--surface-content)";
+  // El hueco donde va a caer.
+  const SLOT = "color-mix(in srgb, var(--text-primary) 5%, var(--surface-content))";
+  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Al arrastrar un encabezado se mueve la columna entera. Con reglas y no
+  // celda por celda: las que monte el scroll salen ya corridas.
+  let dragStyle: HTMLStyleElement | null = null;
+  let dragOffsets: readonly number[] | null = null;
+  let dragFrom = -1;
+  let dragEnd: ReturnType<typeof setTimeout> | undefined;
+  // Una sola sombra para toda la columna levantada: por celda salia a franjas.
+  let lift: HTMLDivElement | null = null;
+
+  // Cada mosaico tiene las columnas de su grupo; la tabla de filas nuevas,
+  // que no tiene grupo, las tiene todas.
+  const columnCells = (col: number) =>
+    `#${viewportId} .grid-body-table table.g${Math.floor(col / GROUP_COLS)} td:nth-child(${(col % GROUP_COLS) + 1}),` +
+    `#${viewportId} .grid-body-table table:not([class*=" g"]) td:nth-child(${col + 1})`;
+
+  // Mientras se arrastra no hay lineas entre columnas: al cruzarse se juntaban
+  // de a dos y de a tres. Las separa el espacio, y el destino es un hueco liso.
+  function dragRules(rules: string[], slot?: { x: number; width: number }) {
+    clearTimeout(dragEnd);
+    const first = !dragStyle;
+    if (!dragStyle) document.head.append((dragStyle = document.createElement("style")));
+    const smooth = (property: string) => (still() ? "" : `transition:${property} ${SLIDE.ms}ms ${SLIDE.ease}`);
+    dragStyle.textContent =
+      `#${viewportId} .grid-body-table td{position:relative;border-right-color:transparent;${smooth("transform")}}` +
+      `#${viewportId} th.column-header{background-image:none}` +
+      (slot
+        ? `#${viewportId} .grid-body-rows{background:linear-gradient(${SLOT},${SLOT}) ${slot.x}px 0 / ${slot.width}px 100% no-repeat;${first ? "" : smooth("background-position")}}`
+        : "") +
+      // La columna tomada pasa por encima de las demas, bajo la columna #.
+      `#${viewportId} .row-gutter{z-index:2}` +
+      rules.join("");
+  }
+
+  // Donde caeria la columna, medido desde el borde de las filas.
+  function dropSlot(offsets: readonly number[], from: number) {
+    const body = viewportEl?.querySelector(".grid-body-rows");
+    if (!viewportEl || !body) return undefined;
+    const shifted = offsets.reduce((sum, dx, col) => (col === from || dx === 0 ? sum : sum + (col < from ? -1 : 1)), 0);
+    const to = from + shifted;
+    const width = columnWidths[from];
+    const left = to <= from ? columnLefts[to] : columnLefts[to] + columnWidths[to] - width;
+    const origin = viewportEl.getBoundingClientRect().left + rowNumberWidth - viewportEl.scrollLeft;
+    return { x: origin + left - body.getBoundingClientRect().left, width };
+  }
+
+  const liftedCells = (col: number, dx: number, extra: string) =>
+    `${columnCells(col)}{transform:translateX(${dx}px);z-index:1;background:${LIFTED};box-shadow:none;${extra}}`;
+
+  // Donde se ve una columna, recortada a lo visible de la grilla.
+  function placeLift(left: number, width: number) {
+    if (!lift || !viewportEl) return;
+    const view = viewportEl.getBoundingClientRect();
+    const from = Math.max(left, view.left + rowNumberWidth);
+    const to = Math.min(left + width, view.left + viewportEl.clientWidth);
+    const filled = headerHeight + (visualRow(rows.length) + edits.inserted.length) * rowHeight - viewportEl.scrollTop;
+    lift.style.left = `${from}px`;
+    lift.style.top = `${view.top}px`;
+    lift.style.width = `${Math.max(0, to - from)}px`;
+    lift.style.height = `${Math.min(viewportEl.clientHeight, filled)}px`;
+  }
+
+  function raiseLift() {
+    lift = document.createElement("div");
+    lift.style.cssText =
+      "position:fixed;z-index:5;pointer-events:none;box-sizing:border-box;border-radius:var(--radius-sm);" +
+      "border:1px solid color-mix(in srgb, var(--accent) 70%, transparent);" +
+      "box-shadow:0 12px 32px rgb(0 0 0 / 0.4), 0 2px 8px rgb(0 0 0 / 0.24);";
+    document.body.append(lift);
+    if (!still()) lift.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: "ease-out" });
+  }
+
+  // El marco viaja hasta donde queda la columna y se posa.
+  function settleLift(col: number, width: number) {
+    const frame = lift;
+    lift = null;
+    if (!frame || !viewportEl) return frame?.remove();
+    const now = frame.getBoundingClientRect().left;
+    const target = viewportEl.getBoundingClientRect().left + rowNumberWidth + columnLefts[col] - viewportEl.scrollLeft;
+    if (still()) return frame.remove();
+    lift = frame;
+    placeLift(target, width);
+    lift = null;
+    const dx = now - frame.getBoundingClientRect().left;
+    // Se mueve igual que las celdas, y se apaga al llegar.
+    frame.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: SLIDE.ms, easing: SLIDE.ease });
+    frame.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, delay: SLIDE.ms - 40, easing: "ease-out", fill: "forwards" }).onfinish = () => frame.remove();
+  }
+
+  function paintDrag(offsets: readonly number[], from: number) {
+    dragOffsets = offsets;
+    dragFrom = from;
+    if (!lift) raiseLift();
+    dragRules([
+      // El marco de la seleccion no viaja con las celdas.
+      `#${viewportId} .selection-overlay{visibility:hidden}`,
+      ...offsets.flatMap((dx, col) =>
+        col === from ? [liftedCells(col, dx, "transition:none")] : dx ? [`${columnCells(col)}{transform:translateX(${dx}px)}`] : [],
+      ),
+    ], dropSlot(offsets, from));
+    const header = viewportEl?.querySelectorAll<HTMLElement>("th.column-header")[from];
+    if (header) placeLift(header.getBoundingClientRect().left, columnWidths[from]);
+  }
+
+  function clearDrag() {
+    clearTimeout(dragEnd);
+    dragStyle?.remove();
+    dragStyle = null;
+    dragOffsets = null;
+  }
+
+  // Soltada en su mismo lugar: vuelve deslizandose.
+  function releaseDrag() {
+    if (!dragStyle) return;
+    const from = dragFrom;
+    dragRules([liftedCells(from, 0, "")]);
+    settleLift(from, columnWidths[from]);
+    dragEnd = setTimeout(clearDrag, SLIDE.ms);
+  }
+
+  $effect(() => () => {
+    clearDrag();
+    lift?.remove();
+  });
+
+  async function moveColumn(from: number, to: number) {
+    if (from === to) return;
+    if (editing) finishEditing(false, null, false);
+    // Donde se ve cada columna ahora, corrida incluida.
+    const before = new Map(columns.map((_, col) => [dataCol(col), columnLefts[col] + (dragOffsets?.[col] ?? 0)]));
+    const carried = dataCol(from);
+    const width = columnWidths[from];
+    clearDrag();
+    const next = moved(columns, from, to);
+    keptWidths = { signature: signatureOf(next), widths: moved(columnWidths, from, to) };
+    reordering = true;
+    rememberOrder(next.map((column) => column.name));
+    orderVersion++;
+    await tick();
+    settleLift(to, width);
+    if (still()) return;
+    // Cada columna llega a su sitio desde donde estaba (lo que se ve).
+    const shown = visibleRows();
+    const timing = { duration: SLIDE.ms, easing: SLIDE.ease };
+    for (let col = 0; col < columns.length; col++) {
+      const dx = (before.get(dataCol(col)) ?? columnLefts[col]) - columnLefts[col];
+      const lifted = dataCol(col) === carried;
+      for (let row = shown.from; row <= shown.to; row++) {
+        const cell = cellElement(row, col);
+        if (!cell) continue;
+        cell.animate([{ borderRightColor: "transparent" }, { borderRightColor: "transparent", offset: 0.55 }, {}], { duration: SLIDE.ms + 120 });
+        if (Math.abs(dx) < 0.5 && !lifted) continue;
+        const slide = cell.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing);
+        if (!lifted) continue;
+        // La que se llevaba sigue encima hasta posarse, y su tinte se apaga.
+        cell.style.position = "relative";
+        cell.style.zIndex = "1";
+        if (!cell.classList.contains("cell-modified")) {
+          cell.animate([{ backgroundColor: LIFTED }, { backgroundColor: LIFTED, offset: 0.55 }, { backgroundColor: "transparent" }], { duration: SLIDE.ms + 80 });
+        }
+        slide.onfinish = () => {
+          cell.style.position = "";
+          cell.style.zIndex = "";
+        };
+      }
+    }
+  }
 
   // --- Posicion visible de cada fila ------------------------------------
   // Con "Filtrar filas" algunas filas se ocultan: todo lo que se posiciona
@@ -392,11 +619,11 @@
   });
 
   // --- API para la barra de edicion (ResultPane, via bind:this) ---------
-  export function selectedRange(): RowRange | null {
+  function selectedRangeSeen(): RowRange | null {
     return selection ? normalized(selection) : null;
   }
 
-  export function selectedRanges(): RowRange[] {
+  function selectedRangesSeen(): RowRange[] {
     return allSelections.map(normalized);
   }
 
@@ -408,7 +635,7 @@
   const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Desplaza (suave) solo si el rango no esta a la vista.
-  export async function reveal(range: RowRange) {
+  async function revealSeen(range: RowRange) {
     const el = viewportEl;
     if (!el) return;
     const bodyTop = headerHeight;
@@ -433,11 +660,11 @@
   }
 
   // La columna entera, sin mover las filas que se ven.
-  export async function showColumn(col: number) {
+  async function showColumnSeen(col: number) {
     await tick();
     if (rows.length === 0) return;
     const row = rowAtVisual(Math.max(0, Math.ceil((viewportEl?.scrollTop ?? 0) / rowHeight)), rows.length, hiddenBefore);
-    await reveal({ minRow: row, maxRow: row, minCol: col, maxCol: col });
+    await revealSeen({ minRow: row, maxRow: row, minCol: col, maxCol: col });
     addEffect({ minRow: 0, maxRow: rows.length - 1, minCol: col, maxCol: col }, "flash");
   }
 
@@ -458,7 +685,7 @@
   let curtains = $state<{ top: number; left: number; width: number; height: number }[]>([]);
   let curtainTimer: ReturnType<typeof setTimeout> | null = null;
 
-  export async function fadeOutInsertedRows(range: RowRange) {
+  async function fadeOutInsertedRowsSeen(range: RowRange) {
     const first = Math.max(range.minRow, rows.length);
     const last = Math.min(range.maxRow, totalRows - 1);
     const el = viewportEl;
@@ -540,11 +767,11 @@
     effects = effects.filter((effect) => effect.id !== id);
   }
 
-  export function flash(range: RowRange) {
+  function flashSeen(range: RowRange) {
     addEffect(range, "flash");
   }
 
-  export function highlight(range: RowRange, kind: "appear" | "commit" | "flash") {
+  function highlightSeen(range: RowRange, kind: "appear" | "commit" | "flash") {
     addEffect(range, kind);
   }
 
@@ -610,11 +837,11 @@
   }
 
   // Al ordenar, las filas se cruzan: salen una tras otra, no todas a la vez.
-  const STAGGER_MS = 16;
-  const STAGGER_MAX_MS = 160;
+  const STAGGER_MS = 10;
+  const STAGGER_MAX_MS = 90;
 
   // Lo que ya no estara se desvanece, y se anota de donde sale lo que queda.
-  export async function leave(change: Transition) {
+  async function leaveSeen(change: Transition) {
     skipStage();
     turn++;
     origin = null;
@@ -701,7 +928,7 @@
   }
 
   // Lo que sigue viaja a su sitio y despues aparece lo nuevo.
-  export async function enter(change: Transition) {
+  async function enterSeen(change: Transition) {
     const mine = turn;
     await tick();
     const from = origin;
@@ -748,7 +975,7 @@
     await tick();
     playing?.remove();
     if (playing === stage) stage = null;
-    if (target !== undefined) await reveal({ minRow: top, maxRow: top, minCol: target, maxCol: target });
+    if (target !== undefined) await revealSeen({ minRow: top, maxRow: top, minCol: target, maxCol: target });
     for (const col of moved) addEffect({ minRow: 0, maxRow: rows.length - 1, minCol: col, maxCol: col }, "flash");
     const headers = headerCells();
     for (const col of change.renamedColumns) headers[col]?.classList.add("renamed");
@@ -765,7 +992,7 @@
   }
 
   // Un borrador del agente: la fila aparece y sus valores se escriben.
-  export async function play({ cells, inserted, deleted }: Played) {
+  async function playSeen({ cells, inserted, deleted }: Played) {
     await tick();
     if (inserted.length > 0) {
       const el = viewportEl;
@@ -783,7 +1010,7 @@
     cascade(deleted.filter((row) => inView(row, view)).map(wholeRow), ["delete"], 60);
   }
 
-  export function selectRange(range: RowRange) {
+  function selectRangeSeen(range: RowRange) {
     extraSelections = [];
     selection = { startRow: range.minRow, startCol: range.minCol, endRow: range.maxRow, endCol: range.maxCol };
   }
@@ -798,6 +1025,26 @@
     const cell = target instanceof Element ? target.closest("td") : null;
     (cell ?? gridEl)?.focus({ preventScroll: true });
   }
+
+  // --- Lo mismo, pedido desde fuera (por indice del resultado) ----------
+  export const selectedRange = (): RowRange | null => {
+    const range = selectedRangeSeen();
+    return range && hull(range);
+  };
+  export const selectedRanges = (): RowRange[] => selectedRangesSeen().flatMap(toData);
+  export const reveal = (range: RowRange) => revealSeen(toView(range));
+  export const showColumn = (col: number) => showColumnSeen(viewCol(col));
+  export const fadeOutInsertedRows = (range: RowRange) => fadeOutInsertedRowsSeen(toView(range));
+  export const flash = (range: RowRange) => flashSeen(toView(range));
+  export const highlight = (range: RowRange, kind: "appear" | "commit" | "flash") => highlightSeen(toView(range), kind);
+  // Con las columnas movidas, el cambio entra sin coreografia.
+  export const leave = async (change: Transition) => void (order || (await leaveSeen(change)));
+  export const enter = async (change: Transition) => void (order || (await enterSeen(change)));
+  export const play = ({ cells, ...rest }: Played) => playSeen({ ...rest, cells: cells.map(({ row, col }) => ({ row, col: viewCol(col) })) });
+  export const selectRange = (range: RowRange) => selectRangeSeen(toView(range));
+  export const goToCell = (row: number, col: number) => goToCellSeen(row, viewCol(col));
+  export const revealMatch = (match: FindMatch) => revealMatchSeen({ row: match.row, col: viewCol(match.col) });
+  export const pulseDeleted = (range: RowRange) => pulseDeletedSeen(toView(range));
 
   // Con varios rangos (Ctrl+clic) se copia la union de sus filas por la
   // union de sus columnas, en orden: filas 5 y 150 enteras => esas dos
@@ -890,7 +1137,7 @@
     }
   }
 
-  export function pulseDeleted(range: RowRange) {
+  function pulseDeletedSeen(range: RowRange) {
     addEffect({ ...range, minCol: 0, maxCol: columns.length - 1 }, "delete");
   }
 
@@ -1038,7 +1285,8 @@
   // conservan los anchos que habia —incluidos los ajustados a mano—; un
   // valor mas largo se recorta con elipsis (clippedColumnsSelector). Solo
   // columnas distintas (otra consulta) vuelven a medir.
-  const columnSignature = $derived(columns.map((column) => `${column.name}\u0000${column.type}`).join("\u0001"));
+  const signatureOf = (list: QueryColumn[]) => list.map((column) => `${column.name}\u0000${column.type}`).join("\u0001");
+  const columnSignature = $derived(signatureOf(columns));
   const naturalColumnWidths = $derived(
     naturalHeaderWidths.map((headerWidth, index) => initialColumnWidth(headerWidth, naturalBodyWidths[index], MIN_COLUMN_WIDTH, columns.length === 1)),
   );
@@ -1159,7 +1407,7 @@
   // Dentro de lo elegido se conserva la seleccion: las opciones valen para toda.
   function openCellMenu(row: number, col: number, at: { x: number; y: number }) {
     if (!oncellmenu) return;
-    const inside = selectedRanges().some((range) => row >= range.minRow && row <= range.maxRow && col >= range.minCol && col <= range.maxCol);
+    const inside = selectedRangesSeen().some((range) => row >= range.minRow && row <= range.maxRow && col >= range.minCol && col <= range.maxCol);
     if (!inside) selectCell(row, col);
     if (tooltipCell) hideTooltipFor(tooltipCell);
     oncellmenu({ row, col }, at);
@@ -1384,7 +1632,7 @@
     if (!editInfo) return editBlockedReason ?? $t("grid.blocked.result");
     const column = editInfo.columns[col];
     if (!column) return $t("grid.blocked.computedColumn", { column: columns[col]?.name ?? "" });
-    if (column.generated) return $t("grid.blocked.generatedColumn", { column: column.name });
+    if (column.locked) return $t(column.locked === "computed" ? "grid.blocked.lockedComputed" : "grid.blocked.lockedIdentity", { column: column.name });
     if (row < rows.length && edits.deleted.has(row)) return $t("grid.blocked.deletedRow");
     return null;
   }
@@ -1486,11 +1734,11 @@
   }
 
   function fullRowsSelected(): boolean {
-    const ranges = selectedRanges();
+    const ranges = selectedRangesSeen();
     return columns.length > 1 && ranges.length > 0 && ranges.every((range) => range.minCol === 0 && range.maxCol >= columns.length - 1) && (totalRows === 1 || ranges.some((range) => range.maxRow - range.minRow + 1 < totalRows));
   }
 
-  export function goToCell(row: number, col: number) {
+  function goToCellSeen(row: number, col: number) {
     void moveTo({ row, col }, false);
   }
 
@@ -2000,9 +2248,9 @@
   }
 
   // La coincidencia actual: se selecciona y se trae a la vista.
-  export function revealMatch(match: FindMatch) {
+  function revealMatchSeen(match: FindMatch) {
     selectCell(match.row, match.col);
-    void reveal({ minRow: match.row, maxRow: match.row, minCol: match.col, maxCol: match.col });
+    void revealSeen({ minRow: match.row, maxRow: match.row, minCol: match.col, maxCol: match.col });
   }
 
   // Filas nuevas: pocas, asi que van con markup de Svelte comun.
@@ -2496,7 +2744,7 @@
     if (!isNewResult && bodyEl?.firstChild) return;
     // Mismas columnas que antes (ordenar, filtrar, paginar): se fijan los
     // anchos. Columnas nuevas: se congelan los naturales para lo que siga. El
-    // cuerpo entra con un fundido corto, salvo que lo cuente enter().
+    // cuerpo entra con un fundido corto, salvo que lo cuente enterSeen().
     // Si es la misma grilla con otras columnas, las que siguen conservan el suyo.
     const continues = origin;
     const sameColumns = untrack(() => keptWidths?.signature === columnSignature);
@@ -2507,7 +2755,7 @@
       }
       if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths.map((width, index) => continues?.widths.get(columns[index].name) ?? width) };
     });
-    if (hadRows && !continues && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (hadRows && sameColumns && !continues && !reordering && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const body = bodyEl;
       body.classList.remove("refreshing");
       void body.offsetWidth;
@@ -2529,7 +2777,8 @@
     // re-renderiza el cuerpo) cuando el bind:this se resuelve.
     untrack(() => {
       // Con las mismas filas, el usuario sigue donde estaba.
-      if (viewportEl && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
+      if (viewportEl && !reordering && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
+      reordering = false;
     });
 
     // Los anchos ya vienen calculados (naturalBodyWidths); solo falta medir
@@ -2581,23 +2830,7 @@
 </script>
 
 {#snippet rowLabel(row: number)}
-  {#if onrevertrow}
-    {@const label = $t("grid.cell.revertRow", { row: rowOffset + row + 1 })}
-    <button
-      type="button"
-      class="revert-row"
-      aria-label={label}
-      use:tooltip={label}
-      onclick={(event) => {
-        event.stopPropagation();
-        onrevertrow(row);
-      }}
-    >
-      <Undo2 size={14} aria-hidden="true" />
-    </button>
-  {:else}
-    {rowOffset + row + 1}
-  {/if}
+  {rowOffset + row + 1}
 {/snippet}
 
 {#if clippedColumnsSelector}
@@ -2686,8 +2919,8 @@
             </colgroup>
           {/if}
           <thead>
-            <tr>
-              {#each columns as column, columnIndex (columnIndex)}
+            <tr use:reorderable={{ items: "th.column-header", onmove: (from, to) => void moveColumn(from, to), onpaint: paintDrag, onrelease: releaseDrag, scroller: () => viewportEl, edges: true, motion: SLIDE }}>
+              {#each columns as column, columnIndex (dataCol(columnIndex))}
                 {@const info = catalogInfoFor(column.name)}
                 {@const sortIndex = sort.findIndex((key) => key.column === columnIndex)}
                 {@const sorted = sort[sortIndex]}
@@ -2729,7 +2962,7 @@
                         {#if sort.length > 1}<span class="sort-priority">{sortIndex + 1}</span>{/if}
                       </span>
                     {/if}
-                    {#if !plainHeader}<button
+                    <button
                       type="button"
                       class="filter-button"
                       class:active={filteredColumns?.has(columnIndex) ?? false}
@@ -2747,7 +2980,7 @@
                       {:else}
                         <ChevronDown size={14} aria-hidden="true" />
                       {/if}
-                    </button>{/if}
+                    </button>
                   </span>
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
                   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -3032,30 +3265,8 @@
     user-select: none;
   }
 
-  .revert-row {
-    display: inline-flex;
-    width: 1.375rem;
-    height: 1.375rem;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
-    vertical-align: middle;
-    cursor: pointer;
-  }
 
-  .revert-row:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
 
-  .revert-row:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
 
   .row-number:hover {
     background: color-mix(in srgb, var(--accent) 12%, var(--surface-content));
@@ -3098,12 +3309,12 @@
   /* Datos nuevos de la misma consulta (orden, filtro, pagina): fundido
      corto en vez de un cambio de golpe. */
   .grid-body-rows:global(.refreshing) {
-    animation: body-refresh 170ms ease-out;
+    animation: body-refresh 120ms ease-out;
   }
 
   @keyframes body-refresh {
     from {
-      opacity: 0.35;
+      opacity: 0.6;
     }
   }
 
@@ -3404,6 +3615,14 @@
   .grid-body-table :global(tr.find-hidden),
   .row-number.find-hidden {
     display: none;
+  }
+
+  /* La columna que se arrastra va por encima de las que le hacen sitio. */
+  th:global(.reorder-dragging) {
+    position: relative;
+    z-index: 3;
+    background: color-mix(in srgb, var(--accent) 20%, var(--surface-content));
+    cursor: grabbing;
   }
 
   /* --- Cambios pendientes --------------------------------------------- */

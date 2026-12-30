@@ -356,13 +356,13 @@
   font-family: var(--font-family);
   font-size: 0.8125rem;
   transform-origin: top;
-  animation: ui-menu-in 180ms var(--ease-out);
+  animation: ui-menu-in 130ms var(--ease-out);
 }
 
 @keyframes ui-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.97);
+    transform: translateY(-4px) scale(0.98);
   }
 }
 
@@ -388,6 +388,11 @@
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* El menu recibe el foco cuando se abre con el raton: sin contorno. */
+.ui-menu:focus {
+  outline: none;
 }
 
 .ui-menu-item:hover,

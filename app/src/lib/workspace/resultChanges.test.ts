@@ -13,6 +13,7 @@ import {
 } from "$lib/stores/resultEdits";
 import type { QueryExecutionResult } from "$lib/types";
 import { createResultChanges, type ChangesBackend, type ChangesView } from "./resultChanges";
+import { editorSettings } from "$lib/stores/editorSettings";
 
 const SQL = "SELECT id, name FROM t";
 const column = (name: string, dataType: string, isPrimaryKey = false): EditableColumn => ({
@@ -39,7 +40,7 @@ const RESULT = {
 let counter = 0;
 
 // Una pestaña con el resultado de SQL, editable, y `cell` cambiada en la fila 0.
-function fixture(options: { production?: boolean; proposed?: boolean; review?: () => boolean; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
+function fixture(options: { production?: boolean; proposed?: boolean; session?: () => number; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
   const key = `changes-${++counter}`;
   finishQueryExecution(key, SQL, RESULT, null, false, 1);
   resetResultEdits(key, SQL, 1);
@@ -61,7 +62,7 @@ function fixture(options: { production?: boolean; proposed?: boolean; review?: (
     schema: () => "core",
     production: () => options.production ?? false,
     proposed: () => options.proposed ?? false,
-    review: options.review,
+    session: options.session,
     notifyError: (error) => errors.push(error),
     reload: (reload) => {
       reloaded.push(reload);
@@ -114,25 +115,33 @@ describe("createResultChanges", () => {
   });
 
   it("in production the shortcut opens the preview and applies nothing until it is confirmed there", async () => {
+    editorSettings.update((settings) => ({ ...settings, formatterLineWidth: 20 }));
     const changes = fixture({ production: true });
     await changes.controller.submit(changes.key);
     await Promise.resolve();
     expect(changes.applied).toEqual([]);
-    // Formateada para leerla: una clausula por linea.
-    expect(get(changes.controller.preview)?.statements).toEqual(["UPDATE core.t\nSET name = 'UNO'\nWHERE id = 1"]);
+    // Con el formateador y los ajustes del editor.
+    expect(get(changes.controller.preview)?.statements[0]).toMatch(/^UPDATE core\.t\s*\nSET[\s\S]*\nWHERE/);
     await changes.controller.submit(changes.key, true);
     expect(changes.applied).toEqual([true]);
     expect(get(changes.controller.preview)?.dismiss).toBe(true);
   });
 
-  it("the shortcut first shows the rows; from there it asks", async () => {
-    let shown = false;
-    const changes = fixture({ production: true, review: () => !shown && (shown = true) });
+  it("removing a change from the preview takes it out of the draft, and the last one closes it", async () => {
+    const changes = fixture();
+    commitResultEdits(changes.key, { updates: new Map([[0, new Map([[1, { kind: "text", value: "UNO" }]])]]), deleted: new Set(), inserted: [[{ kind: "default" }, { kind: "text", value: "nueva" }]] }, null);
+    await changes.controller.openPreview(changes.key);
+    await changes.controller.revert("inserts", 0);
+    expect(get(changes.controller.preview)?.changes.inserts).toEqual([]);
+    expect(changes.pending()).toBe(1);
+    await changes.controller.revert("updates", 0);
+    expect([changes.pending(), get(changes.controller.preview)?.dismiss]).toEqual([0, true]);
+  });
+
+  it("after reconnecting to the same place, it applies on the session that is open now", async () => {
+    const changes = fixture({ session: () => 7 });
     await changes.controller.submit(changes.key);
-    expect([shown, get(changes.controller.preview)]).toEqual([true, null]);
-    await changes.controller.submit(changes.key);
-    expect(get(changes.controller.preview)).not.toBeNull();
-    expect(changes.applied).toEqual([]);
+    expect(changes.sentTo).toEqual([7]);
   });
 
   it("deleting rows always goes through the review, because it cannot be put back", async () => {

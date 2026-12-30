@@ -2,7 +2,6 @@
   import type { Component } from "svelte";
   import { ChevronDown } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
-  import { squeeze } from "$lib/motion";
   import { settleTransitions } from "$lib/settleTransitions";
   import { opticalIconSize } from "$lib/iconOptics";
   import { ICON_STROKE } from "$lib/iconStroke";
@@ -74,7 +73,7 @@
     aria-hidden="true"
   />
   {#if text}
-    <span class="text" transition:squeeze>
+    <span class="text">
       {text}{#if popup}<ChevronDown size={12} aria-hidden="true" />{/if}
     </span>
   {/if}
@@ -143,8 +142,19 @@
     color: var(--text-primary);
   }
 
+  /* Lo que sigue cuando hay algo pendiente: el unico boton lleno de la barra. */
   .toolbar-button.submit:not(:disabled) {
-    color: var(--success);
+    background: var(--accent-solid);
+    color: var(--text-on-accent);
+  }
+
+  .toolbar-button.submit:not(:disabled) .text {
+    color: inherit;
+  }
+
+  .toolbar-button.submit:not(:disabled) .badge {
+    background: var(--surface);
+    color: var(--text-primary);
   }
 
   .toolbar-button.active {

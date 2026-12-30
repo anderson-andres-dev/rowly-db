@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { menuFocus } from "$lib/menuKeys";
   import type { Component, Snippet } from "svelte";
   import type { ToolbarAction } from "$lib/results/toolbarFit";
 
@@ -28,7 +29,7 @@
   import { Ellipsis } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
-  import { MOVE_MS, squeeze } from "$lib/motion";
+  import { squeeze } from "$lib/motion";
   import { EDIT_GROUPS, ICON_WIDTH, READ_GROUPS, fitToolbar } from "$lib/results/toolbarFit";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
 
@@ -109,7 +110,7 @@
     // Sin lugar abajo, se abre hacia arriba.
     const height = menu!.offsetHeight;
     if (position.top + height > window.innerHeight - 8) position.top = Math.max(8, rect.top - 4 - height);
-    menu?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    if (menu) menuFocus(menu, menu.querySelector<HTMLElement>("button:not(:disabled)"));
   }
 
   function close(refocus: boolean) {
@@ -122,7 +123,7 @@
     const at = items.indexOf(event.target as HTMLElement);
     let next: HTMLElement | undefined;
     if (event.key === "ArrowDown") next = items[(at + 1) % items.length];
-    else if (event.key === "ArrowUp") next = items[(at - 1 + items.length) % items.length];
+    else if (event.key === "ArrowUp") next = at < 0 ? items.at(-1) : items[(at - 1 + items.length) % items.length];
     else if (event.key === "Home") next = items[0];
     else if (event.key === "End") next = items.at(-1);
     else if (event.key === "Escape") close(true);
@@ -142,9 +143,9 @@
 <svelte:window onpointerdown={onPointerDown} />
 
 {#snippet block(group: ResultAction[])}
-  <div class="group" transition:squeeze={{ duration: group.every((action) => action.id === "search") ? 0 : MOVE_MS }}>
+  <div class="group">
     {#each group as action (action.id)}
-      <span class="slot" transition:squeeze={{ duration: action.id === "search" ? 0 : MOVE_MS }}>
+      <span class="slot">
       <ToolbarButton
         icon={action.icon}
         label={action.label}

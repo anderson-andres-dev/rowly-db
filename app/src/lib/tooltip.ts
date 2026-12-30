@@ -1,5 +1,6 @@
 import { get } from "svelte/store";
 import { t } from "$lib/i18n";
+import { onPointerAway } from "$lib/pointerAway";
 import { shortcutKeyParts } from "$lib/stores/shortcuts";
 
 // Tooltip propio de la app: el unico que se usa. El `title` nativo sale con
@@ -16,6 +17,10 @@ import { shortcutKeyParts } from "$lib/stores/shortcuts";
 // elemento compartido; va en la capa superior (popover) para quedar encima
 // de los modales. Con un menu abierto, lo de afuera no muestra el suyo: lo
 // taparia. placement: "beside" sale al costado del menu, sin cubrir sus filas.
+//
+// Si solo repetiria el texto que el elemento ya muestra entero, no sale: asi
+// cada llamada puede pedirlo sin preguntarse si el texto entra.
+// heading: la etiqueta es el titulo y `note` lo que hay debajo.
 
 type Placement = "below" | "above" | "beside";
 
@@ -33,6 +38,7 @@ export type TooltipParams =
       detail?: string;
       was?: string;
       note?: string;
+      heading?: boolean;
       placement?: Placement;
       focus?: boolean;
       // Solo si el texto no entra: entero ya se lee en su lugar.
@@ -65,6 +71,7 @@ function listen() {
   window.addEventListener("keydown", () => hide(), true);
   window.addEventListener("scroll", () => hide(), true);
   window.addEventListener("resize", () => hide());
+  onPointerAway(() => hide());
 }
 
 function ensureElement(): HTMLDivElement {
@@ -95,6 +102,7 @@ interface Resolved {
   detail: string;
   was: string;
   note: string;
+  heading: boolean;
   placement: Placement;
 }
 
@@ -117,6 +125,7 @@ function resolve(params: TooltipParams): Resolved | null {
     detail: raw.detail ?? "",
     was: raw.was ?? "",
     note: raw.note ?? "",
+    heading: raw.heading === true,
     placement: typeof params === "string" ? "below" : (params.placement ?? "below"),
   };
 }
@@ -169,6 +178,7 @@ function show(anchor: HTMLElement, resolved: Resolved) {
     span.hidden = text === "";
   }
   tip.classList.toggle("change", resolved.was !== "");
+  tip.classList.toggle("heading", resolved.heading && resolved.note !== "");
   if (supportsPopover) {
     // Volver a abrirlo lo pone al final de la capa superior: encima de un
     // modal abierto despues.
@@ -194,7 +204,7 @@ function hide(anchor?: HTMLElement) {
 // misma demora; `hideTooltipFor` lo quita si es de ese elemento.
 export function scheduleTooltipFor(anchor: HTMLElement, params: TooltipParams) {
   const resolved = resolve(params);
-  if (!resolved) return;
+  if (!resolved || repeats(anchor, resolved)) return;
   listen();
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
@@ -209,7 +219,13 @@ export function hideTooltipFor(anchor: HTMLElement) {
 
 const showsOnFocus = (params: TooltipParams) => typeof params !== "object" || params === null || params.focus !== false;
 
-const isCut = (node: HTMLElement) => [node, ...node.children].some((part) => part.scrollWidth > part.clientWidth + 1);
+// Lo que es solo para lectores de pantalla mide un pixel: no cuenta.
+const isCut = (node: HTMLElement) =>
+  [node, ...node.querySelectorAll<HTMLElement>(":not(.sr-only)")].some((part) => part.scrollWidth > part.clientWidth + 1);
+
+// Nada que agregar: lo mismo que ya se lee en el elemento.
+const repeats = (node: HTMLElement, { label, shortcut, detail, was, note }: Resolved) =>
+  !shortcut && !detail && !was && !note && node.textContent?.trim() === label.trim() && !isCut(node);
 
 export function tooltip(node: HTMLElement, params: TooltipParams) {
   let resolved = resolve(params);
@@ -233,7 +249,7 @@ export function tooltip(node: HTMLElement, params: TooltipParams) {
   }
 
   function schedule() {
-    if (!resolved || (whenCut && !isCut(node))) return;
+    if (!resolved || (whenCut && !isCut(node)) || repeats(node, resolved)) return;
     const current = resolved;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => show(node, current), SHOW_DELAY_MS);

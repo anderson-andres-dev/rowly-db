@@ -33,7 +33,7 @@ describe("ubicación del tooltip", () => {
   });
 
   afterEach(() => {
-    document.querySelectorAll(".ui-menu, button").forEach((node) => {
+    document.querySelectorAll(".ui-menu span, .ui-menu, button").forEach((node) => {
       hideTooltipFor(node as HTMLElement);
       node.remove();
     });
@@ -47,6 +47,16 @@ describe("ubicación del tooltip", () => {
     hideTooltipFor(wide.row);
     wide.menu.remove();
     expect(shown(menuAt(604).row, { label: "valor", placement: "beside" })).toEqual({ left: 378, top: 197 });
+  });
+
+  it("no sale para repetir lo que ya se lee entero", () => {
+    const button = box(document.body.appendChild(document.createElement("button")), 10, 10, 200, 20);
+    button.textContent = "Ingresos de diciembre";
+    expect(shown(button, "Ingresos de diciembre")).toBeNull();
+    expect(shown(button, { label: "Ingresos de diciembre", note: "CORE TEST" })).not.toBeNull();
+    hideTooltipFor(button);
+    Object.defineProperty(button, "scrollWidth", { value: 300 });
+    expect(shown(button, "Ingresos de diciembre")).not.toBeNull();
   });
 
   it("con un menú abierto, lo de afuera no muestra el suyo", () => {

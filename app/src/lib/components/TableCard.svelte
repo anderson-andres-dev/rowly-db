@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Columns2, Key } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import HoverCard from "$lib/components/HoverCard.svelte";
   import { numberFormat, t } from "$lib/i18n";
   import type { TableReference, TableReferences } from "$lib/connections/tableReferences";
   import type { ExplorerTable } from "$lib/types";
@@ -13,17 +13,6 @@
   const LINKS = 4;
   const foreign = $derived(new Set(table.foreignKeys.map((key) => key.column)));
   const shown = $derived(table.columns.length > COLUMNS + 1 ? table.columns.slice(0, COLUMNS) : table.columns);
-  let card = $state<HTMLElement>();
-  let place = $state<{ left: number; top: number } | null>(null);
-
-  $effect(() => {
-    table;
-    const row = anchor.getBoundingClientRect();
-    void tick().then(() => {
-      if (!card) return;
-      place = { left: row.right + 6, top: Math.max(8, Math.min(row.top - 4, window.innerHeight - card.offsetHeight - 8)) };
-    });
-  });
 </script>
 
 {#snippet links(label: string, list: TableReference[], incoming: boolean)}
@@ -46,7 +35,7 @@
   {/if}
 {/snippet}
 
-<div class="ui-menu table-card" role="tooltip" bind:this={card} style:left={`${place?.left ?? 0}px`} style:top={`${place?.top ?? 0}px`} style:visibility={place ? "visible" : "hidden"}>
+<HoverCard {anchor}>
   <header>
     <strong>{table.name}</strong>
     <span>{$t(table.columns.length === 1 ? "results.stats.columnsOne" : "results.stats.columnsOther", { count: $numberFormat.format(table.columns.length) })}</span>
@@ -67,20 +56,9 @@
   </ul>
   {@render links($t("explorer.card.to"), references.to, false)}
   {@render links($t("explorer.card.from"), references.from, true)}
-</div>
+</HoverCard>
 
 <style>
-  .table-card {
-    position: fixed;
-    z-index: 1000;
-    width: max-content;
-    min-width: 17rem;
-    max-width: min(28rem, calc(100vw - 2rem));
-    gap: var(--space-3);
-    padding: var(--space-3);
-    pointer-events: none;
-  }
-
   header,
   li {
     display: flex;

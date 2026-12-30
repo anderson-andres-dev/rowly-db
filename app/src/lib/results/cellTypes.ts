@@ -259,7 +259,7 @@ export function invalidCells(edits: PendingEdits, info: ResultEditInfo, rows: re
   const found: InvalidCell[] = [];
   const check = (row: number, col: number, value: CellValue) => {
     const column = info.columns[col];
-    if (!column || column.generated) return;
+    if (!column || column.locked) return;
     const problem = typeProblem(column, value);
     if (problem) found.push({ row, col, problem });
   };

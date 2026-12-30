@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { connectionIdOf } from "$lib/stores/connection";
+  import {
+    connectionIdOf,
+    refreshCatalog,
+  } from "$lib/stores/connection";
   import { consoleOfKey, removePinnedTab } from "$lib/stores/pinnedResults";
   import { clearQueryResult } from "$lib/stores/queryConsoles";
   import { editStateFor, resultEdits } from "$lib/stores/resultEdits";
@@ -69,10 +72,8 @@
   import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { exitRequest, requestExit } from "$lib/stores/resultEdits";
-  import { fade } from "svelte/transition";
   import {
     Minus,
-    PanelLeftOpen,
     Settings,
     Square,
     X,
@@ -94,7 +95,7 @@
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
   import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
-  import { notifyError } from "$lib/stores/notifications";
+  import { notifyError, notifySuccess } from "$lib/stores/notifications";
 
   let cleanupThemeEffects: (() => void) | undefined;
   let cleanupLocaleEffects: (() => void) | undefined;
@@ -388,10 +389,19 @@
     return true;
   }
 
-  function queryTable(target: string, schema: string, name: string) {
-    const engine = engineOf(openConnection(target)?.explorer ?? null);
-    const quote = (text: string) => engine?.identifier(text) ?? text;
-    updateQueryConsoleSql(createQueryConsole(spaceId, target), `SELECT *\nFROM ${quote(schema)}.${quote(name)};`);
+
+  // La tabla que se esta diseñando (`table`: la que se modifica) y donde.
+  let designing = $state<{ target: string; schema: string; table?: string } | null>(null);
+
+  function tableApplied(target: string, table: string, existing: boolean) {
+    designing = null;
+    notifySuccess($t(existing ? "tableDesign.altered" : "tableDesign.created", { table }));
+    void refreshCatalog(target).catch(notifyError);
+  }
+
+  function designToConsole(target: string, sql: string) {
+    designing = null;
+    updateQueryConsoleSql(createQueryConsole(spaceId, target), sql);
   }
 
   function toggleSidebar(): boolean {
@@ -577,22 +587,6 @@
         <RowlyMark size="1.5rem" mono />
       </button>
       <SpaceSwitcher />
-      <!-- Con el panel visible, ocultarlo vive en su propia barra
-           (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
-      {#if $sidebarCollapsed}
-        <button
-          class="icon-button"
-          type="button"
-          use:tooltip={toggleSidebarKeys
-            ? $t("shell.showTablesPanelWithKeys", { keys: toggleSidebarKeys })
-            : $t("shell.showTablesPanel")}
-          aria-label={$t("shell.showTablesPanel")}
-          onclick={() => ($sidebarCollapsed = false)}
-          in:fade={{ duration: 120 }}
-        >
-          <PanelLeftOpen size={16} aria-hidden="true" />
-        </button>
-      {/if}
       <AppMenu bind:open={menuOpen} />
     {/if}
     {#if !$connection.connected}
@@ -690,7 +684,8 @@
           onopenfile={() => void openSqlFileWithDialog(spaceId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
           onopentable={(target, schema, name) => openTableConsole(spaceId, schema, name, target)}
-          onquerytable={queryTable}
+          onedittable={(target, schema, table) => (designing = { target, schema, table })}
+          onnewtable={(target, schema) => (designing = { target, schema })}
           onask={(about) => agentQuestion.set(about)}
           onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
           ondatabasechange={(id, database) => void askDatabase(id, database)}
@@ -794,6 +789,20 @@
       }}
       oncancel={() => (leaving = null)}
     />
+  {/if}
+  {#if designing}
+    {@const { target, schema, table } = designing}
+    {#await import("$lib/components/tableDesigner/TableDesigner.svelte") then { default: TableDesigner }}
+      <TableDesigner
+        connection={connectionIdOf(target)}
+        profile={profileOf(target)}
+        {schema}
+        {table}
+        onclose={() => (designing = null)}
+        onapplied={(name) => tableApplied(target, name, !!table)}
+        onconsole={(sql) => designToConsole(target, sql)}
+      />
+    {/await}
   {/if}
   {#if $exitRequest}
     <ConfirmDialog
@@ -986,6 +995,10 @@
       color var(--duration-fast),
       background-color var(--duration-fast),
       border-color var(--duration-fast);
+  }
+
+  .icon-button:active:not(:disabled) {
+    scale: 0.92;
   }
 
   .icon-button:hover {

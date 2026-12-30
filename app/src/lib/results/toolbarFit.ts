@@ -2,18 +2,18 @@
 // faltar ancho, primero se van los nombres y despues las menos usadas, que
 // pasan a "···". Solo cuentas: los anchos los mide ResultActions.
 export type ToolbarAction =
-  | "reload" | "add" | "delete" | "undo" | "redo" | "preview" | "apply" | "pin" | "filter" | "search" | "copy" | "export";
+  | "reload" | "add" | "delete" | "undo" | "redo" | "preview" | "pin" | "filter" | "search" | "copy" | "export";
 
 // Cada bloque junta lo que se usa junto. El espacio libre queda entre lo que
 // cambia las filas y lo que las busca, las saca o las vuelve a pedir.
-export const EDIT_GROUPS: ToolbarAction[][] = [["add", "delete"], ["undo", "redo"], ["preview", "apply"]];
+export const EDIT_GROUPS: ToolbarAction[][] = [["add", "delete"], ["undo", "redo"], ["preview"]];
 export const READ_GROUPS: ToolbarAction[][] = [["search", "filter"], ["copy", "export"], ["pin", "reload"]];
 const GROUPS = [...EDIT_GROUPS, ...READ_GROUPS];
 
 // De la que antes pierde el nombre a la ultima.
-const LABEL_ORDER: ToolbarAction[] = ["pin", "reload", "redo", "undo", "preview", "apply", "delete", "search", "export", "filter", "add", "copy"];
+const LABEL_ORDER: ToolbarAction[] = ["pin", "reload", "redo", "undo", "delete", "search", "export", "filter", "add", "copy", "preview"];
 // De la que antes pasa al menu a la ultima.
-const HIDE_ORDER: ToolbarAction[] = ["pin", "redo", "preview", "apply", "undo", "export", "reload", "delete", "copy", "add", "filter", "search"];
+const HIDE_ORDER: ToolbarAction[] = ["pin", "redo", "undo", "export", "reload", "delete", "copy", "add", "filter", "search", "preview"];
 
 export const GROUP_GAP = 6;
 export const ICON_WIDTH = 28;

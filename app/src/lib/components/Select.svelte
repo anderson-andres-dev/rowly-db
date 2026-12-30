@@ -213,6 +213,10 @@
 </div>
 
 <style>
+  .menu.up {
+    transform-origin: bottom;
+  }
+
   .select {
     position: relative;
     flex-shrink: 0;

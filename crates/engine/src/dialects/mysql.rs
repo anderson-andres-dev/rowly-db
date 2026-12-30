@@ -1,6 +1,7 @@
 //! MySQL. MariaDB parte de estas mismas listas (dialects/mariadb.rs).
 
 use super::{CliClient, DoBlocks, EngineDefinition, ExactText, InsertDefaults, RoutineBodies};
+use crate::table_design::{AutoNumber, Catalog, TableRules};
 
 pub const DEFINITION: EngineDefinition = EngineDefinition {
     id: "mysql",
@@ -24,6 +25,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     select_into_variable_lists: true,
     sql_mode_query: Some(SQL_MODE_QUERY),
     exact_text: EXACT_TEXT,
+    tables: TABLES,
     lines: include_str!("../../../../support/mysql.json"),
     cli_client: CliClient {
         programs: &["mysql"],
@@ -230,4 +232,83 @@ pub(super) const UNPARSED: &[&[&str]] = &[
     // UPDATE de una tabla con ORDER BY o LIMIT.
     &["UPDATE", "...", "ORDER", "BY"],
     &["UPDATE", "...", "LIMIT"],
+];
+
+/// Comprobado contra MySQL 8.4 (`crates/server-tests`, `table_design`).
+pub(super) const TABLES: TableRules = TableRules {
+    types: &[
+        "int",
+        "bigint",
+        "smallint",
+        "tinyint(1)",
+        "varchar(100)",
+        "char(10)",
+        "text",
+        "longtext",
+        "decimal(12,2)",
+        "double",
+        "date",
+        "datetime",
+        "timestamp",
+        "time",
+        "json",
+        "blob",
+        "enum('a','b')",
+    ],
+    synonyms: SYNONYMS,
+    auto_number: AutoNumber::Increment,
+    unsigned: true,
+    on_update_timestamp: true,
+    actions: &["RESTRICT", "CASCADE", "SET NULL", "NO ACTION"],
+    collations: &[
+        "utf8mb4_general_ci",
+        "utf8mb4_unicode_ci",
+        "utf8mb4_bin",
+        "latin1_swedish_ci",
+    ],
+    collatable: &[
+        "char",
+        "varchar",
+        "tinytext",
+        "text",
+        "mediumtext",
+        "longtext",
+        "enum",
+        "set",
+    ],
+    storage_engines: &["InnoDB", "MyISAM"],
+    ignore_foreign_keys: &["MyISAM"],
+    no_key: BLOBS_AND_JSON,
+    no_index: BLOBS_AND_JSON,
+    literal_default_as_expression: BLOBS_AND_JSON,
+    parenthesize_expressions: true,
+    strict_foreign_keys: true,
+    foreign_key_names_per_schema: true,
+    inline_definitions: true,
+    columns_ignore_case: true,
+    catalog: Catalog::ShowCreate,
+    redefines_columns: true,
+    transactional_ddl: false,
+    uuid_expression: "uuid()",
+};
+
+pub(super) const BLOBS_AND_JSON: &[&str] = &[
+    "tinytext",
+    "text",
+    "mediumtext",
+    "longtext",
+    "tinyblob",
+    "blob",
+    "mediumblob",
+    "longblob",
+    "json",
+];
+
+pub(super) const SYNONYMS: &[(&str, &str)] = &[
+    ("integer", "int"),
+    ("boolean", "tinyint"),
+    ("bool", "tinyint"),
+    ("numeric", "decimal"),
+    ("character", "char"),
+    ("character varying", "varchar"),
 ];

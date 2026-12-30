@@ -102,6 +102,29 @@ export function connectionIdOf(profileId: string): number | null {
   return openConnection(profileId)?.explorer?.context.connection ?? null;
 }
 
+// A que servidor, base y usuario llego cada sesion que hubo en esta ventana.
+const reached = new Map<number, string>();
+
+const identityOf = (item: OpenConnection, id: number): string | null => {
+  const profile = get(connectionProfiles).find((candidate) => candidate.id === item.profileId);
+  const known = reached.get(id);
+  if (known !== undefined || !profile || !item.explorer) return known ?? null;
+  const identity = JSON.stringify([profile.id, profile.host, profile.port, profile.username, item.explorer.database]);
+  reached.set(id, identity);
+  return identity;
+};
+
+// La sesion abierta que hoy sirve a `id`: ella misma, o la que volvio a llegar
+// al mismo servidor, base y usuario (se reconecto). Lo que se leyo con la
+// cerrada se puede seguir paginando y editando; a otro destino, no.
+export function sessionFor(id: number | null): number | null {
+  if (id === null) return null;
+  const open = get(spaceConnections).flatMap((item) => (item.explorer ? [{ item, id: item.explorer.context.connection }] : []));
+  if (open.some((entry) => entry.id === id)) return id;
+  const wanted = reached.get(id);
+  return (wanted !== undefined && open.find((entry) => identityOf(entry.item, entry.id) === wanted)?.id) || id;
+}
+
 // El perfil de una conexion abierta: la de un resultado sigue siendo alcanzable
 // mientras siga abierta.
 export function profileOfConnection(items: OpenConnection[], id: number | null): string | null {

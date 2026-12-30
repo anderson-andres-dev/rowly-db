@@ -24,8 +24,8 @@ export interface Strip {
   fresh?: boolean;
 }
 
-export const TRAVEL_MS = 380;
-const APPEAR_MS = 180;
+export const TRAVEL_MS = 260;
+const APPEAR_MS = 140;
 // Lo que ya esta en pantalla y se mueve: arranca y frena.
 const TRAVEL = "cubic-bezier(0.5, 0, 0.2, 1)";
 

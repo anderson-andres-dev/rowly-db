@@ -16,7 +16,6 @@
   import { tabScroll } from "$lib/tabScroll";
   import {
     Copy,
-    ArrowUpFromLine,
     Eye,
     Minus,
     Plus,
@@ -29,7 +28,6 @@
     CircleSlash2,
     Funnel,
     Trash2,
-    ArrowLeft,
     Download,
     Pin,
     PinOff,
@@ -47,7 +45,6 @@
   import { reorderable } from "$lib/reorder";
   import { findInPage, type FindOptions, type FindResult } from "$lib/results/gridFind";
 
-  import SqlStatements from "./SqlStatements.svelte";
   import { COPY_FORMATS, type CopyFormat, type PasteBlock } from "$lib/results/gridClipboard";
   import { copySettings } from "$lib/stores/copyFormat";
   import type { EditStep } from "$lib/stores/resultEdits";
@@ -93,7 +90,7 @@
     type ColumnValues,
     type ValueCount,
   } from "$lib/results/columnFilters";
-  import { glide, softSwap } from "$lib/motion";
+  import { glide } from "$lib/motion";
 
   let {
     isExecuting,
@@ -164,9 +161,6 @@
     freshColumns = null,
     compare = false,
     authorOf = () => null,
-    review = $bindable(null),
-    loadSql,
-    ondiscard,
     onask,
     ondetach,
   }: {
@@ -288,11 +282,6 @@
     markedRows?: ReadonlySet<number> | null;
     freshColumns?: ReadonlySet<number> | null;
     compare?: boolean;
-    // La revision de lo pendiente: la misma cuadricula con las filas que
-    // cambian, o su SQL.
-    review?: "rows" | "sql" | null;
-    loadSql?: () => Promise<string[]>;
-    ondiscard?: () => void;
     // Quien hizo el cambio pendiente de una celda, si no fue solo el usuario.
     authorOf?: (row: number, col: number) => string | null;
     // Empieza una pregunta al agente sobre lo elegido.
@@ -300,26 +289,7 @@
     ondetach?: (key: string, event: PointerEvent, source: HTMLElement, grab: { x: number; y: number }) => boolean;
   } = $props();
 
-  // Al elegir otra pestaña con otro contenido, este entra con un fundido
-  // corto. Fijar/desfijar cambia la clave, pero mueve el MISMO resultado:
-  // el grid ya esta pintado y no debe parpadear.
   let paneRoot = $state<HTMLElement>();
-  let shownTab: string | null = null;
-  let shownContent: QueryExecutionResult | null = null;
-  $effect(() => {
-    const tab = activeTab;
-    const content = result?.type === "resultSet" && tabs.some((item) => item.key === tab) ? result : null;
-    untrack(() => {
-      const changed = shownTab !== null && shownTab !== tab && shownContent !== content;
-      shownTab = tab;
-      shownContent = content;
-      if (changed) void tick().then(() => {
-        if (paneRoot && shownTab === tab && shownContent === content) {
-          softSwap(paneRoot.querySelectorAll(":scope > .pane-view > :is(.grid-region, .output-region, .centered)"));
-        }
-      });
-    });
-  });
 
   // --- Pestañas ----------------------------------------------------------
   // Que pestaña se ve lo decide Workspace (cada ejecucion elige: con filas,
@@ -643,46 +613,6 @@
     });
   });
 
-  // --- Revision -----------------------------------------------------------
-  const reviewing = $derived(review !== null && pending > 0 && result?.type === "resultSet");
-  let reviewSql = $state.raw<string[] | null>(null);
-
-  // Sin nada pendiente (aplicado, descartado, deshecho) se vuelve a los datos.
-  $effect(() => {
-    if (pending === 0 && review !== null) review = null;
-  });
-
-  $effect(() => {
-    void edits;
-    if (!reviewing || review !== "sql" || !loadSql) return;
-    let stale = false;
-    loadSql().then(
-      (statements) => !stale && (reviewSql = statements),
-      (error) => !stale && onnotice(String(error)),
-    );
-    return () => {
-      stale = true;
-    };
-  });
-
-  export function openReview(): boolean {
-    if (reviewing || pending === 0 || !showingResult) return false;
-    if (findOpen) closeFind();
-    filterPopover = null;
-    review = "rows";
-    const first = [...edits.deleted, ...edits.updates.keys()].sort((a, b) => a - b)[0] ?? rows.length;
-    void tick().then(() => {
-      grid?.goToCell(first, 0);
-      requestAnimationFrame(() => grid?.focusCell());
-    });
-    return true;
-  }
-
-  function closeReview() {
-    review = null;
-    void tick().then(() => grid?.focusCell());
-  }
-
   function revertRow(row: number) {
     onedits(withoutRow(edits, rows.length, row), { minRow: row, maxRow: row, minCol: 0, maxCol: lastCol });
   }
@@ -697,7 +627,6 @@
   const filteredColumns = $derived(new Set(columnFilters.keys()));
 
   const hiddenRows = $derived.by(() => {
-    if (reviewing) return new Set(rows.flatMap((_, row) => (changed(row) ? [] : [row])));
     if (filterHiddenRows.size === 0) return findHiddenRows;
     if (!findHiddenRows) return filterHiddenRows;
     return new Set([...findHiddenRows, ...filterHiddenRows]);
@@ -898,8 +827,7 @@
         run: fromToolbar(undoOrRestore),
       },
       { id: "redo", icon: Redo2, label: $t("shortcuts.redo-result-changes.label"), text: $t("results.short.redo"), shortcut: shortcutKeys("redo-result-changes"), disabled: !canRedo || isExecuting, run: fromToolbar(() => void redoChanges()) },
-      { id: "preview", icon: Eye, label: pending === 0 ? $t("results.actions.review") : pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending }), text: $t("results.actions.review"), badge: pending, disabled: pending === 0 || isExecuting, run: () => void openReview() },
-      { id: "apply", icon: ArrowUpFromLine, label: $t("results.applyUnreviewed"), text: $t("results.short.apply"), shortcut: shortcutKeys("submit-result-changes"), tone: "submit", disabled: pending === 0 || isExecuting, run: () => onsubmit?.() },
+      { id: "preview", icon: Eye, label: pending === 0 ? $t("results.actions.review") : pending === 1 ? $t("results.pending.one") : $t("results.pending.other", { count: pending }), text: $t("results.actions.review"), badge: pending, tone: "submit", forced: pending > 0, disabled: pending === 0 || isExecuting, run: () => onpreview() },
     ];
     // Una tabla no se fija: se vuelve a abrir desde el explorador.
     if (!tableView) {
@@ -923,13 +851,6 @@
     return list;
   });
 
-  function leaveReview(event: KeyboardEvent) {
-    if (!reviewing || event.key !== "Escape" || event.defaultPrevented) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeReview();
-  }
-
   // Comandos del grid (lib/workspace/commands.ts): solo con el foco en el grid y no
   // mientras se edita una celda (su input tiene sus propias teclas), asi un
   // atajo no actua sobre las filas desde la barra de filtros o de busqueda.
@@ -952,11 +873,11 @@
       "revert-result-changes": inGrid(undoOrRestore),
       "redo-result-changes": inGrid(() => void redoChanges()),
       "submit-result-changes": inGrid(() => {
-        if (pending > 0) (reviewing ? onpreview : onsubmit)();
+        if (pending > 0) onsubmit?.();
       }),
       // Ctrl+S en el grid con cambios pendientes: aplicarlos. Sin cambios,
       // sigue el guardar de siempre.
-      "save-query-console": () => pending > 0 && inGrid(reviewing ? onpreview : onsubmit)() !== false,
+      "save-query-console": () => pending > 0 && inGrid(() => onsubmit?.())() !== false,
     }),
   );
 
@@ -998,20 +919,10 @@
   {/if}
 {/snippet}
 
-<!-- Las herramientas del resultado; al revisar cambios, volver y como verlos.
-     Una pestaña fijada es de solo lectura: lo que edita queda deshabilitado. -->
+<!-- Las herramientas del resultado. Una pestaña fijada es de solo lectura: lo que edita queda deshabilitado. -->
 {#snippet toolbar()}
-  <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions onkeydown={leaveReview}>
-    {#if reviewing}
-      <ToolbarButton icon={ArrowLeft} label={$t("results.review.back")} shortcut="Esc" onclick={closeReview} />
-      <div class="ui-segmented review-views" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("results.actions.review")}>
-        {#each [["rows", $t("results.review.rows")], ["sql", "SQL"]] as const as [id, label] (id)}
-          <button type="button" role="radio" aria-checked={review === id} onclick={() => (review = id)}>{label}</button>
-        {/each}
-      </div>
-    {:else}
-      <ResultActions {actions} />
-    {/if}
+  <div class="result-toolbar" role="toolbar" tabindex="-1" aria-label={$t("results.toolbar")} use:settleTransitions>
+    <ResultActions {actions} />
   </div>
 {/snippet}
 
@@ -1088,7 +999,7 @@
               <WorkIcon kind="table" />
             {/if}
             <!-- En una fila angosta el nombre se corta: entero al pasar. -->
-            <span use:tooltip={tab.hint ?? tab.label}>{tab.label}</span>
+            <span use:tooltip={tab.hint ?? { label: tab.label, whenCut: true }}>{tab.label}</span>
             {#if tab.dirty}<span class="unapplied" role="img" aria-label={$t("results.tab.unapplied")}></span>{/if}
           </button>
           {#if selectedKey === tab.key && !tableView && !isExecuting}
@@ -1125,7 +1036,7 @@
   {#if hasActivity}
     {#if showingResult}
       {@render toolbar()}
-      {#if filters && !reviewing && (!tableView || filtersOpen)}{@render filters()}{/if}
+      {#if filters && (!tableView || filtersOpen)}{@render filters()}{/if}
       {@render trail?.()}
       {#if filterPopover && result?.type === "resultSet"}
         {@const column = filterPopover.column}
@@ -1175,11 +1086,7 @@
       </div>
     {/if}
   {:else}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      class="grid-region"
-      onkeydown={leaveReview}
-    >
+    <div class="grid-region">
       <div class="grid-scroll" bind:this={gridScroll}>
 
         <!-- Siempre montado (aunque no haya filas): asi un filtro sin
@@ -1219,9 +1126,7 @@
             {hiddenRows}
             {markedRows}
             {freshColumns}
-            compare={compare || reviewing}
-            onrevertrow={reviewing ? revertRow : undefined}
-            plainHeader={reviewing}
+            {compare}
             {filteredColumns}
             onfilter={openColumnFilter}
             filterText={(column) => {
@@ -1231,12 +1136,9 @@
             {authorOf}
             oncellmenu={(cell, at) => void openCellMenu(cell, at)}
             {sort}
-            sortable={page?.sortable === true && !isExecuting && !reviewing}
+            sortable={page?.sortable === true && !isExecuting}
             {onsort}
           />
-        {/if}
-        {#if reviewing && review === "sql" && reviewSql}
-          <div class="review-sql-view"><SqlStatements statements={reviewSql} /></div>
         {/if}
         {#if (isExecuting || reading) && !arriving}
           <div class="busy-overlay running-state" class:now={loading} out:fade={{ duration: 120 }}>
@@ -1248,10 +1150,9 @@
       <!-- El pie: cuantas filas a la izquierda, las paginas al centro (grid de
            tres columnas: no se corren con el texto de los costados) y a la
            derecha lo seleccionado y los cambios. -->
-      <div class="status-bar" class:pending={pending > 0} class:reviewing>
+      <div class="status-bar" class:pending={pending > 0}>
         <!-- Segun el ancho de la barra (@container, abajo): las columnas y el
              tiempo se van cayendo; las filas quedan siempre. -->
-        {#if !reviewing}
         <span class="stats">
           <!-- Con un filtro (por columna o "Filtrar filas"), cuantas se ven de
                las de esta pagina. Filtradas en la base, en acento: el total y
@@ -1282,8 +1183,7 @@
             >
           {/if}
         </span>
-        {/if}
-        {#if page && !reviewing}
+        {#if page}
           <ResultPager
             {page}
             rowCount={result.rows.length}
@@ -1304,7 +1204,7 @@
              escritos como en las celdas; y el encoding de la pestaña al
              final. -->
         <div class="status-right">
-          {#if !reviewing && selectionSummary && selectionSummary.cells > 1}
+          {#if selectionSummary && selectionSummary.cells > 1}
             {@const cells = $t("results.selection.cells", { count: $numberFormat.format(selectionSummary.cells) })}
             {@const { sum, average } = selectionSummary}
             <!-- Tres versiones, de la completa a la minima: se ve la que cabe
@@ -1320,35 +1220,6 @@
             <span class="selection-summary medium-only">{cells}{#if sum !== null}{", Σ "}{sum}{/if}</span>
             <span class="selection-summary narrow-only">{sum !== null ? `Σ ${sum}` : cells}</span>
           {/if}
-          {#if pending > 0 || canRevert || canRedo}
-            <div class="changes">
-              {#if pending > 0}
-                <span class="count">{$t(pending === 1 ? "results.changes.one" : "results.changes.other", { count: pending })}</span>
-              {/if}
-              <ToolbarButton
-                icon={Undo2}
-                label={$t("results.undo")}
-                shortcut={shortcutKeys("revert-result-changes")}
-                disabled={!canRevert || isExecuting}
-                onclick={fromToolbar(undoOrRestore)}
-              />
-              <ToolbarButton
-                icon={Redo2}
-                label={$t("shortcuts.redo-result-changes.label")}
-                shortcut={shortcutKeys("redo-result-changes")}
-                disabled={!canRedo || isExecuting}
-                onclick={fromToolbar(() => void redoChanges())}
-              />
-              {#if reviewing}
-                <button type="button" class="review discard" disabled={isExecuting} onclick={ondiscard}>{$t("data.discard")}</button>
-                <button type="button" class="review" disabled={isExecuting} use:tooltip={{ label: $t("results.applyChanges"), shortcut: shortcutKeys("submit-result-changes") }} onclick={onpreview}>{$t("results.applyChanges")}</button>
-              {:else if pending > 0}
-                <button type="button" class="review" disabled={isExecuting} use:tooltip={{ label: $t("results.actions.review"), shortcut: shortcutKeys("submit-result-changes") }} onclick={() => void openReview()}>
-                  {$t("results.actions.review")}
-                </button>
-              {/if}
-            </div>
-          {/if}
           {#if from}
             <span class="from" use:tooltip={$t("connections.target.result", { name: from.name })}>
               <DriverLogo driver={from.driver} color={from.color} size={13} tile />
@@ -1356,7 +1227,7 @@
               {#if from.environment}<EnvironmentBadge environment={from.environment} />{/if}
             </span>
           {/if}
-          {#if fileEncoding && !reviewing}
+          {#if fileEncoding}
             <EncodingPicker value={fileEncoding} onchange={onencodingchange} />
           {/if}
         </div>
@@ -1492,15 +1363,6 @@
     color: var(--text-secondary);
   }
 
-  .result-toolbar .ui-segmented {
-    margin-right: auto;
-  }
-
-  .result-toolbar .ui-segmented button {
-    height: 1.375rem;
-    font-size: 0.75rem;
-  }
-
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
   .result-tabs:not([data-settled]) .result-tab {
     transition: none;
@@ -1615,55 +1477,12 @@
     overflow: hidden;
   }
 
-  .changes {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 2px;
-  }
 
-  .changes .count {
-    margin-right: var(--space-2);
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-  }
 
-  .review {
-    height: 1.5rem;
-    margin-left: var(--space-2);
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: var(--accent-solid);
-    color: var(--text-on-accent);
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-  }
 
-  .review.discard {
-    background: transparent;
-    color: var(--text-secondary);
-    font-weight: 400;
-  }
 
-  .review.discard:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
 
-  .review-sql-view {
-    position: absolute;
-    z-index: 5;
-    inset: 0;
-    display: grid;
-    background: var(--surface-content);
-  }
 
-  .review:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
 
   .from {
     display: inline-flex;
@@ -1725,8 +1544,7 @@
       column-gap: 0;
     }
 
-    .pending .stats,
-    .pending .count {
+    .pending .stats {
       display: none;
     }
 
@@ -1735,17 +1553,6 @@
     }
   }
 
-  /* Sin paginas que centrar, todo el ancho es de los cambios. */
-  .status-bar.reviewing {
-    grid-template-columns: 0 0 minmax(0, 1fr);
-    column-gap: 0;
-  }
-
-  @container (max-width: 27rem) {
-    .pending .changes :global(.toolbar-button) {
-      display: none;
-    }
-  }
 
   .stats .filtered {
     color: var(--accent);

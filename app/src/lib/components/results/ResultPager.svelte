@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { menuFocus } from "$lib/menuKeys";
   import { settleTransitions } from "$lib/settleTransitions";
   import { tooltip } from "$lib/tooltip";
   import { tick } from "svelte";
@@ -105,7 +106,7 @@
     const { offsetHeight, offsetWidth } = menuEl!;
     if (rect && menuPosition.top + offsetHeight > window.innerHeight - 8) menuPosition.top = Math.max(8, rect.top - 4 - offsetHeight);
     menuPosition.left = Math.max(8, Math.min(menuPosition.left, window.innerWidth - offsetWidth - 8));
-    menuEl?.querySelector<HTMLElement>('.size[aria-checked="true"]')?.focus();
+    if (menuEl) menuFocus(menuEl, menuEl.querySelector<HTMLElement>('.size[aria-checked="true"]'));
   }
 
   function applyCustom() {
@@ -132,12 +133,13 @@
     const item = event.target as HTMLElement;
     const pin = item.classList.contains("ui-menu-pin");
     let next: HTMLElement | null | undefined;
+    if (item === menuEl && (event.key === "ArrowRight" || event.key === "ArrowLeft")) return;
     if (event.key === "ArrowRight" && !pin) next = item.parentElement?.querySelector<HTMLElement>(".ui-menu-pin");
     else if (event.key === "ArrowLeft" && pin) next = item.parentElement?.querySelector<HTMLElement>(".size");
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const items = [...(menuEl?.querySelectorAll<HTMLElement>(pin ? ".ui-menu-pin" : ".size, .ui-menu-input") ?? [])];
       const at = items.indexOf(item) + (event.key === "ArrowDown" ? 1 : -1);
-      next = items[(at + items.length) % items.length];
+      next = items[item === menuEl && event.key === "ArrowUp" ? items.length - 1 : (at + items.length) % items.length];
     } else if ((event.key === "Home" || event.key === "End") && event.target !== customInput) {
       next = [...(menuEl?.querySelectorAll<HTMLElement>(pin ? ".ui-menu-pin" : ".size, .ui-menu-input") ?? [])].at(event.key === "Home" ? 0 : -1);
     }

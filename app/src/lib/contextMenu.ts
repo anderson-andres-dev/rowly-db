@@ -15,6 +15,8 @@ export interface ContextMenuItem {
   icon?: Component<any>;
   // Una opcion que se elige entre varias o se enciende: lleva su marca.
   checked?: boolean;
+  // La marca enciende y apaga, no elige entre varias.
+  toggle?: boolean;
 }
 
 // De que es el menu: la columna y el valor de una celda, el nombre de una tabla.

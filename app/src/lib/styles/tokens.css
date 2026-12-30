@@ -115,7 +115,7 @@
 
   /* Movimiento */
   --duration-fast: 150ms;
-  --duration-move: 240ms;
+  --duration-move: 200ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Tipografía */
@@ -220,7 +220,7 @@
 dialog {
   outline: none;
   opacity: 0;
-  transform: translateY(12px) scale(0.97);
+  transform: translateY(8px) scale(0.98);
   transition:
     opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-move) var(--ease-out),
@@ -273,7 +273,7 @@ dialog.is-closing::backdrop {
 @starting-style {
   dialog[open] {
     opacity: 0;
-    transform: translateY(12px) scale(0.97);
+    transform: translateY(8px) scale(0.98);
   }
 
   dialog[open]::backdrop {
