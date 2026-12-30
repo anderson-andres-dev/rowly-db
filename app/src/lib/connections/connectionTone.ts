@@ -10,10 +10,10 @@ export interface ConnectionTone {
   ink: string;
 }
 
-const TONES = {
+const TONES: Record<ColorScheme, Record<"tile" | "ink", { lightness: number; chroma: number }>> = {
   dark: { tile: { lightness: 0.57, chroma: 0.155 }, ink: { lightness: 0.78, chroma: 0.13 } },
   light: { tile: { lightness: 0.58, chroma: 0.155 }, ink: { lightness: 0.56, chroma: 0.145 } },
-} as const;
+};
 
 // Cuanto puede apartarse un color propio de la claridad comun: dos azules
 // distintos se siguen distinguiendo.
@@ -62,15 +62,29 @@ function toHex(lightness: number, chroma: number, hue: number): string {
     .join("")}`;
 }
 
+function whiteContrast(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((offset) => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+}
+
 export function connectionTone(color: string, scheme: ColorScheme): ConnectionTone {
   const own = toOklch(color);
   // Un gris no tiene matiz: el suyo es ruido.
   const yellow = Math.max(0, 1 - Math.abs(own.hue - YELLOW) / YELLOW_REACH) * Math.min(1, own.chroma / 0.1);
   const hue = own.hue - yellow * 0.3;
-  const paint = ({ lightness, chroma }: { lightness: number; chroma: number }) => {
-    // 0.7: la claridad media de los colores que se ofrecen.
-    const offset = Math.min(SPREAD, Math.max(-SPREAD, (own.lightness - 0.7) / 4));
-    return toHex(lightness + offset + yellow * 0.07, Math.min(own.chroma, chroma), hue);
+  // 0.7: la claridad media de los colores que se ofrecen.
+  const offset = Math.min(SPREAD, Math.max(-SPREAD, (own.lightness - 0.7) / 4)) + yellow * 0.07;
+  const paint = ({ lightness, chroma }: { lightness: number; chroma: number }) => toHex(lightness + offset, Math.min(own.chroma, chroma), hue);
+  // Un amarillo claro baja hasta que se vea: el logo es blanco sobre la ficha, y
+  // el fondo claro es casi blanco.
+  const readable = (tone: { lightness: number; chroma: number }) => {
+    let lightness = tone.lightness;
+    while (whiteContrast(paint({ ...tone, lightness })) < 3.12) lightness -= 0.005;
+    return paint({ ...tone, lightness });
   };
-  return { tile: paint(TONES[scheme].tile), ink: paint(TONES[scheme].ink) };
+  const { tile, ink } = TONES[scheme];
+  return { tile: readable(tile), ink: scheme === "light" ? readable(ink) : paint(ink) };
 }
