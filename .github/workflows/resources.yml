@@ -48,7 +48,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-          sparse-checkout: tools/ci
+          sparse-checkout: |
+            tools/ci
+            tools/test-dbs
       - id: list
         env:
           SCENARIOS: ${{ inputs.scenarios }}
