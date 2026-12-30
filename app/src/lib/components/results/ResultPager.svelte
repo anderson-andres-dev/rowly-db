@@ -71,6 +71,7 @@
   // Un tamaño nuevo mantiene a la vista la primera fila actual: se va a la
   // pagina (del tamaño nuevo) que la contiene.
   function changePageSize(size: number) {
+    sizeButton?.focus({ preventScroll: true });
     menuOpen = false;
     const next = clampPageSize(size);
     if (next === page.pageSize) return;
@@ -137,6 +138,8 @@
       const items = [...(menuEl?.querySelectorAll<HTMLElement>(pin ? ".ui-menu-pin" : ".size, .ui-menu-input") ?? [])];
       const at = items.indexOf(item) + (event.key === "ArrowDown" ? 1 : -1);
       next = items[(at + items.length) % items.length];
+    } else if ((event.key === "Home" || event.key === "End") && event.target !== customInput) {
+      next = [...(menuEl?.querySelectorAll<HTMLElement>(pin ? ".ui-menu-pin" : ".size, .ui-menu-input") ?? [])].at(event.key === "Home" ? 0 : -1);
     }
     if (!next) return;
     event.preventDefault();

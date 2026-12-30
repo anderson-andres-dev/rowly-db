@@ -53,6 +53,7 @@
   import ConsoleIcon from "$lib/components/icons/ConsoleIcon.svelte";
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
+  import { menuKeys } from "$lib/menuKeys";
   import type { DatabaseExplorer } from "$lib/types";
   import { writeClipboard } from "$lib/clipboard";
   import { tableReferences } from "$lib/connections/tableReferences";
@@ -151,10 +152,6 @@
     moreButton?.focus({ preventScroll: true });
   }
 
-  // Un clic en el boton de un menu abierto solo lo cierra: el menu se va en
-  // pointerdown, y el click lo volveria a abrir.
-  let wasOpen = false;
-
   // Bajo su boton.
   function placeUnder(event: MouseEvent) {
     event.stopPropagation();
@@ -198,7 +195,7 @@
   // Los selectores de la fila de una conexion: la base (#105, solo en un
   // perfil sin base fija) y los schemas visibles.
   let openPicker = $state<{ profileId: string; kind: "databases" | "schemas" } | null>(null);
-  let pickerButton: HTMLElement | null = null;
+  let pickerButton = $state<HTMLElement | null>(null);
   let pickerMenu = $state<HTMLElement>();
   // El menu se dibuja fuera de .tree-scroll: dentro, el scroll y la mascara
   // del desvanecido lo recortaban a una o dos filas (#106). Su posicion sale
@@ -211,17 +208,19 @@
   function placePickerMenu(button: HTMLElement) {
     const row = button.closest(".connection-row");
     if (!row) return;
+    // A lo ancho, el de su fila; a lo alto, junto a su boton.
     const rect = row.getBoundingClientRect();
-    const gap = 2;
+    const box = button.getBoundingClientRect();
+    const gap = 4;
     const margin = 8;
-    const below = window.innerHeight - rect.bottom - gap - margin;
-    const above = rect.top - gap - margin;
+    const below = window.innerHeight - box.bottom - gap - margin;
+    const above = box.top - gap - margin;
     const up = below < 160 && above > below;
     pickerMenuPlace = {
       left: rect.left + 8,
       right: window.innerWidth - rect.right + 4,
-      top: rect.bottom + gap,
-      bottom: window.innerHeight - rect.top + gap,
+      top: box.bottom + gap,
+      bottom: window.innerHeight - box.top + gap,
       up,
       maxHeight: Math.min(288, up ? above : below),
     };
@@ -236,6 +235,7 @@
 
   function chooseDatabase(database: string) {
     const picked = openPicker;
+    pickerButton?.focus({ preventScroll: true });
     openPicker = null;
     if (picked && database !== pickerExplorer?.database) ondatabasechange(picked.profileId, database);
   }
@@ -659,8 +659,7 @@
         aria-label={$t("explorer.connection.add")}
         aria-haspopup="menu"
         aria-expanded={adding}
-        onpointerdowncapture={() => (wasOpen = adding)}
-        onclick={(event) => (wasOpen && event.detail > 0 ? (wasOpen = false) : onadd(placeUnder(event)))}
+        onclick={(event) => onadd(placeUnder(event))}
       >
         <Plus size={15} aria-hidden="true" />
       </button>
@@ -683,8 +682,7 @@
         aria-haspopup="menu"
         aria-expanded={openMenuAt !== null}
         bind:this={moreButton}
-        onpointerdowncapture={() => (wasOpen = openMenuAt !== null)}
-        onclick={(event) => (wasOpen && event.detail > 0 ? (wasOpen = false) : (openMenuAt = placeUnder(event)))}
+        onclick={(event) => (openMenuAt = placeUnder(event))}
       >
         <EllipsisVertical size={15} aria-hidden="true" />
       </button>
@@ -769,7 +767,7 @@
                     type="button"
                     class="schema-count"
                     data-picker="databases"
-                    aria-haspopup="true"
+                    aria-haspopup="menu"
                     aria-expanded={openPicker?.profileId === id && openPicker.kind === "databases"}
                     use:tooltip={$t("explorer.databases.pick")}
                     onclick={(event) => togglePicker(event, id, "databases")}
@@ -783,7 +781,7 @@
                     type="button"
                     class="schema-count"
                     data-picker="schemas"
-                    aria-haspopup="true"
+                    aria-haspopup="menu"
                     aria-expanded={openPicker?.profileId === id && openPicker.kind === "schemas"}
                     use:tooltip={$t("explorer.schemas.pick")}
                     onclick={(event) => togglePicker(event, id, "schemas")}
@@ -819,6 +817,7 @@
     role="menu"
     aria-label={$t(openPicker.kind === "databases" ? "explorer.databases.menu" : "explorer.schemas.menu")}
     bind:this={pickerMenu}
+    use:menuKeys={{ opener: pickerButton, onclose: closePicker }}
     style:left={`${pickerMenuPlace.left}px`}
     style:right={`${pickerMenuPlace.right}px`}
     style:top={pickerMenuPlace.up ? null : `${pickerMenuPlace.top}px`}

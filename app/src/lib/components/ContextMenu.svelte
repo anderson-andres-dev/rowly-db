@@ -33,6 +33,29 @@
   } = $props();
 
   let menu: HTMLDivElement;
+  // Quien tenia el foco al abrirlo. Si al cerrar nadie lo pide, vuelve a el: con
+  // el menu se iria a ninguna parte.
+  const opener = document.activeElement;
+
+  function dismiss() {
+    onclose();
+    if (menu?.contains(document.activeElement) && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }
+
+  // Un clic en el boton de este menu solo lo cierra: el menu se va en
+  // pointerdown, y el clic lo volveria a abrir.
+  function swallowOwnClick(event: PointerEvent) {
+    const button = event.target instanceof Element ? event.target.closest('[aria-haspopup="menu"]') : null;
+    if (!button || (button !== opener && button.getAttribute("aria-expanded") !== "true")) return;
+    const swallow = (click: MouseEvent) => {
+      if (!button.contains(click.target as Node)) return;
+      click.stopPropagation();
+      click.preventDefault();
+    };
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    // Si se suelta fuera no hay clic: que no se trague el siguiente.
+    window.addEventListener("pointerdown", () => window.removeEventListener("click", swallow, true), { capture: true, once: true });
+  }
   let query = $state("");
   let left = $state(0);
 
@@ -48,20 +71,26 @@
     const requestedY = y;
     await tick();
     if (!menu) return;
-    const bounds = menu.getBoundingClientRect();
+    // Sin la escala con la que entra: medido a medio animar, no alinea a la derecha.
+    const bounds = { width: menu.offsetWidth, height: menu.offsetHeight };
     left = Math.max(8, Math.min(align === "end" ? requestedX - bounds.width : requestedX, window.innerWidth - bounds.width - 8));
     top = Math.max(8, Math.min(above ? requestedY - bounds.height : requestedY, window.innerHeight - bounds.height - 8));
+    // Bajo su boton y sin lugar: arriba de el, para no taparlo.
+    const button = opener?.closest('[aria-haspopup="menu"]')?.getBoundingClientRect();
+    if (!button || above || top >= requestedY || Math.abs(requestedY - button.bottom - 4) > 1) return;
+    const over = button.top - 4 - bounds.height;
+    if (over >= 8) top = over;
   }
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
       event.preventDefault();
-      onclose();
+      dismiss();
       return;
     }
 
     // Tab sale del menu: se cierra y el recorrido sigue desde quien lo abrio.
-    if (event.key === "Tab") return onclose();
+    if (event.key === "Tab") return dismiss();
 
     const typing = event.target instanceof HTMLInputElement;
     if (event.isComposing) return;
@@ -85,7 +114,7 @@
 
   async function run(item: ContextMenuItem) {
     if (item.disabled) return;
-    onclose();
+    dismiss();
     await item.action();
   }
 
@@ -102,6 +131,7 @@
     const close = () => onclose();
     const outside = (event: PointerEvent) => {
       closeWithoutDrag(event);
+      swallowOwnClick(event);
       onclose();
     };
     // La rueda, y no cualquier desplazamiento: la salida de una terminal o una

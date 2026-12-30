@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 214,
-    "tests": 2044,
-    "ignored": 47,
+    "files": 217,
+    "tests": 2074,
+    "ignored": 51,
     "byDecision": {
-      "keep": 214,
+      "keep": 216,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 206,
+      "pr": 208,
       "engine-pr": 8,
       "manual": 0,
       "release": 0
@@ -140,7 +140,7 @@
       ],
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 2,
+      "tests": 3,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -257,7 +257,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 3,
+      "tests": 4,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -376,7 +376,7 @@
       ],
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 4,
+      "tests": 7,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -408,7 +408,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 5,
+      "tests": 6,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -478,7 +478,7 @@
       ],
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 4,
+      "tests": 5,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -841,6 +841,26 @@
       "durationMs": 5
     },
     {
+      "path": "app/src/lib/connections/connectionTest.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/connections/connectionTest.ts",
+      "property": "El informe de Probar conexion resume cada paso",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "connections/connectionTest"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 7
+    },
+    {
       "path": "app/src/lib/connections/connectionTone.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/connections/connectionTone.ts",
@@ -865,26 +885,6 @@
       "durationMs": 2
     },
     {
-      "path": "app/src/lib/connections/connectionTest.test.ts",
-      "domain": "connections",
-      "owner": "app/src/lib/connections/connectionTest.ts",
-      "property": "El informe de Probar conexion resume cada paso",
-      "risk": "P3",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 5,
-      "ignored": 0,
-      "environment": "node",
-      "dependencies": [
-        "connections/connectionTest"
-      ],
-      "external": [
-        "vitest"
-      ],
-      "durationMs": 7
-    },
-    {
       "path": "app/src/lib/connections/connectionUrl.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/connections/connectionUrl.ts",
@@ -897,7 +897,7 @@
       "ignored": 0,
       "environment": "node",
       "dependencies": [
-        "connections/connectionUrl"
+        "connectionUrl"
       ],
       "external": [
         "vitest"
@@ -2126,6 +2126,26 @@
       "durationMs": 205
     },
     {
+      "path": "app/src/lib/menuKeys.dom.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/menuKeys.ts",
+      "property": "Los menus hechos a mano se recorren con flechas, Inicio y Fin, y Esc o Tab los cierran y devuelven el foco",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 4,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "menuKeys"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/motion.dom.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/motion.ts",
@@ -3081,6 +3101,7 @@
       "environment": "node",
       "dependencies": [
         "connection",
+        "connectionProfiles",
         "engines",
         "types"
       ],
@@ -3276,6 +3297,25 @@
       "durationMs": 2
     },
     {
+      "path": "app/src/lib/stores/saveSpace.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/stores/spaces.ts",
+      "property": "Guardar lo abierto como espacio conserva el texto, la conexion de cada consola y la carpeta",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/stores/sidebarLayout.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/stores/sidebarLayout.ts",
@@ -3294,25 +3334,6 @@
         "vitest"
       ],
       "durationMs": 5
-    },
-    {
-      "path": "app/src/lib/stores/saveSpace.test.ts",
-      "domain": "workspace",
-      "owner": "app/src/lib/stores/spaces.ts",
-      "property": "Guardar lo abierto como espacio conserva el texto, la conexion de cada consola y la carpeta",
-      "risk": "P1",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 1,
-      "ignored": 0,
-      "environment": "node",
-      "dependencies": [],
-      "external": [
-        "svelte",
-        "vitest"
-      ],
-      "durationMs": null
     },
     {
       "path": "app/src/lib/stores/spaces.test.ts",
@@ -3947,7 +3968,7 @@
       ],
       "kind": "rust",
       "crate": "crates/driver-core",
-      "tests": 5,
+      "tests": 6,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -4017,7 +4038,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "crates/driver-core",
-      "tests": 3,
+      "tests": 9,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -4052,7 +4073,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "crates/driver-core",
-      "tests": 4,
+      "tests": 5,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -4500,8 +4521,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 23,
-      "ignored": 23,
+      "tests": 27,
+      "ignored": 27,
       "environment": "real-server",
       "env": [],
       "durationMs": null
