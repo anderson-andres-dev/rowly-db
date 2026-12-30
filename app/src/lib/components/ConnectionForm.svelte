@@ -897,6 +897,24 @@
     cursor: not-allowed;
   }
 
+  /* Elegir motor y llenar los datos son dos pasos: el que llega, entra. */
+  header ~ :global(*) {
+    animation: step-in var(--duration-move) var(--ease-out) backwards;
+  }
+
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      translate: 8px 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    header ~ :global(*) {
+      animation: none;
+    }
+  }
+
   form {
     display: flex;
     max-height: calc(100vh - var(--page-top) - 6rem);

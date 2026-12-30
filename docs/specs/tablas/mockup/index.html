@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es" data-scheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rowly DB: diseñador de tablas</title>
+<link rel="stylesheet" href="../../../../app/node_modules/@fontsource-variable/inter/wght.css">
+<link rel="stylesheet" href="../../../../app/src/lib/styles/tokens.css">
+<link rel="stylesheet" href="../../../../app/src/lib/styles/buttons.css">
+<link rel="stylesheet" href="../../../../app/src/lib/styles/controls.css">
+<link rel="stylesheet" href="../../../../app/src/lib/styles/review-dialog.css">
+<link rel="stylesheet" href="../../../../app/src/lib/styles/scrollbars.css">
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<div class="proto" id="proto">
+  Controles de la maqueta, no son parte de la app
+  <span class="ui-segmented" data-p="engine"><button data-v="my" aria-pressed="true">MySQL</button><button data-v="maria">MariaDB</button><button data-v="pg">PostgreSQL</button></span>
+  <span class="ui-segmented" data-p="mode"><button data-v="new">Nueva tabla</button><button data-v="edit" aria-pressed="true">Modificar tabla</button></span>
+  <span class="ui-segmented" data-p="scheme"><button data-v="dark" aria-pressed="true">Oscuro</button><button data-v="light">Claro</button></span>
+  <span class="ui-segmented" data-p="fail"><button data-v="no" aria-pressed="true">Aplica bien</button><button data-v="yes">Falla a mitad</button></span>
+</div>
+<dialog open class="review-dialog designer" id="modal" aria-label="Diseñador de tabla"></dialog>
+<script src="icons.js"></script>
+<script src="mockup.js"></script>
+</body>
+</html>

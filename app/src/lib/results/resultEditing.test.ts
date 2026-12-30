@@ -29,6 +29,8 @@ const info: ResultEditInfo = {
     null,
   ],
 };
+// La misma tabla con un id que SQL no deja escribir (identity ALWAYS).
+const lockedInfo: ResultEditInfo = { ...info, columns: [{ ...info.columns[0]!, locked: "identity" }, info.columns[1], null] };
 const rows = [
   ["6", "critical", "x"],
   ["7", "critical", "y"],
@@ -122,8 +124,8 @@ describe("fillCells: escribir con varias celdas seleccionadas", () => {
 
   it("salta las columnas de solo lectura o generadas y las filas a eliminar", () => {
     const deleted = deleteRows(EMPTY_EDITS, rows.length, [{ minRow: 1, maxRow: 1, minCol: 0, maxCol: 2 }]);
-    const edits = fillCells(deleted, info, rows, [{ minRow: 0, maxRow: 2, minCol: 0, maxCol: 2 }], value);
-    // id (generada) y la columna calculada no se tocan; la fila 1 tampoco.
+    const edits = fillCells(deleted, lockedInfo, rows, [{ minRow: 0, maxRow: 2, minCol: 0, maxCol: 2 }], value);
+    // id (bloqueada) y la tercera columna no se tocan; la fila 1 tampoco.
     expect([...edits.updates.keys()].sort()).toEqual([0, 2]);
     expect([...edits.updates.get(0)!.keys()]).toEqual([1]);
     expect(edits.deleted.has(1)).toBe(true);
@@ -140,6 +142,13 @@ describe("fillCells: escribir con varias celdas seleccionadas", () => {
   it("salta las filas ocultas por Filtrar filas (como al copiar)", () => {
     const edits = fillCells(EMPTY_EDITS, info, rows, [{ minRow: 0, maxRow: 2, minCol: 1, maxCol: 1 }], value, new Set([1]));
     expect([...edits.updates.keys()].sort()).toEqual([0, 2]);
+  });
+
+  it("un autoincremental se escribe en una fila guardada y en la nueva lo llena el servidor", () => {
+    const withRow = addRow(EMPTY_EDITS, info);
+    const edits = fillCells(withRow, info, rows, [{ minRow: 2, maxRow: 3, minCol: 0, maxCol: 0 }], value);
+    expect(edits.updates.get(2)?.get(0)).toEqual(value);
+    expect(edits.inserted[0][0]).toEqual({ kind: "default" });
   });
 
   it("tambien en filas nuevas", () => {
@@ -180,8 +189,8 @@ describe("NULL desde el teclado", () => {
 
   it("con varias celdas, la regla se resuelve por columna y por fila nueva", () => {
     const withRow = addRow(EMPTY_EDITS, info);
-    const edits = fillCells(withRow, info, rows, [{ minRow: 0, maxRow: 3, minCol: 0, maxCol: 2 }], clearedCell());
-    // id es generada y la tercera columna no es editable: no se tocan.
+    const edits = fillCells(withRow, lockedInfo, rows, [{ minRow: 0, maxRow: 3, minCol: 0, maxCol: 2 }], clearedCell());
+    // id esta bloqueada y la tercera columna no es editable: no se tocan.
     expect(edits.updates.get(0)).toEqual(new Map([[1, { kind: "null" }]]));
     expect(edits.inserted[0]).toEqual([{ kind: "default" }, { kind: "default" }, { kind: "null" }]);
     const typed = fillCells(EMPTY_EDITS, info, rows, [{ minRow: 0, maxRow: 0, minCol: 1, maxCol: 1 }], typedCell("NULL"));

@@ -129,6 +129,19 @@ pub struct ColumnInfo {
     /// serial, or a generated (computed) column. An insert leaves it out.
     #[serde(default)]
     pub generated: bool,
+    /// Why SQL refuses to write the column, if it does. A plain
+    /// auto_increment or serial accepts explicit values: not locked.
+    #[serde(default)]
+    pub locked: Option<ColumnLock>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColumnLock {
+    /// GENERATED ALWAYS AS (expression).
+    Computed,
+    /// GENERATED ALWAYS AS IDENTITY.
+    Identity,
 }
 
 /// One column of a foreign key. A multi-column constraint yields one entry

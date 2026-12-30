@@ -45,6 +45,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`sql-editor`](#sql-editor): The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
 - [`statement-execution`](#statement-execution): Running SQL: splitting statements, executing the selection or the statement under the cursor, cancelling and the execution log.
 - [`support-packs`](#support-packs): Version support packs: downloading and verifying updated engine version lines.
+- [`table-design`](#table-design): Table design: columns, foreign keys, indexes and options per engine, with live SQL and checks before applying.
 - [`terminal`](#terminal): The integrated terminal: bottom-panel sessions on a PTY, flow control, and a client session already connected to the active database.
 - [`ui-components`](#ui-components): Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, tooltips and notifications. One piece per control.
 - [`updates`](#updates): Updates and release highlights: the new-version prompt, the updates section, the signed download and the optional release highlight.
@@ -257,7 +258,7 @@ Database explorer: schemas, tables and views, the visible-schemas picker, pinned
 - Domain: `frontend`
 - Terms (es): explorador, schemas, esquema, tablas, vistas, objetos, fijar, filtrar objetos, definición de tabla, selector de base
 - Terms (en): explorer, schema picker, tables, views, pin, filter objects, table definition
-- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
+- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/ConnectionCard.svelte`, `app/src/lib/components/HoverCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
 - Tests: `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `app/src/lib/stores/pinnedTables.test.ts`, `app/src/lib/stores/sidebarLayout.test.ts`, `app/src/lib/treeKeys.dom.test.ts`, `app/src/lib/treeWindow.test.ts`, `crates/engine/src/catalog.rs`
 - Related: [`connection-profiles`](#connection-profiles), [`editor-completion`](#editor-completion), [`driver-core`](#driver-core)
 
@@ -326,7 +327,7 @@ Tests against real servers: the harness, the disposable MySQL, MariaDB and Postg
 - Terms (es): pruebas con servidor real, contrato, Sakila, Pagila, corpus SQL, matriz de pruebas
 - Terms (en): real-server tests, contract, Sakila, Pagila, SQL corpus, test matrix
 - Files: `crates/server-tests/`, `tools/test-dbs/`, `tests/sql/`
-- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/version_lines.rs`
+- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/version_lines.rs`
 - Related: [`version-lines`](#version-lines), [`driver-core`](#driver-core)
 - Docs: [SQL_ENGINE.md](../../SQL_ENGINE.md)
 
@@ -394,8 +395,8 @@ The results grid: virtual scrolling, cell navigation and selection, drag-select 
 - Domain: `frontend`
 - Terms (es): grilla, rejilla, celdas, selección, scroll, JSON, buscar en resultados, columnas, filas
 - Terms (en): grid, cells, selection, virtual scrolling, autoscroll, find in results, rows
-- Files: `app/src/lib/components/results/DataGrid.svelte`, `app/src/lib/components/results/ResultActions.svelte`, `app/src/lib/results/toolbarFit.ts`, `app/src/lib/results/columnIcon.ts`, `app/src/lib/results/columnKind.ts`, `app/src/lib/components/results/FindBar.svelte`, `app/src/lib/components/results/ToolbarButton.svelte`, `app/src/lib/results/cellTypes.ts`, `app/src/lib/results/gridAutoScroll.ts`, `app/src/lib/results/gridFind.ts`, `app/src/lib/results/gridNavigation.ts`, `app/src/lib/results/gridSelectionSummary.ts`, `app/src/lib/results/gridStage.ts`, `app/src/lib/results/gridWindow.ts`, `app/src/lib/results/warmGrid.ts`, `app/src/lib/results/widestTexts.ts`, `app/src/lib/results/jsonHighlight.ts`, `app/src/lib/stores/gridSettings.ts`
-- Tests: `app/src/lib/results/cellTypes.test.ts`, `app/src/lib/results/columnKind.test.ts`, `app/src/lib/results/gridAutoScroll.test.ts`, `app/src/lib/results/gridFind.test.ts`, `app/src/lib/results/gridNavigation.dom.test.ts`, `app/src/lib/results/gridNavigation.test.ts`, `app/src/lib/results/gridSelectionSummary.test.ts`, `app/src/lib/results/gridWindow.test.ts`, `app/src/lib/results/jsonHighlight.test.ts`, `app/src/lib/results/toolbarFit.test.ts`, `app/src/lib/results/widestTexts.test.ts`, `app/src/lib/stores/gridSettings.test.ts`
+- Files: `app/src/lib/components/results/DataGrid.svelte`, `app/src/lib/components/results/ResultActions.svelte`, `app/src/lib/results/toolbarFit.ts`, `app/src/lib/results/columnIcon.ts`, `app/src/lib/results/columnKind.ts`, `app/src/lib/results/columnOrder.ts`, `app/src/lib/components/results/FindBar.svelte`, `app/src/lib/components/results/ToolbarButton.svelte`, `app/src/lib/results/cellTypes.ts`, `app/src/lib/results/gridAutoScroll.ts`, `app/src/lib/results/gridFind.ts`, `app/src/lib/results/gridNavigation.ts`, `app/src/lib/results/gridSelectionSummary.ts`, `app/src/lib/results/gridStage.ts`, `app/src/lib/results/gridWindow.ts`, `app/src/lib/results/warmGrid.ts`, `app/src/lib/results/widestTexts.ts`, `app/src/lib/results/jsonHighlight.ts`, `app/src/lib/stores/gridSettings.ts`
+- Tests: `app/src/lib/results/cellTypes.test.ts`, `app/src/lib/results/columnKind.test.ts`, `app/src/lib/results/columnOrder.test.ts`, `app/src/lib/results/gridAutoScroll.test.ts`, `app/src/lib/results/gridFind.test.ts`, `app/src/lib/results/gridNavigation.dom.test.ts`, `app/src/lib/results/gridNavigation.test.ts`, `app/src/lib/results/gridSelectionSummary.test.ts`, `app/src/lib/results/gridWindow.test.ts`, `app/src/lib/results/jsonHighlight.test.ts`, `app/src/lib/results/toolbarFit.test.ts`, `app/src/lib/results/widestTexts.test.ts`, `app/src/lib/stores/gridSettings.test.ts`
 - Related: [`results-editing`](#results-editing), [`results-filter-sort`](#results-filter-sort), [`results-export-copy`](#results-export-copy), [`result-tabs`](#result-tabs)
 
 ## results-paging
@@ -478,6 +479,17 @@ Version support packs: downloading and verifying updated engine version lines.
 - Related: [`version-lines`](#version-lines), [`updates`](#updates)
 - Docs: [SQL_ENGINE.md](../../SQL_ENGINE.md)
 
+## table-design
+
+Table design: columns, foreign keys, indexes and options per engine, with live SQL and checks before applying.
+
+- Domain: `frontend`
+- Terms (es): nueva tabla, crear tabla, diseñador de tablas, agregar columnas, foreign key, index
+- Terms (en): new table, create table, table designer, add columns, foreign key, index
+- Files: `app/src/lib/components/tableDesigner/`, `app/src/lib/tableDesign/`, `app/src-tauri/src/commands/table.rs`, `app/src-tauri/src/services/table_design.rs`, `crates/engine/src/table_design.rs`, `crates/engine/src/table_design/`
+- Tests: `app/src/lib/tableDesign/draft.test.ts`, `crates/engine/src/table_design.rs`, `crates/engine/src/table_design/read.rs`, `crates/server-tests/tests/table_design.rs`
+- Related: [`explorer-tree`](#explorer-tree), [`engine-core`](#engine-core), [`results-editing`](#results-editing)
+
 ## terminal
 
 The integrated terminal: bottom-panel sessions on a PTY, flow control, and a client session already connected to the active database.
@@ -497,8 +509,8 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Domain: `frontend`
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
-- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/menuKeys.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`
-- Tests: `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
+- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/menuKeys.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`, `app/src/lib/pointerAway.ts`
+- Tests: `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 
 ## updates

@@ -15,8 +15,9 @@
 use crate::version::{Capabilities, CheckConstraints};
 use khipu_driver_core::assembly::{IndexColumnRow, KeyColumnRow, TableSet, TriggerEventRow};
 use khipu_driver_core::{
-    CheckInfo, ColumnInfo, DriverError, EventInfo, ForeignKeyInfo, Message, ParameterMode,
-    RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects, SequenceInfo,
+    CheckInfo, ColumnInfo, ColumnLock, DriverError, EventInfo, ForeignKeyInfo, Message,
+    ParameterMode, RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects,
+    SequenceInfo,
 };
 use sqlx::mysql::MySqlRow;
 use sqlx::{MySqlPool, Row};
@@ -98,6 +99,8 @@ pub async fn introspect_schema(
 
     for row in columns? {
         let table = text(&row, 0)?;
+        let extra = opt_text(&row, 7)?.unwrap_or_default().to_ascii_lowercase();
+        let computed = extra.contains("virtual generated") || extra.contains("stored generated");
         set.add_column(
             &table,
             ColumnInfo {
@@ -111,12 +114,8 @@ pub async fn introspect_schema(
                 // EXTRA: "auto_increment", "VIRTUAL GENERATED", "STORED
                 // GENERATED"... ("DEFAULT_GENERATED" es solo un DEFAULT con
                 // expresion: esa columna si se puede escribir).
-                generated: opt_text(&row, 7)?.is_some_and(|extra| {
-                    let extra = extra.to_ascii_lowercase();
-                    extra.contains("auto_increment")
-                        || extra.contains("virtual generated")
-                        || extra.contains("stored generated")
-                }),
+                generated: extra.contains("auto_increment") || computed,
+                locked: computed.then_some(ColumnLock::Computed),
             },
         );
     }

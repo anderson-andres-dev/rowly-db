@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { menuFocus } from "$lib/menuKeys";
   import { get } from "svelte/store";
   import { spaceConnections } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
@@ -177,7 +178,7 @@
     const size = { width: menuEl.offsetWidth, height: menuEl.offsetHeight };
     menu.left = Math.max(8, Math.min(kind === "options" ? box.right - size.width : box.left, window.innerWidth - size.width - 8));
     if (menu.top + size.height > window.innerHeight - 8) menu.top = Math.max(8, box.top - size.height - 4);
-    menuEl.querySelector<HTMLElement>("button")?.focus();
+    menuFocus(menuEl, menuEl.querySelector<HTMLElement>("button"));
   }
 
   function closeMenu(refocus: boolean) {
@@ -196,7 +197,7 @@
     const next = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: items.length - 1 }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    items[(next + items.length) % items.length]?.focus();
+    items[at < 0 && next < 0 ? items.length - 1 : (next + items.length) % items.length]?.focus();
   }
 
   function pick(agent: AgentKind, state: AgentState) {

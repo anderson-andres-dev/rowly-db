@@ -86,6 +86,33 @@
 }
 
 .start-quiet:hover:not(:disabled),
+.start-tile:active:not(:disabled) {
+  scale: 0.98;
+}
+
+/* Las vistas del inicio (portada, todas las conexiones, espacio) se ven pocas
+   veces: llegan de arriba abajo, sin demorar el primer clic. */
+.start-page > * > * {
+  animation: start-rise 260ms var(--ease-out) backwards;
+}
+
+.start-page > * > :nth-child(2) { animation-delay: 30ms; }
+.start-page > * > :nth-child(3) { animation-delay: 60ms; }
+.start-page > * > :nth-child(n + 4) { animation-delay: 90ms; }
+
+@keyframes start-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-page > * > * {
+    animation: none;
+  }
+}
+
 .start-tile:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text-primary);

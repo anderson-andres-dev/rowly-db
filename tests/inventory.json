@@ -2,18 +2,18 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 217,
-    "tests": 2074,
-    "ignored": 51,
+    "files": 222,
+    "tests": 2096,
+    "ignored": 54,
     "byDecision": {
-      "keep": 216,
+      "keep": 222,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 208,
-      "engine-pr": 8,
+      "pr": 213,
+      "engine-pr": 9,
       "manual": 0,
       "release": 0
     },
@@ -2206,6 +2206,26 @@
       "durationMs": 5
     },
     {
+      "path": "app/src/lib/pointerAway.dom.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/pointerAway.ts",
+      "property": "Lo abierto con el puntero se entera de que el puntero salio de la app o la ventana perdio el foco",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "pointerAway"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/releaseArt.test.ts",
       "domain": "desktop",
       "owner": "app/src/lib/releaseArt.ts",
@@ -2544,6 +2564,26 @@
       "environment": "node",
       "dependencies": [
         "columnKind"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/results/columnOrder.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/columnOrder.ts",
+      "property": "Mover columnas es solo visual: editar, copiar rangos y pegar llegan a la columna correcta del resultado",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "columnOrder"
       ],
       "external": [
         "vitest"
@@ -3454,6 +3494,26 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/tableDesign/draft.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/tableDesign/draft.ts",
+      "property": "El borrador de una tabla mantiene sus relaciones e indexes al renombrar, quitar y deshacer",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 9,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "draft"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/terminal.test.ts",
       "domain": "desktop",
       "owner": "app/src/lib/terminal.ts",
@@ -3774,6 +3834,7 @@
       "dependencies": [
         "resultChanges",
         "results/resultEditing",
+        "stores/editorSettings",
         "stores/executionLog",
         "stores/queryConsoles",
         "stores/resultEdits",
@@ -4424,6 +4485,38 @@
       "durationMs": null
     },
     {
+      "path": "crates/engine/src/table_design.rs",
+      "domain": "engine",
+      "owner": "crates/engine/src/table_design.rs",
+      "property": "Que se ofrece, que se avisa y que SQL genera cada motor al crear una tabla",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/engine",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/engine/src/table_design/read.rs",
+      "domain": "engine",
+      "owner": "crates/engine/src/table_design/read.rs",
+      "property": "Lo que se lee de una tabla conserva su DEFAULT y marca lo que no se puede reescribir",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/engine",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "crates/engine/tests/corpus.rs",
       "domain": "sql-engine",
       "owner": "crates/engine/src/diagnostics.rs",
@@ -4521,8 +4614,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 27,
-      "ignored": 27,
+      "tests": 28,
+      "ignored": 28,
       "environment": "real-server",
       "env": [],
       "durationMs": null
@@ -4605,6 +4698,22 @@
         "ROWLY_FUZZ_SEED",
         "ROWLY_FUZZ_SEEDS"
       ],
+      "durationMs": null
+    },
+    {
+      "path": "crates/server-tests/tests/table_design.rs",
+      "domain": "drivers",
+      "owner": "crates/engine/src/table_design.rs",
+      "property": "El CREATE y los ALTER del diseñador se ejecutan y se leen igual en cada servidor, sin perder lo no tocado, y lo que bloquea lo rechaza el servidor",
+      "risk": "P1",
+      "gate": "engine-pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/server-tests",
+      "tests": 3,
+      "ignored": 3,
+      "environment": "real-server",
+      "env": [],
       "durationMs": null
     },
     {

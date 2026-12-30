@@ -653,6 +653,8 @@
         "entry": [
           "app/src/lib/components/SchemaTree.svelte",
           "app/src/lib/components/TableCard.svelte",
+          "app/src/lib/components/ConnectionCard.svelte",
+          "app/src/lib/components/HoverCard.svelte",
           "app/src/lib/components/TableDefinitionModal.svelte",
           "app/src/lib/tableDefinition.ts",
           "app/src/lib/components/TreeChunks.svelte",
@@ -668,6 +670,41 @@
           "connection-profiles",
           "editor-completion",
           "driver-core"
+        ]
+      },
+      {
+        "id": "table-design",
+        "summary": "Table design: columns, foreign keys, indexes and options per engine, with live SQL and checks before applying.",
+        "domain": "frontend",
+        "terms": {
+          "es": [
+            "nueva tabla",
+            "crear tabla",
+            "diseñador de tablas",
+            "agregar columnas",
+            "foreign key",
+            "index"
+          ],
+          "en": [
+            "new table",
+            "create table",
+            "table designer",
+            "add columns",
+            "foreign key",
+            "index"
+          ]
+        },
+        "entry": [
+          "app/src/lib/components/tableDesigner/",
+          "app/src/lib/tableDesign/",
+          "app/src-tauri/src/commands/table.rs",
+          "app/src-tauri/src/services/table_design.rs",
+          "crates/engine/src/table_design.rs", "crates/engine/src/table_design/"
+        ],
+        "related": [
+          "explorer-tree",
+          "engine-core",
+          "results-editing"
         ]
       },
       {
@@ -1018,6 +1055,7 @@
           "app/src/lib/results/toolbarFit.ts",
           "app/src/lib/results/columnIcon.ts",
           "app/src/lib/results/columnKind.ts",
+          "app/src/lib/results/columnOrder.ts",
           "app/src/lib/components/results/FindBar.svelte",
           "app/src/lib/components/results/ToolbarButton.svelte",
           "app/src/lib/results/cellTypes.ts",
@@ -1712,7 +1750,8 @@
           "app/src/lib/menuKeys.ts",
           "app/src/lib/dialogMotion.ts",
           "app/src/lib/tooltip.ts",
-          "app/src/lib/stores/notifications.ts"
+          "app/src/lib/stores/notifications.ts",
+          "app/src/lib/pointerAway.ts"
         ],
         "related": [
           "settings-theming",

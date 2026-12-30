@@ -768,9 +768,9 @@ function without(edits: PendingEdits, added: PendingEdits | undefined): PendingE
 function columnFor(info: ResultEditInfo, name: string) {
   const index = info.columns.findIndex((column) => column?.name.toLowerCase() === name.toLowerCase());
   const column = info.columns[index];
-  if (!column || column.generated) {
+  if (!column || column.locked) {
     throw new AgentActionError("not_editable", `The column ${name} is not in that grid or cannot be edited.`, true, {
-      columns: info.columns.flatMap((candidate) => (candidate && !candidate.generated ? [candidate.name] : [])),
+      columns: info.columns.flatMap((candidate) => (candidate && !candidate.locked ? [candidate.name] : [])),
     });
   }
   return { index, column };

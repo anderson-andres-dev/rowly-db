@@ -1,12 +1,12 @@
-// Animaciones sutiles al cambiar lo que se ve en un mismo lugar (otra
-// pestaña elegida, con el mouse o con Ctrl+Tab: el mismo camino). Con
-// "reducir movimiento" no se anima.
+// El movimiento de la app. Lo que se usa todo el tiempo (cambiar de pestaña, con
+// el mouse o con Ctrl+Tab) cambia al instante: se anima la respuesta al clic y lo
+// que aparece o se va. Con "reducir movimiento" no se anima.
 
 export const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // Todo lo que se mueve frena igual: sale rapido y se asienta despacio (en CSS,
 // --ease-out y --duration-move).
-export const MOVE_MS = 240;
+export const MOVE_MS = 200;
 export const easeOut = (t: number) => 1 - (1 - t) ** 4;
 const still = () => prefersReducedMotion() || typeof Element.prototype.animate !== "function";
 
@@ -35,7 +35,7 @@ const UNFOLD_LIMIT = 80;
 export function unfold(node: Element) {
   const height = node.getBoundingClientRect().height;
   return {
-    duration: still() || node.childElementCount > UNFOLD_LIMIT ? 0 : 200,
+    duration: still() || node.childElementCount > UNFOLD_LIMIT ? 0 : 160,
     easing: easeOut,
     css: (t: number) => `height: ${height * t}px; overflow: hidden; opacity: ${t}`,
   };
@@ -79,7 +79,7 @@ export function glide(row: HTMLElement, selector: string) {
 // La pestaña nueva se abre paso y la que se cierra devuelve su espacio: las
 // vecinas acompañan.
 export function tabEnter(node: Element) {
-  return squeeze(node, { duration: 200 });
+  return squeeze(node, { duration: 160 });
 }
 
 export function tabExit(node: Element) {
@@ -93,19 +93,10 @@ export function tabExit(node: Element) {
   // La fila deja de buscar esta pestaña como activa durante su salida.
   node.setAttribute("data-tab-closing", "");
   return {
-    duration: still() ? 0 : 200,
+    duration: still() ? 0 : 160,
     easing: easeOut,
     // El hueco y sus margenes se cierran junto con la pestaña: antes solo
     // desaparecia el dibujo y las vecinas saltaban al retirar el nodo.
     css: (t: number) => `opacity: ${t}; min-width: 0; width: ${Math.max(border, width * t)}px; max-width: ${Math.max(border, width * t)}px; flex: 0 0 auto; padding-left: ${left * t}px; padding-right: ${right * t}px; margin-right: ${-(gap + border) * (1 - t)}px; overflow: hidden; pointer-events: none`,
   };
-}
-
-// Lo nuevo entra con un fundido corto desde casi visible: se nota el cambio
-// sin que parpadee.
-export function softSwap(elements: Iterable<Element>): void {
-  if (prefersReducedMotion()) return;
-  for (const element of elements) {
-    element.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 150, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" });
-  }
 }

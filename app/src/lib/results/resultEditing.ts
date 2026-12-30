@@ -21,6 +21,8 @@ export interface EditableColumn {
   isPrimaryKey: boolean;
   defaultValue: string | null;
   generated: boolean;
+  // SQL no deja escribirla: calculada o identity ALWAYS.
+  locked?: "computed" | "identity" | null;
 }
 
 export interface ResultEditInfo {
@@ -141,7 +143,7 @@ export function fillCells(
       if (row < base && (edits.deleted.has(row) || hidden?.has(row))) continue;
       for (let col = range.minCol; col <= Math.min(range.maxCol, info.columns.length - 1); col++) {
         const column = info.columns[col];
-        if (!column || column.generated) continue;
+        if (!column || column.locked || (row >= base && column.generated)) continue;
         const value = resolveCell(input, column, row >= base);
         if (row >= base) {
           inserted[row - base][col] = value;
@@ -220,6 +222,8 @@ export interface ColumnValue {
   value: CellValue;
 }
 
+export type ChangeKind = keyof ResultChanges;
+
 export interface ResultChanges {
   // `was`: lo que mostraba la grilla en el resto de la fila.
   deletes: { key: ColumnValue[]; was: ColumnValue[] }[];
@@ -253,10 +257,11 @@ export function buildChanges(edits: PendingEdits, info: ResultEditInfo, rows: re
   const inserts = edits.inserted.map((values) =>
     values.flatMap((value, col) => {
       const column = info.columns[col];
-      // Las generadas nunca se escriben; las demas van aunque sean DEFAULT
+      // Las bloqueadas nunca se escriben, ni las que llena el servidor si
+      // nadie puso un valor; las demas van aunque sean DEFAULT
       // (el backend omite las DEFAULT del INSERT). Un NULL en una obligatoria
       // es que nadie la lleno: se omite, y la completa la base si sabe.
-      if (!column || column.generated) return [];
+      if (!column || column.locked || (column.generated && (value.kind === "default" || value.kind === "null"))) return [];
       return [{ column: column.name, value: value.kind === "null" && !column.nullable ? { kind: "default" as const } : value }];
     }),
   );
@@ -382,7 +387,7 @@ export function pasteBlock(
     for (let col = area.minCol; col <= lastCol; col++) {
       const column = info.columns[col];
       const value = valueFor(index, col);
-      if (!column || column.generated || value === undefined) continue;
+      if (!column || column.locked || (row >= base && column.generated) || value === undefined) continue;
       if (row >= base) {
         inserted[row - base][col] = value;
         continue;

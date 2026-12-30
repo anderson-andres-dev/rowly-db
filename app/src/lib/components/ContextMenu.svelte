@@ -3,6 +3,7 @@
   import { Check, Search } from "@lucide/svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import type { ContextMenuHead, ContextMenuItem } from "$lib/contextMenu";
+  import { menuFocus } from "$lib/menuKeys";
   import { t } from "$lib/i18n";
   import { closeWithoutDrag } from "$lib/closeWithoutDrag";
 
@@ -77,9 +78,16 @@
     top = Math.max(8, Math.min(above ? requestedY - bounds.height : requestedY, window.innerHeight - bounds.height - 8));
     // Bajo su boton y sin lugar: arriba de el, para no taparlo.
     const button = opener?.closest('[aria-haspopup="menu"]')?.getBoundingClientRect();
-    if (!button || above || top >= requestedY || Math.abs(requestedY - button.bottom - 4) > 1) return;
-    const over = button.top - 4 - bounds.height;
-    if (over >= 8) top = over;
+    let upward = above;
+    if (button && !above && top < requestedY && Math.abs(requestedY - button.bottom - 4) <= 1) {
+      const over = button.top - 4 - bounds.height;
+      if (over >= 8) {
+        top = over;
+        upward = true;
+      }
+    }
+    // Crece desde donde se pidio.
+    menu.style.transformOrigin = `${align === "end" ? "right" : "left"} ${upward ? "bottom" : "top"}`;
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -106,7 +114,9 @@
     if (buttons.length === 0) return;
     const step = event.key === "ArrowDown" ? 1 : -1;
     // Desde el campo, abajo es la primera y arriba la ultima.
-    const current = typing ? (step > 0 ? -1 : 0) : buttons.indexOf(document.activeElement as HTMLButtonElement);
+    let current = typing ? (step > 0 ? -1 : 0) : buttons.indexOf(document.activeElement as HTMLButtonElement);
+    // Sin ninguna marcada, abajo es la primera y arriba la ultima.
+    if (current < 0 && step < 0) current = 0;
     if (event.key === "Home") buttons[0].focus();
     else if (event.key === "End") buttons[buttons.length - 1].focus();
     else buttons[(current + step + buttons.length) % buttons.length].focus();
@@ -128,6 +138,7 @@
   });
 
   onMount(() => {
+    let release: (() => void) | undefined;
     const close = () => onclose();
     const outside = (event: PointerEvent) => {
       closeWithoutDrag(event);
@@ -145,9 +156,16 @@
     window.addEventListener("resize", close);
     window.addEventListener("wheel", wheel, { capture: true, passive: true });
     window.addEventListener("khipu:context-menu", close);
-    void placeMenu().then(() => menu.querySelector<HTMLElement>(search ? "input" : "button:not(:disabled)")?.focus());
+    void placeMenu().then(() => {
+      if (!menu) return;
+      // Con campo de busqueda, el foco es suyo: se abrio para escribir.
+      const field = search ? menu.querySelector<HTMLElement>("input") : null;
+      if (field) field.focus();
+      else release = menuFocus(menu, menu.querySelector<HTMLElement>("button:not(:disabled)"));
+    });
 
     return () => {
+      release?.();
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("contextmenu", close);
       window.removeEventListener("blur", close);
@@ -191,7 +209,7 @@
     <button
       type="button"
       class="ui-menu-item"
-      role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+      role={item.checked === undefined ? "menuitem" : item.toggle ? "menuitemcheckbox" : "menuitemradio"}
       aria-checked={item.checked}
       disabled={item.disabled}
       onclick={() => run(item)}

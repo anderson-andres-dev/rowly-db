@@ -37,7 +37,8 @@ export interface ResultTab {
   // Tiene cambios sin aplicar.
   dirty?: boolean;
   // El nombre completo, si la etiqueta lo acorta.
-  hint?: string;
+  // Lo que la pestaña no dice: la tabla completa y de que conexion es.
+  hint?: { label: string; note?: string; heading?: boolean };
   // El agente trabaja en ella.
   busy?: boolean;
 }

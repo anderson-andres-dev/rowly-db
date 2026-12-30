@@ -3,12 +3,12 @@
   import { onePerFrame } from "$lib/onePerFrame";
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
-  import { registerCommand, registerCommands } from "$lib/workspace/commands";
+  import { registerCommand, registerCommands, registerToggle } from "$lib/workspace/commands";
   import { registerTabCommands, stepTab } from "$lib/workspace/tabCommands";
   import { tooltip } from "$lib/tooltip";
   import { tabScroll } from "$lib/tabScroll";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
-  import { glide, prefersReducedMotion, tabEnter, tabExit } from "$lib/motion";
+  import { glide, MOVE_MS, prefersReducedMotion, tabEnter, tabExit } from "$lib/motion";
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
@@ -37,6 +37,7 @@
     homeExplorer,
     homeProfile,
     profileOfConnection,
+    sessionFor,
     refreshCatalog,
     spaceConnections,
     targetProfileId,
@@ -207,7 +208,7 @@
   }
   const explorerOfKey = (key: string) => explorerFor(openFor(targetOfKey(key)), consoleOfKey(key));
   // La conexion que dio un resultado, aunque su consola ya apunte a otra.
-  const profileOfResult = (from: number | null) => profileOfConnection($spaceConnections, from) ?? null;
+  const profileOfResult = (from: number | null) => profileOfConnection($spaceConnections, sessionFor(from)) ?? null;
   const resultOrigin = (key: string) => executionForConsole($queryConsoles, key).connection;
   function engineOfResult(key: string) {
     const from = profileOfResult(resultOrigin(key));
@@ -301,8 +302,10 @@
   const resultProfile = (key: string) => profileFor(profileOfResult(resultOrigin(key)) ?? targetOfKey(key));
   // Con varias conexiones, dos pestañas pueden llamarse igual: el globo dice
   // de cual es cada una (el pie de la grilla tambien lo dice).
-  const tabHint = (key: string, hint?: string) =>
-    [hint, many ? resultProfile(key)?.name : undefined].filter(Boolean).join(", ") || undefined;
+  const tabHint = (key: string, label: string, table?: string) => {
+    const note = many ? resultProfile(key)?.name : undefined;
+    return table || note ? { label: table ?? label, note, heading: true } : undefined;
+  };
   // Tabla principal (primer FROM) de la consulta que produjo el resultado
   // vigente — no la del texto actual del editor, que puede haber cambiado
   // desde la ejecucion. Solo resuelve el caso simple (sin JOIN); con varias
@@ -343,16 +346,19 @@
     const consoleId = panelId;
     const tabs: ResultTab[] = pinnedTabs.map((item) => {
       const key = resultKey(consoleId, item.id);
-      return { key, label: labelForKey(key) ?? $t("workspace.result"), pinned: item.pinned, hint: tabHint(key) };
+      const label = labelForKey(key) ?? $t("workspace.result");
+      return { key, label, pinned: item.pinned, hint: tabHint(key, label) };
     });
     if (liveExecution.result?.type === "resultSet") {
-      tabs.push({ key: consoleId, label: labelForKey(consoleId) ?? $t("workspace.result"), pinned: false, hint: tabHint(consoleId) });
+      const label = labelForKey(consoleId) ?? $t("workspace.result");
+      tabs.push({ key: consoleId, label, pinned: false, hint: tabHint(consoleId, label) });
     }
     for (const item of gridConsoles) {
+      const label = consoleDisplayTitle(item.title, $t);
       tabs.push({
         key: item.id,
-        label: consoleDisplayTitle(item.title, $t),
-        hint: tabHint(item.id, item.table ? `${item.table.schema}.${item.table.name}` : undefined),
+        label,
+        hint: tabHint(item.id, label, item.table ? `${item.table.schema}.${item.table.name}` : undefined),
         pinned: false,
         busy: ($liveTabs[item.id]?.loading ?? false) || !!$surfaces[item.id]?.busy || !!$surfaces[item.id]?.pending,
       });
@@ -566,7 +572,6 @@
     resultTabOrder = withoutKey(resultTabOrder, consoleId);
     tableFilterError = withoutKey(tableFilterError, consoleId);
     resultLayouts = withoutKey(resultLayouts, consoleId);
-    reviews = withoutKey(reviews, consoleId);
     if (lastSqlConsole === consoleId) lastSqlConsole = null;
     tableLoadAttempted.delete(consoleId);
   }
@@ -1024,6 +1029,7 @@
     if (terminalReturnFocus?.isConnected) terminalReturnFocus.focus({ preventScroll: true });
   }
 
+  $effect(() => registerToggle("toggle-terminal", { shown: () => terminalActive, hide: closeTerminal }));
 
   $effect(() =>
     registerCommands("global", {
@@ -1251,7 +1257,7 @@
       liveData.applied(key, affected);
     },
     failed: (key, error) => liveData.failed(key, error.message),
-    review: (key) => paneOf(key)?.openReview() ?? false,
+    session: sessionFor,
     saved: (affected, restore, restored, left) => {
       const done = restored ? $t("results.restored") : $t(affected === 1 ? "results.savedOne" : "results.savedOther", { count: $numberFormat.format(affected) });
       const gone = left && $t(`results.gone${left.paged ? "FromPage" : ""}${left.gone === 1 ? "One" : "Other"}`, { count: $numberFormat.format(left.gone) });
@@ -1328,8 +1334,6 @@
   const openChangesPreview = resultChanges.openPreview;
   const submitChanges = resultChanges.submit;
 
-  // Que pestañas se estan revisando, y si por filas o en SQL.
-  let reviews = $state<Record<string, "rows" | "sql" | null>>({});
 
   // Lo que propuso el agente se descarta con el; lo del usuario se puede
   // deshacer.
@@ -1419,6 +1423,7 @@
     },
     ensureConnected,
     isOpen: (from) => profileOfResult(from) !== null,
+    session: sessionFor,
     schema: logSchema,
     lexical: (key) => engineOf(explorerOfKey(key))?.lexical ?? STANDARD_LEXICAL,
     text: (key, params) => $t(key, params),
@@ -1485,7 +1490,7 @@
     if (source.result?.type !== "resultSet" || !source.resultSql) return null;
     return {
       label: labelForKey(exportFor) ?? $t("workspace.result"),
-      connection: source.connection,
+      connection: sessionFor(source.connection),
       console: consoleOfKey(exportFor),
       engine: engineOfResult(exportFor),
       sql: source.resultSql,
@@ -1846,7 +1851,7 @@
       resultRegion?.style.setProperty("--panel-height", `${Math.max(height, open)}px`);
       panelSliding = true;
       terminalLeaving = folded && leaving;
-      const slide = pane.animate([{ flexBasis: `${from - strip}px` }, { flexBasis: `${to}px` }], { duration: 280, easing: "cubic-bezier(0.4, 0, 0.1, 1)" });
+      const slide = pane.animate([{ flexBasis: `${from - strip}px` }, { flexBasis: `${to}px` }], { duration: MOVE_MS, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
       panelSlide = slide;
       slide.onfinish = slide.oncancel = () => {
         if (panelSlide !== slide) return;
@@ -2248,7 +2253,7 @@
                     {/if}
                     <span
                       class="console-tab-title"
-                      use:tooltip={item.filePath ?? title}>{title}</span
+                      use:tooltip={{ label: item.filePath ?? title, whenCut: !item.filePath }}>{title}</span
                     >
                   </button>
                 {/if}
@@ -2494,9 +2499,6 @@
               if (id !== null) setResultPinned(consoleId, id, true);
             }}
             onpreview={() => void openChangesPreview(key)}
-            bind:review={() => reviews[key] ?? null, (view) => (reviews[key] = view)}
-            loadSql={() => resultChanges.statements(key)}
-            ondiscard={() => discardChanges(key)}
             onsubmit={() => void submitChanges(key)}
             onnotice={notifyError}
             tableView={!!own}
@@ -2704,10 +2706,18 @@
     production={target?.environment === "production"}
     {proposal}
     onapply={() => void submitChanges(current.consoleId, true)}
-    onclose={() => {
+    onrevert={(kind, index) => void resultChanges.revert(kind, index)}
+    ondiscard={() => {
+      discardChanges(current.consoleId);
       resultChanges.closePreview();
-      if (proposal && terminalActive) return void tick().then(() => terminalView?.focus());
-      if (!savedAt) savedAt = { key: current.consoleId, ...lastEdited(current.consoleId) };
+    }}
+    onclose={() => {
+      // Antes de cerrar: sin vista previa, `current` ya es null.
+      const { consoleId } = current;
+      const toTerminal = !!proposal && terminalActive;
+      resultChanges.closePreview();
+      if (toTerminal) return void tick().then(() => terminalView?.focus());
+      if (!savedAt) savedAt = { key: consoleId, ...lastEdited(consoleId) };
       void tick().then(focusSaved);
     }}
   />
@@ -2773,6 +2783,24 @@
 {/if}
 
 <style>
+  /* Al conectar, la mesa de trabajo aparece en vez de saltar. Solo opacidad:
+     adentro hay piezas fijas que un desplazamiento descolocaria. */
+  .workspace {
+    animation: workspace-in var(--duration-move) var(--ease-out);
+  }
+
+  @keyframes workspace-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .workspace {
+      animation: none;
+    }
+  }
+
   .workspace {
     display: flex;
     min-height: 0;
@@ -3099,7 +3127,7 @@
   .result-region.leaving :global(.terminal-view.hidden) {
     display: flex;
     pointer-events: none;
-    animation: terminal-leave 280ms ease-in both;
+    animation: terminal-leave var(--duration-move) ease-out both;
   }
 
   @keyframes terminal-leave {

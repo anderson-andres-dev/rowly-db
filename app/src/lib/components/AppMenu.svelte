@@ -5,13 +5,17 @@
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { activeZone, focusZone, zoneOf, type Zone } from "$lib/focusZones";
+  import { closeWithoutDrag } from "$lib/closeWithoutDrag";
   import { t } from "$lib/i18n";
+  import { agentPanelOpen } from "$lib/stores/agentPanel";
   import { shortcuts } from "$lib/stores/shortcuts";
+  import { sidebarCollapsed } from "$lib/stores/sidebarLayout";
   import { appMenus, entryTarget, type MenuEntry } from "$lib/workspace/appMenu";
-  import { commandAvailable, registerCommand, runCommand } from "$lib/workspace/commands";
+  import { commandAvailable, commandToggle, registerCommand, runCommand } from "$lib/workspace/commands";
 
-  // La barra de menus de la app, plegada en un icono: los nombres salen al pasar
-  // el raton o al abrir uno. Que hay en cada uno: workspace/appMenu.ts.
+  // La barra de menus de la app, plegada en un icono. Solo un clic (o F10) la
+  // despliega y abre un menu; el raton apenas cambia de uno ya abierto. Se pliega
+  // entera: Esc, clic fuera o al elegir. Que hay en cada menu: workspace/appMenu.ts.
   // `open` avisa afuera, para que los atajos no actuen con un menu abierto.
   let { open = $bindable(false) }: { open?: boolean } = $props();
 
@@ -26,19 +30,8 @@
 
   const buttons = () => [...bar.querySelectorAll<HTMLButtonElement>("[role=menubar] > button")];
 
-  // Al salir se pliega con una pausa: un desvio del raton no los esconde.
-  const LEAVE_MS = 300;
-  let hovering = $state(false);
-  let leaving: ReturnType<typeof setTimeout> | undefined;
-  const unfolded = $derived(hovering || index !== null);
-
-  function hover(inside: boolean) {
-    clearTimeout(leaving);
-    if (inside) hovering = true;
-    else leaving = setTimeout(() => (hovering = false), LEAVE_MS);
-  }
-
-  $effect(() => () => clearTimeout(leaving));
+  // Los nombres a la vista, con o sin un menu abierto.
+  let unfolded = $state(false);
 
   function remember(active: Element | null = document.activeElement) {
     if (index !== null || bar.contains(active)) return;
@@ -52,18 +45,71 @@
     const bounds = buttons()[next].getBoundingClientRect();
     place = { x: bounds.left, y: bounds.bottom + 4 };
     index = next;
+    unfolded = true;
     open = true;
   }
 
-  function close() {
+  // Cierra el desplegable y deja la barra.
+  function closeMenu() {
     if (index === null) return;
+    const inside = bar.contains(document.activeElement);
     index = null;
     open = false;
-    previous?.focus({ preventScroll: true });
+    if (inside) previous?.focus({ preventScroll: true });
+  }
+
+  function close() {
+    closeMenu();
+    unfolded = false;
+  }
+
+  function toggleBar(event: MouseEvent) {
+    if (unfolded) close();
+    // Con el teclado no hay a donde apuntar: va directo al primer menu.
+    else if (event.detail === 0) show(0);
+    else {
+      remember();
+      unfolded = true;
+    }
+  }
+
+  // Desplegada y sin menu abierto, la cierra lo mismo que a un menu.
+  $effect(() => {
+    if (!unfolded || index !== null) return;
+    const outside = (event: PointerEvent) => {
+      if (bar.contains(event.target as Node)) return;
+      closeWithoutDrag(event);
+      close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("blur", close);
+    };
+  });
+
+  // Lo que se muestra u oculta lleva marca; marcado, elegirlo lo oculta (su
+  // tecla, en cambio, primero le lleva el foco).
+  function view(command: string) {
+    if (command === "toggle-sidebar") return { shown: !$sidebarCollapsed, hide: () => sidebarCollapsed.set(true) };
+    if (command === "open-agent") return { shown: $agentPanelOpen, hide: () => agentPanelOpen.set(false) };
+    const toggle = commandToggle(command);
+    return toggle && { shown: toggle.shown(), hide: toggle.hide };
   }
 
   async function run(entry: MenuEntry) {
     const { command, zone } = entryTarget(entry, from);
+    const current = view(command);
+    if (current?.shown) return current.hide();
     await tick();
     // El comando del editor pide su foco (la consola que se usaba).
     if (zone && zoneOf(document.activeElement) !== zone) await focusZone(zone);
@@ -79,6 +125,8 @@
         shortcut: $shortcuts.find((shortcut) => shortcut.id === command)?.keys,
         separatorBefore: entry.separatorBefore,
         disabled: !commandAvailable(command, zone),
+        checked: view(command)?.shown,
+        toggle: true,
         action: () => run(entry),
       };
     });
@@ -91,7 +139,7 @@
       show((index + step + appMenus.length) % appMenus.length);
     } else if (index === null && event.key === "ArrowDown") {
       event.preventDefault();
-      show(0);
+      show(Math.max(0, buttons().indexOf(document.activeElement as HTMLButtonElement)));
     } else if (event.key === "F10") {
       event.preventDefault();
       close();
@@ -109,8 +157,6 @@
   class:moving
   class:unfolded
   bind:this={bar}
-  onpointerenter={() => hover(true)}
-  onpointerleave={() => hover(false)}
   onpointerdown={(event) => {
     event.stopPropagation();
     remember();
@@ -121,7 +167,7 @@
   }}
   onkeydown={handleKeydown}
 >
-  <button type="button" class="fold" aria-label={$t("shell.menu.label")} aria-haspopup="menu" aria-expanded={index !== null} onclick={() => (index === null ? show(0) : close())}>
+  <button type="button" class="fold" aria-label={$t("shell.menu.label")} aria-haspopup="menu" aria-expanded={unfolded} onclick={toggleBar}>
     <Menu size={16} aria-hidden="true" />
   </button>
   <div class="names" role="menubar" tabindex="-1" aria-label={$t("shell.menu.label")}>
@@ -132,7 +178,7 @@
         tabindex="-1"
         aria-haspopup="menu"
         aria-expanded={index === position}
-        onclick={() => (index === position ? close() : show(position))}
+        onclick={() => (index === position ? closeMenu() : show(position))}
         onpointerenter={() => index !== null && index !== position && show(position)}
       >
         {$t(menu.label)}
@@ -165,15 +211,18 @@
     padding-left: var(--space-1);
     opacity: 0;
     outline: none;
+    translate: -6px 0;
     visibility: hidden;
     white-space: nowrap;
     transition:
-      opacity var(--duration-fast),
+      opacity var(--duration-fast) var(--ease-out),
+      translate var(--duration-fast) var(--ease-out),
       visibility var(--duration-fast);
   }
 
   .unfolded .names {
     opacity: 1;
+    translate: 0;
     visibility: visible;
   }
 

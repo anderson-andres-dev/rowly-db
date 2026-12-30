@@ -148,6 +148,24 @@ export function registerCommands(zone: CommandZone, map: Record<string, CommandH
   return () => cleanups.forEach((cleanup) => cleanup());
 }
 
+// Un comando que muestra u oculta algo: su dueño dice si esta a la vista y lo
+// oculta. Se lee dentro de un $derived, y ahi es reactivo.
+export interface CommandToggle {
+  shown: () => boolean;
+  hide: () => void;
+}
+
+const toggles = new Map<string, CommandToggle>();
+
+export function registerToggle(id: string, toggle: CommandToggle): () => void {
+  toggles.set(id, toggle);
+  return () => {
+    if (toggles.get(id) === toggle) toggles.delete(id);
+  };
+}
+
+export const commandToggle = (id: string): CommandToggle | undefined => toggles.get(id);
+
 function runHandler(id: string, zone: CommandZone): boolean {
   const stack = handlers.get(handlerKey(id, zone)) ?? [];
   for (let index = stack.length - 1; index >= 0; index--) {

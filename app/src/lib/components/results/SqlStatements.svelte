@@ -53,12 +53,9 @@
     outline-offset: -2px;
   }
 
-  .code li.start::after {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--kind-color);
+  /* La primera linea de cada sentencia lleva la barra de su tipo. */
+  .code li.start {
+    box-shadow: inset 3px 0 0 var(--kind-color);
   }
 
   .delete {
@@ -81,15 +78,10 @@
   }
 
   .code li {
-    position: relative;
     display: flex;
+    width: max-content;
+    min-width: 100%;
     counter-increment: line;
-  }
-
-  .code li.start::after {
-    position: absolute;
-    top: calc(0.8em - 3px);
-    left: 0.625rem;
   }
 
   .code li::before {
@@ -128,11 +120,10 @@
     }
   }
 
+  /* Una linea larga se desplaza, no se parte. */
   .line-code {
-    min-width: 0;
     padding-right: var(--space-3);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: pre;
   }
 
   .code :global(.s-kw) {

@@ -3,6 +3,7 @@
   import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { AGENT_NAMES, type AgentKind, type AgentUsage, type UsageLimit } from "$lib/agent/bridge";
   import { locale, t } from "$lib/i18n";
+  import { onPointerAway } from "$lib/pointerAway";
 
   // Cuanto queda del plan, segun el propio CLI. El porcentaje es el de la
   // sesion; la ficha dice lo demas. Sin plan (clave de API) no hay nada que
@@ -62,6 +63,8 @@
   }
 
   $effect(() => () => clearTimeout(timer));
+  // Fijada con un clic, se queda.
+  $effect(() => onPointerAway(() => !pinned && hide()));
 </script>
 
 <svelte:window

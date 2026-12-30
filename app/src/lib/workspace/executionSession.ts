@@ -191,6 +191,7 @@ export interface ExecutionView {
   ensureConnected(key: string): Promise<boolean>;
   // Sigue abierta en la ventana: lo que dio se puede volver a pedir.
   isOpen(connection: number | null): boolean;
+  session?(connection: number | null): number | null;
   // Prefijo de las entradas "query" de la Salida (base o perfil).
   schema(connection: number | null): string;
   // Las reglas lexicas del motor de la consola de `key`.
@@ -326,7 +327,12 @@ export function createExecutionFlow(
     }
     return true;
   }
-  const execution = (key: string) => executionForConsole(get(queryConsoles), key);
+  // Con la sesion que hoy sirve a la del resultado (se pudo reconectar).
+  const execution = (key: string) => {
+    const state = executionForConsole(get(queryConsoles), key);
+    const connection = view.session?.(state.connection) ?? state.connection;
+    return connection === state.connection ? state : { ...state, connection };
+  };
   const outcomeText = (result: QueryExecutionResult, offset: number, elapsedMs: number) =>
     describeOutcome(result, offset, elapsedMs, view.text, view.number);
 

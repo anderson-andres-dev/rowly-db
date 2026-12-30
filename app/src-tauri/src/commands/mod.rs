@@ -11,3 +11,4 @@ pub mod query;
 pub mod report;
 pub mod results;
 pub mod spaces;
+pub mod table;

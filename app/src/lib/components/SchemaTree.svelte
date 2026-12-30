@@ -3,7 +3,7 @@
   import type { ConnectionFailure } from "$lib/types";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
-  import { tooltip } from "$lib/tooltip";
+  import { tooltip, type TooltipParams } from "$lib/tooltip";
   import { unfold } from "$lib/motion";
   import { treeKeys } from "$lib/treeKeys";
   import {
@@ -33,6 +33,7 @@
     PlugZap,
     Unplug,
     Pencil,
+    PencilRuler,
     SquareArrowOutUpRight,
     Trash2,
     PinOff,
@@ -43,6 +44,7 @@
     SquareCode,
     SquareFunction,
     Table,
+    Grid2x2Plus,
     TriangleAlert,
     RotateCw,
     X,
@@ -50,7 +52,6 @@
   } from "@lucide/svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
-  import ConsoleIcon from "$lib/components/icons/ConsoleIcon.svelte";
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
   import { menuKeys } from "$lib/menuKeys";
@@ -58,6 +59,8 @@
   import { writeClipboard } from "$lib/clipboard";
   import { tableReferences } from "$lib/connections/tableReferences";
   import TableCard from "$lib/components/TableCard.svelte";
+  import ConnectionCard from "$lib/components/ConnectionCard.svelte";
+  import { onPointerAway } from "$lib/pointerAway";
   import TreeChunks from "$lib/components/TreeChunks.svelte";
   import { LONG_LIST } from "$lib/treeWindow";
   import { pinnedTables, tableInSight, togglePinnedTable } from "$lib/stores/pinnedTables";
@@ -87,7 +90,8 @@
     onopenfile,
     onopenfolder,
     onopentable = () => {},
-    onquerytable = () => {},
+    onedittable = () => {},
+    onnewtable = () => {},
     onask,
     onschemaschange,
     ondatabasechange,
@@ -117,8 +121,10 @@
     onopenfolder: () => void;
     // Doble clic en una tabla o vista: abrir sus datos en una pestaña.
     onopentable?: (profileId: string, schema: string, name: string) => void;
-    // Una consola nueva con su SELECT escrito.
-    onquerytable?: (profileId: string, schema: string, name: string) => void;
+    // Modificar su definicion.
+    onedittable?: (profileId: string, schema: string, name: string) => void;
+    // Diseñar una tabla nueva en un schema.
+    onnewtable?: (profileId: string, schema: string) => void;
     // Deja escrito al agente de que tabla se habla.
     onask?: (about: string) => void;
     // Schemas extra a mostrar (el por defecto se incluye siempre).
@@ -242,26 +248,11 @@
 
   const filtering = $derived(filter.trim() !== "");
 
-  // Solo se avisa cuando se sabe que NO esta cifrada: el caso cifrado no
-  // agrega ruido al arbol (el detalle va en el tooltip de la conexion), y
-  // "desconocido" no es motivo de alarma.
   // Por que no abrio, para el globo de «Reintentar».
-  function failureTitle({ profile, error }: Root): string {
+  function failureTitle({ profile, error }: Root): TooltipParams {
     if (error === "no-password" || !error) return $t("connections.target.noPassword", { name: profile.name });
     const summary = summarizeError(error, profile, $t);
-    return `${summary.title}\n${summary.lines.map((line) => line.value).join("\n")}`;
-  }
-
-  function connectionTitle({ profile, explorer }: Root): string {
-    const label = `${profile.name}\n${explorer?.database || profile.database || profile.name}@${profile.host}`;
-    if (!explorer) return label;
-    const tls =
-      explorer.tls.encrypted === true
-        ? $t("explorer.tls.encrypted", { detail: explorer.tls.detail ?? $t("explorer.tls.encryptedDefault") })
-        : explorer.tls.encrypted === false
-          ? $t("explorer.tls.unencrypted")
-          : $t("explorer.tls.unknown");
-    return `${label}\n${explorer.context.server.label}, ${tls}`;
+    return { label: summary.title, note: summary.lines.map((line) => line.value).join("\n"), heading: true };
   }
 
   // Filtrar tambien encuentra conexiones: la que se llama asi se ve con todo lo
@@ -313,7 +304,7 @@
     const { schema, name } = node.relation!;
     return [
       { label: $t("explorer.menu.open"), icon: Table, shortcut: "Ctrl+Enter", action: () => onopentable(profileId, schema, name) },
-      { label: $t("explorer.menu.console"), icon: ConsoleIcon, action: () => onquerytable(profileId, schema, name) },
+      ...(node.icon === "table" ? [{ label: $t("tableDesign.editTitle"), icon: PencilRuler, action: () => onedittable(profileId, schema, name) }] : []),
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
       { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(profileId, node) },
       ...(onask && profileId === home ? [{ label: $t("grid.cell.ask"), icon: Bot, separatorBefore: true, action: () => onask($t("explorer.menu.about", { table: `${schema}.${name}` })) }] : []),
@@ -342,11 +333,13 @@
 
   // Con la fila desplegada ya se ven sus columnas.
   const CARD_DELAY_MS = 600;
-  let card = $state<{ profileId: string; node: ExplorerNode; row: HTMLElement } | null>(null);
+  // Sin nodo, la ficha es de la conexion.
+  let card = $state<{ profileId: string; node: ExplorerNode | null; row: HTMLElement } | null>(null);
   let cardTimer: ReturnType<typeof setTimeout> | undefined;
+  const cardRoot = $derived(card && !card.node ? rootOf(card.profileId) : null);
   const cardExplorer = $derived(card ? (rootOf(card.profileId)?.explorer ?? null) : null);
   const cardTable = $derived.by(() => {
-    const relation = card?.node.relation;
+    const relation = card?.node?.relation;
     return relation ? cardExplorer?.schemas.find(({ schema }) => schema === relation.schema)?.tables.find(({ name }) => name === relation.name) : undefined;
   });
 
@@ -355,8 +348,8 @@
     card = null;
   }
 
-  function cardFor(event: PointerEvent, profileId: string, node: ExplorerNode) {
-    if (!node.relation || isOpen(profileId, node) || tableMenu) return;
+  function cardFor(event: PointerEvent, profileId: string, node: ExplorerNode | null) {
+    if (tableMenu || (node && (!node.relation || isOpen(profileId, node)))) return;
     const row = event.currentTarget as HTMLElement;
     clearTimeout(cardTimer);
     // Con una a la vista, la siguiente no espera.
@@ -368,6 +361,7 @@
     if (card) cardTimer = setTimeout(hideCard, 100);
   }
   $effect(() => () => clearTimeout(cardTimer));
+  $effect(() => onPointerAway(hideCard));
 
   const inSight = (profileId: string, node: ExplorerNode) =>
     profileId === target && !!node.relation && $tableInSight?.schema === node.relation.schema && $tableInSight.name === node.relation.name;
@@ -446,6 +440,29 @@
     onschemaschange(openPicker.profileId, extra);
   }
 
+  // --- Menu de un schema ----------------------------------------------------
+  let schemaMenu = $state<{ x: number; y: number; profileId: string; schema: string; row: HTMLElement } | null>(null);
+  const newTable = (profileId: string, schema: string): ContextMenuItem => ({ label: $t("tableDesign.title"), icon: Grid2x2Plus, action: () => onnewtable(profileId, schema) });
+
+  function openNodeMenu(event: MouseEvent, profileId: string, node: ExplorerNode) {
+    if (node.icon !== "schema") return openTableMenu(event, profileId, node);
+    event.preventDefault();
+    event.stopPropagation();
+    window.dispatchEvent(new Event("khipu:context-menu"));
+    hideCard();
+    const row = event.currentTarget as HTMLElement;
+    row.focus({ preventScroll: true });
+    const box = row.getBoundingClientRect();
+    const pointed = event.clientX > 0 && event.clientY >= box.top && event.clientY <= box.bottom;
+    schemaMenu = { x: pointed ? event.clientX : box.left + 24, y: pointed ? event.clientY : box.bottom, profileId, schema: node.label, row };
+  }
+
+  function closeSchemaMenu() {
+    const row = schemaMenu?.row;
+    schemaMenu = null;
+    if (row?.isConnected) row.focus({ preventScroll: true });
+  }
+
   // --- Menu de una conexion -------------------------------------------------
   let rootMenu = $state<{ x: number; y: number; profileId: string; row: HTMLElement | null } | null>(null);
   const rootItems = $derived.by((): ContextMenuItem[] => {
@@ -456,6 +473,7 @@
       root.explorer
         ? { label: $t("explorer.connection.disconnect"), icon: Unplug, action: () => ondisconnect(id) }
         : { label: $t("explorer.connection.connect"), icon: PlugZap, disabled: root.connecting, action: () => onconnect(id) },
+      ...(root.explorer?.defaultSchema ? [newTable(id, root.explorer.defaultSchema)] : []),
       { label: $t("explorer.connection.edit"), icon: Pencil, action: () => onedit(id) },
       { label: $t("explorer.connection.window"), icon: SquareArrowOutUpRight, action: () => onopenwindow(id) },
       ...(id === fixed ? [] : [{ label: $t("explorer.connection.remove"), icon: Trash2, separatorBefore: true, action: () => onremove(id) }]),
@@ -530,6 +548,11 @@
 {/if}
 
 
+{#if schemaMenu}
+  {@const { x, y, profileId, schema } = schemaMenu}
+  <ContextMenu {x} {y} head={{ title: schema }} items={[newTable(profileId, schema)]} onclose={closeSchemaMenu} />
+{/if}
+
 {#if tableMenu?.node.relation}
   {@const { x, y, node } = tableMenu}
   <ContextMenu
@@ -541,7 +564,15 @@
   />
 {/if}
 
-{#if card && cardTable && cardExplorer}
+{#if card && cardRoot}
+  <ConnectionCard
+    profile={cardRoot.profile}
+    database={cardRoot.explorer?.database || cardRoot.profile.database || null}
+    server={cardRoot.explorer?.context.server.label ?? null}
+    tls={cardRoot.explorer?.tls ?? null}
+    anchor={card.row}
+  />
+{:else if card && cardTable && cardExplorer}
   <TableCard table={cardTable} references={tableReferences(cardTable, cardExplorer.schemas)} anchor={card.row} />
 {/if}
 
@@ -569,7 +600,7 @@
         }}
         onpointerenter={(event) => cardFor(event, profileId, node)}
         onpointerleave={leaveCard}
-        oncontextmenu={(event) => openTableMenu(event, profileId, node)}
+        oncontextmenu={(event) => openNodeMenu(event, profileId, node)}
         onkeydown={(event) => {
           hideCard();
           onRowKeydown(event, profileId, node);
@@ -724,9 +755,16 @@
               type="button"
               class="row"
               style:--depth={0}
-              use:tooltip={{ label: connectionTitle(root), focus: false }}
-              onclick={() => toggleRoot(root)}
-              oncontextmenu={(event) => openRootMenu(event, id)}
+              onpointerenter={(event) => cardFor(event, id, null)}
+              onpointerleave={leaveCard}
+              onclick={() => {
+                hideCard();
+                toggleRoot(root);
+              }}
+              oncontextmenu={(event) => {
+                hideCard();
+                openRootMenu(event, id);
+              }}
             >
               {@render chevron(rootOpen)}
               <span class="engine">
@@ -739,12 +777,7 @@
                 <EnvironmentBadge environment={root.profile.environment} />
               {/if}
               {#if explorer?.tls.encrypted === false}
-                <span
-                  class="warning"
-                  use:tooltip={explorer.tls.fellBack
-                    ? $t("explorer.unencrypted.fellBack")
-                    : $t("explorer.unencrypted.noTls")}
-                >
+                <span class="warning">
                   <LockOpen size={12} aria-label={$t("explorer.unencrypted.label")} />
                 </span>
               {/if}
@@ -1210,8 +1243,12 @@
     top: 100%;
     right: 0;
     padding: 2px 0;
-    border-radius: 999px;
-    background: var(--surface);
+  }
+
+  /* El fondo, para tapar la fila de debajo, va en el propio boton: en el
+     contenedor salia como una segunda pildora descentrada. */
+  li[aria-expanded="true"] > .connection-row:is(.many, .production) > .schema-picker .schema-count {
+    background: var(--surface-side);
   }
 
   /* Plegada no hay schemas que elegir: la fila es entera del nombre. */
