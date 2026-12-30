@@ -151,6 +151,7 @@ pub(crate) async fn run(state: &AppState, window: &str, request: DatasetRequest)
         sort: Vec::new(),
         filters: Vec::new(),
         isolated: true,
+        watch: false,
     };
     let origin = Origin::Read {
         wanted: Wanted::Generation(request.generation),

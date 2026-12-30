@@ -72,21 +72,29 @@ pub fn table_queries(
                      CASE WHEN a.attnotnull THEN '1' ELSE '' END, a.attidentity::text, \
                      a.attgenerated::text, pg_get_expr(d.adbin, d.adrelid), \
                      col_description(a.attrelid, a.attnum), \
-                     CASE WHEN a.attcollation <> t.typcollation THEN c.collname END \
+                     CASE WHEN a.attcollation <> t.typcollation THEN \
+                       CASE WHEN pg_collation_is_visible(c.oid) THEN c.collname::text \
+                       ELSE '\"' || replace(cn.nspname, '\"', '\"\"') || '\".\"' || replace(c.collname, '\"', '\"\"') || '\"' END END \
                      FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid \
                      LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
                      LEFT JOIN pg_collation c ON c.oid = a.attcollation \
+                     LEFT JOIN pg_namespace cn ON cn.oid = c.collnamespace \
                      WHERE a.attrelid = {oid} AND a.attnum > 0 AND NOT a.attisdropped \
                      ORDER BY a.attnum"
                 ),
                 format!(
                     "SELECT con.conname, con.contype::text, {}, n.nspname, f.relname, {}, \
                      con.confdeltype::text, con.confupdtype::text, \
-                     CASE WHEN con.condeferrable THEN '1' ELSE '' END \
+                     CASE WHEN con.condeferrable OR NOT con.convalidated \
+                       OR (con.contype = 'f' AND (con.confmatchtype <> 's' \
+                           OR to_jsonb(con) ->> 'confdelsetcols' IS NOT NULL)) \
+                     THEN '1' ELSE '' END \
                      FROM pg_constraint con \
                      LEFT JOIN pg_class f ON f.oid = con.confrelid \
                      LEFT JOIN pg_namespace n ON n.oid = f.relnamespace \
                      WHERE con.conrelid = {oid} AND con.contype IN ('p', 'f') \
+                     AND NOT EXISTS (SELECT 1 FROM pg_constraint up \
+                                     WHERE up.oid = con.conparentid AND up.conrelid = con.conrelid) \
                      ORDER BY con.conname",
                     names("con.conrelid", "con.conkey"),
                     names("con.confrelid", "con.confkey"),
@@ -97,9 +105,16 @@ pub fn table_queries(
                        OR x.indnatts <> x.indnkeyatts OR 0 <> ANY(x.indoption::int2[]) \
                        OR EXISTS (SELECT 1 FROM pg_constraint e WHERE e.conindid = x.indexrelid \
                                   AND (e.contype = 'x' OR e.condeferrable)) \
+                       OR i.reloptions IS NOT NULL \
+                       OR to_jsonb(x) ->> 'indnullsnotdistinct' = 'true' \
+                       OR EXISTS (SELECT 1 FROM unnest(x.indclass::oid[]) k(o) \
+                                  JOIN pg_opclass oc ON oc.oid = k.o WHERE NOT oc.opcdefault) \
+                       OR EXISTS (SELECT 1 FROM unnest(x.indkey::int2[], x.indcollation::oid[]) k(n, o) \
+                                  JOIN pg_attribute ka ON ka.attrelid = x.indrelid AND ka.attnum = k.n \
+                                  WHERE k.o <> ka.attcollation) \
                      THEN '1' ELSE '' END, \
                      CASE WHEN EXISTS (SELECT 1 FROM pg_constraint u WHERE u.conindid = x.indexrelid \
-                                       AND u.conrelid = x.indrelid AND u.contype = 'u') \
+                                       AND u.conrelid = x.indrelid AND u.contype IN ('u', 'x')) \
                      THEN '1' ELSE '' END \
                      FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid \
                      JOIN pg_am m ON m.oid = i.relam \
@@ -219,8 +234,8 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
 
 /// `` `a``b` `` -> `` a`b ``.
 fn unquote_name(text: &str) -> String {
-    text.trim_start_matches('`')
-        .strip_suffix('`')
+    text.strip_prefix('`')
+        .and_then(|inner| inner.strip_suffix('`'))
         .unwrap_or(text)
         .replace("``", "`")
 }
@@ -377,12 +392,15 @@ fn read_show_create(draft: &mut TableDraft, results: &[Rows]) -> Option<()> {
                 && tokens(line).first().map(|t| unquote_name(t.text)) == Some(name.clone())
         })?;
         let (default_sql, unknown) = column_clauses(line);
-        let unsigned = column_type.contains(" unsigned");
+        // Solo despues del tipo: un valor de ENUM puede decir «unsigned».
+        let split = column_type.rfind(')').map_or(0, |at| at + 1);
+        let (kind, attributes) = column_type.split_at(split);
+        let unsigned = attributes.contains(" unsigned");
         let collation = cell(row, 5);
         draft.columns.push(DraftColumn {
             origin: name.clone(),
             name,
-            data_type: column_type.replace(" unsigned", ""),
+            data_type: format!("{kind}{}", attributes.replace(" unsigned", "")),
             unsigned,
             not_null: cell(row, 2) == "NO",
             auto_number: extra.contains("auto_increment"),
@@ -400,7 +418,7 @@ fn read_show_create(draft: &mut TableDraft, results: &[Rows]) -> Option<()> {
             },
             on_update_timestamp: extra.contains("on update"),
             primary_key: false,
-            locked: unknown || column_type.contains("zerofill"),
+            locked: unknown || attributes.contains("zerofill"),
         });
     }
 

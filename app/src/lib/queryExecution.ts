@@ -14,6 +14,8 @@ export interface PageRequest {
   filters?: ColumnFilterRequest[];
   // Releer un resultado que no salio de la sesion de la consola.
   isolated?: boolean;
+  // Relectura de "vigilar": el backend solo la corre si es de solo lectura.
+  watch?: boolean;
 }
 
 // Unico punto de invocacion del comando "execute_query": si el transporte de

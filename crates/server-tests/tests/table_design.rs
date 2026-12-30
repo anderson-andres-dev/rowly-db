@@ -55,14 +55,24 @@ fn reference(column: &str) -> DraftForeignKey {
 }
 
 fn keys() -> Vec<ReferenceKey> {
-    vec![ReferenceKey {
-        schema: "rowly_test".into(),
-        table: PARENT.into(),
-        columns: vec![KeyColumn {
-            name: "zona_codi".into(),
-            data_type: "int".into(),
-        }],
-    }]
+    vec![
+        ReferenceKey {
+            schema: "rowly_test".into(),
+            table: PARENT.into(),
+            columns: vec![KeyColumn {
+                name: "zona_codi".into(),
+                data_type: "int".into(),
+            }],
+        },
+        ReferenceKey {
+            schema: "rowly_test".into(),
+            table: "td_vieja".into(),
+            columns: vec![KeyColumn {
+                name: "id".into(),
+                data_type: "int".into(),
+            }],
+        },
+    ]
 }
 
 /// Borra lo de la prueba anterior y deja la tabla referenciada.
@@ -504,5 +514,127 @@ async fn an_existing_table_changes_only_what_was_changed() {
             alter_statements(dialect, &after, &after, dialect.backslash_escapes()),
             Vec::<String>::new()
         );
+    }
+}
+
+// --- Lo que se podia perder sin aviso ---------------------------------------
+
+async fn run(engine: Engine, conn: &Conn, sql: &str) {
+    let result = conn.raw(sql).await;
+    assert!(
+        !is_error(&result),
+        "{engine:?}: {sql}\n  {}",
+        error_text(&result)
+    );
+}
+
+fn tricky(engine: Engine) -> Vec<&'static str> {
+    if engine.is_mysql_family() {
+        vec![
+            "CREATE TABLE rowly_test.td_vieja (
+               a int, g int GENERATED ALWAYS AS (a + 1) STORED, c int CHECK (c > 0), b int,
+               e enum('a','int unsigned','zerofill;') , ```x` int, `only` int,
+               t varchar(10), id int NOT NULL, padre int,
+               PRIMARY KEY (id), KEY (padre),
+               CONSTRAINT fk_propia FOREIGN KEY (padre) REFERENCES rowly_test.td_vieja (id)
+             ) COLLATE utf8mb4_general_ci",
+        ]
+    } else {
+        vec![
+            "CREATE TABLE rowly_test.td_vieja (
+               a int, b int, c int, t varchar(40), \"only\" int, id int PRIMARY KEY,
+               padre int REFERENCES rowly_test.td_vieja (id),
+               CONSTRAINT ux_t UNIQUE (t)
+             )",
+            "CREATE INDEX ix_patron ON rowly_test.td_vieja (t text_pattern_ops) WITH (fillfactor = 70)",
+            "INSERT INTO rowly_test.td_vieja (id, t) VALUES (1, 'abcdefghijklmnop')",
+        ]
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_change_never_rewrites_or_cuts_what_it_cannot_keep() {
+    for engine in selected(Engine::ALL) {
+        let dialect = engine.dialect();
+        let escapes = dialect.backslash_escapes();
+        let conn = Conn::open(engine).await;
+        run(engine, &conn, "DROP TABLE IF EXISTS rowly_test.td_vieja").await;
+        prepare(engine);
+        for sql in tricky(engine) {
+            run(engine, &conn, sql).await;
+        }
+        let original = read(engine, &conn, OLD).await;
+
+        if engine.is_mysql_family() {
+            let enumerated = original.columns.iter().find(|c| c.name == "e").unwrap();
+            assert!(
+                !enumerated.unsigned && !enumerated.locked,
+                "{engine:?}: {enumerated:?}"
+            );
+            assert!(
+                original.columns.iter().any(|c| c.name == "`x"),
+                "{engine:?}"
+            );
+
+            // Mover una bloqueada mueve a las demas; ella no se reescribe.
+            let mut draft = original.clone();
+            draft.columns.swap(0, 1);
+            draft.columns.swap(2, 3);
+            at(&mut draft, "id").name = "clave".into();
+            draft.foreign_keys[0].on_delete = "CASCADE".into();
+            draft.collation = "utf8mb4_bin".into();
+            at(&mut draft, "t").comment = "x".into();
+            apply(engine, &conn, &original, &draft).await;
+            let after = read(engine, &conn, OLD).await;
+            let names: Vec<&str> = after.columns.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(&names[..4], ["g", "a", "b", "c"], "{engine:?}");
+            // MariaDB escribe el `CHECK` en la columna; MySQL, aparte.
+            assert!(after.columns[0].locked, "{engine:?}");
+            assert_eq!(
+                after.columns[3].locked,
+                engine == Engine::MariaDb,
+                "{engine:?}"
+            );
+            assert_eq!(after.foreign_keys[0].ref_columns, ["clave"], "{engine:?}");
+            let text = after.columns.iter().find(|c| c.name == "t").unwrap();
+            assert_eq!(text.collation, "utf8mb4_general_ci", "{engine:?}");
+        } else {
+            // Acortar un texto que no cabe falla: no se recorta.
+            let mut draft = original.clone();
+            at(&mut draft, "t").data_type = "character varying(3)".into();
+            let statements = alter_statements(dialect, &original, &draft, escapes);
+            assert!(!statements[0].contains("USING"), "{statements:?}");
+            assert!(is_error(&conn.raw(&statements[0]).await), "{statements:?}");
+
+            // Nombres que se intercambian, e indexes que solo cambian de nombre.
+            let mut draft = original.clone();
+            at(&mut draft, "a").name = "tmp".into();
+            at(&mut draft, "b").name = "a".into();
+            at(&mut draft, "tmp").name = "b".into();
+            at(&mut draft, "only").comment = "x".into();
+            for index in &mut draft.indexes {
+                index.name = format!("{}_2", index.name);
+            }
+            apply(engine, &conn, &original, &draft).await;
+            let after = read(engine, &conn, OLD).await;
+            assert!(
+                after
+                    .indexes
+                    .iter()
+                    .any(|i| i.name == "ux_t_2" && i.constraint),
+                "{after:?}"
+            );
+            assert!(
+                after
+                    .indexes
+                    .iter()
+                    .any(|i| i.name == "ix_patron_2" && i.locked),
+                "{after:?}"
+            );
+            assert_eq!(after.columns[0].name, "b");
+            assert_eq!(after.columns[1].name, "a");
+        }
+        run(engine, &conn, "DROP TABLE rowly_test.td_vieja").await;
     }
 }

@@ -16,7 +16,8 @@
   let input = $state<HTMLInputElement>();
   let list = $state<HTMLElement>();
   let at = $state<{ x: number; y: number; width: number; up: boolean } | null>(null);
-  let active = $state(0);
+  // -1: Enter no elige nada de la lista, se queda lo escrito.
+  let active = $state(-1);
   let typed = $state(false);
 
   const shown = $derived.by(() => {
@@ -32,7 +33,7 @@
     if (!box) return;
     const up = window.innerHeight - box.bottom < 250 && box.top > window.innerHeight - box.bottom;
     at = { x: box.left, y: up ? window.innerHeight - box.top : box.bottom, width: Math.max(box.width, 200), up };
-    active = Math.max(0, shown.indexOf(value));
+    active = shown.indexOf(value);
     await tick();
     list?.querySelector(".active")?.scrollIntoView({ block: "nearest" });
   }
@@ -51,12 +52,16 @@
     if (at && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
       event.stopPropagation();
-      active = (active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % (shown.length || 1);
+      const last = shown.length - 1;
+      active = event.key === "ArrowDown" ? (active >= last ? 0 : active + 1) : active <= 0 ? last : active - 1;
       void tick().then(() => list?.querySelector(".active")?.scrollIntoView({ block: "nearest" }));
     } else if (at && event.key === "Enter" && shown[active]) {
       event.preventDefault();
       event.stopPropagation();
       void choose(shown[active]);
+    } else if (at && event.key === "Enter") {
+      at = null;
+      onkeydown(event);
     } else if (at && (event.key === "Escape" || event.key === "Tab")) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -88,8 +93,8 @@
   oninput={(event) => {
     onchange(event.currentTarget.value);
     typed = true;
-    active = 0;
-    if (!at) void open();
+    if (!at) void open().then(() => (active = -1));
+    active = -1;
   }}
   onclick={() => {
     typed = false;

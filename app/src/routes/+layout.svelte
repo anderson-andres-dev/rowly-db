@@ -72,6 +72,7 @@
   import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { exitRequest, requestExit } from "$lib/stores/resultEdits";
+  import WindowResizeEdges from "$lib/components/WindowResizeEdges.svelte";
   import {
     Minus,
     Settings,
@@ -562,6 +563,8 @@
 
   const identity = $derived($connection.connected && $activeProfile?.color ? connectionTone($activeProfile.color, $effectiveScheme).ink : undefined);
 </script>
+
+<WindowResizeEdges />
 
 <div
   class="shell"

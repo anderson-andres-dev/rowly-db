@@ -113,7 +113,7 @@
     // Ctrl+V: bloque interpretado del portapapeles, a pegar desde la celda
     // de arriba a la izquierda de la seleccion; `fill` es la seleccion
     // entera (un solo valor la rellena toda).
-    onpasteblock?: (anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange) => void;
+    onpasteblock?: (anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange, only?: ReadonlySet<number>) => void;
     // Busqueda (Ctrl+F): celdas que coinciden, la actual (indice en
     // findMatches) y, con "Filtrar filas", las filas de la pagina a ocultar.
     findMatches?: FindMatch[];
@@ -190,13 +190,16 @@
 
   function onpasteblock(anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange) {
     if (!order) return pasteData(anchorRow, anchorCol, block, fill);
-    // Un solo valor rellena la seleccion: una vez por cada tramo real.
+    // Un solo valor rellena la seleccion, que en el resultado puede estar
+    // partida: un solo pegado (un paso de deshacer) limitado a esas columnas.
     if (block.rows.length === 1 && block.rows[0].length === 1) {
-      for (const part of toData(fill)) pasteData(anchorRow, part.minCol, block, part);
-      return;
+      const only = new Set(order.slice(fill.minCol, fill.maxCol + 1));
+      return pasteData(anchorRow, Math.min(...only), block, hull(fill), only);
     }
-    const placed = dataPaste(block, block.alignedByName ? 0 : anchorCol, order);
-    pasteData(anchorRow, placed.anchor, placed.block, hull(fill));
+    const from = block.alignedByName ? 0 : anchorCol;
+    const placed = dataPaste(block, from, order);
+    const width = Math.max(...block.rows.map((row) => row.length));
+    pasteData(anchorRow, placed.anchor, placed.block, hull(fill), new Set(order.slice(from, from + width)));
   }
 
   // Solo se reordena: ni el scroll ni las filas cambian.
@@ -345,7 +348,7 @@
     const next = moved(columns, from, to);
     keptWidths = { signature: signatureOf(next), widths: moved(columnWidths, from, to) };
     reordering = true;
-    rememberOrder(next.map((column) => column.name));
+    rememberOrder(dataColumns.map((column) => column.name), moved(order ?? dataColumns.map((_, index) => index), from, to));
     orderVersion++;
     await tick();
     settleLift(to, width);
@@ -1039,9 +1042,20 @@
   export const highlight = (range: RowRange, kind: "appear" | "commit" | "flash") => highlightSeen(toView(range), kind);
   // Con las columnas movidas, el cambio entra sin coreografia.
   export const leave = async (change: Transition) => void (order || (await leaveSeen(change)));
-  export const enter = async (change: Transition) => void (order || (await enterSeen(change)));
+  export const enter = async (change: Transition) => {
+    // Las columnas se movieron despues de `leave`: lo que dejo ya no vale.
+    if (order) origin = null;
+    else await enterSeen(change);
+  };
   export const play = ({ cells, ...rest }: Played) => playSeen({ ...rest, cells: cells.map(({ row, col }) => ({ row, col: viewCol(col) })) });
-  export const selectRange = (range: RowRange) => selectRangeSeen(toView(range));
+  // `only`: las columnas del resultado que forman la seleccion, si no son
+  // todas las del rango.
+  export const selectRange = (range: RowRange, only?: ReadonlySet<number>) => {
+    const seen = only?.size ? [...only].map(viewCol) : null;
+    selectRangeSeen(seen ? { ...range, minCol: Math.min(...seen), maxCol: Math.max(...seen) } : toView(range));
+  };
+  // Las coincidencias de Ctrl+F, recorridas como se ven.
+  export const inViewOrder = (matches: FindMatch[]) => (order ? [...matches].sort((a, b) => a.row - b.row || viewCol(a.col) - viewCol(b.col)) : matches);
   export const goToCell = (row: number, col: number) => goToCellSeen(row, viewCol(col));
   export const revealMatch = (match: FindMatch) => revealMatchSeen({ row: match.row, col: viewCol(match.col) });
   export const pulseDeleted = (range: RowRange) => pulseDeletedSeen(toView(range));
@@ -1057,9 +1071,9 @@
   }
 
   export const copy = () => void copySelection();
-  export const clear = (cell: GridCell) => clearCells(cell.row, cell.col);
-  export const currentValue = (cell: GridCell) => valueAt(cell.row, cell.col);
-  export const blockedAt = (cell: GridCell) => editableColumn(cell.row, cell.col);
+  export const clear = (cell: GridCell) => clearCells(cell.row, viewCol(cell.col));
+  export const currentValue = (cell: GridCell) => valueAt(cell.row, viewCol(cell.col));
+  export const blockedAt = (cell: GridCell) => editableColumn(cell.row, viewCol(cell.col));
 
   async function copySelection(format: CopyFormat = copyFormat, ranges: RowRange[] = allSelections.map(normalized)) {
     if (ranges.length === 0) return;
@@ -2644,11 +2658,20 @@
 
 
   $effect(() => {
+    // pointerup solo no alcanza: si el soltar se pierde (pointercancel,
+    // soltar fuera de la ventana, menu contextual) el arrastre quedaria
+    // activo y el autoscroll seguiria al puntero sin ningun clic.
     function onGlobalPointerUp() {
       isDragSelecting = false;
     }
     window.addEventListener("pointerup", onGlobalPointerUp);
-    return () => window.removeEventListener("pointerup", onGlobalPointerUp);
+    window.addEventListener("pointercancel", onGlobalPointerUp);
+    window.addEventListener("blur", onGlobalPointerUp);
+    return () => {
+      window.removeEventListener("pointerup", onGlobalPointerUp);
+      window.removeEventListener("pointercancel", onGlobalPointerUp);
+      window.removeEventListener("blur", onGlobalPointerUp);
+    };
   });
 
   // Arrastrando fuera del area de celdas, la vista sigue de largo y la
@@ -2661,6 +2684,11 @@
     let frame = 0;
     let moved = false;
     function onMove(event: PointerEvent) {
+      // Sin boton apretado ya no hay arrastre, aunque no llegara el soltar.
+      if (event.buttons === 0) {
+        isDragSelecting = false;
+        return;
+      }
       moved = true;
       x = event.clientX;
       y = event.clientY;
@@ -2733,6 +2761,13 @@
   // cualquier otra razon, no se toca el scroll ni la seleccion del usuario.
   let renderedRows: QueryRow[] | null = null;
   let renderedColumns: QueryColumn[] | null = null;
+  // Las filas que vienen son las de ahora, releidas ("vigilar"): la vista, la
+  // seleccion y el desplazamiento no se tocan.
+  let keeping = false;
+  export function keepView() {
+    keeping = true;
+  }
+  export const busy = () => editing !== null || isDragSelecting;
 
   $effect(() => {
     columns;
@@ -2747,6 +2782,8 @@
     // cuerpo entra con un fundido corto, salvo que lo cuente enterSeen().
     // Si es la misma grilla con otras columnas, las que siguen conservan el suyo.
     const continues = origin;
+    const kept = untrack(() => keeping);
+    keeping = false;
     const sameColumns = untrack(() => keptWidths?.signature === columnSignature);
     untrack(() => {
       if (!sameColumns) {
@@ -2755,7 +2792,7 @@
       }
       if (!sameColumns) keptWidths = { signature: columnSignature, widths: naturalColumnWidths.map((width, index) => continues?.widths.get(columns[index].name) ?? width) };
     });
-    if (hadRows && sameColumns && !continues && !reordering && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (hadRows && sameColumns && !continues && !kept && !reordering && bodyEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const body = bodyEl;
       body.classList.remove("refreshing");
       void body.offsetWidth;
@@ -2767,9 +2804,11 @@
     // tiene sentido con las filas/columnas nuevas. Sin este reset quedaba
     // un rectangulo "fantasma" del tamaño de la seleccion vieja flotando
     // debajo de un resultado nuevo con menos filas.
-    selection = null;
-    extraSelections = [];
-    isDragSelecting = false;
+    if (!kept || untrack(() => (selection ? Math.max(selection.startRow, selection.endRow) >= rows.length : false))) {
+      selection = null;
+      extraSelections = [];
+      isDragSelecting = false;
+    }
     untrack(clearVanished);
     // Pagina nueva: se arranca desde la primera fila; el scroll horizontal
     // se conserva (suelen ser las mismas columnas).
@@ -2777,7 +2816,7 @@
     // re-renderiza el cuerpo) cuando el bind:this se resuelve.
     untrack(() => {
       // Con las mismas filas, el usuario sigue donde estaba.
-      if (viewportEl && !reordering && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
+      if (viewportEl && !kept && !reordering && (!continues || continues.motion === "rows" || continues.motion === "both")) viewportEl.scrollTop = 0;
       reordering = false;
     });
 
@@ -3146,16 +3185,31 @@
     /* La esquina de todo lo que enmarca celdas. */
     --cell-radius: 3px;
     /* La cabecera: una banda de lado a lado, tambien donde no hay columnas. */
-    --head: color-mix(in srgb, var(--text-primary) 7%, var(--surface-content));
+    --head: color-mix(in srgb, var(--text-primary) 5.5%, var(--surface-content));
     --edge-head: var(--head);
     position: relative;
-    height: 100%;
+    box-sizing: border-box;
+    /* Un marco cerrado, como el de la revision de cambios. */
+    height: calc(100% - var(--space-1));
+    margin: var(--space-1) var(--space-2) 0;
     overflow: hidden;
+    border-radius: var(--radius-sm);
     /* Con prefijo: WebKitGTK no siempre respeta user-select sin el. Puesto
        en el contenedor cubre header, columna # y celdas (incluidos los
        <span> del resaltado JSON). */
     -webkit-user-select: none;
     user-select: none;
+  }
+
+  /* El borde va por encima: asi ni el difuminado ni lo pegado lo tapan. */
+  .data-grid::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    border: 1px solid var(--border);
+    border-radius: inherit;
+    pointer-events: none;
   }
 
   /* Sin contain / will-change / translateZ a proposito (ni aca ni en los
@@ -3199,6 +3253,7 @@
   }
 
   .grid-corner {
+    box-shadow: inset -1px 0 0 var(--grid-line), inset 0 -1px 0 var(--border);
     position: sticky;
     top: 0;
     left: 0;
@@ -3377,11 +3432,11 @@
   .column-header {
     position: relative;
     cursor: pointer;
-    /* Entre columnas, una marca corta: separa y dice donde se agarra. */
-    border-right: 0;
-    background: linear-gradient(var(--grid-mark), var(--grid-mark)) right center / 1px 0.875rem no-repeat var(--head);
-    --grid-mark: color-mix(in srgb, var(--text-primary) 16%, transparent);
-    color: var(--text-primary);
+    /* Lineas completas entre columnas y una firme debajo. */
+    border-right: 1px solid var(--grid-line);
+    border-bottom: 1px solid var(--border);
+    background: var(--head);
+    color: color-mix(in srgb, var(--text-primary) 78%, var(--text-secondary));
     font-weight: 500;
   }
 
@@ -3417,8 +3472,10 @@
     text-overflow: ellipsis;
   }
 
-  .column-header:hover {
-    background-color: color-mix(in srgb, var(--accent) 12%, var(--head));
+  .column-header:hover,
+  .column-header:global(.lifted) {
+    background: color-mix(in srgb, var(--accent) 14%, var(--head));
+    color: var(--text-primary);
   }
 
   .column-header-label.sorts {
@@ -3785,6 +3842,7 @@
 
   .column-header:global(.lifted) {
     z-index: 1;
+    border-right-color: transparent;
     box-shadow: inset 0 0 0 1px var(--accent);
   }
 

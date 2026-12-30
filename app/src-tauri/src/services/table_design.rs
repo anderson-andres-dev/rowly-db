@@ -88,6 +88,7 @@ fn message(problem: &Problem) -> Message {
         Kind::NoColumns => Message::key("design.noColumns"),
         Kind::Semicolon => Message::key("design.semicolon"),
         Kind::ForeignKeyNeedsIndex => Message::key("design.foreignKeyNeedsIndex"),
+        Kind::LockedColumnMoved => Message::key("design.lockedColumnMoved"),
         Kind::ColumnUnnamed => Message::key("design.columnUnnamed"),
         Kind::ColumnRepeated => Message::key("design.columnRepeated"),
         Kind::ColumnUntyped => Message::key("design.columnUntyped"),

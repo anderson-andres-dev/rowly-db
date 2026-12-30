@@ -434,6 +434,7 @@ impl Run<'_> {
             sort: Vec::new(),
             filters: Vec::new(),
             isolated: false,
+            watch: false,
         };
         let origin = Origin::Agent {
             generation: self.target.generation,

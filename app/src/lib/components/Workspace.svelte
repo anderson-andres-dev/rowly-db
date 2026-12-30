@@ -83,6 +83,8 @@
   import DataTrail from "$lib/components/results/DataTrail.svelte";
   import { AGENT_NAMES } from "$lib/agent/bridge";
   import { createLiveData, missingIn } from "$lib/data/liveData";
+  import { transition } from "$lib/data/transition";
+  import { PRODUCTION_MIN_SECONDS, createResultWatch } from "$lib/results/resultWatch";
   import ExportDialog, { type ExportSummary } from "$lib/components/results/ExportDialog.svelte";
   import TableFilters from "$lib/components/results/TableFilters.svelte";
   import { copySettings } from "$lib/stores/copyFormat";
@@ -376,6 +378,7 @@
     const current = resultTabs.map((tab) => tab.key);
     liveData.renamed(fromKey, toKey);
     executions.moveCount(fromKey, toKey);
+    resultWatch.moved(fromKey, toKey);
     resultTabOrder = { ...resultTabOrder, [consoleId]: replaceTabKey(resultTabOrder[consoleId], current, fromKey, toKey) };
     // Y en los grupos del resultado, el mismo grupo.
     const layout = resultLayouts[consoleId];
@@ -1436,6 +1439,13 @@
       liveData.resultReady(key);
     },
     leaving: (key, result) => liveData.leaving(key, result),
+    refreshed: (key, before, after, apply) => {
+      const pane = paneOf(key);
+      pane?.keepView();
+      apply();
+      const change = before.type === "resultSet" && after.type === "resultSet" ? transition(before, after) : null;
+      if (change) void tick().then(() => pane?.enter(change));
+    },
     headersChanged: (key) => void writeHeaders(key),
     confirmDiscard: confirmDiscardPending,
     replaceableKeys,
@@ -1470,6 +1480,21 @@
       for (const key of seen) if (pendingEditsCount(key) === 0) void reloadResult(key);
     });
   });
+  // "Vigilar" un resultado (results/resultWatch.ts): solo se lee lo que esta a
+  // la vista y sin nada a medias.
+  const resultWatch = createResultWatch({
+    sql: (key) => executionForConsole($queryConsoles, key).resultSql,
+    paused: (key) => {
+      const pane = paneOf(key);
+      if (document.hidden || !pane?.shows(key)) return "hidden";
+      return pane.busy() || pendingEditsCount(key) > 0 ? "editing" : null;
+    },
+    read: (key) => executions.watchRead(key),
+    failed: (_key, message) => notifyError(message),
+  });
+  const watchedResults = resultWatch.watching;
+  onDestroy(resultWatch.destroy);
+
   const cancelling = executions.cancelling;
   const cancelExecution = executions.cancel;
   const requestExecution = executions.request;
@@ -2473,6 +2498,10 @@
             onredo={() => redoResultEdit(key)}
             onrestore={$restorable.has(key) ? () => void resultChanges.openRestore(key) : undefined}
             onreload={() => void reloadResult(key)}
+            watching={$watchedResults[key] ?? null}
+            production={resultProfile(key)?.environment === "production"}
+            onwatch={(seconds) => resultWatch.start(key, resultProfile(key)?.environment === "production" ? Math.max(PRODUCTION_MIN_SECONDS, seconds) : seconds)}
+            onstopwatch={() => resultWatch.stop(key)}
             outputLog={$executionLog[own?.id ?? consoleId] ?? []}
             consoleRunning={own ? view.isExecuting : liveExecution.isExecuting}
             oncancelquery={() => cancelExecution(own?.id ?? consoleId)}

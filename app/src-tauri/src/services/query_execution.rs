@@ -51,6 +51,10 @@ pub(crate) struct PageRequest {
     /// resultado del agente): tampoco ahora.
     #[serde(default)]
     pub(crate) isolated: bool,
+    /// Una relectura de "vigilar": nadie la pidio en ese momento, asi que
+    /// solo corre si es de solo lectura, y no cierra la transaccion abierta.
+    #[serde(default)]
+    pub(crate) watch: bool,
 }
 
 /// How the returned rows map onto the full result. `pageable: false` means
@@ -286,6 +290,7 @@ pub(crate) async fn execute(
         )
     };
 
+    let watching = page.as_ref().is_some_and(|page| page.watch);
     let run = match origin {
         Origin::Manual {
             console,
@@ -293,6 +298,13 @@ pub(crate) async fn execute(
             confirmed,
             execution_id,
         } => {
+            // Antes que nada: lo que se repite solo nunca modifica.
+            if watching && !matches!(read_only(sql, dialect, production, guard_options), Ok(true)) {
+                return ExecuteQueryResponse::completed(failure(
+                    Message::key("query.watchOnly"),
+                    None,
+                ));
+            }
             let classification = match classify_sql_with(sql, dialect, production, guard_options) {
                 Ok(classification) => classification,
                 Err(error) => {
@@ -429,9 +441,12 @@ pub(crate) async fn execute(
     let (query, _running) = RunningQuery::track(state, window, &connector, execution_id.as_deref());
     let result = match &run {
         Run::Console { execution_id, .. } => {
-            let options = QueryExecutionOptions::rows(page_size)
+            let mut options = QueryExecutionOptions::rows(page_size)
                 .in_session(session)
                 .limited_read(pageable);
+            if watching {
+                options = options.keeping_transaction();
+            }
             if execution_id.is_some() {
                 connector
                     .execute_query_cancellable(final_sql, options, &query)
@@ -774,6 +789,35 @@ mod tests {
 
     /// Dos conexiones abiertas en la misma ventana: cada sentencia llega solo a
     /// la suya, y cerrar una no toca la otra.
+    #[tokio::test]
+    async fn watching_only_repeats_reads() {
+        let state = AppState::default();
+        let ran = connect(&state, 1);
+        let watch = || {
+            Some(PageRequest {
+                offset: 0,
+                page_size: 10,
+                sort: Vec::new(),
+                filters: Vec::new(),
+                isolated: false,
+                watch: true,
+            })
+        };
+        // Fuera de produccion un INSERT no pide confirmacion: aun asi no se repite.
+        for sql in [
+            "INSERT INTO t VALUES (1)",
+            "SELECT * FROM t FOR UPDATE",
+            "DELETE FROM t",
+        ] {
+            let response = execute(&state, "main", sql, watch(), manual(Some(1), None)).await;
+            assert_eq!(refused(&response), Some("query.watchOnly"), "{sql}");
+        }
+        assert!(ran.lock().unwrap().is_empty());
+        let response = execute(&state, "main", "SELECT 1", watch(), manual(Some(1), None)).await;
+        assert_eq!(refused(&response), None);
+        assert_eq!(ran.lock().unwrap().len(), 1);
+    }
+
     #[tokio::test]
     async fn each_statement_reaches_only_its_own_connection() {
         const DELETE: &str = "DELETE FROM customers WHERE id = 1";

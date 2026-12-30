@@ -349,6 +349,8 @@ export function pasteBlock(
   block: readonly (readonly (CellValue | undefined)[])[],
   fill: RowRange | null = null,
   hidden: ReadonlySet<number> | null = null,
+  // Con las columnas movidas, lo pegado puede no ser todo el rango.
+  only: ReadonlySet<number> | null = null,
 ): PasteResult | null {
   if (block.length === 0) return null;
   const base = rows.length;
@@ -387,7 +389,7 @@ export function pasteBlock(
     for (let col = area.minCol; col <= lastCol; col++) {
       const column = info.columns[col];
       const value = valueFor(index, col);
-      if (!column || column.locked || (row >= base && column.generated) || value === undefined) continue;
+      if (!column || column.locked || (row >= base && column.generated) || value === undefined || (only && !only.has(col))) continue;
       if (row >= base) {
         inserted[row - base][col] = value;
         continue;

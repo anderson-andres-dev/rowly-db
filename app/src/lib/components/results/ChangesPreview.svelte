@@ -335,14 +335,18 @@
     overflow: auto;
   }
 
+  /* El recuadro limita el alto y el codigo se desplaza dentro. */
   .sql {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     flex: 0 1 auto;
     max-height: 30vh;
     overflow: hidden;
   }
 
   .sql :global(.code) {
+    min-height: 0;
+    flex: 1 1 auto;
     background: transparent;
     font-size: 0.75rem;
   }

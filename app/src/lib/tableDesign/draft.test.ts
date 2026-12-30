@@ -103,4 +103,15 @@ describe("borrador de una tabla", () => {
     draft.indexes[0].columns = [draft.columns[1].id];
     expect(changes(wire, toWire(draft)).map((change) => change.text)).toContain("INDEX ix");
   });
+
+  it("deshacer no se come el rehacer por el contador de ids", () => {
+    const draft = newDraft("s");
+    const history = new History(draft);
+    addColumn(draft);
+    history.record(draft);
+    const back = history.undo(draft)!;
+    back.nextId = draft.nextId;
+    history.record(back);
+    expect(history.canRedo).toBe(true);
+  });
 });
