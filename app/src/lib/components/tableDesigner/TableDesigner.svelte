@@ -62,6 +62,8 @@
   const production = $derived(profile?.environment === "production");
   const problems = $derived(design?.problems ?? []);
   const blocked = $derived(problems[0]?.message ?? failure);
+  // Que falta el nombre ya lo dice el boton apagado: no se escribe.
+  const notice = $derived(problems.find((problem) => problem.message !== $t("backend.design.tableUnnamed"))?.message ?? (problems.length ? null : failure));
   const statements = $derived(design?.statements ?? []);
   const ready = $derived(settled && !blocked && !!design && !loading && (!table || statements.length > 0));
   const changed = $derived(changes(original, toWire(draft)));
@@ -532,14 +534,14 @@
         {@render tool(Copy, $t("tableDesign.copySql"), () => void writeClipboard(sql), !sql)}
       </div>
       <div class="sql" style:height={`${sqlHeight}rem`}>
-        {#if draft.name && statements.length}<SqlStatements {statements} />{:else}<p class="quiet">{$t(table && draft.name ? "tableDesign.noChanges" : "tableDesign.sqlEmpty")}</p>{/if}
+        {#if draft.name && statements.length}<SqlStatements {statements} />{:else if table && draft.name}<p class="quiet">{$t("tableDesign.noChanges")}</p>{/if}
       </div>
     </div>
 
     <footer data-dialog-actions>
       <button type="button" class="action-button secondary" disabled={!ready} onclick={() => onconsole(sql)}>{$t("tableDesign.openConsole")}</button>
       <span class="grow"></span>
-      {#if blocked}<span class="blocked" role="status"><TriangleAlert size={14} aria-hidden="true" /><span>{blocked}</span></span>{/if}
+      {#if notice}<span class="blocked" role="status"><TriangleAlert size={14} aria-hidden="true" /><span>{notice}</span></span>{/if}
       <button type="button" class="action-button secondary" onclick={close}>{$t("common.cancel")}</button>
       <button type="button" class="action-button primary" disabled={!ready} onclick={() => (reviewing = true)}>{$t(table ? "tableDesign.review" : "tableDesign.create")}</button>
     </footer>
