@@ -376,6 +376,12 @@ export class History {
   record(draft: TableDraft): void {
     const next = JSON.stringify(draft);
     if (next === this.#now) return;
+    // El contador de ids solo sube: no es un cambio que deshacer.
+    const edited = (json: string) => JSON.stringify({ ...JSON.parse(json), nextId: 0 });
+    if (edited(next) === edited(this.#now)) {
+      this.#now = next;
+      return;
+    }
     this.#past = [...this.#past.slice(-99), this.#now];
     this.#future = [];
     this.#now = next;

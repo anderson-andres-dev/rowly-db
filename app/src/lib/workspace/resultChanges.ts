@@ -143,6 +143,7 @@ export function createResultChanges(
 ): ResultChangesController {
   const preview = writable<ChangesPreview | null>(null);
   const applying = writable(false);
+  let reverting = false;
   // Guardado, y su recarga aun no llega.
   const saving = new Set<string>();
   const error = writable<ChangeError | null>(null);
@@ -374,7 +375,8 @@ export function createResultChanges(
 
     async revert(kind, index) {
       const shown = get(preview);
-      if (!shown || shown.restore || get(applying)) return;
+      // Mientras la lista se rehace, sus indices son los de antes.
+      if (!shown || shown.restore || get(applying) || reverting) return;
       const key = shown.consoleId;
       const { edits } = editState(key);
       const result = shownResult(key);
@@ -389,12 +391,15 @@ export function createResultChanges(
       commitResultEdits(key, withoutRow(edits, result.rows.length, row), { minRow: row, maxRow: row, minCol: 0, maxCol: result.columns.length - 1 });
       const current = count(key) > 0 ? currentChanges(key) : null;
       if (!current) return preview.update((value) => (value ? { ...value, dismiss: true } : value));
+      reverting = true;
       try {
         const statements = await readable(current);
         error.set(null);
         preview.update((value) => (value ? { ...value, ...current, statements } : value));
       } catch (cause) {
         view.notifyError(cause);
+      } finally {
+        reverting = false;
       }
     },
 

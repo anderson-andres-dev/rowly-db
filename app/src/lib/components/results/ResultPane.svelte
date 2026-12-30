@@ -458,17 +458,17 @@
   // Ctrl+V: el bloque del portapapeles se vuelve cambios pendientes (un solo
   // paso de deshacer). Las filas que falten se crean y aparecen con su
   // animacion; lo pegado queda seleccionado y destella.
-  async function pasteFromClipboard(anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange) {
+  async function pasteFromClipboard(anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange, only?: ReadonlySet<number>) {
     if (!editInfo || isExecuting) {
       onnotice(editBlockedReason ?? $t("results.notEditable"));
       return;
     }
-    const result = pasteBlock(edits, editInfo, rows, anchorRow, anchorCol, block.rows, fill, hiddenRows);
+    const result = pasteBlock(edits, editInfo, rows, anchorRow, anchorCol, block.rows, fill, hiddenRows, only);
     if (!result) return;
     onedits(result.edits, result.range);
     await tick();
     if (!grid) return;
-    grid.selectRange(result.range);
+    grid.selectRange(result.range, only);
     if (result.firstNewRow !== null) {
       const created = { ...result.range, minRow: result.firstNewRow, minCol: 0, maxCol: lastCol };
       grid.highlight(created, "appear");
@@ -559,7 +559,8 @@
     if (!open) return;
     findTimer = setTimeout(
       () => {
-        const next = findInPage(currentRows, columnCount, currentEdits, query, options, filtering);
+        const found = findInPage(currentRows, columnCount, currentEdits, query, options, filtering);
+        const next = { ...found, matches: untrack(() => grid?.inViewOrder(found.matches) ?? found.matches) };
         const queryChanged = query !== lastFindQuery;
         lastFindQuery = query;
         findResult = next;

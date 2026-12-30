@@ -6,15 +6,17 @@ const text = (value: string) => ({ kind: "text" as const, value });
 describe("orden visible de las columnas", () => {
   it("recuerda el orden por nombres, aunque lleguen en otro resultado igual", () => {
     expect(rememberedOrder(["a", "b", "c"])).toBeNull();
-    rememberOrder(moved(["a", "b", "c"], 2, 0));
+    rememberOrder(["a", "b", "c"], moved([0, 1, 2], 2, 0));
     expect(rememberedOrder(["a", "b", "c"])).toEqual([2, 0, 1]);
-    rememberOrder(["a", "b", "c"]);
+    rememberOrder(["a", "b", "c"], [0, 1, 2]);
     expect(rememberedOrder(["a", "b", "c"])).toBeNull();
   });
 
-  it("con nombres repetidos cada columna se usa una sola vez", () => {
-    rememberOrder(["id", "name", "id"]);
-    expect(rememberedOrder(["id", "id", "name"])).toEqual([0, 2, 1]);
+  it("con nombres repetidos se mueve la que se arrastro", () => {
+    rememberOrder(["id", "id", "name"], [1, 0, 2]);
+    expect(rememberedOrder(["id", "id", "name"])).toEqual([1, 0, 2]);
+    // La segunda `id` sigue siendo la segunda aunque el resultado cambie de orden.
+    expect(rememberedOrder(["id", "name", "id"])).toEqual([2, 0, 1]);
   });
 
   it("un rango visto se parte en las columnas reales que cubre", () => {

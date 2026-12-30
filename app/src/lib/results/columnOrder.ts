@@ -10,20 +10,27 @@ import type { PendingEdits, RowRange } from "$lib/results/resultEditing";
 const remembered = new Map<string, string[]>();
 const keyOf = (names: readonly string[]) => [...names].sort().join("\u0001");
 
-export function rememberOrder(names: readonly string[]) {
-  remembered.set(keyOf(names), [...names]);
+// Con nombres repetidos (un join) cada columna es el nombre y cual de ellos es.
+const identities = (names: readonly string[]) => {
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    return `${name}\u0002${nth}`;
+  });
+};
+
+// `order[vista]`: indice de la columna en el resultado.
+export function rememberOrder(names: readonly string[], order: readonly number[]) {
+  const ids = identities(names);
+  remembered.set(keyOf(names), order.map((index) => ids[index]));
 }
 
 export function rememberedOrder(names: readonly string[]): number[] | null {
   const wanted = remembered.get(keyOf(names));
   if (!wanted) return null;
-  const taken = new Set<number>();
-  // Con nombres repetidos (un join), cada uno toma el siguiente libre.
-  const order = wanted.map((name) => {
-    const index = names.findIndex((candidate, at) => candidate === name && !taken.has(at));
-    taken.add(index);
-    return index;
-  });
+  const ids = identities(names);
+  const order = wanted.map((id) => ids.indexOf(id));
   return order.every((index, at) => index === at) ? null : order;
 }
 

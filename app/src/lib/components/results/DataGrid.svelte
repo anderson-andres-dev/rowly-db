@@ -113,7 +113,7 @@
     // Ctrl+V: bloque interpretado del portapapeles, a pegar desde la celda
     // de arriba a la izquierda de la seleccion; `fill` es la seleccion
     // entera (un solo valor la rellena toda).
-    onpasteblock?: (anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange) => void;
+    onpasteblock?: (anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange, only?: ReadonlySet<number>) => void;
     // Busqueda (Ctrl+F): celdas que coinciden, la actual (indice en
     // findMatches) y, con "Filtrar filas", las filas de la pagina a ocultar.
     findMatches?: FindMatch[];
@@ -190,13 +190,16 @@
 
   function onpasteblock(anchorRow: number, anchorCol: number, block: PasteBlock, fill: RowRange) {
     if (!order) return pasteData(anchorRow, anchorCol, block, fill);
-    // Un solo valor rellena la seleccion: una vez por cada tramo real.
+    // Un solo valor rellena la seleccion, que en el resultado puede estar
+    // partida: un solo pegado (un paso de deshacer) limitado a esas columnas.
     if (block.rows.length === 1 && block.rows[0].length === 1) {
-      for (const part of toData(fill)) pasteData(anchorRow, part.minCol, block, part);
-      return;
+      const only = new Set(order.slice(fill.minCol, fill.maxCol + 1));
+      return pasteData(anchorRow, Math.min(...only), block, hull(fill), only);
     }
-    const placed = dataPaste(block, block.alignedByName ? 0 : anchorCol, order);
-    pasteData(anchorRow, placed.anchor, placed.block, hull(fill));
+    const from = block.alignedByName ? 0 : anchorCol;
+    const placed = dataPaste(block, from, order);
+    const width = Math.max(...block.rows.map((row) => row.length));
+    pasteData(anchorRow, placed.anchor, placed.block, hull(fill), new Set(order.slice(from, from + width)));
   }
 
   // Solo se reordena: ni el scroll ni las filas cambian.
@@ -345,7 +348,7 @@
     const next = moved(columns, from, to);
     keptWidths = { signature: signatureOf(next), widths: moved(columnWidths, from, to) };
     reordering = true;
-    rememberOrder(next.map((column) => column.name));
+    rememberOrder(dataColumns.map((column) => column.name), moved(order ?? dataColumns.map((_, index) => index), from, to));
     orderVersion++;
     await tick();
     settleLift(to, width);
@@ -1039,9 +1042,20 @@
   export const highlight = (range: RowRange, kind: "appear" | "commit" | "flash") => highlightSeen(toView(range), kind);
   // Con las columnas movidas, el cambio entra sin coreografia.
   export const leave = async (change: Transition) => void (order || (await leaveSeen(change)));
-  export const enter = async (change: Transition) => void (order || (await enterSeen(change)));
+  export const enter = async (change: Transition) => {
+    // Las columnas se movieron despues de `leave`: lo que dejo ya no vale.
+    if (order) origin = null;
+    else await enterSeen(change);
+  };
   export const play = ({ cells, ...rest }: Played) => playSeen({ ...rest, cells: cells.map(({ row, col }) => ({ row, col: viewCol(col) })) });
-  export const selectRange = (range: RowRange) => selectRangeSeen(toView(range));
+  // `only`: las columnas del resultado que forman la seleccion, si no son
+  // todas las del rango.
+  export const selectRange = (range: RowRange, only?: ReadonlySet<number>) => {
+    const seen = only?.size ? [...only].map(viewCol) : null;
+    selectRangeSeen(seen ? { ...range, minCol: Math.min(...seen), maxCol: Math.max(...seen) } : toView(range));
+  };
+  // Las coincidencias de Ctrl+F, recorridas como se ven.
+  export const inViewOrder = (matches: FindMatch[]) => (order ? [...matches].sort((a, b) => a.row - b.row || viewCol(a.col) - viewCol(b.col)) : matches);
   export const goToCell = (row: number, col: number) => goToCellSeen(row, viewCol(col));
   export const revealMatch = (match: FindMatch) => revealMatchSeen({ row: match.row, col: viewCol(match.col) });
   export const pulseDeleted = (range: RowRange) => pulseDeletedSeen(toView(range));
@@ -1057,9 +1071,9 @@
   }
 
   export const copy = () => void copySelection();
-  export const clear = (cell: GridCell) => clearCells(cell.row, cell.col);
-  export const currentValue = (cell: GridCell) => valueAt(cell.row, cell.col);
-  export const blockedAt = (cell: GridCell) => editableColumn(cell.row, cell.col);
+  export const clear = (cell: GridCell) => clearCells(cell.row, viewCol(cell.col));
+  export const currentValue = (cell: GridCell) => valueAt(cell.row, viewCol(cell.col));
+  export const blockedAt = (cell: GridCell) => editableColumn(cell.row, viewCol(cell.col));
 
   async function copySelection(format: CopyFormat = copyFormat, ranges: RowRange[] = allSelections.map(normalized)) {
     if (ranges.length === 0) return;
