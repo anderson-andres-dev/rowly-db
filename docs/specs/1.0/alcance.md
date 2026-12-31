@@ -1,6 +1,6 @@
 # Alcance de Rowly DB 1.0.0
 
-Estado: aprobado el 30 de diciembre de 2026.
+Estado: aprobado el 30 de diciembre de 2026. Situación revisada el 31 de diciembre de 2026.
 
 Objetivo: una 1.0.0 completa, estable y equilibrada para MySQL, MariaDB y PostgreSQL, sin necesidad de otra herramienta para el trabajo diario.
 
@@ -21,7 +21,7 @@ El número indica el orden de implementación. En «Referencia» figuran los com
 | 9 | Importar CSV a una tabla | No existe | DBeaver, TablePlus | Medio |
 | 10 | Ir a la fila referenciada por una foreign key | No existe | DBeaver | Medio |
 | 11 | Visor de valores largos, JSON y binarios | Solo ayuda emergente para JSON | Sin verificar | Medio |
-| 12 | Vista de registro (#133, PR #162) | PR abierto | Sin verificar | Bajo |
+| 12 | Vista de registro (#133) | Hecha, en `develop` (#162) | Sin verificar | Bajo |
 | 13 | Exportar a Excel (#132) | No existe | Sin verificar | Medio |
 | 14 | Confirmar y revertir transacciones con controles visibles | Solo escribiendo `BEGIN` y `COMMIT` | DBeaver | Medio |
 | 15 | Ejecutar un archivo `.sql` grande sin abrirlo en el editor | No existe | Sin verificar | Medio |
@@ -48,34 +48,22 @@ La 1.0.0 no se publica mientras alguna quede sin cumplir.
 
 | Condición | Situación |
 |---|---|
-| CI completo en verde sobre `develop` y `main` | Tareas en cola sin ejecutar |
-| Pruebas contra servidores reales en todas las líneas de versión verificadas | Pendiente |
-| Pruebas de extremo a extremo de la aplicación | Sin ejecutar en los últimos cambios |
-| Vigilancia y diseño de tablas probados a mano en los tres motores | Pendiente |
-| Sin errores abiertos que pierdan datos o bloqueen el trabajo | Revisar #137, #138 y #172 |
-| Actualización desde 0.4.2 sin perder conexiones ni ajustes | Pendiente |
-| Consumo de memoria estable con resultados grandes y vigilancia prolongada | Pendiente |
-| PostgreSQL 13 retirado de las versiones verificadas (#145) | PR abierto |
+| CI completo en verde sobre `develop` y `main` | Se repite antes de publicar |
+| Pruebas contra servidores reales en todas las líneas de versión verificadas | Cubiertas por el CI completo |
+| Pruebas de extremo a extremo de la aplicación | Se ejecutan en el CI, solo contra MySQL |
+| Vigilancia y diseño de tablas probados a mano en los tres motores | Probado el 31 de diciembre: vigilancia y creación de tabla. Falta modificar una tabla existente desde la interfaz |
+| Sin errores abiertos que pierdan datos o bloqueen el trabajo | Revisar #138 (sin reproducir) y #172 |
+| Actualización desde 0.4.2 sin perder conexiones ni ajustes | Probada el 31 de diciembre: conexiones, consolas, tema y ancho se conservan |
+| Consumo de memoria estable con resultados grandes y vigilancia prolongada | Vigilancia de 12 minutos sobre una tabla de 16 044 filas paginada: estable (app 188 MB; vista web de 267 a 277 MB). Falta una prueba de varias horas |
+| PostgreSQL 13 retirado de las versiones verificadas | Hecho (#208) |
 
 La firma de instaladores y los canales de distribución (#125 a #130) se tratan al final.
 
 ## Para retomar el trabajo
 
-Los PR #183 y #184 se fusionaron en `develop` sin ejecución del CI. Pasaron en local las pruebas del frontend y de Rust; no se ejecutaron las pruebas contra servidores reales ni las de extremo a extremo.
-
-```bash
-git switch develop
-git pull --ff-only
-cd app
-npm install
-npm run tauri dev
-```
-
-Pasos inmediatos:
-
-1. Averiguar por qué las tareas de GitHub Actions quedan en cola.
-2. Revisar los PR abiertos: #145, #161, #162 y #171.
-3. Empezar la función 1, en una rama nueva desde `develop`.
+1. Terminar #172: quitar el pie del CLI y añadir la línea inicial.
+2. Proponer los atajos de teclado (#212) antes de implementar.
+3. Empezar la función 1 (#186), en una rama nueva desde `develop`.
 
 ## Fuentes
 
