@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { ChevronDown, ChevronUp, X } from "@lucide/svelte";
+  import { ChevronDown, ChevronUp, Key, X } from "@lucide/svelte";
   import { t } from "$lib/i18n";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
   import { highlightJson } from "$lib/results/jsonHighlight";
@@ -330,14 +330,17 @@
           onkeydown={(event) => onFieldKeydown(event, field)}
         >
           <div class="meta">
-            <span class="name">{field.name}</span>
-            {#if field.primaryKey}<span class="chip">PK</span>{/if}
+            <span class="name">
+              <span class="label">{field.name}</span>
+              {#if field.primaryKey}<Key size={12} class="record-pk" aria-label="PRIMARY KEY" />{/if}
+            </span>
             <span class="type">
-              {field.type}{field.nullable === false ? " · NOT NULL" : ""}{field.defaultValue !== null
-                ? ` · DEFAULT ${field.defaultValue}`
-                : ""}
+              <span>{field.type}</span>
+              {#if field.nullable === false}<span>NOT NULL</span>{/if}
+              {#if field.defaultValue !== null}<span>DEFAULT {field.defaultValue}</span>{/if}
             </span>
           </div>
+          <div class="cell">
           {#if isEditing && editing}
             <textarea
               class="editor"
@@ -385,6 +388,7 @@
           {#if problem}
             <span class="problem">{problem}</span>
           {/if}
+          </div>
         </div>
       {/each}
     </div>
@@ -392,22 +396,37 @@
 </aside>
 
 <style>
+  /* El mismo marco, cabecera y lineas que la rejilla (DataGrid.svelte). */
   .record-view {
     position: relative;
     display: flex;
+    box-sizing: border-box;
     min-width: 0;
     flex-shrink: 0;
     flex-direction: column;
-    border-left: 1px solid var(--border);
+    margin: var(--space-1) var(--space-2) 0;
+    margin-left: 0;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
     background: var(--surface-content);
   }
 
+  .record-view::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--border);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* Entero dentro del marco: lo que sobresalga se recorta. */
   .resize-handle {
     position: absolute;
     z-index: 2;
     top: 0;
     bottom: 0;
-    left: -3px;
+    left: 0;
     width: 6px;
     cursor: col-resize;
     outline: none;
@@ -421,9 +440,13 @@
 
   header {
     display: flex;
+    box-sizing: border-box;
+    height: 1.75rem;
+    flex-shrink: 0;
     align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    padding: 0 2px 0 var(--space-3);
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--text-primary) 5.5%, var(--surface-content));
   }
 
   .title {
@@ -453,57 +476,72 @@
     min-height: 0;
     flex: 1;
     overflow-y: auto;
-    padding: 0 var(--space-2) var(--space-4);
   }
 
   .field {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--space-2) var(--space-2);
-    border-radius: var(--radius-sm);
+    display: grid;
+    min-height: 2.625rem;
+    flex-shrink: 0;
+    grid-template-columns: 42% minmax(0, 1fr);
+    border-bottom: 1px solid var(--grid-line);
     outline: none;
   }
 
   .field.active {
-    background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
-  .field:focus-visible {
-    box-shadow: inset 0 0 0 1px var(--focus-ring);
+  .field:focus-within {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
   }
 
   .meta {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
     min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    padding: var(--space-1) var(--space-3);
+    border-right: 1px solid var(--grid-line);
   }
 
   .name {
-    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     color: var(--text-primary);
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 1.125rem;
   }
 
-  .chip {
+  .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .name :global(.record-pk) {
     flex-shrink: 0;
-    padding: 0 5px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
-    color: var(--text-secondary);
-    font-size: 0.6875rem;
-    line-height: 1.4;
+    color: var(--key-primary);
   }
 
   .type {
-    min-width: 0;
-    overflow: hidden;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
     color: var(--text-secondary);
-    font-size: 0.75rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: 0.6875rem;
+    line-height: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .cell {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
   }
 
   .value,
@@ -511,8 +549,7 @@
     box-sizing: border-box;
     width: 100%;
     min-height: 1.5rem;
-    padding: 2px var(--space-2);
-    border-radius: var(--radius-sm);
+    padding: var(--space-1) 10px;
     color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;
@@ -557,13 +594,13 @@
   }
 
   .hint {
-    padding: 0 var(--space-2);
+    padding: 0 10px 2px;
     color: var(--text-secondary);
     font-size: 0.6875rem;
   }
 
   .problem {
-    padding: 0 var(--space-2);
+    padding: 0 10px 2px;
     color: var(--danger-solid);
     font-size: 0.6875rem;
   }
