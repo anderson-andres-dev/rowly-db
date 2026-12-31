@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Database, KeyRound, Link, Pencil, Plus, Redo2, Table, Trash2, TriangleAlert, Undo2 } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Database, Link, Pencil, Plus, Redo2, Table, Trash2, TriangleAlert, Undo2, Key } from "@lucide/svelte";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { pointerDrag } from "$lib/pointerDrag";
   import { t } from "$lib/i18n";
@@ -407,7 +407,7 @@
                       <td class:modified={differs(item, "name", "primaryKey")}>
                         <div class="named">
                           <button type="button" class="pk" aria-pressed={item.primaryKey} aria-label="PRIMARY KEY" use:tooltip={"PRIMARY KEY"} disabled={item.locked || (!item.primaryKey && design?.columns[position]?.primaryKey === false)} onclick={() => setPrimaryKey(item, !item.primaryKey)}>
-                            <KeyRound size={13} aria-hidden="true" />
+                            <Key size={13} aria-hidden="true" />
                           </button>
                           <input class="cell" data-column={item.id} data-field="name" aria-label={$t("tableDesign.name")} placeholder={$t("tableDesign.column").toLowerCase()} spellcheck="false" autocomplete="off" readonly={item.locked} bind:value={item.name} onkeydown={(event) => rowKeys(event, item.id, "name")} />
                         </div>

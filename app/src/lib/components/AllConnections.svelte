@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, Ellipsis, LoaderCircle, Pencil, Play, Plus, Search, Trash2 } from "@lucide/svelte";
+  import { ArrowLeft, Ellipsis, LoaderCircle, Pencil, Plus, Search, Trash2, PlugZap } from "@lucide/svelte";
   import Button from "$lib/components/Button.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import SpaceLogos from "$lib/components/SpaceLogos.svelte";
@@ -39,7 +39,7 @@
     const item = menuItem;
     if (!item) return [];
     return [
-      { label: $t("connections.row.open"), icon: Play, action: () => onopen(item) },
+      { label: $t("connections.row.open"), icon: PlugZap, action: () => onopen(item) },
       { label: $t("connections.row.edit"), icon: Pencil, action: () => onedit(item) },
       { label: $t("connections.row.delete"), icon: Trash2, separatorBefore: true, action: () => ondelete(item) },
     ];

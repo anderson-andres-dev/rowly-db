@@ -3,7 +3,7 @@
   import { tooltip } from "$lib/tooltip";
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { ArrowDownToLine, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
+  import { ArrowDownToLine, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2, CircleX } from "@lucide/svelte";
   import Loader from "$lib/components/Loader.svelte";
   import HighlightPoints from "$lib/components/HighlightPoints.svelte";
   import ReleaseArt from "$lib/components/ReleaseArt.svelte";
@@ -239,7 +239,7 @@
     <div class="version-list" class:story={view === "news"} use:scrollFade>
       {#if $releasesError}
         <p class="note failed" role="alert">
-          <CircleAlert size={14} aria-hidden="true" />
+          <CircleX size={14} aria-hidden="true" />
           {checkErrorText}
         </p>
       {:else if !$releases}
