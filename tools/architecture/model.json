@@ -1052,6 +1052,8 @@
         "entry": [
           "app/src/lib/components/results/DataGrid.svelte",
           "app/src/lib/components/results/ResultActions.svelte",
+          "app/src/lib/components/results/WatchButton.svelte",
+          "app/src/lib/results/resultWatch.ts",
           "app/src/lib/results/toolbarFit.ts",
           "app/src/lib/results/columnIcon.ts",
           "app/src/lib/results/columnKind.ts",
