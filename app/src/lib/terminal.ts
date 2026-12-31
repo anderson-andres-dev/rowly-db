@@ -18,10 +18,20 @@ export interface TerminalInfo {
   cwd: string;
 }
 
+// Una terminal abierta, en la fila de pestañas del resultado. El prefijo la
+// distingue ahi de la clave de un resultado.
+export interface TerminalTab {
+  key: string;
+  label: string;
+  hint: string;
+}
+export const TERMINAL_KEY = "terminal:";
+
 // La conexion a la que abre el cliente del motor una terminal conectada
 // (#107). La contraseña solo va al entorno de ese proceso; sin ella, el
 // cliente la pide.
 export interface ClientTarget {
+  connection: number | null;
   host: string;
   port: number;
   username: string;
@@ -30,18 +40,23 @@ export interface ClientTarget {
 }
 
 // `cwd`: la carpeta SQL del perfil; sin ella (o si ya no existe), HOME.
-// Con `client`, en vez del shell corre el cliente del motor conectado.
+// `program`: en vez del shell, el cliente del motor conectado o el inicio de
+// sesion del CLI de un agente.
 export function createTerminal(
   cols: number,
   rows: number,
   cwd: string | null,
   callbacks: TerminalCallbacks,
-  client: ClientTarget | null = null,
+  program: { client?: ClientTarget | null; login?: string | null; shell?: string | null } = {},
 ): Promise<TerminalInfo> {
   const output = new Channel<ArrayBuffer>((bytes) => callbacks.output(new Uint8Array(bytes)));
   const exit = new Channel<number | null>((code) => callbacks.exit(code));
-  return invoke<TerminalInfo>("create_terminal", { cols, rows, start: { cwd, client }, output, exit });
+  return invoke<TerminalInfo>("create_terminal", { cols, rows, start: { cwd, ...program }, output, exit });
 }
+
+// Los shells instalados, con el del usuario primero. Se preguntan una vez.
+let shells: Promise<string[]> | null = null;
+export const terminalShells = () => (shells ??= invoke<string[]>("terminal_shells").catch(() => []));
 
 // Lo que produce xterm, tal cual. `binary`: lo de `onBinary`, un byte por
 // carácter.

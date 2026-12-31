@@ -75,3 +75,21 @@ a {
 .drag-source {
   opacity: 0.35;
 }
+
+/* El foco de lo que no declara el suyo: el de la app y hacia dentro, asi
+   ningun contenedor lo recorta. Los contenedores que solo reciben el foco por
+   programa no lo muestran. */
+:where(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+:where([role="toolbar"], .cm-scroller):focus-visible {
+  outline: none;
+}
+
+/* El de WebKit es mas tenue que lo legible. */
+::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}

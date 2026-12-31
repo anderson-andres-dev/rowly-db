@@ -76,8 +76,8 @@ async function setup(scheme, locale) {
   })()`);
   await sleep(2500);
   await run(`(async () => {
-    await $wait(() => document.querySelector(".card-main"));
-    document.querySelector(".card-main").click();
+    await $wait(() => document.querySelector("[data-start-item]"));
+    document.querySelector("[data-start-item]").click();
     const pw = await $wait(() => document.querySelector("#password"));
     pw.value = "demo";
     pw.dispatchEvent(new Event("input", { bubbles: true }));

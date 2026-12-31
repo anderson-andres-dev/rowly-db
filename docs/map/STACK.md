@@ -10,13 +10,19 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 
 | Crate | Declared | Resolved | Used by | Docs |
 | :--- | :--- | :--- | :--- | :--- |
-| `async-trait` | `0.1` | **0.1.92** | `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/async-trait/0.1.92) |
+| `async-trait` | `0.1` | **0.1.92** | `khipu-desktop`, `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/async-trait/0.1.92) |
 | `base64` | `0.22.1` | **0.22.1** | `khipu-desktop` | [docs.rs](https://docs.rs/base64/0.22.1) |
 | `futures-util` | `0.3` | **0.3.34** | `khipu-driver-mysql`, `khipu-driver-postgres` | [docs.rs](https://docs.rs/futures-util/0.3.34) |
+| `http` | `1` | **1.5.0** | `khipu-desktop` | [docs.rs](https://docs.rs/http/1.5.0) |
+| `http-body-util` | `0.1` | **0.1.5** | `khipu-desktop` | [docs.rs](https://docs.rs/http-body-util/0.1.5) |
+| `hyper` | `1` | **1.11.1** | `khipu-desktop` | [docs.rs](https://docs.rs/hyper/1.11.1) |
+| `hyper-util` | `0.1` | **0.1.20** | `khipu-desktop` | [docs.rs](https://docs.rs/hyper-util/0.1.20) |
 | `keyring` | `4.2.0` | **4.2.0** | `khipu-desktop` | [docs.rs](https://docs.rs/keyring/4.2.0) |
 | `minisign-verify` | `0.2.5` | **0.2.5** | `khipu-desktop` | [docs.rs](https://docs.rs/minisign-verify/0.2.5) |
 | `portable-pty` | `=0.9.0` | **0.9.0** | `khipu-desktop` | [docs.rs](https://docs.rs/portable-pty/0.9.0) |
+| `rand` | `0.10` | **0.10.5** | `khipu-desktop` | [docs.rs](https://docs.rs/rand/0.10.5) |
 | `reqwest` | `0.13` | **0.13.5** | `khipu-desktop` | [docs.rs](https://docs.rs/reqwest/0.13.5) |
+| `rmcp` | `3.17` | **3.17.0** | `khipu-desktop` | [docs.rs](https://docs.rs/rmcp/3.17.0) |
 | `rustls` | `0.23` | **0.23.45** | `khipu-desktop` | [docs.rs](https://docs.rs/rustls/0.23.45) |
 | `semver` | `1` | **1.0.28** | `khipu-desktop` | [docs.rs](https://docs.rs/semver/1.0.28) |
 | `serde` | `1` | **1.0.229** | `khipu-desktop`, `khipu-driver-core`, `khipu-engine` | [docs.rs](https://docs.rs/serde/1.0.229) |
@@ -33,6 +39,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `tauri-plugin-window-state` | `~2.4.1` | **2.4.1** | `khipu-desktop` | [docs.rs](https://docs.rs/tauri-plugin-window-state/2.4.1) |
 | `thiserror` | `1` | **1.0.69** | `khipu-driver-core` | [docs.rs](https://docs.rs/thiserror/1.0.69) |
 | `tokio` | `1` | **1.53.1** | `khipu-desktop`, `khipu-driver-core`, `khipu-driver-mysql`, `khipu-driver-postgres`, `khipu-lsp`, `rowly-server-tests` | [docs.rs](https://docs.rs/tokio/1.53.1) · [Tokio guide](https://tokio.rs/tokio/tutorial) |
+| `tokio-util` | `0.7` | **0.7.19** | `khipu-desktop` | [docs.rs](https://docs.rs/tokio-util/0.7.19) |
 | `tower-lsp` | `0.20` | **0.20.0** | `khipu-lsp` | [docs.rs](https://docs.rs/tower-lsp/0.20.0) |
 | `trash` | `5` | **5.2.9** | `khipu-desktop` | [docs.rs](https://docs.rs/trash/5.2.9) |
 | `url` | `2` | **2.5.8** | `khipu-desktop` | [docs.rs](https://docs.rs/url/2.5.8) |
@@ -48,7 +55,8 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `@codemirror/search` | `^6.7.2` | **6.7.2** | normal | [npm](https://www.npmjs.com/package/@codemirror/search/v/6.7.2) |
 | `@codemirror/state` | `^6.7.5` | **6.7.5** | normal | [npm](https://www.npmjs.com/package/@codemirror/state/v/6.7.5) |
 | `@codemirror/view` | `^6.43.12` | **6.43.12** | normal | [npm](https://www.npmjs.com/package/@codemirror/view/v/6.43.12) |
-| `@lezer/common` | `^1.5.2` | **1.5.2** | normal | [npm](https://www.npmjs.com/package/@lezer/common/v/1.5.2) |
+| `@fontsource-variable/inter` | `6.0.1` | **6.0.1** | normal | [npm](https://www.npmjs.com/package/@fontsource-variable/inter/v/6.0.1) |
+| `@lezer/common` | `^1.5.7` | **1.5.7** | normal | [npm](https://www.npmjs.com/package/@lezer/common/v/1.5.7) |
 | `@lezer/highlight` | `^1.2.3` | **1.2.3** | normal | [npm](https://www.npmjs.com/package/@lezer/highlight/v/1.2.3) |
 | `@lucide/svelte` | `^1.47.0` | **1.47.0** | normal | [npm](https://www.npmjs.com/package/@lucide/svelte/v/1.47.0) |
 | `@sveltejs/adapter-static` | `^3.0.10` | **3.0.10** | dev | [npm](https://www.npmjs.com/package/@sveltejs/adapter-static/v/3.0.10) |
@@ -63,6 +71,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `@xterm/xterm` | `6.0.0` | **6.0.0** | normal | [npm](https://www.npmjs.com/package/@xterm/xterm/v/6.0.0) · [xterm.js guide](https://xtermjs.org/docs/) |
 | `codemirror` | `^6.0.2` | **6.0.2** | normal | [npm](https://www.npmjs.com/package/codemirror/v/6.0.2) · [CodeMirror guide](https://codemirror.net/docs/) |
 | `devicon` | `^2.17.0` | **2.17.0** | normal | [npm](https://www.npmjs.com/package/devicon/v/2.17.0) |
+| `echarts` | `6.1.0` | **6.1.0** | normal | [npm](https://www.npmjs.com/package/echarts/v/6.1.0) |
 | `happy-dom` | `^20.14.5` | **20.14.5** | dev | [npm](https://www.npmjs.com/package/happy-dom/v/20.14.5) |
 | `sql-formatter` | `^15.8.2` | **15.8.2** | normal | [npm](https://www.npmjs.com/package/sql-formatter/v/15.8.2) |
 | `svelte` | `^5.56.3` | **5.57.1** | dev | [npm](https://www.npmjs.com/package/svelte/v/5.57.1) · [Svelte guide](https://svelte.dev/docs/svelte/overview) |

@@ -590,6 +590,21 @@ fn routine_error(message: &str) -> ParserError {
     ParserError::ParserError(message.to_string())
 }
 
+/// Los tokens que el servidor ejecutaria, con el contenido de los comentarios
+/// ejecutables y sin espacios.
+pub(crate) fn sql_tokens(
+    sql: &str,
+    dialect: Dialect,
+    options: GuardOptions,
+) -> Result<Vec<Token>, ParserError> {
+    let sql = double_backslashes(expand_executable_comments(sql, dialect)?, dialect, options);
+    Ok(Tokenizer::new(&*dialect.as_sqlparser_dialect(), &sql)
+        .tokenize()?
+        .into_iter()
+        .filter(|token| !matches!(token, Token::Whitespace(_) | Token::EOF))
+        .collect())
+}
+
 fn token_word(token: &Token) -> String {
     match token {
         Token::Word(value) if value.quote_style.is_none() => value.value.to_ascii_uppercase(),

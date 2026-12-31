@@ -1,5 +1,5 @@
 import { get, writable } from "svelte/store";
-import { EMPTY_EDITS, type PendingEdits, type ResultEditInfo, type RowRange } from "$lib/results/resultEditing";
+import { EMPTY_EDITS, pendingCount, type PendingEdits, type ResultEditInfo, type RowRange } from "$lib/results/resultEditing";
 
 // Un paso deshacible: como estaban los cambios ANTES, y donde ocurrio el
 // cambio (para llevar el grid hasta ahi al deshacerlo).
@@ -17,14 +17,18 @@ const MAX_HISTORY = 200;
 export interface ResultEditState {
   // SQL al que corresponde `info` (es el mismo en todas sus paginas).
   sql: string | null;
+  // La conexion de ese resultado: con otra, la misma consulta es otra tabla.
+  connection: number | null;
   info: ResultEditInfo | null;
   // Por que no se puede editar (null mientras se analiza o si se puede).
   blockedReason: string | null;
   edits: PendingEdits;
   history: EditStep[];
+  // Lo deshecho, para rehacerlo; un cambio nuevo lo vacia.
+  undone: EditStep[];
 }
 
-const EMPTY_STATE: ResultEditState = { sql: null, info: null, blockedReason: null, edits: EMPTY_EDITS, history: [] };
+const EMPTY_STATE: ResultEditState = { sql: null, connection: null, info: null, blockedReason: null, edits: EMPTY_EDITS, history: [], undone: [] };
 
 export const resultEdits = writable<Record<string, ResultEditState>>({});
 
@@ -39,15 +43,17 @@ function patch(consoleId: string, update: (current: ResultEditState) => ResultEd
 // Resultado nuevo (otra pagina o re-ejecucion): los cambios pendientes eran
 // sobre las filas anteriores y se descartan. El analisis de editabilidad se
 // conserva si es la misma consulta.
-export function resetResultEdits(consoleId: string, sql: string): boolean {
+export function resetResultEdits(consoleId: string, sql: string, connection: number | null = null): boolean {
   const current = editStateFor(get(resultEdits), consoleId);
-  const sameSql = current.sql === sql;
+  const sameSql = current.sql === sql && current.connection === connection;
   patch(consoleId, () => ({
     sql,
+    connection,
     info: sameSql ? current.info : null,
     blockedReason: sameSql ? current.blockedReason : null,
     edits: EMPTY_EDITS,
     history: [],
+    undone: [],
   }));
   return sameSql && (current.info !== null || current.blockedReason !== null);
 }
@@ -61,7 +67,7 @@ export function commitResultEdits(consoleId: string, edits: PendingEdits, at: Ro
   patch(consoleId, (current) => {
     if (edits === current.edits) return current;
     const history = [...current.history, { edits: current.edits, at }];
-    return { ...current, edits, history: history.slice(-MAX_HISTORY) };
+    return { ...current, edits, history: history.slice(-MAX_HISTORY), undone: [] };
   });
 }
 
@@ -70,13 +76,26 @@ export function undoResultEdit(consoleId: string): EditStep | null {
   const current = editStateFor(get(resultEdits), consoleId);
   const step = current.history.at(-1);
   if (!step) return null;
-  patch(consoleId, (state) => ({ ...state, edits: step.edits, history: state.history.slice(0, -1) }));
+  patch(consoleId, (state) => ({ ...state, edits: step.edits, history: state.history.slice(0, -1), undone: [...state.undone, { edits: state.edits, at: step.at }] }));
+  return step;
+}
+
+// Vuelve a hacer lo ultimo deshecho.
+export function redoResultEdit(consoleId: string): EditStep | null {
+  const step = editStateFor(get(resultEdits), consoleId).undone.at(-1);
+  if (!step) return null;
+  patch(consoleId, (state) => ({
+    ...state,
+    edits: step.edits,
+    history: [...state.history, { edits: state.edits, at: step.at }].slice(-MAX_HISTORY),
+    undone: state.undone.slice(0, -1),
+  }));
   return step;
 }
 
 // Descartar o aplicar: se vacia todo, historial incluido.
 export function clearResultPendingEdits(consoleId: string) {
-  patch(consoleId, (current) => ({ ...current, edits: EMPTY_EDITS, history: [] }));
+  patch(consoleId, (current) => ({ ...current, edits: EMPTY_EDITS, history: [], undone: [] }));
 }
 
 export function forgetResultEdits(consoleId: string) {
@@ -95,4 +114,14 @@ export function moveResultEdits(fromKey: string, toKey: string) {
     const { [fromKey]: _from, ...rest } = state;
     return { ...rest, [toKey]: moved };
   });
+}
+
+// Salir de la app (cerrar la ventana o reiniciar) pierde lo pendiente: con
+// cambios sin aplicar, la salida espera aqui a que se confirme.
+export const exitRequest = writable<(() => void) | null>(null);
+
+export function requestExit(leave: () => void) {
+  const unapplied = Object.values(get(resultEdits)).some((state) => pendingCount(state.edits) > 0);
+  if (unapplied) exitRequest.set(leave);
+  else leave();
 }

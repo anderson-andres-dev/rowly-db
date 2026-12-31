@@ -10,6 +10,13 @@ describe("nextSort", () => {
     expect(nextSort(sort, 2, false)).toEqual([]);
   });
 
+  it("con un sentido pedido va a ese, y repetirlo quita el orden", () => {
+    const down = nextSort([{ column: 1, descending: false }], 2, false, "descending");
+    expect(down).toEqual([{ column: 2, descending: true }]);
+    expect(nextSort(down, 2, false, "ascending")).toEqual([{ column: 2, descending: false }]);
+    expect(nextSort(down, 2, false, "descending")).toEqual([]);
+  });
+
   it("sin Shift reemplaza; con Shift agrega y conserva la prioridad", () => {
     const base = [{ column: 1, descending: false }];
     expect(nextSort(base, 3, false)).toEqual([{ column: 3, descending: false }]);

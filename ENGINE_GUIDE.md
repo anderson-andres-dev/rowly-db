@@ -75,6 +75,7 @@ Every field is required: there is no `Default`. Decide each one for the new engi
 | `do_blocks` | `Expression` (MySQL `DO`) or `Anonymous` (an unclassifiable code block, PostgreSQL) | guard ⚠ |
 | `select_into_variable_lists` | `SELECT … INTO a, b` into several variables | analyzer |
 | `sql_mode_query` | The query that tells whether the session uses `NO_BACKSLASH_ESCAPES` | session mode → guard ⚠ |
+| `tables` | What a new table admits: types, `DEFAULT` forms, auto-numbering, foreign key rules, collations, storage engines (`table_design`) | table designer |
 | `lines` | `include_str!` of `support/<id>.json` | lines (step 6) |
 | `cli_client` | The command-line client a connected terminal opens: programs tried in order, argument groups with `{host}`, `{port}`, `{user}`, `{database}` (a group with `{database}` is dropped without a database) and the password's environment variable | terminal |
 
@@ -113,6 +114,7 @@ Required: `connect`, `server`, `tls_status`, `list_schemas`, `current_schema`, `
 Rules the contract documents and the tests check:
 
 - `execute_query` and `stream_query` run **one** statement on the window's console connection (`ConsoleConnection`); prepare before running when the protocol allows it (defense in depth, SQL_ENGINE §8).
+- `stream_query` can be cancelled (`QueryCancel`) and then never finishes its sink. Stopping it, or a count (`keeps_transaction`), leaves the open transaction of the session alive; where an error aborts the transaction, the driver protects it with a savepoint.
 - The catalog, introspection and cancelling use the pool; result editing uses the pool in one transaction (`execute_in_transaction`).
 - Connection errors are classified (`ConnectionErrorKind`) and TLS follows the profile's mode, each driver in its own `tls.rs`.
 
@@ -181,6 +183,8 @@ What Rowly DB writes must run on its engine (G1–G7):
 - a row of defaults: `insert_defaults`; grid changes: `khipu_engine::editing`;
 - reserved words: the base list in `editing.rs` plus every line's `reservedWords`;
 - sorting, paging and counting: `khipu_engine::pagination`, which rewrites the parsed query and renders `LIMIT n OFFSET m`. Every rewrite must read back identical and pass the guard again, or the original text runs.
+
+The table form (planned) differs by engine only through declared capabilities: answer [its table](docs/specs/tablas/README.md#qué-cambia-según-el-motor) (column position, auto-increment, comments, indexes, transactional DDL…) for every new engine or version line.
 
 ## 11. Frontend
 

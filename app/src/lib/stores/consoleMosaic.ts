@@ -33,6 +33,10 @@ export function setEditorGroups(profileId: string, groups: TabGroups): void {
   editorGroups.update((all) => (all[profileId] === groups ? all : { ...all, [profileId]: groups }));
 }
 
+export function moveEditorGroups(from: string, to: string): void {
+  editorGroups.update(({ [from]: groups, ...rest }) => (groups ? { ...rest, [to]: groups } : rest));
+}
+
 if (browser) {
   editorGroups.subscribe((all) => {
     // Solo los que de verdad parten el editor: un grupo solo es el estado

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { activeEngine } from "$lib/stores/connection";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
-  import { tick } from "svelte";
-  import { invoke } from "$lib/backend";
+  import { tick, untrack } from "svelte";
+  import { backendText, invoke } from "$lib/backend";
+  import { cancelQuery } from "$lib/queryExecution";
   import { downloadDir, join } from "@tauri-apps/api/path";
   import { save } from "@tauri-apps/plugin-dialog";
   import { FolderOpen } from "@lucide/svelte";
@@ -24,9 +24,13 @@
   }
 
   let {
+    quoteString,
+    connection,
+    console: consoleId,
     source,
     sql,
     sort = [],
+    isolated = false,
     columns,
     rows,
     tableName,
@@ -36,10 +40,17 @@
     oncopied,
     onclose,
   }: {
+    quoteString?: (value: string) => string;
+    // La consola de la que sale: exporta en su sesion.
+    console: string;
+    // La que dio el resultado.
+    connection: number | null;
     source: string;
     sql: string;
     // Orden de los encabezados: el archivo sale en el mismo orden que el grid.
     sort?: SortKey[];
+    // Se lee donde corrio: fuera de la sesion de la consola.
+    isolated?: boolean;
     columns: QueryColumn[];
     rows: QueryRow[];
     tableName: string;
@@ -59,6 +70,9 @@
   let headers = $state(initialHeaders);
   let path = $state("");
   let exporting = $state(false);
+  let executionId = "";
+  let cancelling = $state(false);
+  let cancelled = $state(false);
   let error = $state<string | null>(null);
   let dialog = $state<HTMLDialogElement>();
 
@@ -67,7 +81,10 @@
   // Al cambiar de formato, la extension del archivo acompaña.
   $effect(() => {
     const extension = EXTENSIONS[format];
-    if (path) path = path.replace(/\.[^./\\]+$/, "") + `.${extension}`;
+    // Solo el formato: si siguiera a `path`, cada tecla añadiria la extension.
+    untrack(() => {
+      if (path) path = path.replace(/\.[^./\\]+$/, "") + `.${extension}`;
+    });
   });
 
   $effect(() => {
@@ -94,7 +111,7 @@
           columns.map((column) => ({ name: column.name, type: column.type })),
           toValues(rows.slice(0, PREVIEW_ROWS)),
           // La vista previa nunca cae en "una sola celda => valor puro".
-          { format, headers, tableName, quoteString: $activeEngine?.quoteString },
+          { format, headers, tableName, quoteString },
         ),
   );
 
@@ -122,16 +139,28 @@
     if (!path) return;
     exporting = true;
     error = null;
+    cancelled = false;
+    executionId = crypto.randomUUID();
+    // Los botones se apagan: sin esto, el foco se iria fuera del dialogo y con
+    // el las teclas.
+    const focused = document.activeElement;
+    dialog?.focus();
     try {
       const summary = await invoke<ExportSummary>("export_query_to_file", {
-        request: { sql, sort, format, headers, tableName, path },
+        request: { connection, console: consoleId, sql, sort, isolated, format, headers, tableName, path, executionId },
       });
       onexported(summary);
       dialog?.close();
     } catch (cause) {
-      error = String(cause);
+      // Cancelar no tapa otro fallo: pudo dejar el archivo a medias.
+      const message = String(cause);
+      cancelled = ["query.cancelled", "query.cancelledBeforeStart"].some((key) => message === backendText({ key }));
+      if (!cancelled) error = message;
     } finally {
       exporting = false;
+      cancelling = false;
+      await tick();
+      if (dialog?.open && document.activeElement === dialog && focused instanceof HTMLElement) focused.focus();
     }
   }
 
@@ -139,7 +168,7 @@
     const text = serializeSelection(
       columns.map((column) => ({ name: column.name, type: column.type })),
       toValues(rows),
-      { format, headers, tableName, quoteString: $activeEngine?.quoteString },
+      { format, headers, tableName, quoteString },
     );
     if (await writeClipboardText(text)) {
       oncopied(rows.length);
@@ -147,8 +176,12 @@
     }
   }
 
+  // Exportando, cancela la exportacion y deja el dialogo como estaba.
   function close() {
-    if (!exporting) dialog?.close();
+    if (!exporting) return dialog?.close();
+    if (cancelling) return;
+    cancelling = true;
+    void cancelQuery(executionId);
   }
 </script>
 
@@ -156,6 +189,12 @@
   class="export-dialog"
   tabindex="-1"
   bind:this={dialog}
+  onkeydown={(event) => {
+    // Un segundo Esc cierra el dialogo aunque oncancel lo impida (Chromium).
+    if (event.key !== "Escape" || !exporting) return;
+    event.preventDefault();
+    close();
+  }}
   oncancel={(event) => {
     event.preventDefault();
     close();
@@ -196,7 +235,7 @@
         <div class="path">
           <input aria-label={$t("results.export.target")} bind:value={path} spellcheck="false" />
           <button type="button" class="icon-button" use:tooltip={$t("results.export.chooseFile")} aria-label={$t("results.export.chooseFile")} onclick={() => void chooseFile()}>
-            <FolderOpen size={15} aria-hidden="true" />
+            <FolderOpen size={16} aria-hidden="true" />
           </button>
         </div>
         <p class="hint">{$t("results.export.allRows")}</p>
@@ -204,6 +243,8 @@
 
       {#if error}
         <p class="error" role="alert">{error}</p>
+      {:else if cancelled}
+        <p class="hint" role="status">{$t("results.export.cancelled")}</p>
       {/if}
     </div>
 
@@ -225,7 +266,7 @@
       {$t("results.export.copyPage")}
     </button>
     <span class="spacer"></span>
-    <button type="button" class="action-button secondary" disabled={exporting} onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button secondary" disabled={cancelling} onclick={close}>{$t(cancelling ? "results.cancellingQuery" : "common.cancel")}</button>
     <button type="button" class="action-button primary" disabled={exporting} onclick={() => void exportToFile()}>
       {exporting ? $t("results.export.exporting") : $t("results.export.toFile")}
     </button>
@@ -240,7 +281,7 @@
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-elevated);
+    background: var(--surface-modal);
     box-shadow: var(--shadow-elevated);
     color: var(--text-primary);
     outline: none;
@@ -383,6 +424,11 @@
     color: var(--text-primary);
   }
 
+  /* Lo que acaba de pasar, no una ayuda: con todo su contraste. */
+  .hint[role="status"] {
+    color: var(--text-secondary);
+  }
+
   .hint {
     margin: 2px 0 0;
     color: color-mix(in srgb, var(--text-secondary) 85%, transparent);
@@ -413,8 +459,8 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--surface-content);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
-    font-size: 0.78rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
     line-height: 1.6;
   }
 

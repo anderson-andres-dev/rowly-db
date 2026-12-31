@@ -40,3 +40,38 @@ it("oculta el fragmento de la pestaña anterior al mostrar la activa en un mosai
   expect(active.getBoundingClientRect().left).toBe(6);
   action.destroy();
 });
+
+function strip() {
+  const bar = document.createElement("div");
+  bar.className = "tab-strip";
+  const row = document.createElement("div");
+  const add = document.createElement("button");
+  bar.append(row, add);
+  document.body.append(bar);
+  Object.defineProperty(row, "clientWidth", { value: 100 });
+  Object.defineProperty(row, "scrollWidth", { value: 400 });
+  return { row, add, action: tabScroll(row, 0) };
+}
+
+it("la rueda la mueve desde cualquier punto de la fila y se queda en el final", () => {
+  const { row, add, action } = strip();
+  vi.advanceTimersByTime(20);
+  add.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true }));
+  vi.advanceTimersByTime(1000);
+  expect(Math.round(row.scrollLeft)).toBe(120);
+  add.dispatchEvent(new WheelEvent("wheel", { deltaY: 900, bubbles: true, cancelable: true }));
+  vi.advanceTimersByTime(1500);
+  expect(Math.round(row.scrollLeft)).toBe(300);
+  action.destroy();
+});
+
+it("no toca la rueda de un menu abierto desde la fila", () => {
+  const { row, add, action } = strip();
+  add.className = "ui-menu";
+  const event = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+  add.dispatchEvent(event);
+  vi.advanceTimersByTime(500);
+  expect(event.defaultPrevented).toBe(false);
+  expect(row.scrollLeft).toBe(0);
+  action.destroy();
+});

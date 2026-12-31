@@ -75,6 +75,12 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "close-terminal-session", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+W" },
   // Abre la terminal si hace falta, con una sesion de psql/mysql conectada (#107).
   { id: "new-database-terminal", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+D" },
+  // El panel del agente (AgentPanel.svelte).
+  { id: "open-agent", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+A" },
+  // La barra de menus (AppMenu.svelte). En la terminal, F10 es del programa.
+  { id: "open-menu", zone: "global", group: "general", defaultKeys: "F10" },
+  { id: "undo", zone: "editor", group: "editor", defaultKeys: "Ctrl+Z" },
+  { id: "redo", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+Z", aliasKeys: ["Ctrl+Y"] },
   { id: "execute-query", zone: "editor", group: "editor", defaultKeys: "Ctrl+Enter" },
   { id: "execute-script", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+Enter" },
   // Solo toma la tecla mientras corre una consulta; si no, Esc sigue su
@@ -94,6 +100,7 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "add-result-row", zone: "results", group: "results", defaultKeys: "Ctrl+I" },
   { id: "delete-result-rows", zone: "results", group: "results", defaultKeys: "Ctrl+Delete" },
   { id: "revert-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Z" },
+  { id: "redo-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Shift+Z", aliasKeys: ["Ctrl+Y"] },
   { id: "submit-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Enter" },
   // Actuan sobre el resultado, pero sirven tambien desde el editor, recien
   // ejecutada la consulta.
@@ -141,6 +148,24 @@ export function registerCommands(zone: CommandZone, map: Record<string, CommandH
   return () => cleanups.forEach((cleanup) => cleanup());
 }
 
+// Un comando que muestra u oculta algo: su dueño dice si esta a la vista y lo
+// oculta. Se lee dentro de un $derived, y ahi es reactivo.
+export interface CommandToggle {
+  shown: () => boolean;
+  hide: () => void;
+}
+
+const toggles = new Map<string, CommandToggle>();
+
+export function registerToggle(id: string, toggle: CommandToggle): () => void {
+  toggles.set(id, toggle);
+  return () => {
+    if (toggles.get(id) === toggle) toggles.delete(id);
+  };
+}
+
+export const commandToggle = (id: string): CommandToggle | undefined => toggles.get(id);
+
 function runHandler(id: string, zone: CommandZone): boolean {
   const stack = handlers.get(handlerKey(id, zone)) ?? [];
   for (let index = stack.length - 1; index >= 0; index--) {
@@ -164,4 +189,10 @@ export function runFirstCommand(ids: string[], zone: Zone | null): string | null
 // Un solo comando (desde un menu, la hoja de atajos o el vim mode).
 export function runCommand(id: string, zone: Zone | null): boolean {
   return runFirstCommand([id], zone) !== null;
+}
+
+// Si alguien lo atiende ahora en esa zona o en toda la app. No dice si
+// aplicara: eso lo sabe el handler al ejecutarlo.
+export function commandAvailable(id: string, zone: Zone | null): boolean {
+  return (zone !== null && handlers.has(handlerKey(id, zone))) || handlers.has(handlerKey(id, "global"));
 }

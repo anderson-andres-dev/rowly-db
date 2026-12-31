@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { EDGE_FADE, edgeFade } from "$lib/scrollFade";
   import { Check, ChevronDown, ChevronUp, CircleX } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
   import {
     sqlLexical,
     statementIndex,
     statementsChangedIn,
-    statementTextAt,
   } from "$lib/editor/statementIndex";
   import { createAnalysisSession } from "$lib/editor/analysisSession";
   import { createEditorConfiguration } from "$lib/editor/configuration";
@@ -28,19 +28,19 @@
   import { standardSql, type SqlProfile } from "$lib/engines";
   import { notifySuccess } from "$lib/stores/notifications";
   import DiagnosticPopup from "$lib/components/DiagnosticPopup.svelte";
-  import { onMount, onDestroy, untrack } from "svelte";
+  import { onMount, onDestroy, untrack, type Snippet } from "svelte";
   import { get } from "svelte/store";
   import { basicSetup, EditorView } from "codemirror";
-  import { selectAll } from "@codemirror/commands";
+  import { redo, selectAll, undo } from "@codemirror/commands";
   import { scrollPastEnd } from "@codemirror/view";
   import { EditorSelection } from "@codemirror/state";
   import { editorPalette, effectiveScheme } from "$lib/theming/theme";
-  import { activeEngine, catalogTables, databaseExplorer } from "$lib/stores/connection";
+  import { engineOf } from "$lib/stores/connection";
   import {
     buildSqlSchema,
     dialectFor,
-    extractDefaultTable,
     resolveCatalogTable,
+    sharedCatalog,
   } from "$lib/editor/completionSource";
   import { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
   import { commentEditing } from "$lib/editor/commentEditing";
@@ -54,13 +54,15 @@
   import {
     executionMarker,
     executionMarkerField,
+    setExecutionMarker,
     executionPart,
     markerFromResult,
     setPartStatus,
     updateExecutionMarker,
     type ExecutionPart,
   } from "$lib/editor/executionMarker";
-  import type { QueryExecutionResult } from "$lib/types";
+  import { rewriteAt, statementRewrite, writeStatement as writeRewritten } from "$lib/editor/statementRewrite";
+  import type { CatalogTable, DatabaseExplorer, QueryExecutionResult } from "$lib/types";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { writeClipboard as copyToClipboard } from "$lib/clipboard";
@@ -75,22 +77,35 @@
     onchange,
     onexecute,
     executing = false,
+    destination,
     result = null,
     onopentabledefinition,
+    onreset,
+    target,
+    explorer = null,
+    tables: catalog = [],
   }: {
     value?: string;
     onchange?: (sql: string) => void;
     onexecute?: (sql: string) => void;
     executing?: boolean;
     result?: QueryExecutionResult | null;
+    // La conexion en la que correra.
+    destination?: string;
     onopentabledefinition?: (ref: CatalogTableRef) => void;
+    // Volver a la sentencia que habia antes de filtrar u ordenar: `base` es la
+    // consulta de la cuadricula.
+    onreset?: (base: string, original: string) => void;
+    // Contra que conexion corre, al pie.
+    target?: Snippet;
+    // La conexion de ESTA consola: su catalogo, motor y modo de sesion.
+    explorer?: DatabaseExplorer | null;
+    tables?: CatalogTable[];
   } = $props();
 
   let container: HTMLDivElement;
   let view: EditorView | undefined;
-  // Config vigente. schema/dialect/fkIndex cambian poco (catalogo o conexion
-  // activa); defaultTable cambia con cada tecla, asi que se separan para no
-  // reconstruir el SQLNamespace completo en cada keystroke.
+  // Lo del catalogo y la conexion activa.
   let sqlSchema: ReturnType<typeof buildSqlSchema> = buildSqlSchema([]);
   let catalogCompletions = buildCatalogCompletions([], standardSql);
   // Sin conexion, el SQL estandar: nunca el de otro motor.
@@ -98,12 +113,11 @@
   let routineIndex: RoutineIndex = buildRoutineIndex([]);
 
   let sqlDialect = dialectFor(engine);
-  let defaultTable: string | undefined;
   // Ejecucion lanzada desde este editor cuyo resultado todavia no llego:
   // `result` es el que habia al lanzarla, para reconocer cuando cambia (ver
   // el $effect de mas abajo que actualiza el marcador de ejecucion).
   let awaitingResult: { result: QueryExecutionResult | null } | null = null;
-  let contextMenu = $state<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  let contextMenu = $state<{ x: number; y: number; hasSelection: boolean; rewritten: boolean } | null>(null);
 
   const contextMenuItems = $derived.by((): ContextMenuItem[] => [
     { label: $t("editor.menu.cut"), shortcut: "Ctrl+X", disabled: !contextMenu?.hasSelection, action: cutSelection },
@@ -118,6 +132,7 @@
         formatCurrentSql();
       },
     },
+    ...(contextMenu?.rewritten ? [{ label: $t("editor.reset"), action: () => view && resetStatement(view) }] : []),
   ]);
 
   function openContextMenu(event: MouseEvent) {
@@ -130,6 +145,7 @@
       x: event.clientX,
       y: event.clientY,
       hasSelection: !!selection && !selection.empty,
+      rewritten: !!view && !!selection && rewriteAt(view.state, selection.head) !== null,
     };
   }
 
@@ -170,6 +186,7 @@
   function executeRange(range: { from: number; to: number }): boolean {
     const sql = commands.execute(range);
     if (sql === null) return true;
+    forgetMarks();
     awaitingResult = { result };
     onexecute?.(sql);
     return true;
@@ -194,6 +211,8 @@
   }
 
   const unregisterCommands = registerCommands("editor", {
+    undo: whenFocused(undo),
+    redo: whenFocused(redo),
     "select-all": whenFocused(selectAll),
     "format-sql": whenFocused(formatCurrentSql),
     "execute-query": whenFocused(executeCurrentSql),
@@ -212,7 +231,6 @@
       dialect: sqlDialect,
       schema: sqlSchema,
       catalogCompletions,
-      defaultTable,
       routines: routineIndex,
     }),
     settings: () => get(editorSettings),
@@ -254,12 +272,11 @@
   // La version del servidor y su estado, como los dio el backend al conectar
   // (ConnectionEngineContext). Sin soporte del fabricante: una etiqueta junto
   // a la version, sin mas.
-  const serverContext = $derived($databaseExplorer?.context ?? null);
+  const serverContext = $derived(explorer?.context ?? null);
+  // Lo que ocupa una barra encima del contenido (scrollbars.css).
+  const SCROLLBAR = 10;
   let scrollbarWidth = $state(0);
   let scrollbarHeight = $state(0);
-  // El fondo del editor (cambia con el tema): el contador lo toma para leerse
-  // sobre una linea larga.
-  let editorBackground = $state("");
 
   function shortcutKeys(id: string): string {
     return $shortcuts.find((shortcut) => shortcut.id === id)?.keys ?? "";
@@ -278,9 +295,21 @@
   // Una vez por cuadro: el numero, y el lugar que dejan las barras de scroll.
   const counter = diagnosticCounter((count, current) => {
     diagnosticCount = count;
-    scrollbarWidth = current.scrollDOM.offsetWidth - current.scrollDOM.clientWidth;
-    scrollbarHeight = current.scrollDOM.offsetHeight - current.scrollDOM.clientHeight;
-    editorBackground = getComputedStyle(current.dom).backgroundColor;
+    const { scrollHeight, clientHeight, scrollWidth, clientWidth } = current.scrollDOM;
+    scrollbarWidth = scrollHeight > clientHeight + 1 ? SCROLLBAR : 0;
+    scrollbarHeight = scrollWidth > clientWidth + 1 ? SCROLLBAR : 0;
+  });
+
+  // El marcador (visto y tiempo) es de la conexion donde corrio: con otra ya
+  // no dice nada.
+  let markedFor: string | undefined;
+  $effect(() => {
+    const next = destination;
+    if (markedFor !== undefined && markedFor !== next) {
+      awaitingResult = null;
+      view?.dispatch({ effects: setExecutionMarker.of(null) });
+    }
+    markedFor = next;
   });
 
   function executionStatus(part: ExecutionPart) {
@@ -292,22 +321,52 @@
   // historial), no hace nada.
   export function markStatement(index: number, outcome: "running" | QueryExecutionResult) {
     if (!view || !awaitingResult) return;
-    const part = executionPart(view.state, index);
-    if (!part) return;
-    const next =
-      outcome === "running" ? { status: "running" as const } : executionStatus(markerFromResult(part.from, part.to, outcome));
-    view.dispatch({
-      effects: [
-        setPartStatus.of({ index, part: next }),
-        addDiagnostics.of(outcome === "running" ? [] : diagnosticFor(part.from, part.to, outcome)),
-      ],
+    marks.set(index, outcome);
+    marksFrame ||= requestAnimationFrame(applyMarks);
+  }
+
+  // Un script de sentencias cortas termina varias por cuadro: cada una por
+  // separado costaba mas que ejecutarla.
+  const marks = new Map<number, "running" | QueryExecutionResult>();
+  let marksFrame = 0;
+
+  function forgetMarks() {
+    cancelAnimationFrame(marksFrame);
+    marksFrame = 0;
+    marks.clear();
+  }
+
+  function applyMarks() {
+    const effects = [...marks].flatMap(([index, outcome]) => {
+      const part = view && executionPart(view.state, index);
+      if (!part) return [];
+      const running = outcome === "running";
+      return [
+        setPartStatus.of({ index, part: running ? { status: "running" } : executionStatus(markerFromResult(part.from, part.to, outcome)) }),
+        addDiagnostics.of(running ? [] : diagnosticFor(part.from, part.to, outcome)),
+      ];
     });
+    forgetMarks();
+    if (effects.length > 0) view?.dispatch({ effects });
   }
 
   // Vuelve al editor con el cursor donde estaba (CodeMirror conserva la
   // seleccion aunque pierda el foco).
   export function focus() {
     view?.focus();
+  }
+
+  // El filtro y el orden de la cuadricula, en la sentencia que la produjo
+  // (editor/statementRewrite.ts). false si esa sentencia ya no esta.
+  export function writeStatement(change: Parameters<typeof writeRewritten>[1]): boolean {
+    return !!view && writeRewritten(view, change);
+  }
+
+  function resetStatement(current: EditorView) {
+    const rewrite = rewriteAt(current.state, current.state.selection.main.head);
+    if (!rewrite) return;
+    current.focus();
+    onreset?.(rewrite.base, rewrite.original);
   }
 
   // Inserta en el cursor (reemplaza la seleccion), p. ej. desde el historial.
@@ -321,6 +380,19 @@
       userEvent: "input.paste",
     });
     view.focus();
+  }
+
+  // Cambia todo el texto sin tomar el foco (el agente escribe mientras el
+  // usuario esta en la terminal). Es una edicion mas: Ctrl+Z la deshace.
+  export function replaceText(text: string): boolean {
+    if (!view) return false;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+      selection: EditorSelection.cursor(0),
+      userEvent: "input.agent",
+    });
+    flushText();
+    return true;
   }
 
   // El texto sale hacia `value`/onchange con un retraso, no en cada tecla:
@@ -354,6 +426,8 @@
 
   const unregisterTextFlush = registerConsoleTextFlush(flushText);
 
+  let fades: ReturnType<typeof edgeFade> | null = null;
+
   onMount(() => {
     const configured = configuration.initial(get(editorPalette), get(effectiveScheme));
     view = new EditorView({
@@ -381,12 +455,13 @@
         // el cursor no se queda pegado al borde, asi el popup de sugerencias
         // cabe debajo de lo que se escribe.
         scrollPastEnd(),
-        EditorView.scrollMargins.of(() => ({ bottom: CURSOR_BOTTOM_MARGIN })),
+        EditorView.scrollMargins.of(() => ({ bottom: CURSOR_BOTTOM_MARGIN, right: EDGE_FADE })),
         statementIndex,
         configured.hints,
         parameterHints,
         activeStatementHighlight,
         executionMarker,
+        statementRewrite(resetStatement),
         sqlDiagnostics,
         counter.extension,
         details.hover,
@@ -411,26 +486,10 @@
           analysis.schedule();
           scheduleTextFlush();
           if (get(popup)) details.close(false);
-
-          // completeFromSchema (la libreria) no distingue clausulas SQL: sin
-          // "alias." de por medio, siempre sugiere tablas, sea que estes
-          // despues de FROM o de WHERE. Detectar la tabla del FROM actual y
-          // pasarla como defaultTable hace que sus columnas tambien aparezcan
-          // sin calificar (ver comentario largo en editor/completionSource.ts). Solo con el
-          // texto de la sentencia actual.
-          const head = update.state.selection.main.head;
-          const current = statementTextAt(update.state, head);
-          const nextDefaultTable = extractDefaultTable(current.text, current.offset);
-          if (nextDefaultTable !== defaultTable) {
-            defaultTable = nextDefaultTable;
-            // Reconfigurar el compartment desde dentro del propio
-            // updateListener reentraria en el dispatch en curso; se difiere
-            // al siguiente microtask.
-            queueMicrotask(reconfigureCompletion);
-          }
         }),
       ],
     });
+    fades = edgeFade(view.scrollDOM, ["top", "bottom", "right"]);
   });
 
   // Sigue la ejecucion lanzada en executeCurrentSql(). Arranca en
@@ -451,6 +510,7 @@
     }
 
     if (!isExecuting && current && current !== awaitingResult.result) {
+      if (marks.size > 0) applyMarks();
       awaitingResult = null;
       view.dispatch({
         effects: [
@@ -510,43 +570,40 @@
   });
 
   // Reconfigura schema/dialecto/FK cuando cambia el catalogo o la conexion
-  // activa (ver arriba para el resto de la reconfiguracion, atada al texto).
+  // activa.
   $effect(() => {
-    const tables = $catalogTables;
+    const tables = catalog;
     // El schema de la conexion (search_path en Postgres, la base elegida en
     // MySQL): sus tablas van sin prefijo.
-    const defaultSchema = $databaseExplorer?.defaultSchema;
+    const defaultSchema = explorer?.defaultSchema;
 
     // El motor y el modo de la conexion, como los dio el backend.
-    const nextEngine = $activeEngine ?? standardSql;
-    sqlSchema = buildSqlSchema(tables, {
-      defaultSchema, engine: nextEngine,
-      explorerSchemas: $databaseExplorer?.schemas ?? [],
-      availableSchemas: $databaseExplorer?.availableSchemas ?? [],
-    });
+    const nextEngine = engineOf(explorer) ?? standardSql;
+    ({ schema: sqlSchema, completions: catalogCompletions } = sharedCatalog(explorer, tables, nextEngine));
     // Otro motor: el indice de sentencias vuelve a cortar con sus reglas.
     if (view && nextEngine.lexical !== engine.lexical) {
       view.dispatch({ effects: configuration.lexical(nextEngine) });
     }
     engine = nextEngine;
-    catalogCompletions = buildCatalogCompletions($databaseExplorer?.schemas ?? [], engine, defaultSchema);
     sqlDialect = dialectFor(engine);
     // Las rutinas (y el motor) de los hints de parametros.
-    routineIndex = buildRoutineIndex($databaseExplorer?.schemas ?? [], defaultSchema);
+    routineIndex = buildRoutineIndex(explorer?.schemas ?? [], defaultSchema);
     view?.dispatch({ effects: configuration.hints() });
     reconfigureCompletion();
     // Otro catalogo o dialecto: los nombres se vuelven a revisar (el efecto
     // tambien corre con otros cambios de la conexion; ahi no hace falta).
-    analysis.setContext($databaseExplorer?.context ?? null, engine);
+    analysis.setContext(explorer?.context ?? null, engine);
   });
 
   onDestroy(() => {
+    forgetMarks();
     counter.destroy();
     flushText();
     unregisterTextFlush();
     unregisterCommands();
     analysis.destroy();
     details.destroy();
+    fades?.destroy();
     view?.destroy();
   });
 </script>
@@ -556,6 +613,7 @@
     class="sql-editor"
     role="group"
     aria-label={$t("editor.label")}
+    style:--edge-color={$editorPalette.background}
     bind:this={container}
     oncontextmenu={openContextMenu}
   ></div>
@@ -563,9 +621,10 @@
     class="problems"
     class:clean={diagnosticCount === 0}
     style:bottom={`${scrollbarHeight + 6}px`}
-    style:right={`${scrollbarWidth + 10}px`}
-    style:--problems-background={editorBackground || undefined}
+    style:right={`${scrollbarWidth + 6}px`}
+    style:--problems-background={$editorPalette.background}
   >
+    {@render target?.()}
     {#if serverContext}
       {@const support = serverContext.support}
       <span
@@ -663,8 +722,10 @@
 {/if}
 
 <style>
+  /* Los paneles de CodeMirror (z-index 300) quedan bajo el historial y los menus. */
   .editor-frame {
     position: relative;
+    isolation: isolate;
     height: 100%;
   }
 
@@ -679,11 +740,13 @@
     position: absolute;
     z-index: 5;
     display: inline-flex;
+    max-width: calc(100% - 2 * var(--space-4));
     align-items: center;
     gap: 2px;
     padding: 1px 2px 1px 6px;
+    white-space: nowrap;
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--problems-background, var(--surface-content)) 88%, transparent);
+    background: color-mix(in srgb, var(--problems-background) 88%, transparent);
     color: var(--danger);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;

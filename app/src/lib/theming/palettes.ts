@@ -18,6 +18,11 @@ export interface ShellPalette {
 	textOnAccent: string;
 	accent: string;
 	accentHover: string;
+	// Relleno de botones e interruptores, con textOnAccent encima: `accent`
+	// es para iconos, bordes y texto, y en Rowly oscuro es demasiado claro
+	// para llevar texto blanco.
+	accentSolid: string;
+	accentSolidHover: string;
 	danger: string;
 	// Fondo de los botones destructivos (texto blanco encima) y tinte de las
 	// filas por eliminar: `danger` es para texto y en los temas oscuros es
@@ -36,6 +41,9 @@ export interface ShellPalette {
 	scrollbarThumb: string;
 	scrollbarThumbHover: string;
 	topbarBackground: string;
+	// Fondo entre las tarjetas del area de trabajo. Es `surface`, salvo en los
+	// temas donde coincide con surfaceContent y las tarjetas no se verian.
+	frame: string;
 }
 
 export interface EditorPalette {
@@ -121,112 +129,120 @@ export function themeVariant(family: ThemeFamily, scheme: ColorScheme): ThemeVar
 // antes del primer paint) y en tokens.css (fallback); palettes.test.ts
 // falla si quedan desincronizados.
 export const palettes: Record<ThemeFamily, ThemeVariants> = {
-	// Rowly: el tema propio de Rowly DB, de alto contraste. En oscuro, fondos
-	// gris pizarra (6-8 % de saturación, con un matiz cian casi imperceptible
-	// para que armonicen con el acento, como los grises de DataGrip); en claro,
-	// la familia teal de la marca. Acento turquesa/menta. En el editor cada categoría tiene su matiz: cláusulas en
-	// menta, operadores en palabra en violeta, funciones en cielo, tipos en
-	// oro, textos en lima, números en coral y constantes en rosa.
+	// Rowly: el tema propio de Rowly DB. Los neutros son un grafito apenas azulado,
+	// lejos del matiz del acento: con el mismo, todo se veia verdoso y el acento no
+	// resaltaba. Suben de claridad en pasos regulares; en claro el marco es gris, el
+	// contenido casi blanco y el blanco queda para lo que flota. Los estados y la
+	// sintaxis comparten claridad y saturación (OKLCH) y solo cambian de matiz, para
+	// que ninguno resalte sobre los demás. En el editor: cláusulas en menta,
+	// operadores en palabra en violeta, funciones en cielo, tipos en oro, textos en
+	// lima, números en coral y constantes en rosa.
 	rowly: {
 		dark: {
 			shell: {
-				surface: '#1B1E1F',
-				surfaceElevated: '#272B2C',
-				surfaceHover: '#232829',
-				surfaceContent: '#161819',
-				border: '#313739',
-				gridLine: '#2B3031',
-				controlBorder: '#515A5D',
-				textPrimary: '#DDE3E4',
-				textSecondary: '#98A2A5',
-				textOnAccent: '#04191D',
-				accent: '#2EB8AA',
-				accentHover: '#49C5B6',
-				danger: '#F28B82',
-				dangerSolid: '#D6454D',
-				dangerSolidHover: '#E05A61',
-				success: '#5CCB8A',
-				warning: '#E9B45A',
-				keyPrimary: '#E9B45A',
-				controlDisabled: '#3A4143',
-				focusRing: '#49C5B6',
+				surface: '#1C1E24',
+				surfaceElevated: '#292B33',
+				surfaceHover: '#25272D',
+				surfaceContent: '#121319',
+				border: '#373941',
+				gridLine: '#282A31',
+				controlBorder: '#60636C',
+				textPrimary: '#E7E8EB',
+				textSecondary: '#A7A9B1',
+				textOnAccent: '#FFFFFF',
+				accent: '#46D8C4',
+				accentHover: '#6AE6D3',
+				accentSolid: '#088178',
+				accentSolidHover: '#06766E',
+				danger: '#F78C8A',
+				dangerSolid: '#C13B3D',
+				dangerSolidHover: '#CD4344',
+				success: '#75D291',
+				warning: '#EDBB64',
+				keyPrimary: '#EDBB64',
+				controlDisabled: '#454750',
+				focusRing: '#46D8C4',
 				shadow: '0 10px 32px rgba(0,0,0,0.5)',
 				scrim: 'rgba(0,0,0,0.55)',
-				scrollbarThumb: 'rgba(150,160,163,0.35)',
-				scrollbarThumbHover: 'rgba(150,160,163,0.6)',
-				topbarBackground: 'rgba(27,30,31,0.78)'
+				scrollbarThumb: 'rgba(156,158,167,0.3)',
+				scrollbarThumbHover: 'rgba(156,158,167,0.55)',
+				topbarBackground: 'rgba(28,30,36,0.78)',
+				frame: '#1C1E24'
 			},
 			editor: {
-				background: '#161819',
-				foreground: '#DDE3E4',
-				caret: '#34D1BF',
-				selection: '#1E3F42',
-				lineNumber: '#535C5F',
-				activeLineNumber: '#B4BDC0',
-				comment: '#6F7C80',
-				keyword: '#34D1BF',
-				string: '#B8DD7F',
-				number: '#FF8F7A',
-				function: '#6CC2FF',
-				constant: '#FF8AC8',
-				error: '#F28B82',
-				activeStatement: '#2E5B5C',
-				success: '#34D1BF',
-				type: '#F5C66E',
-				builtin: '#6CC2FF',
-				operator: '#9CC3CA',
-				wordOperator: '#B69CFF',
+				background: '#121319',
+				foreground: '#E7E8EB',
+				caret: '#4EE6D1',
+				selection: '#12444F',
+				lineNumber: '#585A62',
+				activeLineNumber: '#BBBDC6',
+				comment: '#80838E',
+				keyword: '#52DEC7',
+				string: '#B0D187',
+				number: '#F3A188',
+				function: '#79C2F2',
+				constant: '#EC9DC2',
+				error: '#F78C8A',
+				activeStatement: '#2E5B5D',
+				success: '#75D291',
+				type: '#E9C175',
+				builtin: '#79C2F2',
+				operator: '#B0B4C1',
+				wordOperator: '#B8A5EE',
 				tokenChrome: true
 			}
 		},
 		light: {
 			shell: {
-				surface: '#EEF4F5',
+				surface: '#EAEBF0',
 				surfaceElevated: '#FFFFFF',
-				surfaceHover: '#E3EDEF',
-				surfaceContent: '#FFFFFF',
-				border: '#D9E5E7',
-				gridLine: '#E7EFF0',
-				controlBorder: '#B7C9CD',
-				textPrimary: '#0B2D33',
-				textSecondary: '#56696F',
+				surfaceHover: '#E1E3E9',
+				surfaceContent: '#F9FAFC',
+				border: '#D0D2DA',
+				gridLine: '#E3E4EA',
+				controlBorder: '#9598A1',
+				textPrimary: '#1F212B',
+				textSecondary: '#595C67',
 				textOnAccent: '#FFFFFF',
-				accent: '#0B8281',
-				accentHover: '#0A7070',
-				danger: '#C23B45',
-				dangerSolid: '#C23B45',
-				dangerSolidHover: '#D0505A',
-				success: '#1F8A5B',
-				warning: '#A87310',
-				keyPrimary: '#B07A12',
-				controlDisabled: '#B7C9CD',
-				focusRing: '#0E9594',
-				shadow: '0 10px 30px rgba(11,45,51,0.10)',
-				scrim: 'rgba(8,33,38,0.28)',
-				scrollbarThumb: '#C9D8DB',
-				scrollbarThumbHover: '#A9BEC3',
-				topbarBackground: 'rgba(238,244,245,0.82)'
+				accent: '#07736B',
+				accentHover: '#03635C',
+				accentSolid: '#067971',
+				accentSolidHover: '#026962',
+				danger: '#B32D32',
+				dangerSolid: '#C5353A',
+				dangerSolidHover: '#B02A2F',
+				success: '#1A763F',
+				warning: '#945F0E',
+				keyPrimary: '#A06B01',
+				controlDisabled: '#AEB1BA',
+				focusRing: '#0A8D83',
+				shadow: '0 10px 30px rgba(20,22,40,0.12)',
+				scrim: 'rgba(20,22,34,0.32)',
+				scrollbarThumb: '#BBBDC6',
+				scrollbarThumbHover: '#9698A1',
+				topbarBackground: 'rgba(228,230,236,0.82)',
+				frame: '#E4E6EC'
 			},
 			editor: {
-				background: '#FFFFFF',
-				foreground: '#15343A',
-				caret: '#0E9594',
-				selection: '#C4E7E3',
-				lineNumber: '#A3B6BA',
-				activeLineNumber: '#0B2D33',
-				comment: '#6F858B',
-				keyword: '#007F73',
-				string: '#4B7512',
-				number: '#C0402C',
-				function: '#1767B5',
-				constant: '#B0287A',
-				error: '#C23B45',
-				activeStatement: '#8FD0C8',
-				success: '#0E9594',
-				type: '#8F5E00',
-				builtin: '#1767B5',
-				operator: '#3E6A71',
-				wordOperator: '#6A4FD0',
+				background: '#F9FAFC',
+				foreground: '#1F212B',
+				caret: '#076F6C',
+				selection: '#B9E4E6',
+				lineNumber: '#90929A',
+				activeLineNumber: '#1F212B',
+				comment: '#686B77',
+				keyword: '#006E66',
+				string: '#4B6A24',
+				number: '#A34129',
+				function: '#1C639C',
+				constant: '#97386B',
+				error: '#B32D32',
+				activeStatement: '#78BDB8',
+				success: '#1A763F',
+				type: '#815709',
+				builtin: '#1C639C',
+				operator: '#525561',
+				wordOperator: '#6049A3',
 				tokenChrome: true
 			}
 		}
@@ -246,6 +262,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FFFFFF',
 				accent: '#3871E1',
 				accentHover: '#5485E5',
+				accentSolid: '#3871E1',
+				accentSolidHover: '#5485E5',
 				danger: '#F57E84',
 				dangerSolid: '#E5484D',
 				dangerSolidHover: '#EC5D5E',
@@ -258,7 +276,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(139,142,148,0.65)',
 				scrollbarThumbHover: '#9FA2A8',
-				topbarBackground: 'rgba(25,26,28,0.72)'
+				topbarBackground: 'rgba(25,26,28,0.72)',
+				frame: '#26282C'
 			},
 			editor: {
 				background: '#191A1C',
@@ -292,6 +311,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FFFFFF',
 				accent: '#3574F0',
 				accentHover: '#2B63D6',
+				accentSolid: '#3574F0',
+				accentSolidHover: '#2B63D6',
 				danger: '#DB3B4B',
 				dangerSolid: '#E5484D',
 				dangerSolidHover: '#EC5D5E',
@@ -304,7 +325,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.28)',
 				scrollbarThumb: '#C9CCD6',
 				scrollbarThumbHover: '#A8ADBD',
-				topbarBackground: 'rgba(247,248,250,0.8)'
+				topbarBackground: 'rgba(247,248,250,0.8)',
+				frame: '#F7F8FA'
 			},
 			editor: {
 				background: '#FFFFFF',
@@ -340,6 +362,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FFFFFF',
 				accent: '#297AA0',
 				accentHover: '#478DAD',
+				accentSolid: '#297AA0',
+				accentSolidHover: '#478DAD',
 				danger: '#F48771',
 				dangerSolid: '#E5484D',
 				dangerSolidHover: '#EC5D5E',
@@ -352,7 +376,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(51,53,54,0.65)',
 				scrollbarThumbHover: '#8C8C8C',
-				topbarBackground: 'rgba(25,26,27,0.72)'
+				topbarBackground: 'rgba(25,26,27,0.72)',
+				frame: '#242628'
 			},
 			editor: {
 				background: '#121314',
@@ -386,6 +411,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FFFFFF',
 				accent: '#005FB8',
 				accentHover: '#0258A8',
+				accentSolid: '#005FB8',
+				accentSolidHover: '#0258A8',
 				danger: '#C4314B',
 				dangerSolid: '#E5484D',
 				dangerSolidHover: '#EC5D5E',
@@ -398,7 +425,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.28)',
 				scrollbarThumb: '#CCCCCC',
 				scrollbarThumbHover: '#AFAFAF',
-				topbarBackground: 'rgba(248,248,248,0.8)'
+				topbarBackground: 'rgba(248,248,248,0.8)',
+				frame: '#F8F8F8'
 			},
 			editor: {
 				background: '#FFFFFF',
@@ -435,6 +463,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FFFFFF',
 				accent: '#4D78CC',
 				accentHover: '#6089D6',
+				accentSolid: '#4D78CC',
+				accentSolidHover: '#6089D6',
 				danger: '#E06C75',
 				dangerSolid: '#BE5046',
 				dangerSolidHover: '#CC5E54',
@@ -447,7 +477,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(78,86,102,0.6)',
 				scrollbarThumbHover: '#5A6375',
-				topbarBackground: 'rgba(33,37,43,0.72)'
+				topbarBackground: 'rgba(33,37,43,0.72)',
+				frame: '#21252B'
 			},
 			editor: {
 				background: '#282C34',
@@ -488,6 +519,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#282A36',
 				accent: '#BD93F9',
 				accentHover: '#CAA8FA',
+				accentSolid: '#BD93F9',
+				accentSolidHover: '#CAA8FA',
 				danger: '#FF5555',
 				dangerSolid: '#E04848',
 				dangerSolidHover: '#F05A5A',
@@ -500,7 +533,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.55)',
 				scrollbarThumb: 'rgba(98,114,164,0.45)',
 				scrollbarThumbHover: '#6272A4',
-				topbarBackground: 'rgba(33,34,44,0.72)'
+				topbarBackground: 'rgba(33,34,44,0.72)',
+				frame: '#21222C'
 			},
 			editor: {
 				background: '#282A36',
@@ -541,6 +575,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#2E3440',
 				accent: '#88C0D0',
 				accentHover: '#9FCFDC',
+				accentSolid: '#88C0D0',
+				accentSolidHover: '#9FCFDC',
 				danger: '#D98089',
 				dangerSolid: '#BF616A',
 				dangerSolidHover: '#C9737B',
@@ -553,7 +589,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(20,24,31,0.55)',
 				scrollbarThumb: 'rgba(76,86,106,0.75)',
 				scrollbarThumbHover: '#616E88',
-				topbarBackground: 'rgba(46,52,64,0.72)'
+				topbarBackground: 'rgba(46,52,64,0.72)',
+				frame: '#3B4252'
 			},
 			editor: {
 				background: '#2E3440',
@@ -594,6 +631,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#282828',
 				accent: '#FE8019',
 				accentHover: '#FF9A45',
+				accentSolid: '#FE8019',
+				accentSolidHover: '#FF9A45',
 				danger: '#FB4934',
 				dangerSolid: '#CC241D',
 				dangerSolidHover: '#DD3A2C',
@@ -606,7 +645,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,0,0,0.5)',
 				scrollbarThumb: 'rgba(102,92,84,0.7)',
 				scrollbarThumbHover: '#7C6F64',
-				topbarBackground: 'rgba(40,40,40,0.72)'
+				topbarBackground: 'rgba(40,40,40,0.72)',
+				frame: '#32302F'
 			},
 			editor: {
 				background: '#282828',
@@ -644,6 +684,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FBF1C7',
 				accent: '#AF3A03',
 				accentHover: '#9A3302',
+				accentSolid: '#AF3A03',
+				accentSolidHover: '#9A3302',
 				danger: '#9D0006',
 				dangerSolid: '#9D0006',
 				dangerSolidHover: '#B3190F',
@@ -656,7 +698,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(40,40,40,0.28)',
 				scrollbarThumb: '#D5C4A1',
 				scrollbarThumbHover: '#BDAE93',
-				topbarBackground: 'rgba(242,229,188,0.8)'
+				topbarBackground: 'rgba(242,229,188,0.8)',
+				frame: '#F2E5BC'
 			},
 			editor: {
 				background: '#FBF1C7',
@@ -697,6 +740,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FDF6E3',
 				accent: '#268BD2',
 				accentHover: '#3A98DA',
+				accentSolid: '#268BD2',
+				accentSolidHover: '#3A98DA',
 				danger: '#EC5E5B',
 				dangerSolid: '#DC322F',
 				dangerSolidHover: '#E4504C',
@@ -709,7 +754,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,16,21,0.6)',
 				scrollbarThumb: 'rgba(88,110,117,0.6)',
 				scrollbarThumbHover: '#657B83',
-				topbarBackground: 'rgba(0,33,43,0.72)'
+				topbarBackground: 'rgba(0,33,43,0.72)',
+				frame: '#00212B'
 			},
 			editor: {
 				background: '#002B36',
@@ -747,6 +793,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				textOnAccent: '#FDF6E3',
 				accent: '#268BD2',
 				accentHover: '#1F7AB9',
+				accentSolid: '#268BD2',
+				accentSolidHover: '#1F7AB9',
 				danger: '#DC322F',
 				dangerSolid: '#DC322F',
 				dangerSolidHover: '#C92A27',
@@ -759,7 +807,8 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				scrim: 'rgba(0,43,54,0.25)',
 				scrollbarThumb: '#D6CFBA',
 				scrollbarThumbHover: '#BCB39B',
-				topbarBackground: 'rgba(238,232,213,0.8)'
+				topbarBackground: 'rgba(238,232,213,0.8)',
+				frame: '#EEE8D5'
 			},
 			editor: {
 				background: '#FDF6E3',
@@ -783,5 +832,41 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 				tokenChrome: true
 			}
 		}
+	}
+};
+
+// Los colores de las series de un grafico, en orden fijo: el primero es el
+// acento del tema. Seis; lo que sobra se junta en «Otros». Calculados para que
+// vecinos se distingan tambien con daltonismo (OKLab: >= 16, y >= 9 en
+// protanopia y deuteranopia) y con 3:1 de contraste sobre `surfaceContent`.
+export const chartPalettes: Record<ThemeFamily, { dark: string[]; light?: string[] }> = {
+	rowly: {
+		dark: ['#2EB8AA', '#B44684', '#B69CFF', '#FD8D78', '#1D7CB4', '#A47811'],
+		light: ['#0B8281', '#8C76FA', '#980266', '#E3604A', '#1767B5', '#8F5E00']
+	},
+	datagrip: {
+		dark: ['#3871E1', '#DCA829', '#C77DBB', '#42864E', '#47C5D2', '#A85E37'],
+		light: ['#3574F0', '#C27D04', '#871094', '#289EBF', '#067D17', '#D4568A']
+	},
+	vscode: {
+		dark: ['#297AA0', '#DCA829', '#C1433F', '#C59BF1', '#57833D', '#45CBA9'],
+		light: ['#005FB8', '#BF8803', '#A31515', '#098658', '#6A4CE2', '#D4568A']
+	},
+	onedark: {
+		dark: ['#4D78CC', '#D4AA5A', '#5A823A', '#DC8DF3', '#D34C4F', '#45CBA9']
+	},
+	dracula: {
+		dark: ['#BD93F9', '#C94795', '#02D457', '#828800', '#29AAC0', '#E76624']
+	},
+	nord: {
+		dark: ['#88C0D0', '#E76624', '#C07EB6', '#698D44', '#4785BF', '#D2AB5A']
+	},
+	gruvbox: {
+		dark: ['#FE8019', '#1374D3', '#538341', '#B6B923', '#B5627B', '#9887EF'],
+		light: ['#AF3A03', '#449666', '#6A4CE2', '#B57614', '#C36EA1', '#746F03']
+	},
+	solarized: {
+		dark: ['#268BD2', '#D7AA3C', '#D33682', '#859900', '#4BC8BD', '#CB4B16'],
+		light: ['#268BD2', '#AF0064', '#A07800', '#18978E', '#CB4B16', '#542DC4']
 	}
 };

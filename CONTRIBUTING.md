@@ -153,7 +153,8 @@ Before tagging, decide whether the release has a highlight worth telling. If it 
 
 - Format: [`docs/release/highlight.example.json`](docs/release/highlight.example.json). `format` is `1`; `title` is required; `badge`, up to four `items`, `image` and `imageAlt` are optional. Every text is a map by language (`es`, `en`, `pt-BR`, `fr`, `de`) and must include `en`, which is the fallback.
 - Icons for `items`: `sparkles`, `database`, `table`, `pencil`, `eye`, `shield-check`, `zap`, `keyboard`, `search`, `history`, `file-code`, `palette`, `undo`, `check`, `rocket`, `wand`. An unknown one shows `sparkles`.
-- Image: a plain file name next to `highlight.json`, PNG, WebP or JPEG, up to 1.5 MB. Around 900 px wide reads well.
+- Art: every highlight carries its own `image`, a plain file name next to `highlight.json`, PNG, WebP or JPEG, up to 1.5 MB. Draw it wide, 1600 x 640 px, with the subject in the centre: Settings crops the sides and fades the top edge into the panel, and the update prompt shows it whole. Without an image the app draws a landscape of its own for that version (`app/src/lib/releaseArt.ts`).
+- The release workflow publishes `docs/release/<tag>.json` as `highlight.json`, together with the image it names, from `docs/release/`.
 - The app checks the file and falls back to the classic prompt on any error (`app/src-tauri/src/release_highlight.rs`); the example is validated by its tests.
 
 ## Website

@@ -218,8 +218,15 @@
       "id": "terminal",
       "paths": [
         "app/src-tauri/src/terminal.rs",
+        "app/src-tauri/src/commands/agent.rs",
+        "app/src-tauri/src/services/agent_*.rs",
+        "app/src-tauri/src/services/report_*",
+        "app/src-tauri/src/services/artifacts.rs",
+        "app/src/lib/agent/**",
+        "app/src/lib/report/**",
         "app/src/lib/terminal.ts",
         "app/src/lib/components/Terminal*.svelte",
+        "app/src/lib/components/Agent*.svelte",
         "app/src/lib/sessionMount.ts",
         "app/src-tauri/Cargo.toml"
       ],

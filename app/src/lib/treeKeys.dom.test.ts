@@ -8,7 +8,7 @@ import { treeKeys } from "./treeKeys";
 function mountTree() {
   document.body.innerHTML = `
     <ul role="tree">
-      <li role="treeitem" aria-expanded="true"><div class="row-wrap"><button class="row" id="conn">core</button></div>
+      <li role="treeitem" aria-expanded="true"><div class="connection-row"><button class="row" id="conn">core</button></div>
         <ul role="group">
           <li role="treeitem" aria-expanded="true"><div class="row-wrap"><button class="row" id="clientes">clientes</button></div>
             <ul role="group">
@@ -59,6 +59,16 @@ describe("teclado del arbol", () => {
     expect(focused()).toBe("conn");
     press("End");
     expect(focused()).toBe("facturas");
+  });
+
+  it("→ en una abierta sin hijos a la vista no salta a la siguiente", () => {
+    const { action } = mountTree();
+    cleanup = action.destroy;
+    const clientes = document.getElementById("clientes")!;
+    clientes.closest("li")!.querySelector("ul")!.remove();
+    clientes.focus();
+    press("ArrowRight");
+    expect(focused()).toBe("clientes");
   });
 
   it("→ abre la carpeta cerrada y, abierta, baja a su primer hijo", () => {

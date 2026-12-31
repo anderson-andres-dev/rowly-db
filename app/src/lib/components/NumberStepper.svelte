@@ -56,7 +56,7 @@
 
 <div class="stepper">
   <button type="button" tabindex="-1" aria-hidden="true" disabled={value <= min} onclick={() => commit(value - step)}>
-    <Minus size={13} />
+    <Minus size={14} />
   </button>
   <label class="value">
     <input
@@ -76,7 +76,7 @@
     {#if suffix}<span>{suffix}</span>{/if}
   </label>
   <button type="button" tabindex="-1" aria-hidden="true" disabled={value >= max} onclick={() => commit(value + step)}>
-    <Plus size={13} />
+    <Plus size={14} />
   </button>
 </div>
 
@@ -88,14 +88,13 @@
     height: 2rem;
     padding: 0 2px;
     box-sizing: border-box;
-    border: 1px solid var(--control-border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
-    transition: border-color var(--duration-fast);
+    background: var(--control-track);
   }
 
   .stepper:focus-within {
-    border-color: var(--focus-ring);
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   button {

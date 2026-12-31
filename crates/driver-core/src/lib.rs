@@ -3,16 +3,22 @@ mod connection_error;
 mod console;
 mod message;
 mod query_cancel;
+mod statement;
+mod transaction_batch;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
 
-pub use connection_error::{ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind};
-pub use console::{ConsoleConnection, ConsoleGuard, session_lost};
+pub use connection_error::{
+    ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind, unless_refused,
+};
+pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, SpareSession, session_lost};
 pub use message::Message;
-pub use query_cancel::QueryCancel;
+pub use query_cancel::{QueryCancel, StreamStop};
+pub use statement::{StatementShape, statement_shape};
+pub use transaction_batch::{TransactionBatch, transaction_batches};
 
 /// How a connection negotiates TLS. Chosen per connection profile.
 ///
@@ -123,6 +129,19 @@ pub struct ColumnInfo {
     /// serial, or a generated (computed) column. An insert leaves it out.
     #[serde(default)]
     pub generated: bool,
+    /// Why SQL refuses to write the column, if it does. A plain
+    /// auto_increment or serial accepts explicit values: not locked.
+    #[serde(default)]
+    pub locked: Option<ColumnLock>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColumnLock {
+    /// GENERATED ALWAYS AS (expression).
+    Computed,
+    /// GENERATED ALWAYS AS IDENTITY.
+    Identity,
 }
 
 /// One column of a foreign key. A multi-column constraint yields one entry
@@ -133,6 +152,9 @@ pub struct ColumnInfo {
 pub struct ForeignKeyInfo {
     pub name: String,
     pub column: String,
+    /// Where the referenced table lives: it can be another schema, with a
+    /// table of the same name in this one.
+    pub referenced_schema: String,
     pub referenced_table: String,
     pub referenced_column: String,
 }
@@ -329,6 +351,87 @@ pub enum DriverError {
 #[derive(Debug, Clone, Copy)]
 pub struct QueryExecutionOptions {
     pub max_rows: usize,
+    /// Bytes of cell text that fit: a row that would cross it is not kept,
+    /// even the first one (same `truncated: true`).
+    pub max_bytes: usize,
+    /// La sesion de consola donde corre (`execute_query`). `execute_isolated`
+    /// no la usa.
+    pub session: u64,
+    /// The SQL is a read the application already limited to `max_rows + 1`
+    /// rows: the driver runs it straight away, without asking first what it
+    /// returns or capping it on the server. Each of those is a round trip.
+    pub limited_read: bool,
+    /// A read the user did not type (a count): neither its failure nor its
+    /// cancellation may abort the transaction the session has open.
+    pub keeps_transaction: bool,
+}
+
+impl QueryExecutionOptions {
+    pub const fn rows(max_rows: usize) -> Self {
+        Self {
+            max_rows,
+            max_bytes: usize::MAX,
+            session: 0,
+            limited_read: false,
+            keeps_transaction: false,
+        }
+    }
+
+    pub const fn keeping_transaction(mut self) -> Self {
+        self.keeps_transaction = true;
+        self
+    }
+
+    pub const fn limited_read(mut self, limited: bool) -> Self {
+        self.limited_read = limited;
+        self
+    }
+
+    pub const fn in_session(mut self, session: u64) -> Self {
+        self.session = session;
+        self
+    }
+
+    /// Whether a row of `row` bytes fits after `rows` rows of `bytes`.
+    pub fn fits(&self, rows: usize, bytes: usize, row: usize) -> bool {
+        rows < self.max_rows && bytes.saturating_add(row) <= self.max_bytes
+    }
+}
+
+/// The bytes of cell text in a row.
+pub fn row_bytes(row: &[QueryValue]) -> usize {
+    row.iter().flatten().map(String::len).sum()
+}
+
+/// The code of a change nobody can tell whether it was applied.
+pub const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+
+/// The result of a statement already sent. An error without a server code is
+/// the connection breaking: a change may have been committed before that, so
+/// it is not a plain failure that can be retried.
+pub fn sent_result(result: QueryExecutionResult, access: IsolatedAccess) -> QueryExecutionResult {
+    match result {
+        QueryExecutionResult::Error {
+            code: None,
+            position,
+            ..
+        } if access == IsolatedAccess::ReadWrite => QueryExecutionResult::Error {
+            message: Message::key("query.outcomeUnknown"),
+            code: Some(OUTCOME_UNKNOWN.into()),
+            position,
+        },
+        other => other,
+    }
+}
+
+/// What a statement that runs on its own connection may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IsolatedAccess {
+    /// Inside a READ ONLY transaction that is always rolled back: whatever
+    /// the statement calls, the server refuses to modify data.
+    ReadOnly,
+    /// Autocommit, as typed.
+    ReadWrite,
 }
 
 /// A column produced by executing a query, as opposed to `ColumnInfo`, which
@@ -474,11 +577,67 @@ pub trait DbConnector: Send + Sync {
         self.execute_query(sql, options)
     }
 
-    /// Rises each time the console connection (`ConsoleConnection`) opens or
-    /// closes: `execute_query`, `stream_query` and what they leave in the
-    /// session run on it. A driver without one stays at 0.
-    fn console_epoch(&self) -> u64 {
+    /// Runs a statement on a connection of its own, closed when it ends: it
+    /// sees nothing of the console session (its transaction, `SET`s,
+    /// temporary tables) and leaves nothing behind (locks, settings). For
+    /// SQL the user did not type; `cancel` interrupts it.
+    fn execute_isolated<'a>(
+        &'a self,
+        sql: &'a str,
+        access: IsolatedAccess,
+        options: QueryExecutionOptions,
+        cancel: &'a QueryCancel,
+    ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>>;
+
+    /// First cell of a read of the server's own state (a variable) as a new
+    /// session sees it. A driver with a pool answers from it in a single
+    /// trip; the default opens a connection of its own.
+    async fn read_setting(&self, sql: &str) -> Result<Option<String>, DriverError> {
+        let result = self
+            .execute_isolated(
+                sql,
+                IsolatedAccess::ReadOnly,
+                QueryExecutionOptions::rows(1),
+                &QueryCancel::default(),
+            )
+            .await;
+        match result {
+            QueryExecutionResult::ResultSet { rows, .. } => Ok(rows
+                .into_iter()
+                .next()
+                .and_then(|row| row.into_iter().next())
+                .flatten()),
+            QueryExecutionResult::Error { message, .. } => {
+                Err(DriverError::Query(message.to_string()))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Rises each time the connection of console session `session`
+    /// (`ConsoleSessions`) opens or closes: `execute_query`, `stream_query` and
+    /// what they leave in the session run on it. A driver without one stays
+    /// at 0.
+    fn console_epoch(&self, _session: u64) -> u64 {
         0
+    }
+
+    /// Opens ahead of time, in the background, the session the next console
+    /// will use, so its first statement does not wait for it.
+    fn warm_session(&self) {}
+
+    /// Closes console session `session`; the server rolls back what it had
+    /// open. The next statement with that number starts clean.
+    fn close_console(&self, _session: u64) {}
+
+    /// Whether console session `session` is inside a transaction. Asked to
+    /// the server on that session, so it waits for what is running there. A
+    /// session never opened is not.
+    fn in_transaction<'a>(
+        &'a self,
+        _session: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, DriverError>> + Send + 'a>> {
+        Box::pin(async { Ok(false) })
     }
 
     /// Asks the server to interrupt the query `cancel` tracks, from another
@@ -502,10 +661,19 @@ pub trait DbConnector: Send + Sync {
     /// exporting millions of rows costs the same memory as exporting ten.
     /// Returns the number of rows streamed. Errors (SQL, or the sink failing
     /// to write) come back as a readable message.
+    ///
+    /// `session`: the console session it runs on; `None`, on a connection of
+    /// its own and read-only, like `execute_isolated`.
+    ///
+    /// `cancel` interrupts it (see `cancel_query`), and then `sink` is never
+    /// finished. A failure or a cancellation leaves the session and its open
+    /// transaction as they were, unless the server does not stop sending.
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
+        session: Option<u64>,
         sink: &'a mut dyn RowSink,
+        cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>>;
 }
 
@@ -574,6 +742,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_change_without_a_server_answer_is_unknown() {
+        let code = |access, code: Option<&str>| {
+            let result = QueryExecutionResult::Error {
+                message: "broken pipe".into(),
+                code: code.map(Into::into),
+                position: None,
+            };
+            match sent_result(result, access) {
+                QueryExecutionResult::Error { code, .. } => code,
+                _ => None,
+            }
+        };
+        use IsolatedAccess::{ReadOnly, ReadWrite};
+        assert_eq!(code(ReadWrite, None).as_deref(), Some(OUTCOME_UNKNOWN));
+        assert_eq!(code(ReadWrite, Some("23505")).as_deref(), Some("23505"));
+        assert_eq!(code(ReadOnly, None), None);
+    }
+
+    #[test]
     fn table_info_serializes_to_camel_case() {
         let mut table = TableInfo::new(
             "core",
@@ -584,6 +771,7 @@ mod tests {
         table.foreign_keys.push(ForeignKeyInfo {
             name: "fk_orders_user".to_string(),
             column: "user_id".to_string(),
+            referenced_schema: "auth".to_string(),
             referenced_table: "users".to_string(),
             referenced_column: "id".to_string(),
         });
@@ -591,6 +779,7 @@ mod tests {
         let value = serde_json::to_value(&table).unwrap();
 
         assert_eq!(value["kind"], "materializedView");
+        assert_eq!(value["foreignKeys"][0]["referencedSchema"], "auth");
         assert_eq!(value["foreignKeys"][0]["referencedTable"], "users");
         assert!(value["keys"].as_array().unwrap().is_empty());
     }

@@ -19,9 +19,11 @@
 </script>
 
 <script lang="ts">
-  import { tick, type Snippet } from "svelte";
+  import { edgeFade } from "$lib/scrollFade";
+  import { onDestroy, untrack, type Snippet } from "svelte";
   import { Check, ChevronDown, Copy } from "@lucide/svelte";
   import { t } from "$lib/i18n";
+  import { menuKeys } from "$lib/menuKeys";
   import { tooltip } from "$lib/tooltip";
   import { writeClipboard } from "$lib/clipboard";
   import {
@@ -57,13 +59,25 @@
     if (el) stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   }
 
+  // Lo que se pinta, una vez por cuadro: un script agrega varias lineas en
+  // cada uno, y seguir el final calcula el layout de toda la app.
+  // svelte-ignore state_referenced_locally
+  let shown = $state.raw({ entries, running });
+  let frame = 0;
   $effect(() => {
-    entries.length;
-    running;
-    if (!stickToBottom) return;
-    void tick().then(() => {
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
+    const next = { entries, running };
+    if (next.entries !== untrack(() => shown.entries) || next.running !== untrack(() => shown.running)) {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        shown = { entries, running };
+      });
+    }
+  });
+  onDestroy(() => cancelAnimationFrame(frame));
+
+  $effect(() => {
+    void shown;
+    if (stickToBottom && scroller) scroller.scrollTop = scroller.scrollHeight;
   });
 
   // --- Copiar ---------------------------------------------------------------
@@ -73,6 +87,7 @@
   let menuOpen = $state(false);
   let custom = $state("");
   let control = $state<HTMLElement>();
+  let menuButton = $state<HTMLButtonElement>();
 
   async function copy() {
     const ok = await writeClipboard(lastLines(entries, amount));
@@ -85,6 +100,7 @@
   function choose(next: CopyAmount) {
     amount = next;
     saveCopyAmount(next);
+    menuButton?.focus({ preventScroll: true });
     menuOpen = false;
     void copy();
   }
@@ -106,17 +122,14 @@
 
 <svelte:window
   onpointerdown={onWindowPointerDown}
-  onkeydown={(event) => {
-    if (menuOpen && event.key === "Escape") menuOpen = false;
-  }}
 />
 
 <div class="output">
-  <div class="output-log selectable" role="log" aria-live="polite" bind:this={scroller} onscroll={onScroll}>
-    {#if entries.length === 0 && !running}
+  <div class="output-log selectable" role="log" aria-live="polite" use:edgeFade bind:this={scroller} onscroll={onScroll}>
+    {#if shown.entries.length === 0 && !shown.running}
       <p class="empty">{$t("results.output.empty")}</p>
     {/if}
-    {#each entries as entry (entry.id)}
+    {#each shown.entries as entry (entry.id)}
       <div class="entry">
         <span class="time">[{formatTimestamp(entry.at)}]</span>
         {#if entry.kind === "query"}
@@ -129,7 +142,7 @@
         {/if}
       </div>
     {/each}
-    {#if running}
+    {#if shown.running}
       <div class="entry">
         <span class="time"></span>
         <span class="text running"
@@ -152,24 +165,25 @@
       >
         <!-- Solo el icono; cuantas lineas lo dice el tooltip. -->
         {#if copied}
-          <Check size={13} aria-hidden="true" />
+          <Check size={14} aria-hidden="true" />
         {:else}
-          <Copy size={13} aria-hidden="true" />
+          <Copy size={14} aria-hidden="true" />
         {/if}
       </button>
       <button
         type="button"
         class="copy-more"
+        bind:this={menuButton}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         aria-label={$t("results.output.copyMenu")}
         use:tooltip={$t("results.output.copyMenu")}
         onclick={toggleMenu}
       >
-        <ChevronDown size={13} aria-hidden="true" />
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       {#if menuOpen}
-        <div class="ui-menu copy-menu" role="menu" aria-label={$t("results.output.copyMenu")}>
+        <div class="ui-menu copy-menu" use:menuKeys={{ opener: menuButton, onclose: () => (menuOpen = false) }} role="menu" aria-label={$t("results.output.copyMenu")}>
           {#each COPY_CHOICES as choice (choice)}
             <button
               type="button"
@@ -178,19 +192,20 @@
               class="ui-menu-item"
               onclick={() => choose(choice)}
             >
-              <span class="ui-menu-check">{#if amount === choice}<Check size={13} aria-hidden="true" />{/if}</span>
-              <span>{choice === "all" ? $t("results.output.allLines") : $t("results.output.lines", { count: choice })}</span>
+              <span class="ui-menu-label">{choice === "all" ? $t("results.output.allLines") : $t("results.output.lines", { count: choice })}</span>
+              <span class="ui-menu-check">{#if amount === choice}<Check size={14} aria-hidden="true" />{/if}</span>
             </button>
           {/each}
+          <div class="ui-menu-separator" role="separator"></div>
           <form
-            class="custom"
+            class="ui-menu-item custom"
             onsubmit={(event) => {
               event.preventDefault();
               applyCustom();
             }}
           >
-            <span class="ui-menu-check">{#if typeof amount === "number" && !COPY_CHOICES.includes(amount)}<Check size={13} aria-hidden="true" />{/if}</span>
             <input
+              class="ui-menu-input"
               type="text"
               inputmode="numeric"
               autocomplete="off"
@@ -198,7 +213,8 @@
               aria-label={$t("results.output.customAria")}
               bind:value={custom}
             />
-            <button type="submit" class="apply" disabled={parseCustomAmount(custom) === null}>{$t("common.apply")}</button>
+            {#if parseCustomAmount(custom) !== null}<kbd class="ui-menu-hint">Enter</kbd>{/if}
+            <span class="ui-menu-check">{#if typeof amount === "number" && !COPY_CHOICES.includes(amount)}<Check size={14} aria-hidden="true" />{/if}</span>
           </form>
         </div>
       {/if}
@@ -220,7 +236,7 @@
     padding: var(--space-2) var(--space-3) var(--space-4);
     box-sizing: border-box;
     background: var(--surface-content);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
     line-height: 1.55;
     cursor: text;
@@ -324,38 +340,10 @@
     min-width: 14rem;
   }
 
-  .custom {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .custom input {
-    width: 0;
-    min-width: 0;
-    flex: 1;
-    padding: 2px var(--space-2);
-    border: 1px solid var(--control-border, var(--border));
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: var(--surface);
-    color: var(--text-primary);
-    font: inherit;
-  }
-
-  .custom .apply {
-    padding: 2px var(--space-2);
-    border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: var(--accent);
-    color: var(--text-on-accent, #fff);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .custom .apply:disabled {
-    opacity: 0.45;
-    cursor: default;
+  /* Escribir no resalta la fila: ya esta el cursor. */
+  .custom:hover {
+    background: transparent;
+    cursor: text;
   }
 
   .text {

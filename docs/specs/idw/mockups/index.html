@@ -1,0 +1,1854 @@
+<!doctype html>
+<html lang="es" data-scheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rowly DB: recorrido del agente</title>
+<style>
+/*
+ * Design tokens — Khipu
+ *
+ * Las variables --surface/--border/etc. son un alias estable de las
+ * --palette-* correspondientes. --palette-* son la fuente real: las
+ * escribe el script inline de app.html (arranca antes del primer paint,
+ * sin flash) y luego theme.ts (indirección explicada en el spec de temas,
+ * necesaria para que @media (prefers-contrast: more) pueda seguir
+ * pisando --border/--focus-ring/--control-border por especificidad de
+ * hoja de estilo sin que un valor inline lo tape).
+ *
+ * Los valores estáticos de --palette-* en :root son Rowly oscuro (el
+ * tema por defecto), para que coincida con lo que ya escribió el bootstrap
+ * de app.html si ambos corrieron. El bloque
+ * `@media (prefers-color-scheme: light)` redefine solo las --palette-*
+ * (nunca los nombres finales) con los valores de Rowly claro, como
+ * fallback de primer paint mientras el script de app.html no corrió
+ * todavía (p.ej. JS deshabilitado) y el SO está en modo claro.
+ *
+ * `color-scheme: light dark` deja que los controles nativos (inputs,
+ * selects, scrollbars) sigan el esquema del sistema sin estilizarlos a
+ * mano; theme.ts además fija `documentElement.style.colorScheme`
+ * explícitamente según el tema elegido por el usuario.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Paleta cruda (Rowly oscuro) — fuente real, ver comentario arriba */
+  --palette-surface: #1B1E1F;
+  --palette-surface-elevated: #272B2C;
+  --palette-surface-hover: #232829;
+  --palette-surface-content: #161819;
+  --palette-border: #313739;
+  --palette-grid-line: #2B3031;
+  --palette-control-border: #515A5D;
+  --palette-text-primary: #DDE3E4;
+  --palette-text-secondary: #98A2A5;
+  --palette-text-on-accent: #04191D;
+  --palette-accent: #2EB8AA;
+  --palette-accent-hover: #49C5B6;
+  --palette-danger: #F28B82;
+  --palette-danger-solid: #D6454D;
+  --palette-danger-solid-hover: #E05A61;
+  --palette-success: #5CCB8A;
+  --palette-warning: #E9B45A;
+  --palette-key-primary: #E9B45A;
+  --palette-control-disabled: #3A4143;
+  --palette-focus-ring: #49C5B6;
+  --palette-shadow: 0 10px 32px rgba(0,0,0,0.5);
+  --palette-scrim: rgba(0,0,0,0.55);
+  --palette-scrollbar-thumb: rgba(150,160,163,0.35);
+  --palette-scrollbar-thumb-hover: rgba(150,160,163,0.6);
+  --palette-topbar-background: rgba(27,30,31,0.78);
+
+  /* Color semántico — alias estable sobre --palette-* */
+  --surface: var(--palette-surface);
+  --surface-elevated: var(--palette-surface-elevated);
+  --surface-hover: var(--palette-surface-hover);
+  --surface-content: var(--palette-surface-content);
+  --border: var(--palette-border);
+  --grid-line: var(--palette-grid-line);
+  --control-border: var(--palette-control-border);
+  --text-primary: var(--palette-text-primary);
+  --text-secondary: var(--palette-text-secondary);
+  --text-on-accent: var(--palette-text-on-accent);
+  --accent: var(--palette-accent);
+  --accent-hover: var(--palette-accent-hover);
+  --danger: var(--palette-danger);
+  --danger-solid: var(--palette-danger-solid);
+  --danger-solid-hover: var(--palette-danger-solid-hover);
+  --success: var(--palette-success);
+  --warning: var(--palette-warning);
+  --key-primary: var(--palette-key-primary);
+  --control-disabled: var(--palette-control-disabled);
+  --focus-ring: var(--palette-focus-ring);
+  --shadow-elevated: var(--palette-shadow);
+  --scrim: var(--palette-scrim);
+  --scrollbar-thumb: var(--palette-scrollbar-thumb);
+  --scrollbar-thumb-hover: var(--palette-scrollbar-thumb-hover);
+  --topbar-background: var(--palette-topbar-background);
+
+  /* Espaciado — base 4px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Radios */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+
+  /* Movimiento */
+  --duration-fast: 150ms;
+
+  /* Tipografía */
+  --font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-size-base: 1rem;
+
+  /* Nivel "heading": texto de énfasis/títulos cortos */
+  --font-size-heading: 1.0625rem;
+  --font-weight-heading: 600;
+  --tracking-heading: -0.01em;
+  --leading-heading: 1.2;
+
+  /* Nivel "body": texto de cuerpo/controles */
+  --font-size-body: 1rem;
+  --font-weight-body: 400;
+  --tracking-body: 0;
+  --leading-body: 1.5;
+}
+
+/*
+ * Fallback de primer paint (SO en claro, JS aún no corrió el bootstrap de
+ * app.html ni theme.ts): redefine las --palette-* con Rowly claro,
+ * nunca los nombres finales.
+ */
+:root[data-scheme="light"] {
+    --palette-surface: #EEF4F5;
+    --palette-surface-elevated: #FFFFFF;
+    --palette-surface-hover: #E3EDEF;
+    --palette-surface-content: #FFFFFF;
+    --palette-border: #D9E5E7;
+    --palette-grid-line: #E7EFF0;
+    --palette-control-border: #B7C9CD;
+    --palette-text-primary: #0B2D33;
+    --palette-text-secondary: #56696F;
+    --palette-text-on-accent: #FFFFFF;
+    --palette-accent: #0B8281;
+    --palette-accent-hover: #0A7070;
+    --palette-danger: #C23B45;
+    --palette-danger-solid: #C23B45;
+    --palette-danger-solid-hover: #D0505A;
+    --palette-success: #1F8A5B;
+    --palette-warning: #A87310;
+    --palette-key-primary: #B07A12;
+    --palette-control-disabled: #B7C9CD;
+    --palette-focus-ring: #0E9594;
+    --palette-shadow: 0 10px 30px rgba(11,45,51,0.10);
+    --palette-scrim: rgba(8,33,38,0.28);
+    --palette-scrollbar-thumb: #C9D8DB;
+    --palette-scrollbar-thumb-hover: #A9BEC3;
+    --palette-topbar-background: rgba(238,244,245,0.82);
+  }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+  }
+}
+
+/*
+ * Alto contraste: bordes y foco más marcados, en el esquema que esté
+ * activo. Pisa directamente --border/--focus-ring/--control-border (no
+ * las --palette-*), para que la indirección de theme.ts nunca lo tape:
+ * la escritura inline de theme.ts solo toca --palette-*, así que este
+ * media query de hoja de estilo sigue ganando sobre --border/etc.
+ *
+ * El esquema sale de data-scheme (lo fijan app.html y theme.ts), no de
+ * prefers-color-scheme: con el sistema en oscuro y la app en claro, las
+ * reglas del SO darían bordes casi blancos sobre un fondo claro.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --border: #b3b3b3;
+    --focus-ring: #6cb2ff;
+    --control-border: #e6e6e6;
+  }
+
+  :root[data-scheme="light"] {
+    --border: #4d4d4f;
+    --focus-ring: #0060df;
+    --control-border: #262626;
+  }
+}
+
+/*
+ * Comportamiento común de las superficies modales. Los componentes sólo
+ * definen su tamaño y contenido; foco visual, backdrop y movimiento son
+ * consistentes para cualquier <dialog> de la aplicación.
+ */
+dialog {
+  outline: none;
+  opacity: 0;
+  transform: translateY(12px) scale(0.985);
+  transition:
+    opacity var(--duration-fast) ease-out,
+    transform var(--duration-fast) ease-out,
+    display var(--duration-fast) allow-discrete,
+    overlay var(--duration-fast) allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Sin desenfoque del fondo: aun fijo, backdrop-filter obliga a WebKitGTK a
+   volver a desenfocar toda la app detras del modal en cada cuadro que algo
+   se mueve (el modal mismo al entrar, un spinner detras), y con un
+   compositor que ya mezcla transparencias (Hyprland) se nota como tirones.
+   Solo el velo de color, que es barato de animar. */
+dialog::backdrop {
+  background: rgb(0 0 0 / 0%);
+  transition:
+    background-color var(--duration-fast) ease-out,
+    display var(--duration-fast) allow-discrete,
+    overlay var(--duration-fast) allow-discrete;
+}
+
+/* Un solo fondo para todos los modales, del tema: negro al 50% en oscuro,
+   mucho mas liviano en claro (sobre una UI clara un velo negro fuerte se
+   ve pesado). */
+dialog[open]::backdrop {
+  background: var(--scrim);
+}
+
+/* Salida de cualquier modal (ver dialogMotion.ts): mismo recorrido que la
+   entrada pero un poco mas rapida y con ease-in, y el fondo se aclara a la
+   par. Va antes de @starting-style y despues de dialog[open] para ganarle. */
+dialog.is-closing {
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in;
+  animation: none !important;
+}
+
+dialog.is-closing::backdrop {
+  background: rgb(0 0 0 / 0%);
+  transition: background-color 150ms ease-in;
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+
+  dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0%);
+  }
+}
+/*
+ * Un solo boton para toda la app (modales, avisos, formularios). Todas las
+ * variantes son rellenas y sin borde: con borde, un boton neutro se ve mas
+ * chico que uno de color aunque midan lo mismo. Misma altura, mismo radio,
+ * misma letra.
+ *
+ *   <button class="action-button primary|secondary|danger|danger-soft">
+ *
+ * Button.svelte usa estas mismas clases.
+ */
+
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 2.25rem;
+  padding: 0 var(--space-4);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast),
+    transform var(--duration-fast);
+}
+
+/* El foco inicial programado en un modal tambien debe verse. */
+.action-button:focus-visible,
+dialog .action-button:focus,
+dialog [data-dialog-actions] button:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.action-button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.action-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.action-button.primary {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.action-button.primary:not(:disabled):hover {
+  background: var(--accent-hover);
+}
+
+.action-button.secondary {
+  background: color-mix(in srgb, var(--text-primary) 9%, var(--surface-elevated));
+  color: var(--text-primary);
+}
+
+.action-button.secondary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--text-primary) 14%, var(--surface-elevated));
+}
+
+.action-button.danger {
+  background: var(--danger-solid);
+  color: #fff;
+}
+
+.action-button.danger:not(:disabled):hover {
+  background: var(--danger-solid-hover);
+}
+
+/* Destructiva pero no la principal (p. ej. "Descartar" junto a "Guardar"). */
+.action-button.danger-soft {
+  background: color-mix(in srgb, var(--danger) 13%, var(--surface-elevated));
+  color: var(--danger);
+}
+
+.action-button.danger-soft:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger) 20%, var(--surface-elevated));
+}
+
+/* Compacto, para filas de tablas y listas. */
+.action-button.small {
+  height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-size: 0.75rem;
+}
+/*
+ * Controles compartidos (Ajustes, Actualizaciones, formulario de conexion).
+ * Un solo aspecto para cada cosa: interruptor, control segmentado, campo de
+ * texto/busqueda y la lista de ajustes en grupos.
+ *
+ *   <div class="set-group">                      grupo de filas
+ *     <div class="set-row">                      una fila: texto a la izquierda,
+ *       <div class="set-text">                   control a la derecha
+ *         <span class="set-label">…</span>
+ *         <span class="set-desc">…</span>        (opcional)
+ *       </div>
+ *       …control…
+ *     </div>
+ *   </div>
+ */
+
+/* --- Grupo de filas ------------------------------------------------------ */
+
+.set-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Las esquinas se redondean en las filas y no con overflow en el grupo: un
+   desplegable dentro de una fila tiene que poder salir del grupo. */
+.set-group > :first-child {
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
+}
+
+.set-group > :last-child {
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+
+.set-row {
+  display: flex;
+  min-height: 2.875rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  box-sizing: border-box;
+  background: var(--set-row-background, var(--surface-elevated));
+}
+
+/* En oscuro, las cajas casi del color del panel: mas claras sacaban la
+   vista de lo oscuro. Las filas de un grupo se juntan sin separacion. */
+:root[data-scheme="dark"] {
+  --set-row-background: color-mix(in srgb, var(--text-primary) 3.5%, var(--surface));
+}
+
+:root[data-scheme="dark"] .set-group {
+  gap: 0;
+}
+
+.set-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-label {
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.set-desc {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.set-caption {
+  margin: 0 0 var(--space-2) var(--space-1);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* --- Interruptor ---------------------------------------------------------- */
+
+.ui-switch {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  padding: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast),
+    background-color var(--duration-fast);
+}
+
+.ui-switch > span {
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition:
+    transform var(--duration-fast),
+    background-color var(--duration-fast);
+}
+
+.ui-switch[aria-checked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+}
+
+.ui-switch[aria-checked="true"] > span {
+  transform: translateX(0.95rem);
+  background: var(--accent);
+}
+
+.ui-switch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.ui-switch:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* --- Control segmentado --------------------------------------------------- */
+
+.ui-segmented {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-primary) 6%, var(--surface-elevated));
+}
+
+.ui-segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 1.75rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.ui-segmented button:hover:not([aria-checked="true"]) {
+  color: var(--text-primary);
+}
+
+/* La elegida se levanta: en oscuro, un tono mas claro que la pista; en
+   claro, blanca con sombra. */
+.ui-segmented button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--text-primary) 16%, var(--surface-elevated));
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+:root[data-scheme="light"] .ui-segmented {
+  background: color-mix(in srgb, var(--text-primary) 7%, var(--surface));
+}
+
+:root[data-scheme="light"] .ui-segmented button[aria-checked="true"] {
+  background: var(--surface-elevated);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+}
+
+.ui-segmented button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* --- Campo de texto y busqueda ------------------------------------------- */
+
+/* El unico aspecto de campo de la app: formularios, ajustes, dialogos y, en
+   su tamaño compacto (28 px), las barras (buscar, filtros). Mismas reglas en
+   Field.svelte, Select.svelte y NumberStepper.svelte. */
+.ui-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 2rem;
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  transition: border-color var(--duration-fast);
+}
+
+.ui-field:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.ui-field input {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.ui-field input::placeholder {
+  color: var(--text-secondary);
+}
+
+.ui-field input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-field.compact {
+  height: 1.75rem;
+  padding: 0 var(--space-2);
+}
+
+.ui-field-suffix {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+/* --- Boton de icono chico (restablecer, editar) -------------------------- */
+
+.ui-icon-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast),
+    color var(--duration-fast);
+}
+
+.ui-icon-button:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.ui-icon-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* --- Tecla ---------------------------------------------------------------- */
+
+.ui-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ui-keys kbd {
+  display: inline-flex;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text-primary) 8%, var(--surface));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+/* --- Menu desplegable ----------------------------------------------------- */
+
+/* Un solo menu para todos los desplegables (selects, selector de conexion,
+   formato de copia, tamaño de pagina, grupos, colores, esquemas). */
+.ui-menu {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-elevated);
+  font-size: 0.8125rem;
+  animation: ui-menu-in 120ms ease-out;
+}
+
+@keyframes ui-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-menu {
+    animation: none;
+  }
+}
+
+.ui-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.875rem;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-menu-item:hover,
+.ui-menu-item.active,
+.ui-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: none;
+}
+
+.ui-menu-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Hueco fijo a la izquierda para el check del elegido. */
+.ui-menu-check {
+  display: inline-flex;
+  width: 1rem;
+  flex-shrink: 0;
+  justify-content: center;
+  color: var(--accent);
+}
+
+/* --- Casilla ------------------------------------------------------------------ */
+
+.ui-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ui-checkbox-box {
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text-on-accent);
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+
+[aria-checked="true"] > .ui-checkbox-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ui-checkbox:focus-visible {
+  outline: none;
+}
+
+.ui-checkbox:focus-visible > .ui-checkbox-box {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* --- Zona de foco -------------------------------------------------------------- */
+
+/* Capa encima del contenido de la zona (focusZones.ts): el editor y los
+   encabezados del grid llegan de borde a borde y taparian un contorno
+   propio del contenedor. */
+/* Ancla de la marca de cada zona. :where() no suma especificidad: si una
+   zona tuviera su propio position, gana el de su clase. Un mosaico dentro de
+   una zona no lleva marca: su barra ya dice cual tiene el foco. */
+:where([data-focus-zone]) {
+  position: relative;
+}
+
+[data-focus-zone].zone-current::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+  transition: opacity 450ms ease;
+}
+
+/* Un segundo despues de dejar de moverse, la marca se desvanece sola. */
+[data-focus-zone].zone-fading::after {
+  opacity: 0;
+}
+
+/* Al llegar: un destello mas marcado que se asienta en la marca tenue. */
+[data-focus-zone].zone-flash::after {
+  animation: zone-flash 560ms ease-out;
+}
+
+@keyframes zone-flash {
+  0%,
+  30% {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+}
+
+/* Moviendose entre zonas (Ctrl+Shift+Alt sostenidos): solo la marca de la zona;
+   el anillo del elemento enfocado (una fila del arbol, una celda) sale al
+   soltar. */
+:root.zone-moving [data-focus-zone] :focus-visible {
+  outline-color: transparent !important;
+}
+
+/* Sin zona en esa direccion: un pulso breve del mismo borde, sin el
+   resplandor de la llegada. */
+[data-focus-zone].zone-nudge::after {
+  animation: zone-nudge 320ms ease-out;
+}
+
+@keyframes zone-nudge {
+  35% {
+    border-color: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-focus-zone].zone-flash::after,
+  [data-focus-zone].zone-nudge::after {
+    animation: none;
+  }
+}
+
+/* --- Bordes que se desvanecen al hacer scroll ---------------------------------- */
+
+/* Registradas para que el desvanecido entre y salga con transicion. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Iconos que giran mientras algo carga (class="spin" en un icono de lucide).
+   Global: el componente que lo usa puede montarse sin ningun otro. */
+.spin {
+  animation: ui-spin 0.7s linear infinite;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+/* Las pestañas del panel inferior: las del resultado (Salida, resultados) y
+   las sesiones de la terminal. Una sola pieza: .result-tab, y en las que se
+   cierran, .closable con .tab-select y .tab-close.
+
+   Estilo carpeta: la fila (.tab-strip) es una franja con su linea base; la
+   pestaña elegida tiene el color de lo que muestra debajo (--tab-active) y
+   tapa la linea, asi se funde con su contenido. */
+.tab-strip {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 6px;
+  /* Tan alta como las pestañas mas el aire de la carpeta: sin una elegida,
+     el texto no queda descuadrado; y sin ninguna (una consola sin
+     ejecutar), la fila no se encoge a una franja entre dos lineas. */
+  min-height: calc(2rem + 6px);
+  padding: 6px var(--space-2) 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border);
+  --tab-strip-bg: color-mix(in srgb, var(--text-primary) 4%, var(--surface));
+  background: var(--tab-strip-bg);
+  /* El contorno activo incluye las curvas inferiores fuera de la pestaña. */
+  --tab-reach: 1rem;
+  --tab-curve: 8px;
+}
+
+
+/* Incluso en reposo se ve el borde superior. El mismo SVG se acentúa al
+   pasar el puntero y al seleccionar, sin cambiar la silueta de pestaña. */
+.result-tab {
+  --tab-line: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+  --tab-line-mid: 0.18;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  margin-bottom: -1px;
+  padding: 0 var(--space-3);
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--tab-curve, var(--radius-sm)) var(--tab-curve, var(--radius-sm)) 0 0;
+  position: relative;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+/* En hover conserva los cuatro arcos de la pestaña y un brillo neutro que
+   se apaga hacia la base. */
+.result-tab:hover:not(.active),
+.tab-strip.dimmed .result-tab.active:hover {
+  --tab-line: color-mix(in srgb, var(--text-secondary) 42%, transparent);
+  --tab-line-mid: 0.38;
+  --tab-corner-fill: var(--tab-strip-bg);
+  z-index: 1;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--text-primary) 3%, var(--tab-strip-bg)), var(--tab-strip-bg) 90%);
+  color: var(--text-primary);
+}
+
+/* La elegida tiene un solo trazo vectorial continuo (TabOutline.svelte),
+   brillante arriba y desvanecido al llegar al panel. */
+.result-tab.active {
+  --tab-line: color-mix(in srgb, var(--accent) 58%, transparent);
+  --tab-line-mid: 0.56;
+  --tab-corner-fill: var(--tab-active, var(--surface));
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 60% 12px at 50% 0, color-mix(in srgb, var(--accent) 4%, transparent), transparent),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--accent) 2%, var(--tab-active, var(--surface))),
+      var(--tab-active, var(--surface)) 85%
+    );
+  color: var(--text-primary);
+}
+
+.result-tab svg:not(.tab-outline) {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
+
+.result-tab.active svg:not(.tab-outline) {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.result-tab .tab-outline {
+  opacity: 1;
+}
+
+.result-tab .tab-close svg {
+  color: inherit;
+  opacity: 1;
+}
+
+.result-tab.closable.reorder-dragging {
+  z-index: 3;
+  cursor: grabbing;
+}
+
+.result-tab.closable.reorder-dragging:not(.active) {
+  --tab-line: color-mix(in srgb, var(--text-secondary) 42%, transparent);
+  --tab-line-mid: 0.38;
+  --tab-corner-fill: var(--tab-strip-bg);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--text-primary) 3%, var(--tab-strip-bg)), var(--tab-strip-bg) 90%);
+}
+
+.result-tab.closable {
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  cursor: default;
+}
+
+.tab-select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.result-tab.closable .tab-select {
+  flex: 1;
+  align-self: stretch;
+  cursor: grab;
+}
+
+/* Todo el interior selecciona, incluido el espacio alrededor del icono.
+   El cierre queda por encima, con su tamaño original. */
+.result-tab.closable .tab-select::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.tab-select > svg {
+  pointer-events: none;
+}
+
+/* El titulo conserva sus eventos (tooltip) sobre el area ampliada. */
+.tab-select > span {
+  position: relative;
+}
+
+.tab-close {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.tab-close:hover {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  color: var(--text-primary);
+}
+
+/* El foco conserva la forma correspondiente a cada estado. */
+.result-tab:not(.active):focus-visible,
+.result-tab:not(.active):has(> .tab-select:focus-visible) {
+  --tab-line: var(--focus-ring);
+}
+
+.result-tab.active:focus-visible,
+.result-tab.active:has(> .tab-select:focus-visible) {
+  --tab-line: var(--focus-ring);
+}
+
+.result-tab:focus-visible,
+.tab-select:focus-visible {
+  outline: none;
+}
+
+.tab-close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* Un mosaico sin foco no conserva la iluminacion de su pestaña elegida:
+   visualmente queda como cualquier pestaña en reposo. */
+.tab-strip.dimmed .result-tab.active:not(:hover) {
+  --tab-line: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+  --tab-line-mid: 0.18;
+  --tab-corner-fill: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.tab-strip.dimmed .result-tab.active svg:not(.tab-outline) {
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
+
+.tab-strip.dimmed .result-tab.active:focus-visible,
+.tab-strip.dimmed .result-tab.active:has(> .tab-select:focus-visible) {
+  --tab-line: var(--focus-ring);
+}
+
+/* Las pestañas que se desplazan entre lo fijo de la fila (la Salida y la
+   Terminal en el resultado, el + en las consolas): scroll nativo sin barra
+   y un desvanecido en el borde que tiene mas (tabScroll.ts). */
+.result-tabs-scroll {
+  --fade: 0.75rem;
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-self: stretch;
+  align-items: flex-end;
+  gap: 6px;
+  /* 1px de aire arriba: el contorno de la pestaña elegida se dibuja 1px
+     por encima de ella (tabs.css) y overflow-y lo recortaba, despuntando
+     sus esquinas. */
+  margin: -1px calc(-1 * var(--tab-reach)) -1px calc(-1 * var(--tab-curve));
+  padding: 1px var(--tab-reach) 0 var(--tab-curve);
+  overflow-x: auto;
+  overflow-y: hidden;
+  pointer-events: none;
+  scrollbar-width: none;
+  /* En una fila estrecha la activa queda a 6px del borde. Así una pestaña
+     anterior no deja un fragmento sin su curva superior a la vista. */
+  scroll-padding-inline: 6px calc(var(--tab-reach) + var(--fade));
+}
+
+.result-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.result-tabs-scroll .result-tab {
+  margin-bottom: 0;
+  pointer-events: auto;
+}
+
+.result-tabs-scroll.fade-end {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--tab-reach) - var(--fade)), transparent calc(100% - var(--tab-reach)));
+}
+
+.result-tabs-scroll.fade-start {
+  mask-image: linear-gradient(to right, transparent, #000 6px);
+}
+
+.result-tabs-scroll.fade-start.fade-end {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 6px,
+    #000 calc(100% - var(--tab-reach) - var(--fade)),
+    transparent calc(100% - var(--tab-reach))
+  );
+}
+
+/* Como las pestañas del navegador: en una fila angosta se encogen (el titulo
+   se corta con ...) hasta un minimo, y recien ahi la fila se desplaza. */
+.result-tabs-scroll > .result-tab.closable {
+  flex: 0 1 auto;
+  min-width: 4.5rem;
+}
+
+.result-tabs-scroll > .result-tab.closable > .tab-select {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.result-tabs-scroll > .result-tab.closable > .tab-select > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-tabs-scroll > .result-tab.closable > .tab-close {
+  flex-shrink: 0;
+}
+/*
+ * Lenguaje unico de los modales de aviso (confirmar, descartar, mover a la
+ * papelera...). Mismo idioma visual que los modales de configuracion
+ * (formulario de conexion, vista previa de cambios): alineados a la
+ * izquierda, titulo con peso, texto secundario y los botones juntos a la
+ * derecha (styles/buttons.css, los mismos de toda la app).
+ *
+ *   <dialog class="alert-dialog danger|warning">
+ *     <div class="alert-body">
+ *       <span class="alert-icon"><Icono /></span>
+ *       <div class="alert-text"><h2>…</h2><p>…</p></div>
+ *     </div>
+ *     <div class="alert-actions">
+ *       [<button class="action-button danger-soft">] (opcional)
+ *       <button class="action-button secondary">Cancelar</button>
+ *       <button class="action-button primary|danger">Accion</button>
+ *     </div>
+ *   </dialog>
+ *
+ * La entrada y la salida animadas son las de cualquier <dialog> (tokens.css
+ * y dialogMotion.ts).
+ */
+
+.alert-dialog {
+  --alert-tone: var(--warning);
+  width: min(24rem, calc(100vw - 2rem));
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.alert-dialog.danger {
+  --alert-tone: var(--danger);
+}
+
+.alert-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-3);
+}
+
+.alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--alert-tone) 14%, transparent);
+  color: var(--alert-tone);
+}
+
+.alert-text {
+  min-width: 0;
+  padding-top: 0.3125rem;
+}
+
+.alert-text h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.alert-text p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.alert-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+/* Carcasa compartida por los modales de revision y confirmacion. */
+
+.review-dialog {
+  max-height: calc(100vh - 4rem);
+  padding: var(--space-5);
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.review-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  animation: review-dialog-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes review-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-dialog[open] {
+    animation: none;
+  }
+}
+
+.review-dialog.production {
+  --review-tone: var(--danger);
+}
+
+.review-dialog .review-heading {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.review-dialog .review-heading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--review-tone, var(--accent)) 14%, transparent);
+  color: var(--review-tone, var(--accent));
+}
+
+.review-dialog .review-heading-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: 0.1875rem;
+}
+
+.review-dialog .review-heading-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.review-dialog h2 {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-heading);
+  letter-spacing: var(--tracking-heading);
+}
+
+.review-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+/* Tooltip propio de la app (lib/tooltip.ts). */
+
+.app-tooltip {
+  position: fixed;
+  inset: auto;
+  z-index: 2000;
+  display: none;
+  gap: var(--space-3);
+  max-width: min(22rem, calc(100vw - 16px));
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  box-sizing: border-box;
+  overflow: visible;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.app-tooltip.visible {
+  display: flex;
+  animation: app-tooltip-in 110ms ease-out;
+}
+
+.app-tooltip > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.app-tooltip-shortcut {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+@keyframes app-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tooltip.visible {
+    animation: none;
+  }
+}
+
+/* ===== Barra de la maqueta ===== */
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;background:var(--surface);color:var(--text-primary);font-family:var(--font-family);font-size:14px}
+.proto{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:#3a2f55;color:#fff;font:12px system-ui,sans-serif}
+.proto select,.proto button{font:inherit;padding:3px 8px}
+.proto button[aria-pressed="true"]{background:#fff;color:#3a2f55}
+.proto .g{display:flex;gap:4px}
+.proto p{margin:0;flex:1;min-width:200px;opacity:.85}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;overflow:auto}
+.win{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:600px;overflow:hidden}
+.win.narrow{width:900px;border-inline:1px solid var(--control-border)}
+body.shot .proto{display:none}
+/* ===== Mapa ===== */
+.map{width:100%;overflow:auto;padding:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:24px;align-content:start;box-sizing:border-box}
+.map a{display:block;color:var(--text-primary);text-decoration:none;font-size:.8125rem}
+.map .shot{position:relative;aspect-ratio:1280/780;overflow:hidden;border:1px solid var(--control-border);border-radius:var(--radius-md);margin-bottom:8px}
+.map iframe{position:absolute;left:0;top:0;width:1280px;height:780px;border:0;transform-origin:0 0;pointer-events:none}
+.map a:hover .shot,.map a:focus-visible .shot{border-color:var(--accent)}
+/* ===== Carcasa de la app ===== */
+.top{display:flex;align-items:center;gap:12px;height:40px;flex:none;padding:0 12px;border-bottom:1px solid var(--border)}
+.grow{flex:1}
+.badge{display:inline-flex;align-items:center;height:1.125rem;padding:0 .4375rem;border:1px solid color-mix(in srgb,var(--danger) 55%,transparent);border-radius:999px;background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger);font-size:.625rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.body{display:flex;flex:1;min-height:0}
+.side{width:220px;flex:none;border-right:1px solid var(--border);padding:8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.narrow .side{width:176px}
+.side h3{margin:4px 4px 8px;font-size:.8125rem;font-weight:600}
+.node{display:flex;align-items:center;gap:6px;height:24px;font-size:.8125rem;white-space:nowrap}
+.node svg{color:var(--text-secondary);flex:none}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.upper{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface-content)}
+.lower{height:var(--lower,124px);flex:none;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface-content)}
+.upper>.tab-strip,.lower>.tab-strip{--tab-active:var(--surface-content)}
+.strip-button{display:grid;place-items:center;width:1.75rem;height:1.75rem;align-self:center;border:0;border-radius:50%;background:transparent;color:var(--text-secondary);cursor:pointer;flex:none}
+.strip-button.back{margin-left:auto}
+.mono{font-family:"JetBrains Mono","JetBrainsMono Nerd Font",ui-monospace,monospace}
+.term{flex:1;overflow:hidden;padding:8px 12px;font-size:12.5px;line-height:1.6;white-space:pre-wrap}
+.term .dim{color:var(--text-secondary)}.term .p{color:var(--accent)}
+.ref{padding:0 6px;border-radius:4px;background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.cur{display:inline-block;width:7px;height:1.1em;background:var(--accent);vertical-align:text-bottom}
+:root{--syn-kw:#34D1BF;--syn-num:#FF8F7A;--syn-str:#B8DD7F;--syn-fn:#6CC2FF;--soft:cubic-bezier(.23,1,.32,1);--spring:cubic-bezier(.3,1.25,.5,1)}
+:root[data-scheme="light"]{--syn-kw:#007F73;--syn-num:#C0402C;--syn-str:#4B7512;--syn-fn:#1767B5}
+.k{color:var(--syn-kw)}.n{color:var(--syn-num)}.f{color:var(--syn-fn)}
+.code{padding:12px 0;line-height:1.7;font-size:13px}
+.code div{display:flex;gap:16px;padding:0 12px;white-space:pre}
+.code i{width:24px;text-align:right;color:var(--text-secondary);font-style:normal;opacity:.6}
+/* ===== Un solo eje: cabecera y cuerpo comparten ancho y margen ===== */
+.view{flex:1;min-height:0;overflow:auto;container-type:inline-size}
+.col{display:flex;flex-direction:column;gap:16px;min-height:100%;max-width:1040px;margin:0 auto;padding:16px 32px;box-sizing:border-box}
+.hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
+.hd-t{display:flex;align-items:center;gap:8px;min-width:0}
+.hd h2{margin:0;font-size:1.125rem;font-weight:600;letter-spacing:-.01em}
+.hd-r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pick{gap:8px;font:inherit;font-size:.8125rem;color:var(--text-primary);background:color-mix(in srgb,var(--text-primary) 5%,transparent);border-color:transparent;cursor:pointer}
+.pick.hot{border-color:var(--accent)}
+.cmp{display:flex;align-items:center;gap:8px;font-size:.8125rem;color:var(--text-secondary);margin:0 4px}
+.acts{display:flex;gap:2px;margin-left:16px}
+.acts .ui-icon-button[disabled]{opacity:.4}
+/* ===== Piezas del reporte ===== */
+.piece{position:relative;min-width:0;border-radius:var(--radius-md);outline:1px solid transparent;outline-offset:10px;transition:outline-color var(--duration-fast),opacity 220ms var(--soft)}
+.piece[data-name]{cursor:pointer}
+.piece[data-name]:hover{outline-color:var(--control-border)}
+.piece.sel{outline:2px solid var(--accent)}
+.piece.touch{outline:2px solid var(--accent);animation:glow 1.8s ease-in-out infinite}
+@keyframes glow{50%{outline-color:color-mix(in srgb,var(--accent) 30%,transparent)}}
+.lbl{display:block;margin-bottom:8px;color:var(--text-secondary);font-size:.75rem}
+.hero b{display:block;font-size:2.75rem;font-weight:600;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta{display:inline-block;margin-top:8px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--success) 14%,transparent);color:var(--success);font-size:.75rem;font-weight:600}
+.delta.down{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.delta:empty{display:none}
+.figs{display:flex;flex-wrap:wrap;gap:16px 40px}
+.figs b{display:block;font-size:1.5rem;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.figs small{color:var(--text-secondary);font-size:.75rem}
+.chart{width:100%}
+.rank{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:.8125rem}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row em{font-style:normal;font-variant-numeric:tabular-nums}
+.track{grid-column:1/-1;position:relative;height:6px;border-radius:3px;background:color-mix(in srgb,var(--text-primary) 6%,transparent);overflow:hidden}
+.track i{position:absolute;inset:0;background:var(--accent);border-radius:3px;transform-origin:left;transform:scaleX(var(--w));transition:transform 500ms var(--soft)}
+.track u{position:absolute;top:-2px;bottom:-2px;left:calc(var(--b)*100% - 1px);width:2px;background:var(--text-primary);opacity:.7}
+.more{justify-self:start;border:0;background:none;padding:0;color:var(--text-secondary);font:inherit;font-size:.75rem;cursor:pointer}
+.stack{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;margin-bottom:12px}
+.stack i{background:var(--accent);transition:flex-grow 500ms var(--soft)}
+.legend{display:grid;gap:8px;font-size:.8125rem}
+.legend div{display:flex;gap:8px;align-items:center}
+.legend i{width:8px;height:8px;border-radius:2px;background:var(--accent);flex:none}
+.legend em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums}
+/* Composiciones */
+.split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:48px;align-items:start}
+.lead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 64px}
+@container (max-width:720px){.split{grid-template-columns:minmax(0,1fr);gap:32px}}
+/* ===== Entrada en ola: protagonista y después apoyo ===== */
+.enter .piece{animation:rise 420ms var(--spring) both}
+.enter .piece.o2{animation-delay:70ms}.enter .piece.o3{animation-delay:130ms}
+@keyframes rise{from{opacity:0;transform:translateY(10px) scale(.985)}}
+.wait .piece{opacity:0}
+.stale{opacity:.45}
+/* ===== Loader en cuatro tamaños ===== */
+.ld{position:relative;display:inline-block;flex:none;width:var(--s);height:var(--s)}
+.ld i{position:absolute;left:calc(50% + var(--x));top:calc(50% + var(--y));width:var(--dot);height:var(--dot);border-radius:50%;background:var(--accent);transform:translate(-50%,-50%);animation:breathe 1.8s ease-in-out var(--d) infinite}
+@keyframes breathe{0%,100%{opacity:.4;transform:translate(-50%,-50%) scale(.6)}45%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}}
+.making{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--text-secondary);font-size:.75rem}
+/* ===== Estado en la pieza ===== */
+.fix{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--danger);border-radius:var(--radius-sm);background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--text-primary);font:inherit;font-size:.8125rem;cursor:pointer;animation:shake 420ms var(--soft) 300ms}
+.fix svg{color:var(--danger)}
+.fix.warn{border-color:var(--warning);background:color-mix(in srgb,var(--warning) 14%,transparent)}.fix.warn svg{color:var(--warning)}
+@keyframes shake{20%{transform:translateX(-5px)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}
+.over{position:relative;flex:1;display:flex;flex-direction:column}
+.over>.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:.8125rem;animation:rise 420ms var(--spring) 200ms both}
+.void{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:var(--text-secondary);font-size:.8125rem}
+.void>svg{width:56px;height:56px;stroke-width:1.2;opacity:.7}
+.meter{width:100%;height:3px;border-radius:2px;background:color-mix(in srgb,var(--text-primary) 8%,transparent)}
+.meter i{display:block;height:100%;width:8%;border-radius:2px;background:var(--warning)}
+/* ===== Explicación ===== */
+.idea{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px}
+.idea p{margin:0;font-size:1.25rem;font-weight:600;text-align:center}
+.steps{display:flex;align-items:flex-start;justify-content:center;width:100%;max-width:760px}
+.st{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:.8125rem;animation:rise 500ms var(--spring) var(--d) both;min-width:88px}
+.st span{display:grid;place-items:center;width:88px;height:88px;border-radius:var(--r);background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.st svg{width:40px;height:40px;stroke-width:1.6}
+.st b{font-weight:600}
+.link{flex:1;height:2px;margin:43px 8px 0;border-radius:2px;background:var(--control-border);transform-origin:left;animation:draw 320ms var(--soft) var(--d) both}
+@keyframes draw{from{transform:scaleX(0)}}
+@container (max-width:620px){.steps{flex-wrap:wrap;gap:24px}.link{display:none}}
+.query{display:grid;gap:4px;margin:auto 0;align-self:center;width:100%;max-width:680px}
+.q{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:baseline;padding:10px 12px;border-radius:var(--radius-md);font-size:.8125rem;animation:rise 420ms var(--spring) var(--d) both}
+.q:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.q b{font-weight:600}.q code{white-space:pre-wrap;overflow-wrap:anywhere}
+/* ===== Diálogos ===== */
+.scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.scrim dialog{position:relative!important;margin:0;max-width:100%;transition:none;animation:pop 260ms var(--spring) both}
+@keyframes pop{from{opacity:0;transform:scale(.96)}}
+.close{position:absolute;top:12px;right:12px}
+.agents{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.agent{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px 8px 16px;border:1px solid transparent;border-radius:var(--radius-lg,12px);background:color-mix(in srgb,var(--text-primary) 4%,transparent);color:var(--text-primary);font:inherit;cursor:pointer;animation:rise 360ms var(--spring) var(--d) both;transition:background-color var(--duration-fast),border-color var(--duration-fast)}
+.agent svg{transition:transform 260ms var(--spring)}
+.agent:hover:not(:disabled),.agent.on{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.agent:hover:not(:disabled) svg{transform:scale(1.12)}
+.agent:disabled{cursor:default;opacity:.4}
+.agent b{font-size:.8125rem;font-weight:600}.agent small{margin-top:-8px;color:var(--text-secondary);font-size:.75rem}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:.8125rem}
+.facts dt{color:var(--text-secondary)}.facts dd{margin:0}
+.dlg-sql{margin:0;padding:12px;border-radius:var(--radius-sm);background:var(--surface);font-size:12.5px;line-height:1.7;white-space:pre-wrap;transition:opacity 220ms}
+.ring{width:18px;height:18px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3}
+.timer{display:flex;align-items:center;gap:8px;margin-right:auto;color:var(--text-secondary);font-size:.75rem;font-variant-numeric:tabular-nums}
+.ui-menu button{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ld i{opacity:.8}}
+body.still *{animation-delay:-10s!important;transition:none!important}
+body.still .ld i,body.still .piece.touch{animation-delay:var(--d,0s)!important}
+.prov{align-self:flex-start;color:var(--text-secondary);font-size:.75rem}
+.float{position:absolute;z-index:10;right:32px;top:52px;min-width:180px}
+.done{display:inline-flex;align-items:center;gap:6px;color:var(--success);font-size:.75rem;animation:rise 360ms var(--spring) both}
+.col>.dlg-sql{margin:0}
+.foot-actions{display:flex;justify-content:center}
+</style>
+</head>
+<body>
+<div class="proto">
+  <span class="g"><button id="prev" aria-label="Anterior">‹</button><select id="sel" aria-label="Paso"></select><button id="next" aria-label="Siguiente">›</button></span>
+  <button id="mapbtn">Mapa</button><button id="again">Repetir</button>
+  <label><input type="checkbox" id="x"> Datos extremos</label>
+  <label><input type="checkbox" id="light"> Claro</label>
+  <label><input type="checkbox" id="de"> Deutsch</label>
+  <label><input type="checkbox" id="narrow"> 900 px</label>
+  <p id="note"></p>
+</div>
+<div class="stage" id="stage"><div class="win" id="win"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js" integrity="sha384-C2iskrW/uPW46KzOjrvJIQo4YkV8lkD+QS0CrDN18IIPIpT/g2USu8bTP3nvmIAD" crossorigin="anonymous"></script>
+<script>
+const ICONS = {"bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "arrow-left": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "minus": "<path d=\"M5 12h14\"/>", "square": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>", "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "chevron-down": "<path d=\"m6 9 6 6 6-6\"/>", "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>", "search": "<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>", "database": "<ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\"/><path d=\"M3 5V19A9 3 0 0 0 21 19V5\"/><path d=\"M3 12A9 3 0 0 0 21 12\"/>", "table": "<path d=\"M12 3v18\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M3 15h18\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "square-terminal": "<path d=\"m7 11 2-2-2-2\"/><path d=\"M11 13h4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "log-out": "<path d=\"m16 17 5-5-5-5\"/><path d=\"M21 12H9\"/><path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/>", "chart-bar": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M7 16h8\"/><path d=\"M7 11h12\"/><path d=\"M7 6h3\"/>", "workflow": "<rect width=\"8\" height=\"8\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M7 11v4a2 2 0 0 0 2 2h4\"/><rect width=\"8\" height=\"8\" x=\"13\" y=\"13\" rx=\"2\"/>", "undo-2": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "download": "<path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/>", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>", "loader-circle": "<path d=\"M21 12a9 9 0 1 1-6.219-8.56\"/>", "triangle-alert": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "circle-alert": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>", "wifi-off": "<path d=\"M12 20h.01\"/><path d=\"M8.5 16.429a5 5 0 0 1 7 0\"/><path d=\"M5 12.859a10 10 0 0 1 5.17-2.69\"/><path d=\"M19 12.859a10 10 0 0 0-2.007-1.523\"/><path d=\"M2 8.82a15 15 0 0 1 4.177-2.643\"/><path d=\"M22 8.82a15 15 0 0 0-11.288-3.764\"/><path d=\"m2 2 20 20\"/>", "send": "<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\"/><path d=\"m21.854 2.147-10.94 10.939\"/>", "file-pen-line": "<path d=\"M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z\"/><path d=\"M14.487 7.858A1 1 0 0 1 14 7V2\"/><path d=\"M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516\"/><path d=\"M8 18h1\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "code": "<path d=\"m16 18 6-6-6-6\"/><path d=\"m8 6-6 6 6 6\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "shopping-bag": "<path d=\"M16 10a4 4 0 0 1-8 0\"/><path d=\"M3.103 6.034h17.794\"/><path d=\"M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z\"/>", "notebook-pen": "<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\"/><path d=\"M2 6h4\"/><path d=\"M2 10h4\"/><path d=\"M2 14h4\"/><path d=\"M2 18h4\"/><path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>", "coins": "<path d=\"M13.744 17.736a6 6 0 1 1-7.48-7.48\"/><path d=\"M15 6h1v4\"/><path d=\"m6.134 14.768.866-.5 2 3.464\"/><circle cx=\"16\" cy=\"8\" r=\"6\"/>", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m16 9-5.5 5.5L8 12\"/>"};
+const LOGOS = {"claude": "<svg height=\"40\" style=\"flex:none;line-height:1\" viewBox=\"0 0 24 24\" width=\"40\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z\" fill=\"#D97757\" fill-rule=\"nonzero\"></path></svg>", "codex": "<svg height=\"40\" style=\"flex:none;line-height:1\" viewBox=\"0 0 24 24\" width=\"40\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M19.503 0H4.496A4.496 4.496 0 000 4.496v15.007A4.496 4.496 0 004.496 24h15.007A4.496 4.496 0 0024 19.503V4.496A4.496 4.496 0 0019.503 0z\" fill=\"#fff\"></path><path d=\"M9.064 3.344a4.578 4.578 0 012.285-.312c1 .115 1.891.54 2.673 1.275.01.01.024.017.037.021a.09.09 0 00.043 0 4.55 4.55 0 013.046.275l.047.022.116.057a4.581 4.581 0 012.188 2.399c.209.51.313 1.041.315 1.595a4.24 4.24 0 01-.134 1.223.123.123 0 00.03.115c.594.607.988 1.33 1.183 2.17.289 1.425-.007 2.71-.887 3.854l-.136.166a4.548 4.548 0 01-2.201 1.388.123.123 0 00-.081.076c-.191.551-.383 1.023-.74 1.494-.9 1.187-2.222 1.846-3.711 1.838-1.187-.006-2.239-.44-3.157-1.302a.107.107 0 00-.105-.024c-.388.125-.78.143-1.204.138a4.441 4.441 0 01-1.945-.466 4.544 4.544 0 01-1.61-1.335c-.152-.202-.303-.392-.414-.617a5.81 5.81 0 01-.37-.961 4.582 4.582 0 01-.014-2.298.124.124 0 00.006-.056.085.085 0 00-.027-.048 4.467 4.467 0 01-1.034-1.651 3.896 3.896 0 01-.251-1.192 5.189 5.189 0 01.141-1.6c.337-1.112.982-1.985 1.933-2.618.212-.141.413-.251.601-.33.215-.089.43-.164.646-.227a.098.098 0 00.065-.066 4.51 4.51 0 01.829-1.615 4.535 4.535 0 011.837-1.388zm3.482 10.565a.637.637 0 000 1.272h3.636a.637.637 0 100-1.272h-3.636zM8.462 9.23a.637.637 0 00-1.106.631l1.272 2.224-1.266 2.136a.636.636 0 101.095.649l1.454-2.455a.636.636 0 00.005-.64L8.462 9.23z\" fill=\"url(#lobe-icons-codex-_R_0_)\"></path><defs><linearGradient gradientUnits=\"userSpaceOnUse\" id=\"lobe-icons-codex-_R_0_\" x1=\"12\" x2=\"12\" y1=\"3\" y2=\"21\"><stop stop-color=\"#B1A7FF\"></stop><stop offset=\".5\" stop-color=\"#7A9DFF\"></stop><stop offset=\"1\" stop-color=\"#3941FF\"></stop></linearGradient></defs></svg>", "deepseek": "<svg height=\"40\" style=\"flex:none;line-height:1\" viewBox=\"0 0 24 24\" width=\"40\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z\" fill=\"#4D6BFE\"></path></svg>", "kimi": "<svg height=\"40\" style=\"flex:none;line-height:1\" viewBox=\"0 0 24 24\" width=\"40\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z\" fill=\"#1783FF\"></path><path d=\"M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z\" fill=\"currentColor\"></path></svg>"};
+const q = new URLSearchParams(location.search);
+let lang = q.get('lang') === 'de' ? 'de' : 'es', light = q.get('theme') === 'light', narrow = q.get('w') === 'narrow';
+let extreme = q.has('x'), view, timers = [], charts = [];
+if (q.get('font') === 'mono') document.documentElement.style.setProperty('--font-family', '"JetBrainsMono Nerd Font","JetBrains Mono",monospace');
+const L = (es, de) => lang === 'de' ? de : es;
+const I = (n, s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+const num = v => v.toLocaleString(lang === 'de' ? 'de-DE' : 'es-ES', {useGrouping: 'always', maximumFractionDigits: 0});
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+/* ---------- Loader: xs 12 (pestaña), s 16 (junto a una acción), l 56 (pantalla nueva) ---------- */
+function loader(size = 's') {
+  const [s, dot, r, step] = {xs: [12, 3, 4, 0], s: [16, 3.5, 5.5, 0], l: [56, 4, 27, 8]}[size];
+  let pts = [];
+  if (size === 'xs') pts = [[-4.5, 0], [0, 0], [4.5, 0]];
+  else if (size !== 'l') pts = [[0, 0], ...[0, 60, 120, 180, 240, 300].map(a => [r * Math.cos(a * Math.PI / 180), r * Math.sin(a * Math.PI / 180)])];
+  else for (let row = -4; row <= 4; row++) for (let col = -8; col <= 8; col++) { const x = col * step / 2, y = row * step * .866; if ((col + row) % 2 === 0 && Math.hypot(x, y) <= r) pts.push([x, y]); }
+  return `<span class="ld" style="--s:${s}px;--dot:${dot}px" role="status" aria-label="${L('Pensando', 'Denkt nach')}">${pts.map(([x, y], i) => `<i style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px;--d:${(size === 'xs' ? i * .2 - 1.8 : Math.hypot(x, y) / r * .8 - 1.8).toFixed(2)}s"></i>`).join('')}</span>`;
+}
+
+/* ---------- Datos de ejemplo ---------- */
+const MONTHS = [420, 510, 630, 580, 720, 690, 810, 760, 880, 790, 820, 840];
+const NORMAL = [['Emilia Vega', 'Quito', 2319], ['Camila Castro', 'Quito', 1758], ['Óscar Navarro', 'Bogotá', 1601], ['Natalia Méndez', 'Bogotá', 1446], ['Javier Paredes', 'Lima', 1326]];
+const LONG = [['Distribuidora Internacional del Pacífico S. A.', 'Quito', 2319], ['María Fernanda de los Ángeles Villavicencio', 'Quito', 1758], ['Cooperativa de Transporte Interprovincial Andino', 'Bogotá', 1601], ['Natalia Méndez', 'Bogotá', 1446], ['Javier Paredes', 'Lima', 1326], ...['Ríos', 'Salas', 'Toro', 'Umaña', 'Vera', 'Yépez', 'Zurita'].map((n, i) => [`Cliente ${n}`, ['Quito', 'Bogotá', 'Lima'][i % 3], 620 - i * 60])];
+const CITY = ['Quito', 'Bogotá', 'Lima'];
+const clientsData = () => extreme ? LONG : NORMAL;
+const scale = () => extreme ? 48213 : 1;
+const month = (m, f = 'long') => { const t = new Date(2026, m).toLocaleString(lang === 'de' ? 'de' : 'es', {month: f}); return t[0].toUpperCase() + t.slice(1); };
+function rows(m) {
+  const all = clientsData().reduce((a, c) => a + c[2], 0);
+  return clientsData().map((c, i) => [c[0], Math.round(c[2] * MONTHS[m] * scale() / all * (1 + .18 * Math.sin(i * 2.1 + m))), c[1]]).filter(r => !view.city || r[2] === view.city).sort((a, b) => b[1] - a[1]);
+}
+const sum = r => r.reduce((a, x) => a + x[1], 0);
+const prev = () => (view.month + 11) % 12;
+
+/* ---------- Carcasa ---------- */
+const tab = (icon, label, active) => `<div class="result-tab closable ${active ? 'active' : ''}"><button class="tab-select" role="tab" aria-selected="${active}">${icon === 'ld' ? loader('xs') : I(icon, 12)}<span>${label}</span></button><button class="tab-close" aria-label="${L('Cerrar', 'Schließen')}">${I('x', 11)}</button></div>`;
+const reportName = () => L('Cobros', 'Zahlungen');
+function shell({tabs, upper, term = '', agent = 'Codex', lowerH, overlay = ''}) {
+  const node = (d, ic, t, chev) => `<div class="node" style="padding-left:${d * 14}px">${chev ? I(chev, 12) : '<span style="width:12px"></span>'}${I(ic, 13)}<span>${t}</span></div>`;
+  return `<div class="top">${I('arrow-left', 16)}${I('database', 15)}<span>Shop production</span><span class="badge">${L('Producción', 'Produktion')}</span>${I('chevron-down', 13)}<span class="grow"></span>${I('settings', 16)}${I('minus', 14)}${I('square', 12)}${I('x', 15)}</div>
+  <div class="body"><nav class="side"><h3>${L('Explorador', 'Explorer')}</h3><div class="ui-field compact">${I('search', 13)}<input placeholder="${L('Filtrar…', 'Filtern…')}" aria-label="filter"></div>
+    ${node(0, 'database', 'shop@db.shop', 'chevron-down')}${node(1, 'table', 'shop', 'chevron-down')}${node(2, 'folder', 'tables', 'chevron-down')}${['customers', 'order_items', 'orders', 'products'].map(n => node(3, 'table', n, 'chevron-right')).join('')}${node(2, 'folder', 'views', 'chevron-right')}</nav>
+  <main class="main" style="${lowerH ? `--lower:${lowerH}px` : ''}"><section class="upper"><div class="tab-strip console-strip" role="tablist">${tabs}<button class="strip-button" aria-label="+">${I('plus', 14)}</button></div>${upper}</section>
+  <section class="lower"><div class="tab-strip" role="tablist">${tab(agent === 'Local' ? 'square-terminal' : 'bot', agent, true)}<button class="strip-button" aria-label="${L('Nueva terminal', 'Neues Terminal')}">${I('plus', 13)}</button><button class="strip-button" aria-label="${L('Agente', 'Agent')}" title="${L('Agente', 'Agent')}  Ctrl+Shift+A">${I('bot', 14)}</button><button class="strip-button back" aria-label="${L('Atrás', 'Zurück')}">${I('arrow-left', 14)}</button></div>
+  <div class="term mono">${term}${term ? '\n' : ''}<span class="p">›</span> <span class="cur"></span></div></section></main></div>${overlay}`;
+}
+const ask = t => `<span class="p">›</span> ${t}`;
+const dim = t => `<span class="dim">${t}</span>`;
+const kw = s => `<span class="k">${s}</span>`;
+const console1 = () => `<div class="code mono">${[`${kw('SELECT')} c.name, <span class="f">SUM</span>(o.total) ${kw('AS')} total`, `${kw('FROM')} shop.customers c`, `${kw('JOIN')} shop.orders o ${kw('ON')} o.customer_id = c.id`, `${kw('WHERE')} o.paid`, `${kw('GROUP BY')} c.name;`].map((l, i) => `<div><i>${i + 1}</i><span>${l}</span></div>`).join('')}</div>`;
+const consoleTabs = () => tab('square-terminal', 'console_1', true);
+const reportTabs = (icon = 'chart-bar') => tab('square-terminal', 'console_1', false) + tab(icon, reportName(), true);
+
+/* ---------- Reporte ---------- */
+const pick = (key, label, hot) => `<button class="ui-field compact pick ${hot ? 'hot' : ''}" data-sel="${key}" aria-haspopup="listbox"><span>${label}</span>${I('chevron-down', 13)}</button>`;
+const iconBtn = (n, label, off) => `<button class="ui-icon-button" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${I(n, 15)}</button>`;
+function header(o = {}) {
+  return `<header class="hd"><div class="hd-t"><h2>${L('Cobros', 'Zahlungen')}</h2>${o.busy ? loader('s') : ''}</div>
+  <div class="hd-r">${o.extra || ''}${pick('month', month(view.month), o.hot)}${pick('city', view.city || L('Ciudades', 'Städte'))}<label class="cmp"><button class="ui-switch" role="switch" data-cmp aria-checked="${view.compare}"><span></span></button>${L('Comparar', 'Vergleichen')}</label>
+  <span class="acts">${o.busy ? iconBtn('square', L('Detener (Esc)', 'Stoppen (Esc)')) : iconBtn('undo-2', L('Deshacer (Ctrl+Z)', 'Rückgängig (Strg+Z)'), !o.undo)}${iconBtn('code', L('Ver SQL', 'SQL anzeigen'))}${o.saved ? `<span class="done" role="status">${I('check', 15)}${L('Guardado', 'Gespeichert')}</span>` : iconBtn('save', L('Guardar (Ctrl+S)', 'Speichern (Strg+S)'))}${iconBtn('download', L('Exportar', 'Exportieren'))}</span></div></header>`;
+}
+const piece = (id, name, order, html, o) => `<section class="piece o${order} ${o.sel === id ? 'sel' : ''} ${o.touch === id ? 'touch' : ''}" data-id="${id}" data-name="${name}" tabindex="0" aria-label="${name}">${html}</section>`;
+function heroHtml() {
+  const t = sum(rows(view.month)), b = view.month ? sum(rows(prev())) : 0, d = b ? Math.round((t / b - 1) * 100) : null;
+  const of = view.note === 'failed' ? ` ${L('en', 'im')} ${month(view.month).toLowerCase()}` : view.note === 'partial' ? L(', 100 de 1.240 filas', ', 100 von 1.240 Zeilen') : '';
+  return `<span class="lbl">${L('Cobrado', 'Eingenommen')}${of} (USD)</span><b>${num(t)}</b><span class="delta ${d < 0 ? 'down' : ''}">${d === null ? '' : `${d < 0 ? '▼' : '▲'} ${Math.abs(d)} % ${L('vs.', 'ggü.')} ${month(prev(), 'short')}`}</span>`;
+}
+function figsHtml() {
+  const r = rows(view.month);
+  return `<div><small>${L('Clientes', 'Kunden')}</small><b>${num(r.length)}</b></div><div><small>${L('Promedio', 'Mittel')}</small><b>${num(sum(r) / (r.length || 1))}</b></div>`;
+}
+function rankHtml(limit = 5) {
+  const r = rows(view.month), before = view.compare ? Object.fromEntries(rows(prev()).map(x => [x[0], x[1]])) : null;
+  const max = Math.max(...r.map(x => x[1]), ...(before ? Object.values(before) : [1]));
+  return `<span class="lbl">${L('Clientes', 'Kunden')}</span><div class="rank">${r.slice(0, limit).map(([n, v]) => `<div class="row"><span title="${n}">${n}</span><em>${num(v)}</em><div class="track"><i style="--w:${(v / max).toFixed(3)}"></i>${before ? `<u style="--b:${(before[n] / max).toFixed(3)}" title="${month(prev())}: ${num(before[n])}"></u>` : ''}</div></div>`).join('')}${r.length > limit ? `<button class="more">+${r.length - limit} ${L('más', 'mehr')}</button>` : ''}</div>`;
+}
+function cityHtml() {
+  const list = CITY.filter(c => !view.city || c === view.city).map(c => [c, sum(rows(view.month).filter(r => r[2] === c))]);
+  return `<span class="lbl">${L('Ciudades', 'Städte')}</span><div class="stack" aria-hidden="true">${list.map(([, v], i) => `<i style="flex-grow:${v};opacity:${[1, .62, .34][i]}"></i>`).join('')}</div><div class="legend">${list.map(([c, v], i) => `<div><i style="opacity:${[1, .62, .34][i]}"></i>${c}<em>${num(v)}</em></div>`).join('')}</div>`;
+}
+const trend = h => `<span class="lbl">${L('Por mes', 'Pro Monat')}</span><div class="chart" data-chart style="height:${h}px"></div>`;
+const FILL = {hero: heroHtml, figs: figsHtml, rank: () => rankHtml(), city: cityHtml};
+function body(o) {
+  const hero = piece('hero', L('Cobrado', 'Eingenommen'), 1, `<div class="hero" data-fill="hero">${heroHtml()}</div>`, o);
+  const figs = n => piece('figs', L('Cifras', 'Kennzahlen'), n, `<div class="figs" data-fill="figs">${figsHtml()}</div>`, o);
+  const rank = n => piece('rank', L('Clientes', 'Kunden'), n, `<div data-fill="rank">${rankHtml()}</div>`, o);
+  const city = n => piece('city', L('Ciudades', 'Städte'), n, `<div data-fill="city">${cityHtml()}</div>`, o);
+  const chart = (h, n) => piece('trend', L('Por mes', 'Pro Monat'), n, trend(h), o);
+  return `<div class="lead">${hero}${figs(2)}</div>${chart(104, 2)}<div class="split">${rank(3)}${city(3)}</div>`;
+}
+function report(o = {}) {
+  const sql = o.sql ? `<pre class="dlg-sql mono">${kw('SELECT')} c.name, <span class="f">SUM</span>(o.total) ${kw('AS')} total\n${kw('FROM')} shop.customers c\n${kw('JOIN')} shop.orders o ${kw('ON')} o.customer_id = c.id\n${kw('WHERE')} o.paid ${kw('AND')} o.created_at >= :desde ${kw('AND')} o.created_at &lt; :hasta\n${kw('GROUP BY')} c.id, c.name;</pre><div class="foot-actions"><button class="action-button secondary">${L('Abrir en el editor', 'Im Editor öffnen')}</button></div>` : '';
+  const inner = o.void ? `<div class="void">${I(o.void[0])}<span>${o.void[1]}</span><button class="action-button secondary">${o.void[2]}</button></div>` : sql + body(o);
+  return `<div class="view"><div class="col ${o.enter ? 'enter' : ''} ${o.wait ? 'wait' : ''}" style="position:relative">${header(o)}${o.wait ? `<div class="making">${loader('l')}<span id="word">${L('Consultando', 'Abfragen')}</span></div>` : ''}${o.meter ? `<div class="meter" role="img" aria-label="100 / 1.240"><i></i></div>` : ''}${inner}${o.menu ? `<div class="ui-menu float" role="menu"><button class="ui-menu-item" role="menuitem">${L('Guardar HTML', 'HTML speichern')}</button><button class="ui-menu-item" role="menuitem">${L('Imprimir o PDF', 'Drucken oder PDF')}</button></div>` : ''}</div></div>`;
+}
+const reportScreen = (o, term = '') => shell({tabs: reportTabs(), upper: report(o), term});
+
+/* ---------- Gráfico (ECharts tras el contrato de Rowly) ---------- */
+function chartOption(el) {
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const ink = css('--palette-text-secondary'), accent = css('--palette-accent'), text = css('--palette-text-primary'), mini = el.clientHeight < 100;
+  const data = MONTHS.map((_, i) => sum(rows(i)));
+  return {animation: !q.has('shot') && !matchMedia('(prefers-reduced-motion: reduce)').matches, animationDuration: 800, animationDurationUpdate: 500, animationEasing: 'cubicOut', aria: {enabled: true},
+    textStyle: {fontFamily: css('--font-family'), color: ink},
+    grid: {left: 7, right: 8, top: mini ? 8 : 24, bottom: mini ? 4 : 22},
+    tooltip: {trigger: 'axis', backgroundColor: css('--palette-surface-elevated'), borderColor: css('--palette-grid-line'), textStyle: {color: text, fontSize: 12}, valueFormatter: num},
+    xAxis: {type: 'category', boundaryGap: false, show: !mini, data: data.map((_, i) => month(i, 'short')), axisLine: {show: false}, axisTick: {show: false}, axisLabel: {color: ink, fontSize: 11, alignMinLabel: 'left', alignMaxLabel: 'right'}},
+    yAxis: {type: 'value', show: false, min: 0},
+    series: [{type: 'line', smooth: .35, showSymbol: false, data, lineStyle: {width: 2.5, color: accent}, itemStyle: {color: accent},
+      areaStyle: {color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{offset: 0, color: accent + '40'}, {offset: 1, color: accent + '00'}])},
+      markPoint: {symbol: 'circle', symbolSize: 12, itemStyle: {color: accent, borderColor: css('--palette-surface-content'), borderWidth: 3}, label: {show: !mini, position: 'top', align: view.month === 0 ? 'left' : view.month === 11 ? 'right' : 'center', offset: [view.month === 0 ? -6 : view.month === 11 ? 6 : 0, 0], color: text, fontWeight: 600, formatter: () => num(data[view.month])}, data: [{coord: [view.month, data[view.month]]}]}}]};
+}
+function paint() {
+  charts.forEach(c => c.dispose()); charts = [];
+  if (!window.echarts) return;
+  document.querySelectorAll('.col:not(.wait) [data-chart]').forEach(el => {
+    const c = echarts.init(el, null, {renderer: 'svg'});
+    c.setOption(chartOption(el)); c.on('click', e => change({month: e.dataIndex})); charts.push(c);
+  });
+}
+addEventListener('resize', () => charts.forEach(c => c.resize()));
+function refresh() {
+  document.querySelectorAll('[data-fill]').forEach(el => {
+    const before = [...el.querySelectorAll('.track i')].map(i => i.style.getPropertyValue('--w'));
+    el.innerHTML = FILL[el.dataset.fill]();
+    el.querySelectorAll('.track i').forEach((i, n) => { if (!before[n]) return; const to = i.style.getPropertyValue('--w'); i.style.setProperty('--w', before[n]); i.offsetWidth; i.style.setProperty('--w', to); });
+  });
+  charts.forEach(c => c.setOption(chartOption(c.getDom())));
+  document.querySelector('[data-sel="month"] span').textContent = month(view.month);
+  document.querySelector('[data-sel="city"] span').textContent = view.city || L('Ciudades', 'Städte');
+  document.querySelector('[data-cmp]').setAttribute('aria-checked', view.compare);
+}
+/* Cambiar un parámetro: Rowly vuelve a consultar, sin llamar al agente. */
+function change(patch) {
+  if (!document.querySelector('[data-fill]')) return;
+  Object.assign(view, patch, {note: null});
+  const h = document.querySelector('.hd-t'); h.querySelector('.ld')?.remove(); h.insertAdjacentHTML('beforeend', loader('s'));
+  document.querySelectorAll('.piece').forEach(p => p.classList.add('stale'));
+  later(() => { h.querySelector('.ld')?.remove(); document.querySelectorAll('.piece').forEach(p => p.classList.remove('stale')); refresh(); }, 650);
+}
+function play() {
+  later(() => { const w = document.getElementById('word'); if (w) w.textContent = L('Dibujando', 'Zeichnen'); }, 1400);
+  later(() => { win.innerHTML = shell({tabs: reportTabs(), upper: report({enter: true}), term: `${ask(askReport())}\n${dim('rowly.create_report')}`}); outlines(); paint(); }, 2600);
+}
+
+/* ---------- Explicación ---------- */
+function explain({mode = 'idea', stale = false} = {}) {
+  const st = (i, ic, t, c, r) => `<div class="st" style="--d:${i * 160}ms;--c:var(${c});--r:${r}"><span>${I(ic)}</span><b>${i + 1}. ${t}</b></div>`;
+  const link = i => `<div class="link" style="--d:${i * 160 + 100}ms"></div>`;
+  const idea = `<div class="idea"><p>${L('Pedir no es pagar', 'Bestellt ist nicht bezahlt')}</p><div class="steps">${st(0, 'shopping-bag', L('Pides', 'Bestellen'), '--syn-fn', '50%')}${link(0)}${st(1, 'notebook-pen', L('Se anota', 'Notiert'), '--syn-kw', '24px')}${link(1)}${st(2, 'coins', L('Pagas', 'Bezahlen'), '--syn-str', '50%')}${link(2)}${st(3, 'circle-check', L('Cuenta', 'Zählt'), '--accent', '24px')}</div></div>`;
+  const ql = (i, t, c) => `<div class="q" style="--d:${i * 90}ms"><b>${t}</b><code class="mono">${c}</code></div>`;
+  const query = `<div class="query">${ql(0, L('Junta', 'Verbindet'), 'customers.id = orders.customer_id')}${ql(1, L('Filtra', 'Filtert'), `${kw('WHERE')} o.paid`)}${ql(2, L('Suma', 'Summiert'), '<span class="f">SUM</span>(o.total)')}${ql(3, L('Agrupa', 'Gruppiert'), `${kw('GROUP BY')} c.name`)}</div>`;
+  const inner = (mode === 'idea' ? idea : query) + `<span class="prov">${mode === 'idea' ? L('Ejemplo simulado', 'Simuliertes Beispiel') : L('Del SQL de console_1', 'Aus dem SQL von console_1')}</span>`;
+  const head = `<header class="hd"><div class="hd-t"><h2>${L('Los cobros', 'Die Zahlungen')}</h2></div><div class="hd-r"><div class="ui-segmented" role="radiogroup" aria-label="${L('Vista', 'Ansicht')}">${[['idea', L('Idea', 'Idee')], ['query', L('Consulta', 'Abfrage')]].map(([k, t]) => `<button role="radio" aria-checked="${k === mode}" data-mode="${k}">${t}</button>`).join('')}</div><span class="acts">${iconBtn('save', L('Guardar', 'Speichern'))}${iconBtn('download', L('Exportar', 'Exportieren'))}</span></div></header>`;
+  return `<div class="view"><div class="col">${head}${stale ? `<div class="over"><div class="stale" style="opacity:.2;flex:1;display:flex;flex-direction:column" inert>${inner}</div><div class="center"><button class="fix warn" style="height:36px;padding:0 16px">${I('refresh-cw', 14)}${L('Explicar de nuevo', 'Neu erklären')}</button><span>${L('La consulta cambió', 'Die Abfrage wurde geändert')}</span></div></div>` : inner}</div></div>`;
+}
+const explainScreen = (o, term) => shell({tabs: tab('square-terminal', 'console_1', false) + tab('workflow', L('Los cobros', 'Zahlungen'), true), upper: explain(o), term});
+
+/* ---------- Diálogos ---------- */
+function picker(variant) {
+  const state = variant === 'unavailable' ? [[L('Instalar', 'Installieren'), ''], [L('No disponible', 'Nicht verfügbar'), '']] : [[L('Listo', 'Bereit'), 'on'], [L('Entrar', 'Anmelden'), '']];
+  if (variant === 'revoke') state[1] = [L('Recibe filas', 'Erhält Zeilen'), 'on'], state[0][1] = '';
+  const tiles = [['claude', 'Claude Code', ...state[0]], ['codex', 'Codex', ...state[1]], ['deepseek', 'DeepSeek', L('Pronto', 'Bald'), 'off'], ['kimi', 'Kimi', L('Pronto', 'Bald'), 'off']];
+  return `<div class="scrim"><dialog open class="review-dialog" style="width:36rem" aria-labelledby="ag"><button class="ui-icon-button close" aria-label="${L('Cerrar', 'Schließen')}">${I('x', 14)}</button>
+  <header style="text-align:center"><h2 id="ag" style="margin:0;font-size:1.125rem">${L('Elige un agente', 'Agent wählen')}</h2></header>
+  <div class="agents">${tiles.map(([k, n, t, st], i) => `<button class="agent ${st}" style="--d:${i * 50}ms" ${st === 'off' ? 'disabled' : ''}>${LOGOS[k]}<b>${n}</b><small>${t}</small></button>`).join('')}</div>
+  ${variant === 'revoke' ? `<div class="foot-actions"><button class="action-button danger-soft">${L('Dejar de enviar filas', 'Keine Zeilen mehr senden')}</button></div>` : ''}</dialog></div>`;
+}
+const facts = pairs => `<dl class="facts">${pairs.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+const conn = () => [L('Conexión', 'Verbindung'), `Shop production <span class="badge">${L('Producción', 'Produktion')}</span>`];
+const dlgHead = (icon, title, sub = '') => `<header class="review-heading"><span class="review-heading-icon">${I(icon, 16)}</span><div class="review-heading-content"><h2 id="dt">${title}</h2>${sub ? `<p class="review-heading-summary">${sub}</p>` : ''}</div></header>`;
+function rowsDialog() {
+  return `<div class="scrim"><dialog open class="review-dialog" style="width:30rem" aria-labelledby="dt">${dlgHead('send', L('¿Enviar filas a Codex?', 'Zeilen an Codex senden?'), L('Van a OpenAI. No se pueden retirar.', 'Gehen an OpenAI. Nicht zurückholbar.'))}
+  ${facts([conn(), [L('Columnas', 'Spalten'), '<span class="mono">name, total</span>'], [L('Filas', 'Zeilen'), L('5 del resultado, máx. 100 (64 KB)', '5 aus dem Ergebnis, max. 100 (64 KB)')], [L('Durante', 'Dauer'), L('Esta sesión', 'Diese Sitzung')]])}
+  <button class="more">${L('Ver las 5 filas', '5 Zeilen ansehen')}</button>
+  <button class="ui-checkbox" role="checkbox" aria-checked="false"><span class="ui-checkbox-box"></span>${L('Permitir siempre en Shop production', 'In Shop production immer erlauben')}</button>
+  <footer><button class="action-button secondary focused">${L('No enviar', 'Nicht senden')}</button><button class="action-button primary">${L('Enviar filas', 'Zeilen senden')}</button></footer></dialog></div>`;
+}
+function writeDialog(expired) {
+  const ring = `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" style="stroke:var(--border)"/><circle cx="10" cy="10" r="8" style="stroke:var(--warning)" stroke-dasharray="50.3" stroke-dashoffset="${expired ? 50.3 : 12}"/></svg>`;
+  return `<div class="scrim"><dialog open class="review-dialog production" style="width:34rem" aria-labelledby="dt">${dlgHead('file-pen-line', L('Codex quiere modificar datos', 'Codex will Daten ändern'))}
+  ${facts([conn(), [L('Esquema', 'Schema'), 'shop'], [L('Efecto', 'Wirkung'), L('1 fila en shop.orders', '1 Zeile in shop.orders')], [L('Tiempo máximo', 'Zeitlimit'), '30 s'], [L('Salen filas', 'Zeilen gehen raus'), L('Ninguna', 'Keine')]])}
+  <pre class="dlg-sql mono" style="${expired ? 'opacity:.45' : ''}">${kw('UPDATE')} shop.orders\n${kw('SET')} paid = <span class="n">true</span>\n${kw('WHERE')} id = <span class="n">4821</span>;</pre>
+  <footer><span class="timer" role="${expired ? 'alert' : 'timer'}">${ring}${expired ? L('Caducó. No se ejecutó.', 'Abgelaufen. Nichts ausgeführt.') : '1:54'}</span>${expired
+    ? `<button class="action-button secondary focused">${L('Cerrar', 'Schließen')}</button><button class="action-button primary">${L('Pedir otra vez', 'Neu anfragen')}</button>`
+    : `<button class="action-button secondary focused">${L('Cancelar', 'Abbrechen')}</button><button class="action-button danger">${L('Ejecutar en producción', 'In Produktion ausführen')}</button>`}</footer></dialog></div>`;
+}
+const askReport = () => L('cobros de enero', 'Zahlungen im Januar');
+const dialogScreen = overlay => shell({tabs: consoleTabs(), upper: console1(), term: dim('rowly.run_query'), overlay});
+
+/* ---------- Recorrido ---------- */
+const STEPS = [
+  ['agent', 'Elegir agente', 'Flechas o 1-4, Enter y Esc.', () => shell({tabs: consoleTabs(), upper: console1(), agent: 'Local', overlay: picker()})],
+  ['unavailable', 'Agente no disponible', 'La ficha abre la solución en una terminal.', () => shell({tabs: consoleTabs(), upper: console1(), agent: 'Local', overlay: picker('unavailable')})],
+  ['login', 'Iniciar sesión', 'El login lo hace el propio CLI.', () => shell({tabs: consoleTabs(), upper: console1(), term: `codex login\n${dim(L('Termina en el navegador.', 'Im Browser abschließen.'))}`})],
+  ['ambiguous', 'Destino ambiguo', 'El agente pregunta en la terminal.', () => shell({tabs: consoleTabs(), upper: console1(), term: `${ask(L('abre cobros', 'öffne cobros'))}\n${L('¿shop.cobros o archive.cobros?', 'shop.cobros oder archive.cobros?')}`})],
+  ['create', 'Pedir y crear', 'Loader grande solo en una pantalla nueva.', () => reportScreen({wait: true}, `${ask(askReport())}\n${dim('rowly.create_report')}`)],
+  ['report', 'Reporte', 'Cambia mes, ciudad o compara. Prueba A, B y C.', () => reportScreen({}, `${ask(askReport())}\n${dim('rowly.create_report')}`)],
+  ['sql', 'Ver el SQL', 'Bajo demanda, desde el icono de código.', () => reportScreen({sql: true})],
+  ['agent-edit', 'El agente ajusta una pieza', 'La pieza que toca se ilumina.', () => reportScreen({touch: 'rank', busy: true}, `${ask(L('compara con el mes anterior', 'vergleiche mit dem Vormonat'))}\n${dim('rowly.update_report')}`)],
+  ['select', 'Señalar y decir «esto»', 'Clic o Enter sobre una pieza.', () => reportScreen({sel: 'city', undo: true}, `<span class="p">›</span> <span class="ref">${L('Ciudades', 'Städte')}</span> ${L('ponlo en un mapa', 'als Karte zeigen')}`)],
+  ['background', 'Trabaja en segundo plano', 'La pestaña avisa solo si no la miras.', () => shell({tabs: tab('square-terminal', 'console_1', true) + tab('ld', reportName(), false), upper: console1(), term: `${ask(askReport())}\n${dim('rowly.create_report')}`})],
+  ['failed', 'Falla el cambio', 'El error vive en el selector del mes.', () => reportScreen({extra: `<button class="fix" role="alert" title="${L('No se pudo cargar febrero', 'Februar nicht geladen')}">${I('refresh-cw', 13)}${L('Febrero falló', 'Februar fehlt')}</button>`})],
+  ['cancelled', 'Actualización cancelada', 'Con Esc o Detener.', () => reportScreen({extra: `<button class="fix warn">${I('refresh-cw', 13)}${L('Cancelado', 'Abgebrochen')}</button>`})],
+  ['empty', 'Sin datos', '', () => reportScreen({void: ['inbox', L('Sin cobros', 'Keine Zahlungen'), L('Volver a enero', 'Zu Januar')]})],
+  ['offline', 'Sin conexión', 'Se ven los datos anteriores.', () => reportScreen({extra: `<button class="fix warn">${I('wifi-off', 13)}${L('Datos de las 14:32', 'Stand 14:32')}</button>`})],
+  ['partial', 'Resultado parcial', '', () => reportScreen({meter: true})],
+  ['saved', 'Guardado', 'Ctrl+S.', () => reportScreen({saved: true})],
+  ['export', 'Exportar', 'Menú existente de la app.', () => reportScreen({menu: true})],
+  ['explain', 'Explicar la idea', 'Dibujo libre con los colores de Rowly.', () => explainScreen({}, `${ask(L('explícamelo como a un niño', 'erklär es wie einem Kind'))}\n${dim('rowly.draw')}`)],
+  ['explain-query', 'Explicar la consulta', '', () => explainScreen({mode: 'query'}, dim('rowly.explain_query'))],
+  ['explain-stale', 'Explicación desactualizada', '', () => explainScreen({stale: true})],
+  ['rows', 'Permiso para enviar filas', 'Foco en «No enviar».', () => dialogScreen(rowsDialog())],
+  ['rows-denied', 'Permiso denegado', 'El reporte local sigue funcionando.', () => reportScreen({}, dim(L('Codex no recibió filas.', 'Codex hat keine Zeilen erhalten.')))],
+  ['revoke', 'Revocar el permiso', 'Desde el selector de agente.', () => shell({tabs: consoleTabs(), upper: console1(), overlay: picker('revoke')})],
+  ['write', 'Confirmar una escritura', 'Foco en Cancelar.', () => dialogScreen(writeDialog(false))],
+  ['expired', 'Permiso caducado', '', () => dialogScreen(writeDialog(true))],
+  ['write-done', 'Escritura aplicada', '', () => shell({tabs: consoleTabs(), upper: console1(), term: `${dim('rowly.run_query')}\n${L('1 fila modificada en shop.orders', '1 Zeile in shop.orders geändert')}`})]
+];
+
+/* ---------- Contorno de pestaña (igual que TabOutline.svelte) ---------- */
+function outlines() {
+  document.querySelectorAll('.result-tab').forEach(t => {
+    const {width: w, height: h} = t.getBoundingClientRect(), r = 8, k = r * .5523, right = r + w, top = .5;
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', 'tab-outline'); s.setAttribute('viewBox', `0 0 ${w + 2 * r} ${h}`);
+    s.style.cssText = `position:absolute;left:${-r - 1}px;top:-1px;width:${w + 2 * r}px;height:${h}px;overflow:visible;pointer-events:none`;
+    s.innerHTML = `<path style="fill:var(--tab-corner-fill,transparent)" d="M0 ${h}C${k} ${h} ${r} ${h - r + k} ${r} ${h - r}V${h}Z M${right} ${h - r}C${right} ${h - r + k} ${right + r - k} ${h} ${right + r} ${h}H${right}Z"/><path fill="none" style="stroke:var(--tab-line);opacity:.9" d="M0 ${h}C${k} ${h} ${r} ${h - r + k} ${r} ${h - r}V${r + top}C${r} ${r - k + top} ${2 * r - k} ${top} ${2 * r} ${top}H${w}C${w + k} ${top} ${right} ${r - k + top} ${right} ${r + top}V${h - r}C${right} ${h - r + k} ${right + r - k} ${h} ${right + r} ${h}"/>`;
+    t.prepend(s);
+  });
+}
+
+/* ---------- Maqueta ---------- */
+const stateSel = document.getElementById('sel'), win = document.getElementById('win'), stage = document.getElementById('stage');
+STEPS.forEach(([id, name], i) => stateSel.add(new Option(`${i + 1}. ${name}`, id)));
+let map = q.get('view') === 'map';
+function params(extra) {
+  const p = new URLSearchParams(extra);
+  if (extreme) p.set('x', '1'); if (light) p.set('theme', 'light'); if (lang === 'de') p.set('lang', 'de'); if (q.get('font')) p.set('font', q.get('font'));
+  return p;
+}
+function render() {
+  const s = STEPS.find(x => x[0] === stateSel.value) || STEPS[0];
+  document.documentElement.dataset.scheme = light ? 'light' : 'dark';
+  document.documentElement.lang = lang;
+  timers.forEach(clearTimeout); timers = []; view = {month: 0, city: null, compare: s[0] === 'agent-edit'};
+  if (s[0] === 'cancelled') view.note = 'failed';
+  if (s[0] === 'failed' || s[0] === 'partial') view.note = s[0];
+  if (s[0] === 'empty') view.month = 11;
+  if (['agent-edit', 'select'].includes(s[0])) view.month = 1;
+  document.getElementById('mapbtn').setAttribute('aria-pressed', map);
+  stage.querySelector('.map')?.remove(); win.hidden = map; win.style.display = map ? 'none' : '';
+  if (map) {
+    stage.insertAdjacentHTML('beforeend', `<div class="map">${STEPS.map(([id, name], i) => `<a href="?${params({state: id})}"><div class="shot"><iframe title="${name}" loading="lazy" tabindex="-1" src="?${params({state: id, shot: 1, still: 1})}"></iframe></div>${i + 1}. ${name}</a>`).join('')}</div>`);
+    const fit = () => stage.querySelectorAll('.map .shot').forEach(d => d.firstElementChild.style.transform = `scale(${d.clientWidth / 1280})`);
+    fit(); addEventListener('resize', fit);
+    document.getElementById('note').textContent = 'El recorrido completo. Clic para abrir un paso.';
+    return;
+  }
+  win.classList.toggle('narrow', narrow);
+  win.innerHTML = s[3]();
+  document.getElementById('note').textContent = s[2];
+  outlines(); paint();
+  if (s[0] === 'create' && !q.has('still')) play();
+  if (s[0] === 'report' && q.has('m')) later(() => change({month: Number(q.get('m')), compare: q.has('cmp')}), 50);
+}
+win.addEventListener('click', e => {
+  const open = document.getElementById('pickmenu');
+  const item = e.target.closest('#pickmenu button');
+  if (item) { open.remove(); const v = item.dataset.v; change({[item.dataset.k]: v === '' ? null : item.dataset.k === 'month' ? Number(v) : v}); return; }
+  open?.remove();
+  if (e.target.closest('[data-cmp]')) return change({compare: !view.compare});
+  const mode = e.target.closest('[data-mode]');
+  if (mode) { stateSel.value = mode.dataset.mode === 'idea' ? 'explain' : 'explain-query'; return render(); }
+  const b = e.target.closest('[data-sel]');
+  if (b) {
+    const key = b.dataset.sel, list = key === 'month' ? MONTHS.map((_, i) => [i, month(i)]) : [['', L('Todas', 'Alle')], ...CITY.map(c => [c, c])];
+    const r = b.getBoundingClientRect(), w = win.getBoundingClientRect();
+    win.insertAdjacentHTML('beforeend', `<div id="pickmenu" class="ui-menu" role="listbox" style="position:absolute;z-index:40;top:${r.bottom - w.top + 4}px;left:${r.left - w.left}px;min-width:${r.width}px">${list.map(([v, t]) => `<button class="ui-menu-item" role="option" data-k="${key}" data-v="${v}"><span class="ui-menu-check">${String(view[key] ?? '') === String(v) ? I('check', 13) : ''}</span>${t}</button>`).join('')}</div>`);
+    return document.querySelector('#pickmenu button').focus();
+  }
+  const p = e.target.closest('.piece'); if (p && !e.target.closest('[data-chart]')) selectPiece(p);
+});
+function selectPiece(p) {
+  const on = !p.classList.contains('sel');
+  document.querySelectorAll('.piece').forEach(x => x.classList.remove('sel', 'touch'));
+  p.classList.toggle('sel', on);
+  const term = document.querySelector('.term');
+  if (term) term.innerHTML = `<span class="p">›</span> ${on ? `<span class="ref">${p.dataset.name}</span> ` : ''}<span class="cur"></span>`;
+}
+addEventListener('keydown', e => {
+  const m = document.getElementById('pickmenu');
+  if (m) {
+    if (e.key === 'Escape') m.remove();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const all = [...m.children], i = all.indexOf(document.activeElement); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); }
+  } else if (e.key === 'Enter' && e.target.classList?.contains('piece')) selectPiece(e.target);
+});
+const go = () => { map = false; render(); };
+stateSel.value = q.get('state') || 'agent';
+stateSel.onchange = go;
+const step = d => { stateSel.selectedIndex = (stateSel.selectedIndex + d + STEPS.length) % STEPS.length; go(); };
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+document.getElementById('again').onclick = go;
+document.getElementById('mapbtn').onclick = () => { map = !map; render(); };
+for (const [id, on, set] of [['x', extreme, v => extreme = v], ['light', light, v => light = v], ['de', lang === 'de', v => lang = v ? 'de' : 'es'], ['narrow', narrow, v => narrow = v]]) {
+  const el = document.getElementById(id); el.checked = on; el.onchange = () => { set(el.checked); render(); };
+}
+if (q.has('shot')) document.body.classList.add('shot');
+if (q.has('still')) document.body.classList.add('still');
+render();
+</script>
+</body>
+</html>

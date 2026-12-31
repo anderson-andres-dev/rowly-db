@@ -1,8 +1,14 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { ArrowDownToLine, ChevronRight, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
+  import { ArrowDownToLine, CircleAlert, CircleCheck, ExternalLink, LoaderCircle, RefreshCw, RotateCcw, Undo2 } from "@lucide/svelte";
+  import Loader from "$lib/components/Loader.svelte";
+  import HighlightPoints from "$lib/components/HighlightPoints.svelte";
+  import ReleaseArt from "$lib/components/ReleaseArt.svelte";
+  import RowlyMark from "$lib/components/RowlyMark.svelte";
+  import Segmented from "$lib/components/Segmented.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { locale, t, type MessageKey } from "$lib/i18n";
   import {
@@ -10,7 +16,10 @@
     checking,
     installRelease,
     installState,
+    loadReleaseHighlight,
+    localizedText,
     newerRelease,
+    releaseHighlights,
     releases,
     releasesError,
     retryAt,
@@ -23,9 +32,8 @@
 
   let pendingRollback = $state<ReleaseInfo | null>(null);
   let openNotes = $state<string | null>(null);
-  // Las versiones anteriores a la instalada, plegadas: son las que casi
-  // nunca se buscan y alargaban la seccion sin fin.
-  let showOlder = $state(false);
+  // Lo nuevo de la ultima version; la lista completa, solo si se pide.
+  let view = $state<"news" | "versions">("news");
 
   onMount(() => {
     void checkForUpdates({ automatic: true });
@@ -37,33 +45,20 @@
   // siendo la vieja, asi que la lista todavia la muestra como "nueva".
   // Mientras tanto no se ofrece instalar nada: primero reiniciar.
   const pendingRestart = $derived($installState.phase === "done" ? $installState : null);
-  const mainReleases = $derived($visibleReleases.filter((release) => release.relation !== "older"));
-  const olderReleases = $derived($visibleReleases.filter((release) => release.relation === "older"));
+  // La que se cuenta: la nueva o, al dia, la instalada.
+  const featured = $derived($newerRelease ?? $visibleReleases.find((release) => release.relation === "current") ?? null);
+  const highlight = $derived(featured ? $releaseHighlights[featured.tag] : null);
+
+  $effect(() => {
+    if (featured) void loadReleaseHighlight(featured);
+  });
+
   const checkErrorText = $derived.by(() => {
     if (!$releasesError) return "";
     const message = $t(`updates.error.${$releasesError}` as MessageKey);
     if ($releasesError !== "rateLimited" || $retryAt === null) return message;
     const time = new Intl.DateTimeFormat($locale, { hour: "numeric", minute: "2-digit" }).format(new Date($retryAt));
     return `${message} ${$t("updates.error.retryAt", { time })}`;
-  });
-
-  // El desvanecido de la lista de anteriores, solo del lado donde queda algo
-  // por ver.
-  let olderList = $state<HTMLElement>();
-  let fadeTop = $state(false);
-  let fadeBottom = $state(false);
-
-  function updateFades() {
-    if (!olderList) return;
-    const { scrollTop, scrollHeight, clientHeight } = olderList;
-    fadeTop = scrollTop > 1;
-    fadeBottom = scrollTop + clientHeight < scrollHeight - 1;
-  }
-
-  $effect(() => {
-    olderReleases;
-    showOlder;
-    if (olderList) requestAnimationFrame(updateFades);
   });
 
   function formatDate(iso: string | null): string {
@@ -119,7 +114,7 @@
     <div class="release-action">
       {#if state?.phase === "downloading"}
         <span class="progress-text">
-          <LoaderCircle size={13} class="spin" aria-hidden="true" />
+          <LoaderCircle size={14} class="spin" aria-hidden="true" />
           {$t("updates.progress.downloading", {
             version: `v${release.version}`,
             percent: progressPercent(state.downloaded, state.total),
@@ -127,7 +122,7 @@
         </span>
       {:else if state?.phase === "installing"}
         <span class="progress-text">
-          <LoaderCircle size={13} class="spin" aria-hidden="true" />
+          <LoaderCircle size={14} class="spin" aria-hidden="true" />
           {$t("updates.progress.installing", { version: `v${release.version}` })}
         </span>
       {:else if state?.phase === "done" || release.relation === "current"}
@@ -143,10 +138,10 @@
             onclick={() => choose(release)}
           >
             {#if release.relation === "newer"}
-              <ArrowDownToLine size={13} aria-hidden="true" />
+              <ArrowDownToLine size={14} aria-hidden="true" />
               {release.tag === $newerRelease?.tag ? $t("updates.action.update") : $t("updates.action.install")}
             {:else}
-              <Undo2 size={13} aria-hidden="true" />
+              <Undo2 size={14} aria-hidden="true" />
               {$t("updates.action.rollback")}
             {/if}
           </button>
@@ -173,70 +168,54 @@
 {/snippet}
 
 <!-- Mismo lenguaje que el resto de Ajustes (styles/controls.css): la version
-     instalada arriba, las publicadas en una lista de filas y las
-     preferencias al final. -->
+     instalada arriba, lo que trae y la preferencia al pie. -->
 <div class="updates">
   <!-- Arriba, lo justo: la version instalada, si hay otra y la accion que
        toca (reiniciar, actualizar o buscar). -->
   <div class="set-group">
     <div class="set-row summary" aria-live="polite">
+      <RowlyMark size="2.25rem" />
       <div class="set-text">
-        <span class="summary-version">v{$updateContext?.currentVersion ?? "…"}</span>
+        <span class="summary-version">Rowly DB {$updateContext?.currentVersion ?? "…"}</span>
         {#if pendingRestart}
           <span class="set-desc status ready">
-            <CircleCheck size={13} aria-hidden="true" />
+            <CircleCheck size={14} aria-hidden="true" />
             {$t("updates.done", { version: `v${pendingRestart.version}` })}
           </span>
         {:else if $releases && !$releasesError && $newerRelease}
           <span class="available">
-            <ArrowDownToLine size={13} aria-hidden="true" />
+            <ArrowDownToLine size={14} aria-hidden="true" />
             {$t("updates.newerAvailable", { version: `v${$newerRelease.version}` })}
           </span>
         {:else if $releases && !$releasesError && $releases.length > 0}
           <span class="set-desc status">
-            <CircleCheck size={13} aria-hidden="true" />
+            <CircleCheck size={14} aria-hidden="true" />
             {$t("updates.upToDate")}
           </span>
         {/if}
       </div>
       <div class="summary-actions">
-        {#if $releasesError}
-          <span class="check-error" role="img" aria-label={checkErrorText} title={checkErrorText}>
-            <CircleAlert size={15} aria-hidden="true" />
-          </span>
-        {/if}
         {#if pendingRestart}
-          <button class="action-button primary small" type="button" onclick={() => void restartApp()}>
-            <RotateCcw size={13} aria-hidden="true" />
+          <button class="action-button primary small" type="button" onclick={restartApp}>
+            <RotateCcw size={14} aria-hidden="true" />
             {$t("updates.restart")}
           </button>
         {:else}
           {@const newest = $newerRelease && canInstall && $newerRelease.installable ? $newerRelease : null}
+          <button
+            class="ui-icon-button"
+            type="button"
+            aria-label={$t("updates.check")}
+            use:tooltip={$t("updates.check")}
+            disabled={$checking || busy || $retryAt !== null}
+            onclick={() => void checkForUpdates()}
+          >
+            <RefreshCw size={16} class={$checking ? "spin" : undefined} aria-hidden="true" />
+          </button>
           {#if newest}
-            <!-- Con una version nueva, buscar otra vez queda como icono. -->
-            <button
-              class="ui-icon-button"
-              type="button"
-              aria-label={$t("updates.check")}
-              use:tooltip={$t("updates.check")}
-              disabled={$checking || busy || $retryAt !== null}
-              onclick={() => void checkForUpdates()}
-            >
-              <RefreshCw size={14} class={$checking ? "spin" : undefined} aria-hidden="true" />
-            </button>
             <button class="action-button primary small" type="button" disabled={busy} onclick={() => choose(newest)}>
-              <ArrowDownToLine size={13} aria-hidden="true" />
+              <ArrowDownToLine size={14} aria-hidden="true" />
               {$t("updates.action.update")}
-            </button>
-          {:else}
-            <button
-              class="action-button secondary small"
-              type="button"
-              disabled={$checking || busy || $retryAt !== null}
-              onclick={() => void checkForUpdates()}
-            >
-              <RefreshCw size={13} class={$checking ? "spin" : undefined} aria-hidden="true" />
-              {$checking ? $t("updates.checking") : $t("updates.check")}
             </button>
           {/if}
         {/if}
@@ -244,45 +223,59 @@
     </div>
   </div>
 
-  {#if $releases && $visibleReleases.length === 0 && !$releasesError}
-    <p class="notice">{$t("updates.empty")}</p>
-  {:else if $releases && $visibleReleases.length > 0}
-    <h3 class="set-caption">{$t("updates.table.version")}</h3>
-    <div class="set-group">
-      {#each mainReleases as release (release.tag)}
-        {@render releaseRow(release)}
-      {/each}
+  <!-- Lo que trae la version o, en la otra vista, todas las publicadas. -->
+  <div class="ui-panel versions">
+    <div class="versions-head">
+      <Segmented
+        value={view}
+        options={[
+          { value: "news", label: $t("updates.prompt.whatsNew") },
+          { value: "versions", label: $t("updates.versions") },
+        ]}
+        label={$t("settings.nav.updates")}
+        onchange={(next) => (view = next)}
+      />
     </div>
-    {#if olderReleases.length > 0}
-      <button
-        class="older-toggle"
-        type="button"
-        aria-expanded={showOlder}
-        aria-controls="older-releases"
-        onclick={() => (showOlder = !showOlder)}
-      >
-        <ChevronRight size={13} aria-hidden="true" class="chevron" />
-        {$t("updates.older", { count: olderReleases.length })}
-      </button>
-      {#if showOlder}
-        <div
-          id="older-releases"
-          class="set-group older-list"
-          class:fade-top={fadeTop}
-          class:fade-bottom={fadeBottom}
-          bind:this={olderList}
-          onscroll={updateFades}
-        >
-          {#each olderReleases as release (release.tag)}
-            {@render releaseRow(release)}
-          {/each}
+    <div class="version-list" class:story={view === "news"} use:scrollFade>
+      {#if $releasesError}
+        <p class="note failed" role="alert">
+          <CircleAlert size={14} aria-hidden="true" />
+          {checkErrorText}
+        </p>
+      {:else if !$releases}
+        <p class="note">{$checking ? $t("updates.checking") : ""}</p>
+      {:else if $visibleReleases.length === 0}
+        <p class="note">{$t("updates.empty")}</p>
+      {/if}
+      {#if view === "versions"}
+        {#each $visibleReleases as release (release.tag)}
+          {@render releaseRow(release)}
+        {/each}
+      {:else if featured && highlight}
+        <article class="news">
+          <h2>{localizedText(highlight.title, $locale)}</h2>
+          <HighlightPoints items={highlight.items} />
+        </article>
+      {:else if featured && highlight === undefined}
+        <p class="note"><Loader size={16} label={$t("common.loading")} /></p>
+      {:else if featured}
+        <p class="note plain">{featured.notes.trim() || $t("updates.noNotes")}</p>
+      {/if}
+      <!-- Siempre: la imagen de la version o el paisaje de Rowly. -->
+      {#if view === "news" && featured && highlight !== undefined}
+        <div class="art">
+          <ReleaseArt
+            version={featured.version}
+            image={highlight?.image}
+            alt={highlight?.imageAlt ? localizedText(highlight.imageAlt, $locale) : ""}
+          />
         </div>
       {/if}
-    {/if}
-  {/if}
+    </div>
+  </div>
 
-  <div class="set-group prefs">
-    <div class="set-row">
+  <div class="set-group">
+    <div class="set-row" data-setting="check-updates-on-start">
       <span class="set-label" id="auto-check-label">{$t("updates.autoCheck")}</span>
       <button
         class="ui-switch"
@@ -291,19 +284,6 @@
         aria-checked={$updatePrefs.autoCheck}
         aria-labelledby="auto-check-label"
         onclick={() => updatePrefs.update((prefs) => ({ ...prefs, autoCheck: !prefs.autoCheck }))}
-      >
-        <span></span>
-      </button>
-    </div>
-    <div class="set-row">
-      <span class="set-label" id="prereleases-label">{$t("updates.prereleases")}</span>
-      <button
-        class="ui-switch"
-        type="button"
-        role="switch"
-        aria-checked={$updatePrefs.includePrereleases}
-        aria-labelledby="prereleases-label"
-        onclick={() => updatePrefs.update((prefs) => ({ ...prefs, includePrereleases: !prefs.includePrereleases }))}
       >
         <span></span>
       </button>
@@ -329,15 +309,67 @@
 <style>
   .updates {
     display: flex;
+    min-height: 0;
+    flex: 1 0 0;
+    flex-direction: column;
+    gap: var(--frame-gap);
+  }
+
+  .versions {
+    min-height: 9rem;
+    flex: 1 0 0;
+    display: flex;
     flex-direction: column;
   }
 
-  .set-caption {
-    margin-top: var(--space-6);
+  .versions-head {
+    flex-shrink: 0;
+    padding: var(--space-2);
   }
 
-  .prefs {
-    margin-top: var(--space-6);
+  .story {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .news {
+    padding: var(--space-3) var(--space-4) 0;
+  }
+
+  /* Toma lo que deja el texto y nace del fondo del panel, sin caja. */
+  .art {
+    min-height: 9rem;
+    margin-top: var(--space-4);
+    flex: 1 0 0;
+    mask-image: linear-gradient(transparent, #000 2rem);
+  }
+
+  .news h2 {
+    margin: 0 0 var(--space-4);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .note.plain {
+    display: block;
+    white-space: pre-wrap;
+  }
+
+  .version-list {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+  }
+
+  .summary {
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+
+  .summary .set-text {
+    flex: 1;
   }
 
   .summary-version {
@@ -367,7 +399,7 @@
     background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--accent);
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .status {
@@ -381,35 +413,29 @@
     font-weight: 500;
   }
 
-  .notice {
-    margin: var(--space-3) 0 0 var(--space-1);
+  .note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
     color: var(--text-secondary);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
   }
 
-  .check-error {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--danger) 10%, transparent);
+  .note.failed {
     color: var(--danger);
-    cursor: help;
   }
 
   /* Una version por fila; lo que se despliega (notas, progreso, aviso)
      ocupa el ancho completo debajo. */
   .release {
     flex-wrap: wrap;
-    min-height: 2.75rem;
     row-gap: var(--space-2);
   }
 
   .release.current {
-    background: color-mix(in srgb, var(--set-row-background, var(--surface-elevated)) 92%, var(--accent));
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
 
   .release-main {
@@ -434,7 +460,7 @@
     color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -474,7 +500,7 @@
   }
 
   .badge.newer {
-    background: var(--accent);
+    background: var(--accent-solid);
     color: var(--text-on-accent);
   }
 
@@ -520,62 +546,6 @@
     height: 100%;
     background: var(--accent);
     transition: width var(--duration-fast);
-  }
-
-  /* Las versiones anteriores, plegadas bajo la lista. */
-  .older-toggle {
-    display: inline-flex;
-    align-self: flex-start;
-    align-items: center;
-    gap: var(--space-1);
-    margin-top: var(--space-3);
-    padding: 2px var(--space-1);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .older-toggle:hover {
-    color: var(--text-primary);
-  }
-
-  .older-toggle:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
-
-  .older-toggle :global(.chevron) {
-    transition: transform var(--duration-fast) ease;
-  }
-
-  .older-toggle[aria-expanded="true"] :global(.chevron) {
-    transform: rotate(90deg);
-  }
-
-  /* Con scroll propio y el borde que sigue desvanecido: se ve que hay mas
-     sin que la seccion entera se alargue. */
-  .older-list {
-    max-height: 16rem;
-    margin-top: var(--space-2);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    --fade: 1.75rem;
-  }
-
-  .older-list.fade-bottom {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade)), transparent);
-  }
-
-  .older-list.fade-top {
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade));
-  }
-
-  .older-list.fade-top.fade-bottom {
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
   }
 
   .row-error {

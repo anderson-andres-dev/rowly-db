@@ -9,6 +9,9 @@ export const DEFAULT_SIDEBAR_WIDTH = 220;
 export const MIN_SIDEBAR_WIDTH = 150;
 export const MAX_SIDEBAR_WIDTH = 520;
 
+// Plegado: lo cambian Ctrl+E, el arrastre y el agente.
+export const sidebarCollapsed = writable(false);
+
 export function clampSidebarWidth(value: number): number {
   return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)));
 }

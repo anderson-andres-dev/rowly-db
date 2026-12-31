@@ -1,6 +1,7 @@
 //! MySQL. MariaDB parte de estas mismas listas (dialects/mariadb.rs).
 
 use super::{CliClient, DoBlocks, EngineDefinition, ExactText, InsertDefaults, RoutineBodies};
+use crate::table_design::{AutoNumber, Catalog, TableRules};
 
 pub const DEFINITION: EngineDefinition = EngineDefinition {
     id: "mysql",
@@ -8,6 +9,9 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     statement_starters: STARTERS,
     unparsed_syntax: &[UNPARSED],
     unparsed_writes: UNPARSED_WRITES,
+    side_effect_functions: SIDE_EFFECT_FUNCTIONS,
+    read_only_error: "1792",
+    statement_errors: STATEMENT_ERRORS,
     system_tables: &["DUAL"],
     system_table_prefixes: &[],
     folds_unquoted_to_lowercase: false,
@@ -21,13 +25,65 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     select_into_variable_lists: true,
     sql_mode_query: Some(SQL_MODE_QUERY),
     exact_text: EXACT_TEXT,
+    tables: TABLES,
     lines: include_str!("../../../../support/mysql.json"),
     cli_client: CliClient {
         programs: &["mysql"],
         args: CLI_ARGS,
         password_env: "MYSQL_PWD",
+        ask_password: &["-p"],
     },
 };
+
+pub(super) const STATEMENT_ERRORS: &[(&str, &str)] = &[
+    ("1064", "There is a syntax error."),
+    ("1146", "That table does not exist."),
+    ("1051", "That table does not exist."),
+    ("1109", "That table is not in the statement."),
+    ("1049", "That database does not exist."),
+    ("1046", "Qualify the table with its database."),
+    ("1054", "That column does not exist."),
+    ("1052", "A column name is ambiguous. Qualify it."),
+    ("1066", "A table alias is repeated."),
+    ("1248", "A derived table needs an alias."),
+    (
+        "1055",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    (
+        "1140",
+        "A column must be in GROUP BY or inside an aggregate.",
+    ),
+    ("1111", "An aggregate is used where it is not allowed."),
+    (
+        "1222",
+        "The SELECTs of a UNION have different column counts.",
+    ),
+    ("1241", "A subquery returns more than one column."),
+    ("1305", "That function does not exist."),
+    ("1582", "A function has the wrong number of arguments."),
+    (
+        "3065",
+        "ORDER BY refers to something not in the DISTINCT list.",
+    ),
+    ("1142", "The database user has no permission for that."),
+    ("1143", "The database user has no permission for that."),
+];
+
+// `sys_*`: las de lib_mysqludf_sys. Los candados con nombre los suelta la
+// conexion al cerrarse, pero mientras tanto frenan a otros.
+pub(super) const SIDE_EFFECT_FUNCTIONS: &[&str] = &[
+    "load_file",
+    "sys_*",
+    "get_lock",
+    "release_lock",
+    "release_all_locks",
+    "master_pos_wait",
+    "source_pos_wait",
+    "wait_for_executed_gtid_set",
+    "group_replication_*",
+    "asynchronous_connection_failover_*",
+];
 
 // Por TCP, como la app: con `localhost` el cliente usaria el socket, que
 // puede ser otro servidor (uno en Docker publica solo el puerto).
@@ -176,4 +232,83 @@ pub(super) const UNPARSED: &[&[&str]] = &[
     // UPDATE de una tabla con ORDER BY o LIMIT.
     &["UPDATE", "...", "ORDER", "BY"],
     &["UPDATE", "...", "LIMIT"],
+];
+
+/// Comprobado contra MySQL 8.4 (`crates/server-tests`, `table_design`).
+pub(super) const TABLES: TableRules = TableRules {
+    types: &[
+        "int",
+        "bigint",
+        "smallint",
+        "tinyint(1)",
+        "varchar(100)",
+        "char(10)",
+        "text",
+        "longtext",
+        "decimal(12,2)",
+        "double",
+        "date",
+        "datetime",
+        "timestamp",
+        "time",
+        "json",
+        "blob",
+        "enum('a','b')",
+    ],
+    synonyms: SYNONYMS,
+    auto_number: AutoNumber::Increment,
+    unsigned: true,
+    on_update_timestamp: true,
+    actions: &["RESTRICT", "CASCADE", "SET NULL", "NO ACTION"],
+    collations: &[
+        "utf8mb4_general_ci",
+        "utf8mb4_unicode_ci",
+        "utf8mb4_bin",
+        "latin1_swedish_ci",
+    ],
+    collatable: &[
+        "char",
+        "varchar",
+        "tinytext",
+        "text",
+        "mediumtext",
+        "longtext",
+        "enum",
+        "set",
+    ],
+    storage_engines: &["InnoDB", "MyISAM"],
+    ignore_foreign_keys: &["MyISAM"],
+    no_key: BLOBS_AND_JSON,
+    no_index: BLOBS_AND_JSON,
+    literal_default_as_expression: BLOBS_AND_JSON,
+    parenthesize_expressions: true,
+    strict_foreign_keys: true,
+    foreign_key_names_per_schema: true,
+    inline_definitions: true,
+    columns_ignore_case: true,
+    catalog: Catalog::ShowCreate,
+    redefines_columns: true,
+    transactional_ddl: false,
+    uuid_expression: "uuid()",
+};
+
+pub(super) const BLOBS_AND_JSON: &[&str] = &[
+    "tinytext",
+    "text",
+    "mediumtext",
+    "longtext",
+    "tinyblob",
+    "blob",
+    "mediumblob",
+    "longblob",
+    "json",
+];
+
+pub(super) const SYNONYMS: &[(&str, &str)] = &[
+    ("integer", "int"),
+    ("boolean", "tinyint"),
+    ("bool", "tinyint"),
+    ("numeric", "decimal"),
+    ("character", "char"),
+    ("character varying", "varchar"),
 ];

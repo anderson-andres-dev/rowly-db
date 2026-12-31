@@ -3,7 +3,7 @@
 // del SQL y aplicarlo. El borrador es de stores/resultEdits y el resultado de
 // stores/queryConsoles: aqui solo vive lo efimero de la vista previa.
 //
-// En produccion nada se aplica sin ver antes el SQL: aplicar desde la vista
+// En produccion, si borra filas o si lo propuso el agente, nada se aplica sin revisarlo antes: aplicar desde la vista
 // previa confirma, y el backend lo vuelve a exigir (apply_result_changes).
 
 import { get, writable, type Readable } from "svelte/store";
@@ -11,20 +11,28 @@ import { invalidCells } from "$lib/results/cellTypes";
 import {
   applyChanges,
   buildChanges,
+  inverseOf,
+  rowsGone,
   fetchEditInfo,
   pendingCount,
   previewChanges,
+  withoutRow,
   type ChangeError,
+  type ChangeKind,
   type EditTarget,
   type ResultChanges,
   type ResultEditInfo,
 } from "$lib/results/resultEditing";
-import { formatPreviewSql } from "$lib/sqlPreviewFormat";
+import { formatSqlText } from "$lib/editor/formatter";
+import { standardSql } from "$lib/engines";
+import { engineOf, openConnection, profileOfConnection, spaceConnections } from "$lib/stores/connection";
+import { editorSettings } from "$lib/stores/editorSettings";
 import { appendLog } from "$lib/stores/executionLog";
 import { consoleOfKey } from "$lib/stores/pinnedResults";
 import { executionForConsole, queryConsoles } from "$lib/stores/queryConsoles";
 import {
   clearResultPendingEdits,
+  commitResultEdits,
   editStateFor,
   forgetResultEdits,
   resetResultEdits,
@@ -36,9 +44,9 @@ import type { QueryExecutionResult } from "$lib/types";
 import { formatMs } from "./executionSession";
 
 export interface ChangesBackend {
-  info(sql: string, columnNames: string[]): Promise<ResultEditInfo>;
-  preview(target: EditTarget, changes: ResultChanges): Promise<string[]>;
-  apply(target: EditTarget, changes: ResultChanges, confirmed: boolean): Promise<number>;
+  info(connection: number | null, sql: string, columnNames: string[]): Promise<ResultEditInfo>;
+  preview(connection: number | null, target: EditTarget, changes: ResultChanges): Promise<string[]>;
+  apply(connection: number | null, target: EditTarget, changes: ResultChanges, confirmed: boolean): Promise<number>;
 }
 
 // El de la app: los comandos de result_editing.
@@ -52,19 +60,41 @@ export interface ChangesView {
   text(key: MessageKey, params?: MessageParams): string;
   number(value: number): string;
   // Prefijo de las entradas "query" de la Salida.
-  schema(): string;
-  production(): boolean;
+  schema(connection: number | null): string;
+  // La conexion del resultado, no la de la consola.
+  production(connection: number | null): boolean;
+  // El borrador lo propuso el agente: nunca se aplica sin ver antes el SQL.
+  proposed?(key: string): boolean;
+  // Aplicados: `affected` filas. Antes de vaciar el borrador.
+  applied?(key: string, affected: number): void;
+  // La celda que hay que corregir.
+  showCell?(key: string, row: number, col: number): void;
+  // La base lo rechazo: el borrador sigue.
+  failed?(key: string, error: ChangeError): void;
+  // La sesion abierta que hoy sirve a la de un resultado: tras reconectar al
+  // mismo servidor, base y usuario es otra.
+  session?(connection: number | null): number | null;
+  // Quedo guardado; `restore` lo devuelve, si se puede. Se repite tras
+  // recargar si `gone` filas guardadas ya no estan a la vista (`paged`: la
+  // consulta tiene mas filas que las cargadas).
+  saved?(affected: number, restore: (() => void) | null, restored: boolean, left?: { gone: number; paged: boolean }): void;
   notifyError(error: unknown): void;
   // Recarga el resultado tras aplicar: trae ids generados, defaults y lo que
   // haya cambiado un trigger.
-  reload(key: string): void;
+  reload(key: string): Promise<void> | void;
 }
+
+// Un cambio y la conexion del resultado sobre el que se hizo.
+type Draft = Pick<ChangesPreview, "connection" | "target" | "changes">;
 
 export interface ChangesPreview {
   consoleId: string;
+  connection: number | null;
   target: EditTarget;
   changes: ResultChanges;
   statements: string[];
+  // Devuelve lo ultimo guardado, en vez de aplicar el borrador.
+  restore: boolean;
   // Pide al modal que se cierre (animado); lo quita su onclose.
   dismiss: boolean;
 }
@@ -82,16 +112,22 @@ export interface ResultChangesController {
   // consulta, se pregunta al backend si (y como) se puede editar.
   prepare(key: string, sql: string, result: QueryExecutionResult): void;
   pendingCount(key: string): number;
+  // El catalogo cambio: se vuelve a preguntar que se puede editar en los
+  // resultados sin cambios pendientes.
+  recheck(): void;
   // Acepta varias claves y pregunta UNA vez por todas; false = no descartar.
   confirmDiscard(keys: string | string[]): Promise<boolean>;
+  // El SQL de lo pendiente, para leerlo.
+  statements(key: string): Promise<string[]>;
   openPreview(key: string, error?: ChangeError | null): Promise<void>;
   submit(key: string, confirmed?: boolean): Promise<void>;
   closePreview(): void;
+  // Quita del borrador un cambio de la vista previa.
+  revert(kind: ChangeKind, index: number): Promise<void>;
+  // Lo ultimo guardado que se puede devolver, por clave.
+  restorable: Readable<ReadonlySet<string>>;
+  openRestore(key: string): Promise<boolean>;
 }
-
-// Ancho de la vista previa (ver sqlPreviewFormat.ts): una clausula por linea,
-// sin lineas kilometricas ni un valor por linea.
-const PREVIEW_LINE_WIDTH = 78;
 
 export function asChangeError(error: unknown): ChangeError {
   if (error && typeof error === "object" && "message" in error) {
@@ -107,9 +143,49 @@ export function createResultChanges(
 ): ResultChangesController {
   const preview = writable<ChangesPreview | null>(null);
   const applying = writable(false);
+  let reverting = false;
+  // Guardado, y su recarga aun no llega.
+  const saving = new Set<string>();
   const error = writable<ChangeError | null>(null);
   const discardPrompt = writable<DiscardPrompt | null>(null);
+  // Lo contrario de lo ultimo guardado en cada pestaña. No sobrevive a la app.
+  const inverses = new Map<string, Draft>();
+  const restorable = writable<ReadonlySet<string>>(new Set());
+  function remember(key: string, inverse: Draft | null) {
+    if (inverse) inverses.set(key, inverse);
+    else inverses.delete(key);
+    restorable.set(new Set(inverses.keys()));
+  }
 
+  // La vista previa se lee como lo que escribe el editor: su formateador y
+  // sus ajustes, con el dialecto de la conexion.
+  const readable = async ({ connection, target, changes }: Draft) => {
+    const statements = await backend.preview(connection, target, changes);
+    const profile = profileOfConnection(get(spaceConnections), connection);
+    const engine = engineOf((profile ? openConnection(profile)?.explorer : null) ?? null) ?? standardSql;
+    const { formatterLineWidth, formatterAlignColumns, indentStyle, indentSize, autoUppercaseKeywords } = get(editorSettings);
+    return Promise.all(
+      statements.map(async (statement) => (await formatSqlText(statement, engine, formatterLineWidth, formatterAlignColumns, indentStyle, indentSize, autoUppercaseKeywords)).text),
+    );
+  };
+
+  // Pasa por la misma confirmacion: devolver tambien es escribir.
+  async function openRestore(key: string): Promise<boolean> {
+    const kept = inverses.get(key);
+    if (!kept || count(key) > 0 || get(preview)) return false;
+    const inverse = { ...kept, connection: session(kept.connection) };
+    try {
+      const statements = await readable(inverse);
+      error.set(null);
+      preview.set({ consoleId: key, ...inverse, statements, restore: true, dismiss: false });
+      return true;
+    } catch (cause) {
+      view.notifyError(cause);
+      return false;
+    }
+  }
+
+  const session = (connection: number | null) => view.session?.(connection) ?? connection;
   const editState = (key: string) => editStateFor(get(resultEdits), key);
   const shownResult = (key: string) => executionForConsole(get(queryConsoles), key).result;
   const count = (key: string) => pendingCount(editState(key).edits);
@@ -122,19 +198,24 @@ export function createResultChanges(
     if (!state.info || result?.type !== "resultSet") return false;
     const invalid = invalidCells(state.edits, state.info, result.rows);
     if (invalid.length === 0) return false;
+    // Cual es y por que, y la grilla va a ella: puede estar 500 filas arriba.
+    const { row, col, problem } = invalid[0];
     view.notifyError(
-      view.text(invalid.length === 1 ? "results.invalidValuesOne" : "results.invalidValuesOther", {
-        count: view.number(invalid.length),
+      view.text("results.invalidAt", {
+        row: view.number(row + 1),
+        column: state.info.columns[col]?.name ?? "",
+        problem: view.text(`grid.${problem.key}`, problem.params),
       }),
     );
+    view.showCell?.(key, row, col);
     return true;
   }
 
-  function currentChanges(key: string): { target: EditTarget; changes: ResultChanges } | null {
+  function currentChanges(key: string): Draft | null {
     const state = editState(key);
     const result = shownResult(key);
     if (!state.info || result?.type !== "resultSet") return null;
-    return { target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
+    return { connection: session(state.connection), target: state.info.target, changes: buildChanges(state.edits, state.info, result.rows) };
   }
 
   // El SQL se pide ANTES de abrir: el modal aparece ya completo, sin un
@@ -144,14 +225,23 @@ export function createResultChanges(
     const current = currentChanges(key);
     if (!current) return;
     try {
-      const statements = (await backend.preview(current.target, current.changes)).map((statement) =>
-        formatPreviewSql(statement, PREVIEW_LINE_WIDTH),
-      );
+      const statements = await readable(current);
       error.set(failure);
-      preview.set({ consoleId: key, ...current, statements, dismiss: false });
+      preview.set({ consoleId: key, ...current, statements, restore: false, dismiss: false });
     } catch (cause) {
       view.notifyError(cause);
     }
+  }
+
+  function analyze(key: string, sql: string, result: Extract<QueryExecutionResult, { type: "resultSet" }>) {
+    backend
+      .info(
+        executionForConsole(get(queryConsoles), key).connection,
+        sql,
+        result.columns.map((column) => column.name),
+      )
+      .then((info) => setResultEditInfo(key, sql, info, null))
+      .catch((reason) => setResultEditInfo(key, sql, null, String(reason)));
   }
 
   return {
@@ -161,6 +251,12 @@ export function createResultChanges(
     discardPrompt: { subscribe: discardPrompt.subscribe },
     pendingCount: count,
     openPreview,
+    async statements(key) {
+      const current = currentChanges(key);
+      return current ? readable(current) : [];
+    },
+    restorable: { subscribe: restorable.subscribe },
+    openRestore,
 
     // Es un analisis local (AST + catalogo en memoria), no va a la base.
     prepare(key, sql, result) {
@@ -168,20 +264,21 @@ export function createResultChanges(
         forgetResultEdits(key);
         return;
       }
-      if (resetResultEdits(key, sql)) return;
-      backend
-        .info(
-          sql,
-          result.columns.map((column) => column.name),
-        )
-        .then((info) => setResultEditInfo(key, sql, info, null))
-        .catch((reason) => setResultEditInfo(key, sql, null, String(reason)));
+      if (resetResultEdits(key, sql, executionForConsole(get(queryConsoles), key).connection)) return;
+      analyze(key, sql, result);
+    },
+
+    recheck() {
+      for (const [key, { sql, edits }] of Object.entries(get(resultEdits))) {
+        const result = shownResult(key);
+        if (sql !== null && pendingCount(edits) === 0 && result?.type === "resultSet") analyze(key, sql, result);
+      }
     },
 
     // Cambiar de pagina, re-ejecutar o cerrar con cambios sin aplicar pide
     // confirmacion: los cambios son sobre las filas visibles y se perderian.
     confirmDiscard(keys) {
-      const list = (Array.isArray(keys) ? keys : [keys]).filter((key) => count(key) > 0);
+      const list = (Array.isArray(keys) ? keys : [keys]).filter((key) => count(key) > 0 && !saving.has(key));
       if (list.length === 0) return Promise.resolve(true);
       return new Promise((resolve) => {
         discardPrompt.set({
@@ -196,31 +293,32 @@ export function createResultChanges(
 
     // Aplica todo en una transaccion. Si falla no queda nada aplicado: los
     // cambios siguen pendientes y el error se muestra en la vista previa. En
-    // produccion el atajo o el boton del grid abren la vista previa, y
-    // aplicar desde ella confirma.
+    // produccion, si borra (no se puede devolver) o si lo propuso el agente, el
+    // atajo lleva a la vista previa: aplicar desde ella confirma.
     async submit(key, confirmed = false) {
       if (blockedByInvalidValues(consoleOfKey(key))) return;
-      if (view.production() && !confirmed) {
-        void openPreview(key);
+      if ((view.production(session(executionForConsole(get(queryConsoles), key).connection)) || view.proposed?.(key) || editState(key).edits.deleted.size > 0) && !confirmed) {
+        await openPreview(key);
         return;
       }
       const consoleId = consoleOfKey(key);
-      const current = currentChanges(key);
-      if (!current || get(applying)) return;
+      const asked = get(preview);
+      const current = asked?.restore && asked.consoleId === key ? asked : currentChanges(key);
+      if (!current || get(applying) || saving.has(key)) return;
       applying.set(true);
       // El error anterior sigue a la vista mientras se reintenta: si vuelve a
       // fallar, la vista previa lo "golpea" en vez de borrarlo y redibujarlo.
       // Las mismas sentencias que muestra la vista previa, para la Salida.
-      const statements = await backend.preview(current.target, current.changes).catch(() => [] as string[]);
+      const statements = await backend.preview(current.connection, current.target, current.changes).catch(() => [] as string[]);
       const startedAt = Date.now();
       const started = performance.now();
       const logStatements = () => {
         for (const statement of statements) {
-          appendLog(consoleId, { kind: "query", schema: view.schema(), text: statement, at: startedAt });
+          appendLog(consoleId, { kind: "query", schema: view.schema(current.connection), text: statement, at: startedAt });
         }
       };
       try {
-        const affected = await backend.apply(current.target, current.changes, confirmed);
+        const affected = await backend.apply(current.connection, current.target, current.changes, confirmed);
         logStatements();
         appendLog(consoleId, {
           kind: "info",
@@ -230,10 +328,29 @@ export function createResultChanges(
           }),
         });
         error.set(null);
-        clearResultPendingEdits(key);
+        view.applied?.(key, affected);
+        const inverse = inverseOf(current.changes);
+        remember(key, inverse && { connection: current.connection, target: current.target, changes: inverse });
+        const restore = inverse ? () => void openRestore(key) : null;
+        view.saved?.(affected, restore, asked?.restore === true);
+        const { info } = editState(key);
+        // Lo guardado sigue a la vista hasta que llega de la base: sin esto
+        // reapareceria un instante el valor de antes.
+        const kept = editState(key).edits;
+        saving.add(key);
         // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
         preview.update((value) => (value ? { ...value, dismiss: true } : value));
-        view.reload(key);
+        const reloaded = Promise.resolve(view.reload(key)).finally(() => {
+          saving.delete(key);
+          if (editState(key).edits === kept) clearResultPendingEdits(key);
+        });
+        void reloaded.then(() => {
+          const result = shownResult(key);
+          if (!info || result?.type !== "resultSet") return;
+          const gone = rowsGone(current.changes.updates, info, result.rows);
+          const offset = executionForConsole(get(queryConsoles), key).page?.offset ?? 0;
+          if (gone > 0) view.saved?.(affected, restore, asked?.restore === true, { gone, paged: result.truncated || offset > 0 });
+        });
       } catch (cause) {
         applying.set(false);
         const changeError = asChangeError(cause);
@@ -250,9 +367,40 @@ export function createResultChanges(
         });
         if (get(preview)) error.set(changeError);
         else void openPreview(key, changeError);
+        view.failed?.(key, changeError);
         return;
       }
       applying.set(false);
+    },
+
+    async revert(kind, index) {
+      const shown = get(preview);
+      // Mientras la lista se rehace, sus indices son los de antes.
+      if (!shown || shown.restore || get(applying) || reverting) return;
+      const key = shown.consoleId;
+      const { edits } = editState(key);
+      const result = shownResult(key);
+      if (result?.type !== "resultSet") return;
+      // El mismo orden en que buildChanges arma la lista.
+      const ascending = (rows: Iterable<number>) => [...rows].sort((a, b) => a - b);
+      const row = {
+        deletes: () => ascending(edits.deleted)[index],
+        updates: () => ascending(edits.updates.keys()).filter((item) => !edits.deleted.has(item))[index],
+        inserts: () => result.rows.length + index,
+      }[kind]();
+      commitResultEdits(key, withoutRow(edits, result.rows.length, row), { minRow: row, maxRow: row, minCol: 0, maxCol: result.columns.length - 1 });
+      const current = count(key) > 0 ? currentChanges(key) : null;
+      if (!current) return preview.update((value) => (value ? { ...value, dismiss: true } : value));
+      reverting = true;
+      try {
+        const statements = await readable(current);
+        error.set(null);
+        preview.update((value) => (value ? { ...value, ...current, statements } : value));
+      } catch (cause) {
+        view.notifyError(cause);
+      } finally {
+        reverting = false;
+      }
     },
 
     closePreview() {

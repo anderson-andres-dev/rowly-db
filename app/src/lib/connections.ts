@@ -13,15 +13,31 @@ export interface DriverDefinition {
   id: ConnectionDriver;
   name: string;
   icon: string;
+  // El color de su logo en una conexion sin color propio.
+  tint: string;
+  // Que parte de su ficha ocupa: un logo macizo pide mas aire que uno de trazo
+  // fino para que se vean del mismo tamaño.
+  tileFill: number;
   wordmark: string;
   defaultPort: number;
 }
 
 export const connectionDrivers: DriverDefinition[] = [
   {
+    id: "postgres",
+    name: "PostgreSQL",
+    icon: postgresIcon,
+    tint: "#3b82f6",
+    tileFill: 0.64,
+    wordmark: postgresWordmark,
+    defaultPort: 5432,
+  },
+  {
     id: "mysql",
     name: "MySQL",
     icon: mysqlIcon,
+    tint: "#14b8a6",
+    tileFill: 0.68,
     wordmark: mysqlWordmark,
     defaultPort: 3306,
   },
@@ -29,15 +45,10 @@ export const connectionDrivers: DriverDefinition[] = [
     id: "mariadb",
     name: "MariaDB",
     icon: mariaDbIcon,
+    tint: "#f97316",
+    tileFill: 0.68,
     wordmark: mariaDbWordmark,
     defaultPort: 3306,
-  },
-  {
-    id: "postgres",
-    name: "PostgreSQL",
-    icon: postgresIcon,
-    wordmark: postgresWordmark,
-    defaultPort: 5432,
   },
 ];
 

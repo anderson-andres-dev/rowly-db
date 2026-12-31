@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
 import {
   connectionProfiles,
@@ -63,5 +63,31 @@ describe("removeConnectionProfile", () => {
     removeConnectionProfile("p1");
 
     expect(get(connectionProfiles)).toEqual([other]);
+  });
+});
+
+describe("followStoredProfiles", () => {
+  it("adopta lo que guarda otra ventana y conserva el que se usa aqui", async () => {
+    const key = "khipu:connection-profiles";
+    const data = new Map<string, string>();
+    let notify: (event: { key: string; newValue: string | null }) => void = () => {};
+    vi.stubGlobal("localStorage", { getItem: (name: string) => data.get(name) ?? null, setItem: (name: string, value: string) => data.set(name, value) });
+    vi.stubGlobal("addEventListener", (_type: string, listener: typeof notify) => (notify = listener));
+    vi.resetModules();
+    vi.doMock("$app/environment", () => ({ browser: true }));
+    const mod = await import("$lib/stores/connectionProfiles");
+    const profile = (id: string) => ({ ...parseProfile(saved)!, id });
+    mod.connectionProfiles.set([profile("abierta"), profile("borrada")]);
+    mod.followStoredProfiles((id) => id === "abierta");
+
+    const theirs = JSON.stringify([profile("nueva")]);
+    data.set(key, theirs);
+    notify({ key, newValue: theirs });
+
+    expect(get(mod.connectionProfiles).map((item) => item.id)).toEqual(["nueva", "abierta"]);
+    // Adoptar no escribe: devolveria a la otra ventana lo que acaba de borrar.
+    expect(data.get(key)).toBe(theirs);
+    vi.unstubAllGlobals();
+    vi.doUnmock("$app/environment");
   });
 });

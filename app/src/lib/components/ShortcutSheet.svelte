@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { Search } from "@lucide/svelte";
   import { t, type MessageKey } from "$lib/i18n";
   import type { CommandGroup } from "$lib/workspace/commands";
@@ -67,18 +68,18 @@
   onkeydown={onKeydown}
   onfocusout={onFocusOut}
 >
-  <label class="ui-field compact">
-    <Search size={13} aria-hidden="true" />
+  <label class="ui-menu-head">
+    <Search size={14} aria-hidden="true" />
     <input type="search" bind:value={query} placeholder={$t("settings.shortcuts.search")} use:focusOnMount />
   </label>
 
-  <div class="groups">
+  <div class="groups" use:scrollFade>
     {#if groups.length === 0}
       <p class="empty">{$t("settings.shortcuts.noResults", { query: query.trim() })}</p>
     {/if}
     {#each groups as entry (entry.group)}
       <div class="group">
-        <div class="caption">{$t(`settings.shortcuts.group.${entry.group}`)}</div>
+        <div class="ui-menu-caption">{$t(`settings.shortcuts.group.${entry.group}`)}</div>
         {#each entry.items as shortcut (shortcut.id)}
           <div class="row">
             <span class="text">
@@ -111,8 +112,7 @@
     width: min(560px, calc(100% - 2 * var(--space-4)));
     max-height: 70vh;
     margin: 0 auto;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    --menu-padding: var(--space-2);
   }
 
   .groups {
@@ -122,12 +122,6 @@
     flex-direction: column;
     gap: var(--space-3);
     overflow-y: auto;
-  }
-
-  .caption {
-    padding: var(--space-1) var(--space-2);
-    color: var(--text-secondary);
-    font-size: 0.6875rem;
   }
 
   .row {

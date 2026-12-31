@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Check } from "@lucide/svelte";
   import { t } from "$lib/i18n";
+  import { menuKeys } from "$lib/menuKeys";
   import { TEXT_ENCODINGS, encodingLabel, type TextEncoding } from "$lib/textEncoding";
 
   // El encoding del archivo, discreto en la esquina de la barra de abajo:
@@ -30,24 +31,12 @@
 
   $effect(() => {
     if (!open) return;
-    menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!menu?.contains(target) && !trigger?.contains(target)) open = false;
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      open = false;
-      trigger?.focus();
-    };
     window.addEventListener("pointerdown", onPointer, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointer, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
+    return () => window.removeEventListener("pointerdown", onPointer, true);
   });
 </script>
 
@@ -73,6 +62,7 @@
     role="menu"
     aria-label={$t("workspace.file.encoding")}
     bind:this={menu}
+    use:menuKeys={{ opener: trigger, onclose: () => (open = false) }}
     style={`right:${position.right}px; bottom:${position.bottom}px;`}
   >
     {#each TEXT_ENCODINGS as item (item.value)}
@@ -83,8 +73,8 @@
         class="ui-menu-item"
         onclick={() => choose(item.value)}
       >
-        <span class="ui-menu-check">{#if item.value === value}<Check size={13} aria-hidden="true" />{/if}</span>
-        <span>{item.label}</span>
+        <span class="ui-menu-label">{item.label}</span>
+        <span class="ui-menu-check">{#if item.value === value}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
     {/each}
   </div>
@@ -115,7 +105,7 @@
 
   .encoding:focus-visible {
     outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   .encoding-menu {

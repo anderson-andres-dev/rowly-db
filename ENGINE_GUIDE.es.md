@@ -75,6 +75,7 @@ Todos los campos son obligatorios: no hay `Default`. Decide cada uno para el mot
 | `do_blocks` | `Expression` (el `DO` de MySQL) o `Anonymous` (un bloque de código que no se puede clasificar, PostgreSQL) | guard ⚠ |
 | `select_into_variable_lists` | `SELECT … INTO a, b` en varias variables | analizador |
 | `sql_mode_query` | La consulta que dice si la sesión usa `NO_BACKSLASH_ESCAPES` | modo de la sesión → guard ⚠ |
+| `tables` | Qué admite una tabla nueva: tipos, formas de `DEFAULT`, autonumeración, reglas de foreign key, collations, storage engines (`table_design`) | diseñador de tablas |
 | `lines` | `include_str!` de `support/<id>.json` | líneas (paso 6) |
 | `cli_client` | El cliente de línea de comandos que abre la terminal conectada: los programas, en orden; los grupos de argumentos con `{host}`, `{port}`, `{user}` y `{database}` (sin base, el grupo con `{database}` no va), y la variable de entorno de la contraseña | terminal |
 
@@ -113,6 +114,7 @@ Obligatorios: `connect`, `server`, `tls_status`, `list_schemas`, `current_schema
 Reglas que el contrato documenta y los tests comprueban:
 
 - `execute_query` y `stream_query` ejecutan **una** sentencia en la conexión de consola de la ventana (`ConsoleConnection`); preparan antes de ejecutar cuando el protocolo lo permite (defensa en profundidad, SQL_ENGINE §8).
+- `stream_query` se puede cancelar (`QueryCancel`) y entonces nunca termina su destino. Detenerla, o detener un conteo (`keeps_transaction`), deja viva la transacción abierta de la sesión; donde un error aborta la transacción, el driver la protege con un savepoint.
 - El catálogo, la introspección y cancelar usan el pool; la edición de resultados usa el pool en una transacción (`execute_in_transaction`).
 - Los errores de conexión se clasifican (`ConnectionErrorKind`) y el TLS sigue el modo del perfil, cada driver en su propio `tls.rs`.
 
@@ -181,6 +183,8 @@ Lo que escribe Rowly DB tiene que correr en su motor (G1–G7):
 - una fila de valores por defecto: `insert_defaults`; los cambios del grid: `khipu_engine::editing`;
 - palabras reservadas: la lista base de `editing.rs` más las `reservedWords` de cada línea;
 - ordenar, paginar y contar: `khipu_engine::pagination`, que reescribe la consulta parseada y escribe `LIMIT n OFFSET m`. Cada reescritura tiene que leerse de vuelta igual y volver a pasar el guard, o corre el texto original.
+
+El formulario de tablas (previsto) cambia entre motores solo por capacidades declaradas: responder [su tabla](docs/specs/tablas/README.md#qué-cambia-según-el-motor) (posición de columnas, autoincremental, comentarios, índices, DDL en transacción…) en cada motor o línea de versión nuevos.
 
 ## 11. Frontend
 
