@@ -231,6 +231,13 @@ flow("vista de registro: sigue a la rejilla y lo editado en ella se aplica", asy
       session.script(`return document.activeElement?.tagName === "TD" && document.activeElement.textContent.trim() === arguments[0]`, text),
     );
 
+  // Enter y Escape dejan la celda seleccionada, como al llegar con las flechas.
+  await session.keys(KEYS.enter);
+  await session.find(".cell-editor");
+  await session.keys(KEYS.escape);
+  await session.absent(".cell-editor");
+  await onCell("uno");
+
   // Abrirla no mueve el foco: el panel muestra la columna en la que se esta.
   await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
   await session.waitFor("el campo de la columna", async () => /name[\s\S]*uno/.test(await field()));
