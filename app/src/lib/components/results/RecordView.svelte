@@ -1,8 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { ChevronDown, ChevronUp, Key, X } from "@lucide/svelte";
+  import { Key } from "@lucide/svelte";
   import { t } from "$lib/i18n";
-  import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
   import { highlightJson } from "$lib/results/jsonHighlight";
   import {
     clampRow,
@@ -189,9 +188,9 @@
       setNull(field);
     } else if (!plain) {
       handled = false;
-    } else if (event.key === "ArrowDown") {
+    } else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
       moveField(field.col + 1);
-    } else if (event.key === "ArrowUp") {
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
       moveField(field.col - 1);
     } else if (event.key === "Home") {
       moveField(0);
@@ -289,21 +288,6 @@
         {#if isNewRow}<span class="new">{$t("results.record.newRow")}</span>{/if}
       {/if}
     </span>
-    <ToolbarButton
-      icon={ChevronUp}
-      label={$t("results.record.previous")}
-      shortcut="Alt+↑"
-      disabled={current === null || current === 0}
-      onclick={() => stepRecord(-1)}
-    />
-    <ToolbarButton
-      icon={ChevronDown}
-      label={$t("results.record.next")}
-      shortcut="Alt+↓"
-      disabled={current === null || current >= total - 1}
-      onclick={() => stepRecord(1)}
-    />
-    <ToolbarButton icon={X} label={$t("results.record.close")} shortcut="Esc" onclick={onclose} />
   </header>
   {#if current === null}
     <p class="empty">{$t("results.record.empty")}</p>
