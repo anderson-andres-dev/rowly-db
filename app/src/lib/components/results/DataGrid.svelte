@@ -38,7 +38,9 @@
   } from "$lib/results/gridClipboard";
   import {
     EMPTY_EDITS,
+    cellBlock,
     clearedCell,
+    currentValue as editedValue,
     originalValue,
     resolveCell,
     sameValue,
@@ -62,6 +64,7 @@
     onfillcells: fillData = () => {},
     oneditblocked = () => {},
     ondeleterows = () => {},
+    onrowstep,
     onselectionchange: selectionData = () => {},
     onselectionsummary = () => {},
     copyFormat = "tsv",
@@ -72,6 +75,7 @@
     findCurrent = -1,
     hiddenRows = null,
     markedRows = null,
+    recordRow = null,
     freshColumns: dataFresh = null,
     compare = false,
     sort: dataSort = [],
@@ -102,6 +106,8 @@
     oneditblocked?: (reason: string) => void;
     // Supr con filas enteras elegidas.
     ondeleterows?: () => void;
+    // Con la vista de registro abierta, Alt+flechas cambian de fila.
+    onrowstep?: (step: 1 | -1) => void;
     onselectionchange?: (range: RowRange | null) => void;
     // Filas, celdas y suma de la seleccion (results/gridSelectionSummary.ts), para
     // la barra del resultado. null sin seleccion.
@@ -122,6 +128,8 @@
     hiddenRows?: ReadonlySet<number> | null;
     // Filas que cumplen una condicion que pidio el agente, sin ocultar el resto.
     markedRows?: ReadonlySet<number> | null;
+    // La fila que muestra la vista de registro, resaltada entera.
+    recordRow?: number | null;
     // Columnas que trajo el ultimo paso: quedan señaladas.
     freshColumns?: ReadonlySet<number> | null;
     // Cada celda cambiada enseña tambien lo que tenia: son cambios propuestos.
@@ -1460,6 +1468,11 @@
       if (box) openCellMenu(row, col, { x: box.left + 8, y: box.bottom });
       return;
     }
+    if (onrowstep && (event.key === "ArrowDown" || event.key === "ArrowUp") && event.altKey && !mod && !event.shiftKey) {
+      event.preventDefault();
+      onrowstep(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
     // Alt+Abajo abre el menu de la columna, como en una planilla.
     if (event.key === "ArrowDown" && event.altKey && !mod && !event.shiftKey) {
       event.preventDefault();
@@ -1630,17 +1643,14 @@
   let editInput = $state<HTMLInputElement>();
 
   function valueAt(row: number, col: number): CellValue {
-    if (row >= rows.length) return edits.inserted[row - rows.length]?.[col] ?? { kind: "null" };
-    return edits.updates.get(row)?.get(col) ?? originalValue(rows[row][col]);
+    return editedValue(edits, rows, row, col);
   }
 
   function editableColumn(row: number, col: number): string | null {
-    if (!editInfo) return editBlockedReason ?? $t("grid.blocked.result");
-    const column = editInfo.columns[col];
-    if (!column) return $t("grid.blocked.computedColumn", { column: columns[col]?.name ?? "" });
-    if (column.locked) return $t(column.locked === "computed" ? "grid.blocked.lockedComputed" : "grid.blocked.lockedIdentity", { column: column.name });
-    if (row < rows.length && edits.deleted.has(row)) return $t("grid.blocked.deletedRow");
-    return null;
+    const block = cellBlock(editInfo, edits, rows.length, row, col, columns[col]?.name ?? "");
+    if (!block) return null;
+    if (block.key === "blocked.result" && editBlockedReason) return editBlockedReason;
+    return $t(`grid.${block.key}`, block.params);
   }
 
   function requestEdit(row: number, col: number, typed?: string) {
@@ -2221,6 +2231,18 @@
     markPatched = wanted;
   });
 
+  // La fila de la vista de registro se pinta entera, sin seleccionarla (Supr
+  // borraria la fila); la celda activa conserva su marco.
+  let recordPatched: HTMLTableRowElement[] = [];
+
+  $effect(() => {
+    insertedShown;
+    const wanted = recordRow === null ? [] : untrack(() => rowElements(recordRow!));
+    for (const tr of recordPatched) if (!wanted.includes(tr)) tr.classList.remove("row-record");
+    for (const tr of wanted) tr.classList.add("row-record");
+    recordPatched = wanted;
+  });
+
   // Las franjas de lo ya montado, por la posicion visible (ver rowsHtml).
   function syncZebra() {
     for (const [chunk, tiles] of mountedTiles) {
@@ -2247,6 +2269,17 @@
 
   // Devuelve el foco al grid (p.ej. al cerrar la busqueda), en la celda
   // seleccionada si la hay.
+  // Lo justo para que la celda activa se vea (al estrecharse la rejilla), y
+  // el foco en ella.
+  export async function keepCellInView() {
+    if (selection) {
+      scrollCellIntoView(selection.endRow, selection.endCol);
+      syncChunks();
+      await tick();
+    }
+    focusCell();
+  }
+
   export function focusCell() {
     const range = selection ? normalized(selection) : null;
     const td = range ? cellElement(range.minRow, range.minCol) : null;
@@ -2446,6 +2479,10 @@
       if (markedRows?.has(row)) {
         tr.classList.add("row-marked");
         markPatched.add(tr);
+      }
+      if (row === recordRow) {
+        tr.classList.add("row-record");
+        recordPatched.push(tr);
       }
     }
     if (findMatches.length === 0) return;
@@ -3047,6 +3084,7 @@
                     class:deleted={edits.deleted.has(rowIndex)}
                     class:find-hidden={hiddenRows?.has(rowIndex)}
                     class:marked={markedRows?.has(rowIndex)}
+                    class:record={rowIndex === recordRow}
                     class:selected={isRowSelected(rowIndex)}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
@@ -3701,6 +3739,15 @@
      dependa solo del color. */
   .grid-body-table :global(tr.row-marked) {
     background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .grid-body-table :global(tr.row-record) {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .row-number.record {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-content));
+    color: var(--text-primary);
   }
 
   .row-number.marked {

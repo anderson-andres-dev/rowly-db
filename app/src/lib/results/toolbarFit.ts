@@ -1,16 +1,16 @@
 // Que cabe en la barra del resultado: todas las acciones con su icono y, al
 // faltar ancho, las menos usadas pasan a "···".
 export type ToolbarAction =
-  | "reload" | "add" | "delete" | "undo" | "redo" | "preview" | "filter" | "search" | "copy" | "export";
+  | "reload" | "add" | "delete" | "undo" | "redo" | "preview" | "filter" | "record" | "search" | "copy" | "export";
 
 // Cada bloque junta lo que se usa junto. El espacio libre queda entre lo que
 // cambia las filas y lo que las mira (buscar, recargar) y las saca.
 export const EDIT_GROUPS: ToolbarAction[][] = [["add", "delete"], ["undo", "redo"], ["preview"]];
-export const READ_GROUPS: ToolbarAction[][] = [["search", "filter"], ["reload"], ["export", "copy"]];
+export const READ_GROUPS: ToolbarAction[][] = [["search", "filter", "record"], ["reload"], ["export", "copy"]];
 const GROUPS = [...EDIT_GROUPS, ...READ_GROUPS];
 
 // De la que antes pasa al menu a la ultima.
-const HIDE_ORDER: ToolbarAction[] = ["redo", "undo", "export", "reload", "delete", "copy", "add", "filter", "search", "preview"];
+const HIDE_ORDER: ToolbarAction[] = ["redo", "undo", "record", "export", "reload", "delete", "copy", "add", "filter", "search", "preview"];
 
 export const GROUP_GAP = 6;
 export const ICON_WIDTH = 28;

@@ -13,6 +13,9 @@ export const KEYS = {
   shift: "\uE008",
   control: "\uE009",
   escape: "\uE00C",
+  alt: "\uE00A",
+  up: "\uE013",
+  down: "\uE015",
 };
 
 export class Session {
@@ -117,7 +120,8 @@ export class Session {
       const deadline = Date.now() + 1000;
       while (Date.now() < deadline) {
         const seen = await this.script(
-          "return window.__e2eSeen.slice(arguments[0]).includes(arguments[1])",
+          // Sin distinguir mayusculas: con Shift, al soltar se ve la minuscula.
+          "return window.__e2eSeen.slice(arguments[0]).some((k) => k.toLowerCase() === arguments[1].toLowerCase())",
           before,
           key,
         );
@@ -132,9 +136,9 @@ export class Session {
   }
 }
 
-const X11_KEYS = { [KEYS.control]: "ctrl", [KEYS.shift]: "shift", [KEYS.enter]: "Return", [KEYS.escape]: "Escape" };
+const X11_KEYS = { [KEYS.control]: "ctrl", [KEYS.shift]: "shift", [KEYS.enter]: "Return", [KEYS.escape]: "Escape", [KEYS.alt]: "alt", [KEYS.up]: "Up", [KEYS.down]: "Down" };
 // event.key que ve la pagina para cada tecla especial.
-const DOM_KEYS = { [KEYS.enter]: "Enter", [KEYS.escape]: "Escape" };
+const DOM_KEYS = { [KEYS.enter]: "Enter", [KEYS.escape]: "Escape", [KEYS.up]: "ArrowUp", [KEYS.down]: "ArrowDown" };
 
 const x11Combo = (chord) => chord.map((key) => X11_KEYS[key] ?? key).join("+");
 
