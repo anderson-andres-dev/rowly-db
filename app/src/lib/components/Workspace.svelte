@@ -47,6 +47,7 @@
   import { consoleInTransaction } from "$lib/queryExecution";
   import TargetSelect from "$lib/components/TargetSelect.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import { clampEditorFraction, editorFraction } from "$lib/stores/editorSplit";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { shortcuts } from "$lib/stores/shortcuts";
   import { readsAny, writtenTables } from "$lib/workspace/staleResults";
@@ -466,7 +467,6 @@
     const profile = profileFor(profileOfResult(from));
     return profile ? `${profile.database || profile.name}@${profile.host}` : "";
   }
-  let editorFraction = $state(0.6);
   let workspaceBody = $state<HTMLElement>();
   let tabMenu = $state<{ x: number; y: number; id: string } | null>(null);
   let renamingId = $state<string | null>(null);
@@ -2076,13 +2076,13 @@
     // A lo sumo un cambio de tamaño por cuadro (ver onePerFrame); el
     // rectangulo se mide una vez, no en cada pointermove.
     const rect = workspaceBody?.getBoundingClientRect();
-    const live = onePerFrame((fraction: number) => (editorFraction = fraction));
+    const live = onePerFrame((fraction: number) => ($editorFraction = fraction));
 
     pointerDrag(event, {
       move: (moveEvent) => {
         if (!rect) return;
         const fraction = (moveEvent.clientY - rect.top) / rect.height;
-        live.set(Math.min(0.85, Math.max(0.15, fraction)));
+        live.set(clampEditorFraction(fraction));
       },
       end: () => live.flush(),
     });
@@ -2092,10 +2092,10 @@
     const step = 0.02;
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      editorFraction = Math.max(0.15, editorFraction - step);
+      $editorFraction = clampEditorFraction($editorFraction - step);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
-      editorFraction = Math.min(0.85, editorFraction + step);
+      $editorFraction = clampEditorFraction($editorFraction + step);
     }
   }
 </script>
@@ -2164,7 +2164,7 @@
           return focusIn(zone, `[data-tile-id="${group}"] .cm-content`) || focusIn(zone, `[data-tile-id="${group}"] [role="grid"]`) || focusIn(zone, `[data-tile-id="${group}"] [data-surface]`) || focusIn(zone, ".cm-content");
         },
       }}
-      style:flex-basis={reading ? "calc(100% - var(--card-header))" : `${editorFraction * 100}%`}
+      style:flex-basis={reading ? "calc(100% - var(--card-header))" : `${$editorFraction * 100}%`}
     >
       <MosaicArea
         bind:this={editorMosaic}
@@ -2377,7 +2377,7 @@
       class="splitter panel-divider"
       role="separator"
       aria-orientation="horizontal"
-      aria-valuenow={Math.round(editorFraction * 100)}
+      aria-valuenow={Math.round($editorFraction * 100)}
       aria-valuemin={15}
       aria-valuemax={85}
       tabindex="0"

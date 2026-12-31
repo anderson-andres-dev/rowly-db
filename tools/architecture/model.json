@@ -1294,6 +1294,7 @@
           ]
         },
         "entry": [
+          "app/src/lib/stores/editorSplit.ts",
           "app/src/lib/components/Workspace.svelte",
           "app/src/lib/components/MosaicArea.svelte",
           "app/src/lib/components/TilePicker.svelte",

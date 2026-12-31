@@ -3438,6 +3438,20 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/stores/editorSplit.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/stores/editorSplit.ts",
+      "property": "La altura del panel de abajo se conserva al reiniciar",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "imports": [
+        "stores/editorSplit"
+      ]
+    },
+    {
       "path": "app/src/lib/stores/sidebarLayout.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/stores/sidebarLayout.ts",
