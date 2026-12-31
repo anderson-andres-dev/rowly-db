@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rowly DB · código de rutinas y disparadores (maqueta)</title>
+<style>
+  :root { --frame:#1C1E24; --surface:#1C1E24; --content:#121319; --elevated:#292B33; --hover:#25272D; --border:#373941; --control:#60636C;
+    --text:#E7E8EB; --muted:#A7A9B1; --accent:#46D8C4; --solid:#088178; --danger:#F78C8A; --danger-solid:#C13B3D; --warning:#EDBB64; --success:#75D291;
+    --kw:#52DEC7; --str:#B0D187; --num:#F3A188; --fn:#79C2F2; --type:#E9C175; --com:#80838E; --ln:#585A62; --shadow:0 10px 32px rgb(0 0 0/.5); --scrim:rgb(0 0 0/.55); }
+  :root.light { --frame:#E4E6EC; --surface:#EAEBF0; --content:#F9FAFC; --elevated:#FFF; --hover:#E1E3E9; --border:#D0D2DA; --control:#9598A1;
+    --text:#1F212B; --muted:#595C67; --accent:#07736B; --solid:#067971; --danger:#B32D32; --danger-solid:#C5353A; --warning:#945F0E; --success:#1A763F;
+    --kw:#006E66; --str:#4B6A24; --num:#A34129; --fn:#1C639C; --type:#815709; --com:#686B77; --ln:#90929A; --shadow:0 10px 30px rgb(20 22 40/.12); --scrim:rgb(20 22 34/.32); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--frame); color:var(--text); font:13px Inter, system-ui, sans-serif; }
+  button, select { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  svg { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .lab { max-width:1180px; margin:0 auto 12px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; color:var(--muted); font-size:12px; }
+  .lab select { background:var(--elevated); border:1px solid var(--control); border-radius:6px; padding:3px 6px; }
+  .app { max-width:1180px; height:640px; margin:0 auto; border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; background:var(--surface); position:relative; transition:max-width .2s; }
+  .app.narrow { max-width:720px; }
+  .top { height:40px; display:flex; align-items:center; gap:8px; padding:0 14px; border-bottom:1px solid var(--border); }
+  .body { flex:1; display:flex; min-height:0; }
+  aside { width:230px; border-right:1px solid var(--border); padding:8px 6px; overflow:auto; }
+  .node { display:flex; align-items:center; gap:6px; width:100%; height:24px; padding:0 6px; border:0; border-radius:6px; background:none; text-align:left; white-space:nowrap; cursor:default; }
+  button.node:hover, .node.sel { background:var(--hover); cursor:pointer; }
+  .node small { color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
+  .node svg { width:14px; height:14px; color:var(--muted); }
+  .l1 { padding-left:20px; } .l2 { padding-left:34px; } .l3 { padding-left:50px; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; background:var(--content); }
+  .tabs { display:flex; gap:4px; padding:6px 8px 0; background:var(--surface); border-bottom:1px solid var(--border); overflow:hidden; }
+  .tab { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:1px solid var(--border); border-bottom:0; border-radius:8px 8px 0 0; background:none; color:var(--muted); white-space:nowrap; cursor:pointer; }
+  .tab.on { background:var(--content); color:var(--text); }
+  .tab svg { width:13px; height:13px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--accent); transform:scale(0); transition:transform .2s; }
+  .dirty .dot { transform:scale(1); }
+  .bar { display:flex; align-items:center; gap:2px; height:36px; padding:0 8px; }
+  .icon { width:28px; height:28px; display:grid; place-items:center; border:0; border-radius:6px; background:none; color:var(--muted); cursor:pointer; }
+  .icon:hover:not(:disabled) { background:var(--hover); color:var(--text); }
+  .icon:disabled { opacity:.35; cursor:default; }
+  .icon.apply:not(:disabled) { color:var(--accent); }
+  .meta { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .link { border:0; background:none; color:var(--accent); cursor:pointer; padding:0 4px; font-size:12px; }
+  .notice { display:grid; grid-template-rows:0fr; transition:grid-template-rows .2s; }
+  .notice.show { grid-template-rows:1fr; }
+  .notice > div { overflow:hidden; visibility:hidden; }
+  .notice.show > div { visibility:visible; }
+  .notice p { margin:0; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:7px 14px; font-size:12px; background:var(--surface); }
+  .notice svg { color:var(--warning); width:14px; height:14px; }
+  .notice.error svg { color:var(--danger); }
+  .code { flex:1; overflow:auto; display:flex; font:13px/20px "JetBrains Mono", ui-monospace, monospace; padding:4px 0; }
+  .lines { width:44px; flex:none; text-align:right; padding-right:10px; color:var(--ln); white-space:pre; user-select:none; }
+  .src { flex:1; white-space:pre; outline:none; padding-right:16px; min-height:100%; height:max-content; caret-color:var(--accent); }
+  .k { color:var(--kw); } .s { color:var(--str); } .n { color:var(--num); } .f { color:var(--fn); } .t { color:var(--type); } .c { color:var(--com); }
+  .bad { text-decoration:underline wavy var(--danger); text-underline-offset:4px; }
+  .status { height:26px; display:flex; align-items:center; justify-content:flex-end; gap:6px; padding:0 14px; color:var(--muted); font-size:12px; }
+  .ok { color:var(--success); }
+  .empty { margin:auto; text-align:center; color:var(--muted); max-width:380px; padding:16px; line-height:1.5; }
+  .scrim { position:absolute; inset:0; background:var(--scrim); display:grid; place-items:center; opacity:0; visibility:hidden; transition:opacity .15s, visibility .15s; }
+  .scrim.show { opacity:1; visibility:visible; }
+  .dialog { width:min(640px, 92%); max-height:88%; display:flex; flex-direction:column; gap:12px; padding:20px; border-radius:12px; background:var(--elevated); box-shadow:var(--shadow); }
+  .dialog h2 { margin:0; font-size:15px; }
+  .dialog .where { color:var(--muted); font-size:12px; }
+  .prod { color:var(--warning); }
+  .dialog pre { margin:0; overflow:auto; min-height:80px; padding:12px; border-radius:8px; background:var(--content); font:12px/18px "JetBrains Mono", ui-monospace, monospace; }
+  .dialog p { margin:0; font-size:12px; line-height:1.5; color:var(--muted); }
+  .actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+  .btn { height:30px; padding:0 14px; border-radius:6px; border:1px solid var(--control); background:none; cursor:pointer; }
+  .btn.primary { background:var(--solid); border-color:var(--solid); color:#fff; }
+  .btn.danger { background:var(--danger-solid); border-color:var(--danger-solid); color:#fff; }
+  .notes { max-width:1180px; margin:14px auto 0; color:var(--muted); line-height:1.6; font-size:12px; }
+  .notes b { color:var(--text); }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="lab">
+  <label>Motor <select id="engine"><option value="pg">PostgreSQL</option><option value="my">MySQL</option><option value="ma">MariaDB</option></select></label>
+  <label>Situación <select id="case"><option value="normal">normal</option><option value="error">el servidor rechaza el cambio</option><option value="stale">cambió en el servidor</option><option value="denied">sin permiso para ver el código</option></select></label>
+  <label><input type="checkbox" id="prod"> producción</label>
+  <label><input type="checkbox" id="light"> claro</label>
+  <label><input type="checkbox" id="narrow"> ventana estrecha</label>
+  <label><input type="checkbox" id="de"> alemán</label>
+  <span>Edita el código y aplica con Ctrl+S o Ctrl+Enter.</span>
+</div>
+
+<div class="app" id="app">
+  <div class="top"><b>Tienda</b><span class="meta" id="server"></span></div>
+  <div class="body">
+    <aside id="tree" aria-label="Explorador"></aside>
+    <main>
+      <div class="tabs" id="tabs"></div>
+      <div class="bar" id="bar">
+        <button class="icon apply" id="apply"></button>
+        <button class="icon" id="discard"></button>
+        <button class="icon" id="reload"></button>
+        <span class="meta" id="meta"></span>
+      </div>
+      <div class="notice" id="notice"><div><p></p></div></div>
+      <div class="code" id="code"></div>
+      <div class="status" id="status"></div>
+    </main>
+  </div>
+  <div class="scrim" id="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dt" id="dialog"></div></div>
+</div>
+
+<div class="notes">
+  <p><b>Abrir:</b> doble clic, Enter o menú contextual «Ver código» sobre una rutina o un disparador. Se abre como pestaña junto a las consolas y se reutiliza si ya está abierta.</p>
+  <p><b>Aplicar:</b> siempre muestra antes el SQL exacto. PostgreSQL y MariaDB usan <code>CREATE OR REPLACE</code>. MySQL no lo tiene: hace <code>DROP</code> y <code>CREATE</code>, y si el <code>CREATE</code> falla, Rowly vuelve a crear la versión anterior.</p>
+  <p><b>Fuera de esta entrega:</b> crear objetos nuevos, ejecutarlos con un formulario de parámetros, renombrar o eliminar (#188) y los packages de MariaDB.</p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const I = {
+  fn:'<path d="M9 17c2 0 2.800-1 2.800-2.800V10c0-2 1-3.300 3.200-3"/><path d="M9 11.200h5.700"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+  proc:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m10 8 6 4-6 4Z"/>',
+  zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  table:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>',
+  folder:'<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  term:'<path d="m7 9 3 3-3 3M13 15h4"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
+  up:'<path d="M12 17V3M6 9l6-6 6 6M5 21h14"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  reload:'<path d="M21 12a9 9 0 1 1-9-9c2.500 0 4.900 1 6.700 2.700L21 8"/><path d="M21 3v5h-5"/>',
+  warn:'<path d="m12 3 10 18H2zM12 10v4M12 17.500v.01"/>',
+};
+const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+const TEXT = {
+  es:{ apply:"Aplicar cambios", discard:"Descartar cambios", reload:"Volver a leer del servidor", cancel:"Cancelar", run:"Aplicar", applied:"Aplicado", applying:"Aplicando…", failed:"No se aplicó. La versión anterior sigue intacta.", restored:"No se aplicó. Se restauró la versión anterior.", stale:"El objeto cambió en el servidor desde que lo abriste.", mine:"Aplicar encima", theirs:"Leer la versión del servidor", denied:"Tu usuario no puede ver el código de este objeto.", title:"Aplicar cambios en", drop:"Entre el DROP y el CREATE el objeto no existe. Los permisos otorgados sobre él se vuelven a conceder.", dropTrg:"Entre el DROP y el CREATE el disparador no existe: las escrituras en ese momento no lo activan.", prod:"Producción", read:"Leyendo…" },
+  de:{ apply:"Änderungen anwenden", discard:"Änderungen verwerfen", reload:"Erneut vom Server lesen", cancel:"Abbrechen", run:"Anwenden", applied:"Angewendet", applying:"Wird angewendet…", failed:"Nicht angewendet. Die vorherige Version ist unverändert.", restored:"Nicht angewendet. Die vorherige Version wurde wiederhergestellt.", stale:"Das Objekt wurde seit dem Öffnen auf dem Server geändert.", mine:"Trotzdem anwenden", theirs:"Serverversion lesen", denied:"Dein Benutzer darf den Quelltext dieses Objekts nicht sehen.", title:"Änderungen anwenden auf", drop:"Zwischen DROP und CREATE existiert das Objekt nicht. Erteilte Berechtigungen werden erneut vergeben.", dropTrg:"Zwischen DROP und CREATE existiert der Trigger nicht: Schreibvorgänge lösen ihn dann nicht aus.", prod:"Produktion", read:"Wird gelesen…" },
+};
+let t = TEXT.es;
+
+const SRC = {
+  pg:{
+    total:`CREATE OR REPLACE FUNCTION public.total_pedido(p_pedido integer)
+ RETURNS numeric
+ LANGUAGE sql
+ STABLE
+AS $function$
+  SELECT COALESCE(SUM(cantidad * precio), 0)
+  FROM pedido_items
+  WHERE pedido_id = p_pedido;
+$function$`,
+    cerrar:`CREATE OR REPLACE PROCEDURE public.cerrar_pedido(IN p_pedido integer)
+ LANGUAGE plpgsql
+AS $procedure$
+BEGIN
+  UPDATE pedidos SET estado = 'cerrado' WHERE id = p_pedido;
+END;
+$procedure$`,
+    trg:`CREATE TRIGGER pedidos_auditoria AFTER UPDATE ON public.pedidos
+FOR EACH ROW EXECUTE FUNCTION registrar_cambio()`,
+  },
+  my:{
+    total:"CREATE DEFINER=`app`@`%` FUNCTION `total_pedido`(p_pedido INT)\nRETURNS decimal(10,2)\nREADS SQL DATA\nBEGIN\n  RETURN (SELECT COALESCE(SUM(cantidad * precio), 0)\n          FROM pedido_items\n          WHERE pedido_id = p_pedido);\nEND",
+    cerrar:"CREATE DEFINER=`app`@`%` PROCEDURE `cerrar_pedido`(IN p_pedido INT)\nBEGIN\n  UPDATE pedidos SET estado = 'cerrado' WHERE id = p_pedido;\nEND",
+    trg:"CREATE DEFINER=`app`@`%` TRIGGER `pedidos_auditoria`\nAFTER UPDATE ON `pedidos`\nFOR EACH ROW\nBEGIN\n  INSERT INTO auditoria (pedido_id, estado)\n  VALUES (NEW.id, NEW.estado);\nEND",
+  },
+};
+SRC.ma = SRC.my;
+const OBJ = { total:{name:"total_pedido",icon:"fn",kind:"FUNCTION"}, cerrar:{name:"cerrar_pedido",icon:"proc",kind:"PROCEDURE"}, trg:{name:"pedidos_auditoria",icon:"zap",kind:"TRIGGER"} };
+
+let engine="pg", open=["total"], active="total", drafts={}, state="idle", cameFrom=null;
+
+const esc=(s)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const paint=(s)=>esc(s).replace(/('[^'\n]*')|\b(CREATE|OR|REPLACE|FUNCTION|PROCEDURE|TRIGGER|RETURNS|RETURN|LANGUAGE|STABLE|AS|SELECT|FROM|WHERE|BEGIN|END|UPDATE|SET|AFTER|ON|FOR|EACH|ROW|EXECUTE|INSERT|INTO|VALUES|IN|DEFINER|READS|SQL|DATA|DROP)\b|\b(integer|numeric|INT|decimal|plpgsql|sql)\b|\b(COALESCE|SUM|registrar_cambio)\b|\b(\d+)\b/g,
+  (m,s_,k,ty,f,n)=> s_?`<span class="s">${m}</span>`:k?`<span class="k">${m}</span>`:ty?`<span class="t">${m}</span>`:f?`<span class="f">${m}</span>`:`<span class="n">${m}</span>`);
+
+function tree(){
+  const node=(cls,icon,label,extra="",id="")=>`<${id?"button":"div"} class="node ${cls}${id===active?" sel":""}" ${id?`data-open="${id}"`:""}>${svg(icon)}${label} <small>${extra}</small></${id?"button":"div"}>`;
+  $("tree").innerHTML = node("","folder",engine==="pg"?"public":"tienda")+node("l1","folder","Tablas","3")+node("l2","table","clientes")+node("l2","table","pedidos")+node("l3","folder","Triggers","1")+node("l3","zap","pedidos_auditoria","AFTER UPDATE","trg")+node("l2","table","productos")+node("l1","folder","Rutinas","2")+node("l2","proc","cerrar_pedido","(integer)","cerrar")+node("l2","fn","total_pedido",": numeric","total");
+}
+const original=()=>SRC[engine][active];
+const current=()=>drafts[engine+active] ?? original();
+const dirty=()=>current()!==original();
+
+function render(){
+  t = $("de").checked ? TEXT.de : TEXT.es;
+  const denied=$("case").value==="denied";
+  tree();
+  $("server").textContent = {pg:"PostgreSQL 18",my:"MySQL 8.4",ma:"MariaDB 11.8"}[engine]+" · tienda";
+  $("tabs").innerHTML = `<button class="tab">${svg("term")}consola_1</button>`+open.map(k=>`<button class="tab ${k===active?"on":""} ${(drafts[engine+k]??SRC[engine][k])!==SRC[engine][k]?"dirty":""}" data-open="${k}">${svg(OBJ[k].icon)}${OBJ[k].name}<span class="dot"></span></button>`).join("");
+  for (const [id,icon,label] of [["apply","up",t.apply],["discard","undo",t.discard],["reload","reload",t.reload]]) { $(id).innerHTML=svg(icon); $(id).title=label+(id==="apply"?" (Ctrl+S)":""); $(id).ariaLabel=label; }
+  const o=OBJ[active];
+  $("meta").innerHTML = o.kind + (active==="trg" && engine==="pg" ? ` en pedidos · <button class="link" id="gofn">registrar_cambio()</button>` : active==="trg" ? " en pedidos" : "");
+  buttons();
+  $("code").innerHTML = denied ? `<div class="empty">${t.denied}<br><code>${{pg:"",my:"SHOW_ROUTINE",ma:"SHOW CREATE ROUTINE"}[engine]}</code></div>`
+    : `<div class="lines"></div><div class="src" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="${o.name}">${paint(current())}</div>`;
+  const src=document.querySelector(".src");
+  if(src){ numbers(src); src.oninput=()=>{ drafts[engine+active]=src.innerText.replace(/\n$/,""); state="idle"; numbers(src); buttons(); notice(); $("tabs").querySelector(".on").classList.toggle("dirty",dirty()); }; }
+  notice();
+}
+function numbers(src){ document.querySelector(".lines").textContent = src.innerText.replace(/\n$/,"").split("\n").map((_,i)=>i+1).join("\n"); }
+function buttons(){
+  const off=$("case").value==="denied";
+  $("apply").disabled = off || !dirty() || state==="applying";
+  $("discard").disabled = off || !dirty();
+}
+function notice(){
+  const n=$("notice"), p=n.querySelector("p"); let html="";
+  n.classList.remove("error");
+  if(state==="failed"){ n.classList.add("error"); const msg = engine==="pg" ? 'ERROR: column "precios" does not exist (line 6)' : "ERROR 1054 (42S22): Unknown column 'precios' in 'field list'";
+    html=`${svg("warn")}<b>${engine==="my"?t.restored:t.failed}</b><code>${msg}</code>`; }
+  if(state==="stale") html=`${svg("warn")}<span>${t.stale}</span><button class="link" id="theirs">${t.theirs}</button><button class="link" id="mine">${t.mine}</button>`;
+  if(html) p.innerHTML=html;
+  n.classList.toggle("show",!!html);
+  $("status").innerHTML = state==="applying" ? t.applying : state==="applied" ? `<span class="ok">✓</span> ${t.applied}` : "";
+}
+
+function review(){
+  if($("apply").disabled) return;
+  if($("case").value==="stale" && state!=="stale" && state!=="confirmed"){ state="stale"; return notice(); }
+  const o=OBJ[active], schema = engine==="pg"?"public":"tienda";
+  let sql=current();
+  if(engine==="my") sql=`DROP ${o.kind} \`tienda\`.\`${o.name}\`;\n\n${sql}`;
+  if(engine==="ma") sql=sql.replace(/^CREATE /,"CREATE OR REPLACE ");
+  if(engine==="pg" && active==="trg") sql=sql.replace(/^CREATE /,"CREATE OR REPLACE ");
+  const prod=$("prod").checked;
+  cameFrom=document.activeElement;
+  $("dialog").innerHTML=`<h2 id="dt">${t.title} ${schema}.${o.name}</h2>
+    <div class="where">tienda @ 127.0.0.1 ${prod?`· <b class="prod">${t.prod}</b>`:""}</div>
+    <pre>${paint(sql)}</pre>
+    ${engine==="my"?`<p>${active==="trg"?t.dropTrg:t.drop}</p>`:""}
+    <div class="actions"><button class="btn" id="no">${t.cancel}</button><button class="btn ${prod||engine==="my"?"danger":"primary"}" id="yes">${t.run}</button></div>`;
+  $("scrim").classList.add("show");
+  setTimeout(()=>$("no").focus(),160);
+}
+const close=()=>{ $("scrim").classList.remove("show"); cameFrom?.focus(); };
+function confirm(){
+  close(); state="applying"; buttons(); notice();
+  setTimeout(()=>{
+    if($("case").value==="error"){ state="failed"; document.querySelector(".src").innerHTML=paint(current()).replace(/precio|cantidad|estado/,'<span class="bad">$&</span>'); }
+    else { SRC[engine][active]=current(); delete drafts[engine+active]; state="applied"; }
+    buttons(); notice(); $("tabs").querySelector(".on").classList.toggle("dirty",dirty());
+  },600);
+}
+
+document.addEventListener("click",(e)=>{
+  const b=e.target.closest("[data-open],button"); if(!b) return;
+  if(b.dataset.open){ active=b.dataset.open; if(!open.includes(active)) open.push(active); state="idle"; render(); }
+  else if(b.id==="apply") review();
+  else if(b.id==="discard"||b.id==="reload"||b.id==="theirs"){ delete drafts[engine+active]; if(b.id==="theirs") $("case").value="normal"; state="idle"; render(); }
+  else if(b.id==="mine"){ state="confirmed"; notice(); review(); }
+  else if(b.id==="no") close();
+  else if(b.id==="yes") confirm();
+});
+document.addEventListener("keydown",(e)=>{
+  if((e.ctrlKey||e.metaKey)&&(e.key==="s"||e.key==="Enter")){ e.preventDefault(); review(); }
+  if(e.key==="Escape") close();
+});
+$("engine").onchange=(e)=>{ engine=e.target.value; state="idle"; render(); };
+for(const id of ["case","de"]) $(id).onchange=()=>{ state="idle"; render(); };
+$("light").onchange=(e)=>document.documentElement.classList.toggle("light",e.target.checked);
+$("narrow").onchange=(e)=>$("app").classList.toggle("narrow",e.target.checked);
+// Cambio de ejemplo para que Aplicar esté disponible desde el inicio.
+drafts.pgtotal=SRC.pg.total.replace("COALESCE(SUM(cantidad * precio), 0)","ROUND(COALESCE(SUM(cantidad * precio), 0), 2)");
+render();
+</script>
+</body>
+</html>
