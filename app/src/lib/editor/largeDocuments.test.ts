@@ -61,7 +61,8 @@ describe("documentos de 1M lineas", () => {
       expect(semicolons).toBe(250_000);
     });
     expect(scan).toBeLessThan(Math.max(1500, walk * 25));
-  });
+    // Seis recorridos de 30 MB, con carga, pasan de los 5 s por defecto.
+  }, 60_000);
 
   it("una tecla actualiza el indice sin recorrer el documento", () => {
     let current = state;
