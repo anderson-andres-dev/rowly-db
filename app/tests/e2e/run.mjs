@@ -214,6 +214,51 @@ flow("produccion: editar el grid se aplica solo tras confirmar la vista previa",
   await session.waitFor("el cambio confirmado", async () => sql("SELECT name FROM rowly_e2e.victim WHERE id = 1") === "UNO");
 });
 
+flow("vista de registro: sigue a la rejilla y lo editado en ella se aplica", async (session) => {
+  await seedProfiles(session, [profile("e2e-prod", "E2E produccion", "production")]);
+  await connect(session, "E2E produccion");
+  await run(session, "SELECT id, name FROM victim ORDER BY id");
+  await session.waitFor("la celda 'uno' con foco", () =>
+    session.script(`
+      const cell = [...document.querySelectorAll('[role="grid"] td')].find((td) => td.textContent.trim() === "uno");
+      cell?.focus();
+      return !!cell && document.activeElement === cell;
+    `),
+  );
+  const field = () => session.script(`return document.querySelector(".record-view .field.active")?.innerText ?? ""`);
+  const onCell = (text) =>
+    session.waitFor(`el foco en la celda ${text}`, () =>
+      session.script(`return document.activeElement?.tagName === "TD" && document.activeElement.textContent.trim() === arguments[0]`, text),
+    );
+
+  // Abrirla no mueve el foco: el panel muestra la columna en la que se esta.
+  await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
+  await session.waitFor("el campo de la columna", async () => /name[\s\S]*uno/.test(await field()));
+  await onCell("uno");
+  await session.keys({ chord: [KEYS.alt, KEYS.down] });
+  await session.waitFor("la fila siguiente", async () => /dos/.test(await field()));
+  await session.keys({ chord: [KEYS.alt, KEYS.up] });
+  await session.waitFor("la fila anterior", async () => /uno/.test(await field()));
+
+  // La segunda pulsacion lleva el foco al panel, donde se edita.
+  await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
+  await session.waitFor("el foco en el panel", () => session.script(`return !!document.activeElement?.closest(".record-view")`));
+  await session.keys(KEYS.enter);
+  await session.find(".record-view textarea");
+  await session.keys({ chord: [KEYS.control, "a"] }, "UNO", KEYS.enter);
+  await session.waitFor("lo editado en la rejilla", async () => /UNO/.test(await gridText(session)));
+  if (sql("SELECT name FROM rowly_e2e.victim WHERE id = 1") !== "uno") throw new Error("se aplico sin confirmar");
+
+  // La tercera la cierra y devuelve el foco a la celda.
+  await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
+  await session.absent(".record-view");
+  await onCell("UNO");
+  await session.keys({ chord: [KEYS.control, KEYS.enter] });
+  await session.find("dialog.changes-dialog[open]");
+  await session.keys(KEYS.tab, KEYS.enter);
+  await session.waitFor("el cambio confirmado", async () => sql("SELECT name FROM rowly_e2e.victim WHERE id = 1") === "UNO");
+});
+
 flow("contar el total: el backend lo clasifica y lo cuenta en la base", async (session) => {
   // Mas filas que la pagina (500): el total no se conoce hasta contarlo.
   sql(
