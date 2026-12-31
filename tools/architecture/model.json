@@ -1601,6 +1601,7 @@
           "app/src/lib/iconStroke.ts",
           "app/src/lib/motion.ts",
           "app/src/lib/onePerFrame.ts",
+          "app/src/lib/pointerDrag.ts",
           "app/src/lib/scrollbars.ts",
           "app/src/lib/scrollFade.ts",
           "app/src/lib/styles/"

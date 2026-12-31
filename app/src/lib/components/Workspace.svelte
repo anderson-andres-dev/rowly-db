@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fileSettled, overwritePrompt, refreshCleanFiles, reloadedFile } from "$lib/sqlFiles";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
   import { get } from "svelte/store";
   import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
@@ -761,27 +762,22 @@
 
   function startAgentResize(event: PointerEvent) {
     event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     const side = agentSide;
     const { min, max } = side === "bottom" ? AGENT_HEIGHT : AGENT_WIDTH;
     const from = side === "bottom" ? event.clientY : event.clientX;
     const size = agentSize;
     const live = onePerFrame((next: number) => (agentDrag = next));
-    const onMove = (move: PointerEvent) => {
-      const delta = (side === "bottom" ? move.clientY : move.clientX) - from;
-      live.set(Math.min(max, Math.max(min, side === "left" ? size + delta : size - delta)));
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      live.flush();
-      if (agentDrag !== null) saveAgentSize(agentDrag);
-      agentDrag = null;
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    pointerDrag(event, {
+      move: (move) => {
+        const delta = (side === "bottom" ? move.clientY : move.clientX) - from;
+        live.set(Math.min(max, Math.max(min, side === "left" ? size + delta : size - delta)));
+      },
+      end: () => {
+        live.flush();
+        if (agentDrag !== null) saveAgentSize(agentDrag);
+        agentDrag = null;
+      },
+    });
   }
 
   function onAgentResizeKeydown(event: KeyboardEvent) {
@@ -2077,28 +2073,19 @@
 
   function startResize(event: PointerEvent) {
     event.preventDefault();
-    const handle = event.currentTarget as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
-
     // A lo sumo un cambio de tamaño por cuadro (ver onePerFrame); el
     // rectangulo se mide una vez, no en cada pointermove.
     const rect = workspaceBody?.getBoundingClientRect();
     const live = onePerFrame((fraction: number) => (editorFraction = fraction));
 
-    function onMove(moveEvent: PointerEvent) {
-      if (!rect) return;
-      const fraction = (moveEvent.clientY - rect.top) / rect.height;
-      live.set(Math.min(0.85, Math.max(0.15, fraction)));
-    }
-
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      live.flush();
-    }
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => {
+        if (!rect) return;
+        const fraction = (moveEvent.clientY - rect.top) / rect.height;
+        live.set(Math.min(0.85, Math.max(0.15, fraction)));
+      },
+      end: () => live.flush(),
+    });
   }
 
   function onSplitterKeydown(event: KeyboardEvent) {

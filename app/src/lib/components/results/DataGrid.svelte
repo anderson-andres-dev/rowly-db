@@ -21,6 +21,7 @@
   import type { FindMatch } from "$lib/results/gridFind";
   import { CHUNK_ROWS, GROUP_COLS, chunkHasRows, chunkWindow, groupWindow, initialColumnWidth, insertedWindow, rowAtVisual, shownRowAt, type ChunkWindow } from "$lib/results/gridWindow";
   import { bodyWidths, widestTexts } from "$lib/results/widestTexts";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
   import { clampToBody, edgeScrollStep } from "$lib/results/gridAutoScroll";
   import { NAVIGATION_KEYS, focusBeyond, navigationTarget, type GridBounds, type GridCell } from "$lib/results/gridNavigation";
@@ -1350,9 +1351,6 @@
 
     const startX = event.clientX;
     const startWidth = columnWidths[columnIndex];
-    const target = event.currentTarget as HTMLElement;
-    target.setPointerCapture(event.pointerId);
-
     // A lo sumo un ancho nuevo por cuadro (ver onePerFrame).
     const live = onePerFrame((width: number) => {
       const next = [...columnWidths];
@@ -1360,16 +1358,10 @@
       keptWidths = { signature: columnSignature, widths: next };
     });
 
-    function onMove(moveEvent: PointerEvent) {
-      live.set(Math.round(Math.max(MIN_COLUMN_WIDTH, startWidth + (moveEvent.clientX - startX))));
-    }
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      live.flush();
-    }
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => live.set(Math.round(Math.max(MIN_COLUMN_WIDTH, startWidth + (moveEvent.clientX - startX)))),
+      end: () => live.flush(),
+    });
   }
 
   // --- Overlay de seleccion ---------------------------------------------
