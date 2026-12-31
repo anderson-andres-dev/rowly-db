@@ -75,7 +75,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `results-paging` — Paging and counting rows → `app/src/lib/components/results/ResultPager.svelte`
 - `results-export-copy` — Getting data out → `app/src/lib/components/results/ExportDialog.svelte`
 - `result-tabs` — Result tabs and the output log → `app/src/lib/components/results/ResultPane.svelte`
-- `workspace-tiles` — The workspace → `app/src/lib/components/Workspace.svelte`
+- `workspace-tiles` — The workspace → `app/src/lib/stores/editorSplit.ts`
 - `console-files` — SQL files and folders → `app/src/lib/components/FileTree.svelte`
 - `query-history` — History of executed queries → `app/src/lib/components/QueryHistory.svelte`
 - `terminal` — The integrated terminal → `app/src/lib/components/Terminal.svelte`
