@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { fade } from "svelte/transition";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
   import { swallowNextClick } from "$lib/reorder";
   import { liftGhost, type Ghost, type Point } from "$lib/dragGhost";
@@ -140,30 +141,23 @@
     // Si el usuario toma un divisor justo despues de partir o mover grupos,
     // cortar el deslizamiento de las hojas: desde aqui el borde sigue al mouse.
     stopShapeAnimation();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     const box = area?.getBoundingClientRect();
     const live = onePerFrame((ratio: number) => {
       if (tree) onresize(setRatio(tree, divider.path, ratio));
     });
 
-    function onMove(moveEvent: PointerEvent) {
-      if (!box) return;
-      const { area: part, axis } = divider;
-      const ratio =
-        axis === "row"
-          ? ((moveEvent.clientX - box.left) / box.width - part.x) / part.width
-          : ((moveEvent.clientY - box.top) / box.height - part.y) / part.height;
-      live.set(clampRatio(divider, ratio));
-    }
-
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      live.flush();
-    }
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => {
+        if (!box) return;
+        const { area: part, axis } = divider;
+        const ratio =
+          axis === "row"
+            ? ((moveEvent.clientX - box.left) / box.width - part.x) / part.width
+            : ((moveEvent.clientY - box.top) / box.height - part.y) / part.height;
+        live.set(clampRatio(divider, ratio));
+      },
+      end: () => live.flush(),
+    });
   }
 
   function onDividerKeydown(event: KeyboardEvent, divider: Divider) {
@@ -370,7 +364,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
-      class="tile-divider"
+      class="tile-divider panel-divider"
       class:vertical
       role="separator"
       aria-orientation={vertical ? "vertical" : "horizontal"}
@@ -433,53 +427,36 @@
     overflow: clip;
   }
 
+  /* Cada hoja es una tarjeta: entre dos se ve el marco, no una linea. */
+  .tile > :global(*) {
+    overflow: hidden;
+    border-radius: var(--card-radius);
+    background: var(--surface-content);
+  }
+
   .tile.edge-left {
-    border-left: 1px solid var(--border);
+    padding-left: var(--frame-gap);
   }
 
   .tile.edge-top {
-    border-top: 1px solid var(--border);
+    padding-top: var(--frame-gap);
   }
 
-  /* Divisor entre hojas: franja de 6px para agarrar, sin pintar (la linea
-     es el borde de la hoja). Al pasar el mouse o arrastrar, la linea se
-     marca en gris, no en acento; el acento de foco solo con el teclado. */
+  /* Divisor entre hojas: la franja del marco, para agarrar (scrollbars.css). */
   .tile-divider {
     position: absolute;
     z-index: 3;
-    height: 6px;
-    transform: translateY(-3px);
+    height: var(--frame-gap);
     cursor: row-resize;
     touch-action: none;
   }
 
   .tile-divider.vertical {
-    width: 6px;
+    width: var(--frame-gap);
     height: auto;
-    transform: translateX(-3px);
     cursor: col-resize;
   }
 
-  .tile-divider {
-    --divider-line: color-mix(in srgb, var(--text-secondary) 55%, transparent);
-    outline: none;
-  }
-
-  .tile-divider:focus-visible {
-    --divider-line: var(--focus-ring);
-  }
-
-  .tile-divider:hover,
-  .tile-divider:active,
-  .tile-divider:focus-visible {
-    background: linear-gradient(var(--divider-line), var(--divider-line)) center / 100% 1px no-repeat;
-  }
-
-  .tile-divider.vertical:hover,
-  .tile-divider.vertical:active,
-  .tile-divider.vertical:focus-visible {
-    background: linear-gradient(var(--divider-line), var(--divider-line)) center / 1px 100% no-repeat;
-  }
 
   /* Donde caeria lo arrastrado al soltarlo. */
   .tile-drop {
@@ -487,6 +464,7 @@
     z-index: 4;
     box-sizing: border-box;
     border: 1px solid var(--accent);
+    border-radius: var(--card-radius);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     pointer-events: none;
     transition:

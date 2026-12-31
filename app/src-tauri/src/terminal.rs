@@ -150,6 +150,17 @@ pub struct TerminalInfo {
     cwd: String,
 }
 
+impl TerminalInfo {
+    /// La de una sesion de agente: su nombre lo pone la interfaz.
+    pub(crate) fn agent(id: u32) -> Self {
+        Self {
+            id,
+            shell: String::new(),
+            cwd: String::new(),
+        }
+    }
+}
+
 /// El shell del usuario. Linux y macOS: `$SHELL` si es ejecutable, si no el
 /// de passwd, si no `/bin/sh`, como shell de login (lo resuelve
 /// portable-pty). Windows: PowerShell sin logo, o ComSpec. Devuelve también
@@ -182,12 +193,66 @@ fn shell_command(cwd: Option<String>) -> (CommandBuilder, String, String) {
     (command, name, dir)
 }
 
+/// Los shells que se ofrecen, si estan instalados.
+const SHELLS: &[&str] = if cfg!(windows) {
+    &["pwsh", "powershell", "cmd"]
+} else {
+    &["bash", "zsh", "fish", "nu"]
+};
+
+/// Los de `SHELLS` que hay en `path`, con el del usuario primero.
+fn installed_shells(own: Option<&str>, path: Option<&OsStr>) -> Vec<String> {
+    let mut found: Vec<String> = SHELLS
+        .iter()
+        .filter(|name| find_program(name, path).is_some())
+        .map(|name| (*name).to_string())
+        .collect();
+    if let Some(at) = own.and_then(|own| found.iter().position(|name| name == own)) {
+        found[..=at].rotate_right(1);
+    }
+    found
+}
+
+/// Los shells entre los que elegir para una terminal nueva.
+#[tauri::command]
+pub async fn terminal_shells() -> Vec<String> {
+    let own = shell_command(None).1;
+    installed_shells(Some(&own), std::env::var_os("PATH").as_deref())
+}
+
+/// Uno de `SHELLS` elegido por el usuario, de login como el suyo. La interfaz
+/// solo dice su nombre.
+fn chosen_shell(
+    name: &str,
+    cwd: Option<String>,
+    path: Option<&OsStr>,
+) -> Result<(CommandBuilder, String, String), Message> {
+    let program = SHELLS
+        .contains(&name)
+        .then(|| find_program(name, path))
+        .flatten()
+        .ok_or_else(|| Message::key("terminal.shellNotFound").with("name", name.to_string()))?;
+    let mut command = CommandBuilder::new(program);
+    match name {
+        "cmd" => {}
+        "pwsh" | "powershell" => command.arg("-NoLogo"),
+        _ => command.arg("-l"),
+    }
+    let dir = prepare(&mut command, cwd);
+    Ok((command, name.to_string(), dir))
+}
+
 /// Donde arranca una sesion: la carpeta SQL del perfil y, en una terminal
 /// conectada, la conexion a la que abre el cliente (sin ella, el shell).
 #[derive(serde::Deserialize)]
 pub struct TerminalStart {
     cwd: Option<String>,
     client: Option<ClientTarget>,
+    /// Uno de los que da `terminal_shells`; sin el, el del usuario.
+    #[serde(default)]
+    shell: Option<String>,
+    /// En vez del shell, el inicio de sesion oficial de un agente.
+    login: Option<crate::services::agent_launch::Agent>,
 }
 
 /// La conexion a la que abre el cliente una terminal conectada (#107). La
@@ -196,6 +261,8 @@ pub struct TerminalStart {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientTarget {
+    /// La conexion a la que se abre (`ConnectionEngineContext::connection`).
+    connection: Option<u64>,
     host: String,
     port: u16,
     username: String,
@@ -218,7 +285,11 @@ fn client_command(
         .ok_or_else(|| {
             Message::key("terminal.clientNotFound").with("programs", client.programs.join(", "))
         })?;
+    let password = target.password.filter(|password| !password.is_empty());
     let mut command = CommandBuilder::new(&program);
+    if password.is_none() {
+        command.args(client.ask_password);
+    }
     command.args(client.arguments(
         &target.host,
         target.port,
@@ -226,7 +297,7 @@ fn client_command(
         &target.database,
     ));
     let dir = prepare(&mut command, cwd);
-    match target.password.filter(|password| !password.is_empty()) {
+    match password {
         Some(password) => command.env(client.password_env, password),
         None => command.env_remove(client.password_env),
     }
@@ -238,9 +309,11 @@ fn client_command(
 }
 
 /// `name` en alguna carpeta de `path` (en Windows, tambien `name.exe`).
-fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+    // npm deja en Windows un `.cmd` junto a un guion de Unix sin extension,
+    // que Windows no puede ejecutar.
     let candidates: &[String] = if cfg!(windows) {
-        &[format!("{name}.exe"), name.to_string()]
+        &[format!("{name}.exe"), format!("{name}.cmd")]
     } else {
         &[name.to_string()]
     };
@@ -251,7 +324,7 @@ fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
 
 /// Lo comun a toda sesion: la carpeta y el entorno. Devuelve la carpeta
 /// para la cabecera.
-fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
+pub(crate) fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
     // La carpeta SQL del perfil; si no hay o ya no existe, HOME.
     let home = command
         .get_env(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -273,17 +346,31 @@ fn prepare(command: &mut CommandBuilder, cwd: Option<String>) -> String {
     // Dentro de una AppImage, AppRun apunta PYTHONHOME, LD_LIBRARY_PATH,
     // GTK_PATH, PATH... a la carpeta montada de la app, y con eso python3 ni
     // arranca. El shell es del usuario: se le quitan esas entradas.
-    #[cfg(not(windows))]
-    if let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
-        for (name, value) in std::env::vars_os() {
-            match outside_appdir(&value, Path::new(&appdir)) {
-                Outside::Unchanged => {}
-                Outside::Kept(kept) => command.env(name, kept),
-                Outside::Empty => command.env_remove(name),
-            }
+    for (name, value) in outside_app_image() {
+        match value {
+            Some(kept) => command.env(name, kept),
+            None => command.env_remove(name),
         }
     }
     shown_dir(dir.as_deref(), home.as_deref())
+}
+
+/// Las variables que la AppImage cambio, con el valor que deben tener en un
+/// programa del usuario. `None`: quitarla. Vacia fuera de una AppImage.
+pub(crate) fn outside_app_image() -> Vec<(std::ffi::OsString, Option<std::ffi::OsString>)> {
+    #[cfg(not(windows))]
+    if let (Some(appdir), Some(_)) = (std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE")) {
+        return std::env::vars_os()
+            .filter_map(
+                |(name, value)| match outside_appdir(&value, Path::new(&appdir)) {
+                    Outside::Unchanged => None,
+                    Outside::Kept(kept) => Some((name, Some(kept))),
+                    Outside::Empty => Some((name, None)),
+                },
+            )
+            .collect();
+    }
+    Vec::new()
 }
 
 fn shown_dir(dir: Option<&Path>, home: Option<&Path>) -> String {
@@ -307,7 +394,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 
 /// Abre el PTY, lanza `command` y deja corriendo el lector y el que espera.
-fn open(
+pub(crate) fn open(
     registry: &Registry,
     window: &str,
     cols: u16,
@@ -444,7 +531,7 @@ fn ack(registry: &Registry, window: &str, id: u32, bytes: usize) -> Result<(), M
     }
 }
 
-fn close(registry: &Registry, window: &str, id: u32) -> Result<(), Message> {
+pub(crate) fn close(registry: &Registry, window: &str, id: u32) -> Result<(), Message> {
     match lock(registry).get(&id) {
         Some(session) if session.window == window => {}
         _ => return Err(not_found()),
@@ -484,18 +571,33 @@ pub async fn create_terminal(
     output: Channel<InvokeResponseBody>,
     exit: Channel<Option<u32>>,
 ) -> Result<TerminalInfo, Message> {
-    let TerminalStart { cwd, client } = start;
+    let TerminalStart {
+        cwd,
+        client,
+        shell,
+        login,
+    } = start;
     let (command, shell, cwd) = match client {
-        None => shell_command(cwd),
+        None if login.is_some() => {
+            let command = tauri::async_runtime::spawn_blocking(move || {
+                login.and_then(crate::services::agent_launch::Agent::login)
+            })
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| Message::key("agent.missing"))?;
+            (command, String::new(), String::new())
+        }
+        None => match shell {
+            Some(name) => chosen_shell(&name, cwd, std::env::var_os("PATH").as_deref())?,
+            None => shell_command(cwd),
+        },
         // El cliente es el del motor de la conexion de esta ventana.
         Some(target) => {
-            let dialect = state
-                .connections
-                .lock()
-                .expect("connections mutex poisoned")
-                .get(window.label())
-                .map(|active| active.dialect)
-                .ok_or_else(|| Message::key("terminal.noConnection"))?;
+            let wanted = crate::state::Wanted::Connection(target.connection);
+            let dialect =
+                crate::state::with_connection(&window, &state, wanted, |active| Ok(active.dialect))
+                    .map_err(|_| Message::key("terminal.noConnection"))?;
             let path = std::env::var_os("PATH");
             client_command(
                 dialect.definition().cli_client,
@@ -758,8 +860,21 @@ mod tests {
             assert!(terminal.exit.recv_timeout(Duration::from_secs(5)).is_ok());
         }
         assert!(lock(&registry).is_empty());
-        let alive: Vec<u32> = pids.iter().copied().filter(|pid| alive(*pid)).collect();
-        assert!(gone(&pids), "siguen vivos: {alive:?}");
+        let all_gone = gone(&pids);
+        // Cual de los tres quedo, y que es, para poder explicarlo.
+        let left: Vec<(char, String)> = pids
+            .iter()
+            .zip("SJF".chars().cycle())
+            .filter(|(pid, _)| alive(**pid))
+            .map(|(pid, which)| {
+                let status = std::process::Command::new("ps")
+                    .args(["-o", "pid=,ppid=,stat=,args=", "-p", &pid.to_string()])
+                    .output()
+                    .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string());
+                (which, status.unwrap_or_default())
+            })
+            .collect();
+        assert!(all_gone, "siguen vivos: {left:?}");
     }
 
     /// Lo recibido hasta que pasan `quiet` sin nada nuevo.
@@ -870,19 +985,46 @@ mod tests {
 
 #[cfg(test)]
 mod shell_tests {
-    use super::{ClientTarget, Outside, client_command, outside_appdir, shown_dir, windows_shell};
+    use super::{
+        ClientTarget, Outside, chosen_shell, client_command, installed_shells, outside_appdir,
+        shown_dir, windows_shell,
+    };
     use khipu_engine::Dialect;
     use std::fs;
     use std::path::{MAIN_SEPARATOR, Path};
 
     fn target(password: Option<&str>) -> ClientTarget {
         ClientTarget {
+            connection: Some(1),
             host: "db.local".into(),
             port: 5433,
             username: "ana".into(),
             database: "pagila".into(),
             password: password.map(Into::into),
         }
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn solo_se_ofrecen_los_shells_instalados_con_el_del_usuario_primero() {
+        let bin = std::env::temp_dir().join(format!("rowly-shells-{}", std::process::id()));
+        fs::create_dir_all(&bin).unwrap();
+        for name in ["bash", "zsh", "fish", "otro"] {
+            fs::write(bin.join(name), "").unwrap();
+        }
+        let path = std::env::join_paths([bin.as_path()]).unwrap();
+        let of = |own| installed_shells(own, Some(&path));
+        assert_eq!(of(Some("fish")), ["fish", "bash", "zsh"]);
+        assert_eq!(of(Some("sh")), ["bash", "zsh", "fish"]);
+        let (command, name, _) = chosen_shell("zsh", None, Some(&path)).unwrap();
+        assert_eq!((name.as_str(), command.get_argv().len()), ("zsh", 2));
+        for hostile in ["otro", "../bin/bash", "nu"] {
+            assert!(
+                chosen_shell(hostile, None, Some(&path)).is_err(),
+                "{hostile}"
+            );
+        }
+        fs::remove_dir_all(&bin).unwrap();
     }
 
     /// La terminal conectada (#107): el primer programa del motor que este
@@ -926,6 +1068,7 @@ mod shell_tests {
 
         // Sin contraseña guardada, el cliente la pide: no hereda otra.
         let (command, _, _) = client_command(client, target(None), None, Some(&path)).unwrap();
+        assert_eq!(command.get_argv()[1], "-p");
         assert!(command.get_env("MYSQL_PWD").is_none());
 
         // Sin el cliente instalado, el error dice cual buscar.

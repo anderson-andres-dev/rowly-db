@@ -119,5 +119,5 @@ export const postgres: EngineProfile = {
   // Los de entrada; en un CALL tambien los OUT (se pasan como NULL, desde
   // PostgreSQL 14).
   passedInCall: (mode, kind) => mode !== "out" || kind === "procedure",
-  connectionUrl: { scheme: "postgresql", tlsParameter: (mode) => `sslmode=${TLS[mode]}` },
+  connectionUrl: { scheme: "postgresql", aliases: ["postgres"], tlsParameter: (mode) => `sslmode=${TLS[mode]}` },
 };

@@ -1,5 +1,6 @@
 import { browser } from "$app/environment";
 import { invoke } from "@tauri-apps/api/core";
+import { requestExit } from "./resultEdits";
 import { listen } from "@tauri-apps/api/event";
 import { derived, get, writable } from "svelte/store";
 
@@ -60,7 +61,6 @@ export type UpdateErrorCode =
 
 export interface UpdatePrefs {
   autoCheck: boolean;
-  includePrereleases: boolean;
   // "No volver a preguntar por esta versión" en el aviso al abrir: esa
   // versión ya no lo muestra; una más nueva, sí.
   skippedTag: string | null;
@@ -78,7 +78,7 @@ const CACHE_KEY = "khipu:updates:releases:v1";
 const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const ERROR_RETRY_INTERVAL_MS = 60 * 60 * 1000;
 const RATE_LIMIT_FALLBACK_MS = 15 * 60 * 1000;
-const DEFAULT_PREFS: UpdatePrefs = { autoCheck: true, includePrereleases: false, skippedTag: null };
+const DEFAULT_PREFS: UpdatePrefs = { autoCheck: true, skippedTag: null };
 
 interface CachedCheck {
   version: string;
@@ -110,7 +110,6 @@ function loadPrefs(): UpdatePrefs {
     const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as Partial<UpdatePrefs> | null;
     return {
       autoCheck: parsed?.autoCheck !== false,
-      includePrereleases: parsed?.includePrereleases === true,
       skippedTag: typeof parsed?.skippedTag === "string" ? parsed.skippedTag : null,
     };
   } catch {
@@ -173,9 +172,9 @@ function setRetryAt(value: number | null): void {
 
 setRetryAt(get(retryAt));
 
-/** Versiones que se muestran: las preliminares solo si el usuario las pidió, salvo la instalada. */
-export const visibleReleases = derived([releases, updatePrefs], ([$releases, $prefs]) =>
-  ($releases ?? []).filter((release) => $prefs.includePrereleases || !release.prerelease || release.relation === "current"),
+/** Versiones que se muestran: las preliminares no, salvo la instalada. */
+export const visibleReleases = derived(releases, ($releases) =>
+  ($releases ?? []).filter((release) => !release.prerelease || release.relation === "current"),
 );
 
 /** La versión más nueva que la instalada, si la hay; alimenta el punto de aviso en Ajustes. */
@@ -303,6 +302,6 @@ export async function installRelease(release: ReleaseInfo): Promise<void> {
   }
 }
 
-export function restartApp(): Promise<void> {
-  return invoke("restart_app");
+export function restartApp() {
+  requestExit(() => void invoke("restart_app"));
 }

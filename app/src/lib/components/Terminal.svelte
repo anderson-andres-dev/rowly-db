@@ -1,37 +1,47 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
-  import { ArrowLeft, Database, Plus, X } from "@lucide/svelte";
+  import { tick, untrack, type Snippet } from "svelte";
+  import { Minus, X } from "@lucide/svelte";
   import { tabScroll } from "$lib/tabScroll";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { moveItem, reorderable } from "$lib/reorder";
-  import { tabEnter, tabExit } from "$lib/motion";
+  import { glide, tabEnter, tabExit } from "$lib/motion";
   import { sessionMount } from "$lib/sessionMount";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
   import { editorPalette } from "$lib/theming/theme";
   import TerminalSession from "$lib/components/TerminalSession.svelte";
-  import TabOutline from "$lib/components/TabOutline.svelte";
   import MosaicArea from "$lib/components/MosaicArea.svelte";
+  import AllTabsButton from "$lib/components/AllTabsButton.svelte";
+  import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
   import { choose, emptyGroups, groupTabs, mergeGroup, moveTab, normalizeGroups, type TabGroups } from "$lib/workspace/tabGroups";
-  import type { TerminalInfo } from "$lib/terminal";
+  import type { SessionTask } from "$lib/agent/tasks";
+  import { TERMINAL_KEY, type TerminalInfo, type TerminalTab } from "$lib/terminal";
   import { registerCommands } from "$lib/workspace/commands";
   import { registerTabCommands } from "$lib/workspace/tabCommands";
 
-  let { visible, profileId, onerror, onback, backKeys = "", databaseKeys = "", start = "shell" }: {
+  // Las terminales de la fila de abajo. Los agentes tienen su panel
+  // (AgentPanel.svelte).
+  let { visible, profileId, onerror, onback, backKeys = "", start = { kind: "shell" }, lead, leadKeys = [], onlead, onsessions }: {
     visible: boolean;
     profileId: string;
     onerror: (message: string) => void;
     onback: () => void;
     backKeys?: string;
-    // El atajo de la terminal conectada, para su tooltip.
-    databaseKeys?: string;
-    // La primera sesion al abrirse: el shell o el cliente de la base (#107).
-    start?: "shell" | "database";
+    // La primera sesion al abrirse.
+    start?: SessionTask;
+    // Las pestañas del resultado, delante de las sesiones: la fila es una
+    // sola. Sus claves, para recorrerla con el teclado.
+    lead?: Snippet;
+    leadKeys?: string[];
+    onlead?: (key: string) => void;
+    // Las sesiones abiertas, para la fila del resultado.
+    onsessions: (sessions: TerminalTab[]) => void;
   } = $props();
 
-  // `database`: corre el cliente del motor conectado, no el shell (#107).
-  type Session = { key: string; label: string; info: TerminalInfo | null; closing?: boolean; database?: boolean };
+  // `named`: el usuario le puso nombre.
+  type Session = { key: string; label: string; named?: boolean; info: TerminalInfo | null; closing?: boolean; since?: number; task: SessionTask };
   let sessions = $state<Session[]>([]);
   let layout = $state<TabGroups>(emptyGroups("t0"));
   let root: HTMLDivElement;
@@ -42,7 +52,6 @@
   let renameValue = $state("");
   let renameInput = $state<HTMLInputElement>();
   let pickerOpen = $state(false);
-  let opened = 0;
   let nextKey = 1;
   let nextGroup = 1;
   const open = $derived(sessions.filter((session) => !session.closing));
@@ -72,10 +81,10 @@
 
   export function focus() { if (active) views[active]?.focus(); }
 
-  // Otra sesion con el cliente de la base, en el grupo enfocado.
-  export function addDatabase() { add(layout.focus, true); }
+  // Otra sesion en el grupo enfocado.
+  export function openSession(task: SessionTask) { add(layout.focus, task); }
 
-  function select(key: string) {
+  export function select(key: string) {
     if (!keys.includes(key)) return;
     layout = choose(layout, key);
     void tick().then(() => visible && focus());
@@ -94,14 +103,36 @@
     return mosaic?.tileElement(next) ?? null;
   }
 
-  function add(group = layout.focus, database = false): string {
-    opened = open.length === 0 ? 1 : opened + 1;
-    const name = $t(database ? "workspace.terminal.database" : "workspace.terminal.local");
-    const label = opened === 1 ? name : `${name} (${opened})`;
+  // «bash», «bash (2)»...
+  function numbered(name: string): string {
+    const taken = new Set(open.map((session) => session.label));
+    if (!taken.has(name)) return name;
+    for (let number = 2; ; number++) if (!taken.has(`${name} (${number})`)) return `${name} (${number})`;
+  }
+
+  function started(session: Session, info: TerminalInfo) {
+    session.info = info;
+    session.since = Date.now();
+    // Cual es el shell del usuario se sabe al abrirlo.
+    if (session.task.kind !== "shell" || session.task.shell || session.named || !info.shell) return;
+    session.label = "";
+    session.label = numbered(info.shell);
+  }
+
+  function add(group = layout.focus, task: SessionTask = { kind: "shell" }): string {
+    const label = numbered(task.kind === "database" ? $t("workspace.terminal.database") : ((task.kind === "shell" && task.shell) || $t("workspace.terminal.title")));
     const key = String(nextKey++);
-    sessions = [...sessions, { key, label, info: null, database }];
+    sessions = [...sessions, { key, label, info: null, task }];
     arrange({ ...layout, focus: group, member: { ...layout.member, [key]: group }, selected: { ...layout.selected, [group]: key } });
     return key;
+  }
+
+  // Su programa termino. Un cliente de la base que falla al conectar se queda:
+  // ahi esta escrito por que.
+  const FAILED_START_MS = 5000;
+  function ended(session: Session, code: number | null) {
+    if (session.task.kind === "database" && code && Date.now() - (session.since ?? Date.now()) < FAILED_START_MS) return;
+    close(session.key);
   }
 
   function reorderSessions(group: string, from: number, to: number) {
@@ -111,7 +142,7 @@
     sessions = sessions.map(s => !s.closing && layout.member[s.key] === group ? moved[index++] : s);
   }
 
-  function close(key: string) {
+  export function close(key: string) {
     const session = open.find(s => s.key === key);
     if (!session) return;
     const group = layout.member[key];
@@ -126,7 +157,10 @@
       else delete selected[group];
       layout = { ...layout, selected };
     }
-    void tick().then(() => visible && focus());
+    // Oculta no hay animacion de salida que esperar.
+    if (!visible) remove(key);
+    else if (open.length === 0) onback();
+    else void tick().then(() => visible && focus());
   }
 
   function remove(key: string) {
@@ -146,7 +180,9 @@
   function finishRename(save: boolean) {
     const session = sessions.find(s => s.key === renaming);
     renaming = null;
-    if (save && session && renameValue.trim()) session.label = renameValue.trim();
+    if (!save || !session || !renameValue.trim() || renameValue.trim() === session.label) return;
+    session.label = renameValue.trim();
+    session.named = true;
   }
 
   let pendingDrag: { key: string; from: string } | null = null;
@@ -185,9 +221,9 @@
   const focused = () => visible && !!root?.contains(document.activeElement);
   $effect(() => {
     const cleanupTabs = registerTabCommands("results", {
-      keys: () => groupTabs(layout, layout.focus, keys),
+      keys: () => [...leadKeys, ...groupTabs(layout, layout.focus, keys)],
       current: () => active ?? null,
-      select,
+      select: (key) => (leadKeys.includes(key) ? onlead?.(key) : select(key)),
       applies: focused,
     });
     const cleanup = registerCommands("results", {
@@ -212,9 +248,11 @@
   });
 
   $effect(() => {
-    if (visible) untrack(() => open.length === 0 && add(layout.focus, start === "database"));
+    if (visible) untrack(() => open.length === 0 && add(layout.focus, start));
     else pickerOpen = false;
   });
+
+  $effect(() => onsessions(open.map(({ key, label, info }) => ({ key: `${TERMINAL_KEY}${key}`, label, hint: info ? `${info.shell}\n${info.cwd}` : label }))));
 </script>
 
 <div class="terminal-dock" bind:this={root}>
@@ -228,31 +266,32 @@
     onarrange={dropInNewGroup}
     onmerge={dropInGroup}
     onfocus={focusGroup}
-    stripHeight={38}
+    stripHeight={40}
   >
     {#snippet tile(group: string)}
       <div class="terminal-group">
         <div class="result-tabs tab-strip terminal-strip" class:dimmed={grouped && group !== layout.focus}
-          style:--terminal-bg={$editorPalette.background} style:--tab-active={$editorPalette.background}>
+          style:--terminal-bg={$editorPalette.background}>
           <div class="result-tabs-scroll" role="tablist" aria-label={$t("workspace.terminal.title")}
+            use:glide={".result-tab.active"}
             use:tabScroll={`${layout.selected[group]}|${sessions.length}`}
             use:reorderable={{ items: ".session:not([data-tab-closing])",
               onmove: (from, to) => reorderSessions(group, from, to),
               detach: (tab, event, grab) => !!tab.dataset.sessionKey && beginDrag(tab.dataset.sessionKey, event, tab, grab) }}>
+            {#if group === leaves(layout.tree)[0]}{@render lead?.()}{/if}
             {#each open.filter(s => layout.member[s.key] === group) as session (session.key)}
               <div class="result-tab closable session" class:active={session.key === layout.selected[group]}
                 data-session-key={session.key} in:tabEnter out:tabExit onoutroend={() => remove(session.key)}>
-                <TabOutline />
                 {#if renaming === session.key}
                   <input class="rename-input" aria-label={$t("workspace.terminal.renameAria")} bind:this={renameInput} bind:value={renameValue}
                     onkeydown={(event) => { event.stopPropagation(); if (event.key === "Enter") finishRename(true); if (event.key === "Escape") finishRename(false); }}
                     onblur={() => finishRename(true)} />
                 {:else}
                   <button type="button" role="tab" class="tab-select" aria-selected={session.key === layout.selected[group]}
-                    use:tooltip={session.info ? `${session.info.shell} · ${session.info.cwd}` : session.label}
+                    use:tooltip={session.info?.shell ? { label: session.info.shell, note: session.info.cwd, heading: true } : session.label}
                     onclick={() => select(session.key)} ondblclick={() => startRename(session)}
                     onkeydown={(event) => event.key === "F2" && startRename(session)}>
-                    <span class="prompt" aria-hidden="true">&gt;_</span><span>{session.label}</span>
+                    <WorkIcon kind="terminal" /><span>{session.label}</span>
                   </button>
                 {/if}
                 <button type="button" class="tab-close" aria-label={$t("results.tab.close", { name: session.label })} onclick={() => close(session.key)}>
@@ -261,17 +300,14 @@
               </div>
             {/each}
           </div>
-          <button type="button" class="strip-button" aria-label={$t("workspace.terminal.new")} use:tooltip={$t("workspace.terminal.new")} onclick={() => add(group)}>
-            <Plus size={13} aria-hidden="true" />
-          </button>
-          <button type="button" class="strip-button" aria-label={$t("workspace.terminal.newDatabase")}
-            use:tooltip={{ label: $t("workspace.terminal.newDatabase"), shortcut: databaseKeys }} onclick={() => add(group, true)}>
-            <Database size={13} aria-hidden="true" />
-          </button>
-          <button type="button" class="strip-button back" aria-label={$t("workspace.terminal.back", { keys: backKeys })}
-            use:tooltip={$t("workspace.terminal.back", { keys: backKeys })} onclick={onback}>
-            <ArrowLeft size={14} aria-hidden="true" />
-          </button>
+          <AllTabsButton />
+          <NewTerminalButton onnew={(task) => add(group, task)} />
+          {#if !lead}
+            <button type="button" class="ui-icon-button hide" aria-label={$t("workspace.terminal.hide")}
+              use:tooltip={{ label: $t("workspace.terminal.hide"), shortcut: backKeys }} onclick={onback}>
+              <Minus size={16} aria-hidden="true" />
+            </button>
+          {/if}
         </div>
         <div class="sessions-body" style:background={$editorPalette.background} bind:this={bodies[group]}></div>
       </div>
@@ -288,8 +324,8 @@
     <div class="session-slot" use:sessionMount={bodies[layout.member[session.key]]}>
       <TerminalSession bind:this={views[session.key]}
         visible={visible && !session.closing && layout.selected[layout.member[session.key]] === session.key}
-        focused={visible && active === session.key} {profileId} database={session.database}
-        oninfo={(info) => (session.info = info)} onexit={() => close(session.key)} {onerror} />
+        focused={visible && active === session.key} {profileId} task={session.task}
+        oninfo={(info) => started(session, info)} onexit={(code) => ended(session, code)} {onerror} />
     </div>
   {/each}
 </div>
@@ -298,18 +334,7 @@
   /* La fila sobre el fondo de la terminal, apenas distinto: se nota que es
      otro espacio que el de los datos. */
   .terminal-strip {
-    --tab-strip-bg: color-mix(in srgb, var(--text-primary) 4%, var(--terminal-bg));
-  }
-
-  .session .prompt {
-    font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 0.6875rem;
-    opacity: 0.8;
-  }
-
-  .terminal-strip:not(.dimmed) .session.active .prompt {
-    color: var(--accent);
-    opacity: 1;
+    --tab-strip-bg: var(--terminal-bg);
   }
 
   /* Como el de las pestañas de las consolas. */
@@ -325,44 +350,8 @@
     font: inherit;
   }
 
-  .strip-button {
-    display: grid;
-    width: 1.75rem;
-    height: 1.75rem;
-    flex-shrink: 0;
-    align-self: center;
-    margin-left: var(--space-1);
-    place-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-
-  /* La flecha para volver, al final de la fila. */
-  .strip-button.back {
+  .hide {
     margin-left: auto;
-  }
-
-  .strip-button:not(.back) {
-    border-radius: 50%;
-    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
-  }
-
-  .strip-button:hover {
-    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-    color: var(--text-primary);
-  }
-
-  .strip-button:not(.back):hover {
-    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
-  }
-
-  .strip-button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
   }
 
   .terminal-dock, .terminal-group {

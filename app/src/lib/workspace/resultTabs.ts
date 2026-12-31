@@ -34,6 +34,13 @@ export interface ResultTab {
   key: string;
   label: string;
   pinned: boolean;
+  // Tiene cambios sin aplicar.
+  dirty?: boolean;
+  // El nombre completo, si la etiqueta lo acorta.
+  // Lo que la pestaña no dice: la tabla completa y de que conexion es.
+  hint?: { label: string; note?: string; heading?: boolean };
+  // El agente trabaja en ella.
+  busy?: boolean;
 }
 
 // La pestaña que se ve: la elegida si sigue existiendo; si no, la normal
@@ -46,6 +53,38 @@ export function visibleTab(
 ): string {
   if (chosen && exists(chosen)) return chosen;
   return liveHasResult ? consoleId : OUTPUT_TAB;
+}
+
+// Dos pestañas con el mismo nombre y de conexiones distintas lo dicen en la
+// etiqueta: por su entorno si las distingue, y si no por su nombre.
+export function distinctLabels<T extends { key: string; label: string }>(
+  tabs: T[],
+  placeOf: (key: string) => { id?: string; name: string; host?: string; environment?: string | null } | undefined,
+  environmentName: (environment: string) => string,
+): T[] {
+  const owned = tabs.map((tab) => placeOf(tab.key));
+  const byLabel = new Map<string, typeof owned>();
+  tabs.forEach((tab, index) => {
+    const same = byLabel.get(tab.label);
+    if (same) same.push(owned[index]);
+    else byLabel.set(tab.label, [owned[index]]);
+  });
+  return tabs.map((tab, index) => {
+    const own = owned[index];
+    const others = byLabel.get(tab.label)!;
+    if (others.length < 2) return tab;
+    const idOf = (place: { id?: string; name: string }) => place.id ?? place.name;
+    if (!own || !others.some((other) => other && idOf(other) !== idOf(own))) return tab;
+    const places = [...new Map(others.flatMap((other) => (other ? [[idOf(other), other] as const] : []))).values()];
+    const distinct = (value: (place: (typeof places)[number]) => unknown) => new Set(places.map(value)).size === places.length;
+    const byEnvironment = places.every((place) => place.environment) && distinct((place) => place.environment);
+    const place = byEnvironment
+      ? environmentName(own.environment!)
+      : distinct((other) => other.name) || !own.host
+        ? own.name
+        : `${own.name}, ${own.host}`;
+    return { ...tab, label: `${tab.label} (${place})` };
+  });
 }
 
 // Fijadas primero (en el orden en que se fijaron) y la normal al final,

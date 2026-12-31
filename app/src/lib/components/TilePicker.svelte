@@ -1,14 +1,21 @@
 <script module lang="ts">
+  import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+
   export interface PickerItem {
     id: string;
     title: string;
     icon: "console" | "file" | "output" | "result" | "pinned";
+    // El motor de una consola: su logo va en vez del icono.
+    engine?: Pick<ConnectionProfile, "driver" | "color">;
   }
 </script>
 
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
-  import { FileCode, Pin, Plus, Search, SquareTerminal, Table } from "@lucide/svelte";
+  import { Pin, Plus, Search } from "@lucide/svelte";
+  import DriverLogo from "$lib/components/DriverLogo.svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { t } from "$lib/i18n";
 
   // Elegir que va en mosaico junto a lo enfocado (Ctrl+Alt+M): una consola en
@@ -100,8 +107,8 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="tile-picker ui-menu" bind:this={root} onkeydown={onKeydown} onfocusout={onFocusOut}>
-  <label class="ui-field compact">
-    <Search size={13} aria-hidden="true" />
+  <label class="ui-menu-head">
+    <Search size={14} aria-hidden="true" />
     <input
       type="search"
       bind:value={query}
@@ -115,7 +122,7 @@
     />
   </label>
 
-  <div class="entries" id="tile-picker-list" role="listbox" aria-label={label} bind:this={list}>
+  <div class="entries" use:scrollFade id="tile-picker-list" role="listbox" aria-label={label} bind:this={list}>
     {#if filtered.length === 0}
       <p class="empty">{$t("mosaic.picker.empty")}</p>
     {/if}
@@ -135,17 +142,19 @@
         onclick={(event) => pick(id, event.shiftKey ? "bottom" : "right", event.ctrlKey)}
       >
         {#if !item}
-          <Plus size={13} aria-hidden="true" />
+          <Plus size={14} aria-hidden="true" />
           <span class="title">{newLabel}</span>
         {:else}
-          {#if item.icon === "file"}
-            <FileCode size={13} aria-hidden="true" />
+          {#if item.engine}
+            <DriverLogo driver={item.engine.driver} color={item.engine.color} size={15} tile />
+          {:else if item.icon === "file"}
+            <WorkIcon kind="file" />
           {:else if item.icon === "result"}
-            <Table size={13} aria-hidden="true" />
+            <WorkIcon kind="table" />
           {:else if item.icon === "pinned"}
-            <Pin size={13} aria-hidden="true" />
+            <Pin size={14} aria-hidden="true" />
           {:else}
-            <SquareTerminal size={13} aria-hidden="true" />
+            <WorkIcon kind={item.icon === "output" ? "output" : "console"} />
           {/if}
           <span class="title">{item.title}</span>
         {/if}
@@ -156,7 +165,7 @@
   <div class="hints">
     <span><span class="ui-keys"><kbd>Enter</kbd></span> {$t("mosaic.picker.right")}</span>
     <span><span class="ui-keys"><kbd>Shift</kbd><kbd>Enter</kbd></span> {$t("mosaic.picker.below")}</span>
-    <span><span class="ui-keys"><kbd>Ctrl</kbd></span> {$t("mosaic.picker.whole")}</span>
+    <span><span class="ui-keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></span> {$t("mosaic.picker.whole")}</span>
     <span><span class="ui-keys"><kbd>Esc</kbd></span> {$t("history.close")}</span>
   </div>
 </div>
@@ -172,8 +181,7 @@
     width: min(420px, calc(100% - 2 * var(--space-4)));
     max-height: calc(100% - 2 * var(--space-3));
     margin: 0 auto;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    --menu-padding: var(--space-2);
   }
 
   .entries {
@@ -216,8 +224,9 @@
 
   .hints {
     display: flex;
-    justify-content: flex-end;
-    gap: var(--space-4);
+    margin-top: var(--space-2);
+    flex-direction: column;
+    gap: var(--space-1);
     padding: 0 var(--space-1);
     color: var(--text-secondary);
     font-size: 0.6875rem;

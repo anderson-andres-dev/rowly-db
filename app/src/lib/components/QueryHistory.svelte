@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { Search } from "@lucide/svelte";
   import { locale, numberFormat, t } from "$lib/i18n";
@@ -107,8 +108,8 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="query-history ui-menu" bind:this={root} onkeydown={onKeydown} onfocusout={onFocusOut}>
-  <label class="ui-field compact">
-    <Search size={13} aria-hidden="true" />
+  <label class="ui-menu-head">
+    <Search size={14} aria-hidden="true" />
     <input
       type="search"
       bind:value={query}
@@ -122,14 +123,14 @@
     />
   </label>
 
-  <div class="entries" id="query-history-list" role="listbox" aria-label={$t("history.label")} bind:this={list}>
+  <div class="entries" use:scrollFade id="query-history-list" role="listbox" aria-label={$t("history.label")} bind:this={list}>
     {#if entries.length === 0}
       <p class="empty">{$t("history.empty")}</p>
     {:else if filtered.length === 0}
       <p class="empty">{$t("history.noResults", { query: query.trim() })}</p>
     {/if}
     {#each groups as group (group.day)}
-      <div class="day" role="presentation">{dayLabel(group.day)}</div>
+      <div class="ui-menu-caption" role="presentation">{dayLabel(group.day)}</div>
       {#each group.entries as entry (entry.id)}
         <!-- El foco se queda en el filtro (las teclas van ahi): un clic
              elige, doble clic inserta. -->
@@ -185,8 +186,7 @@
     width: min(680px, calc(100% - 2 * var(--space-4)));
     max-height: calc(100% - 2 * var(--space-3));
     margin: 0 auto;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    --menu-padding: var(--space-2);
   }
 
   .entries {
@@ -195,16 +195,6 @@
     flex: 1;
     flex-direction: column;
     overflow-y: auto;
-  }
-
-  .day {
-    padding: var(--space-2) var(--space-2) var(--space-1);
-    color: var(--text-secondary);
-    font-size: 0.6875rem;
-  }
-
-  .day:first-child {
-    padding-top: 0;
   }
 
   .entry {
@@ -236,7 +226,7 @@
   }
 
   .sql {
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
   }
 
@@ -263,6 +253,7 @@
 
   .hints {
     display: flex;
+    margin-top: var(--space-2);
     justify-content: flex-end;
     gap: var(--space-4);
     padding: 0 var(--space-1);

@@ -19,6 +19,7 @@
     id,
     wide = false,
     compact = false,
+    quiet = false,
     placeholder = "",
     searchable = false,
     searchPlaceholder = "",
@@ -34,6 +35,8 @@
     wide?: boolean;
     // 28 px, para barras (el campo compacto de controls.css).
     compact?: boolean;
+    // Sin borde y del ancho de su texto: varios juntos en una cabecera.
+    quiet?: boolean;
     // Texto tenue mientras ningun valor de la lista esta elegido.
     placeholder?: string;
     // Lista larga (p. ej. columnas): un campo arriba filtra mientras se
@@ -157,6 +160,7 @@
     type="button"
     class="ui-field trigger"
     class:compact
+    class:quiet
     class:open
     aria-haspopup="listbox"
     aria-expanded={open}
@@ -171,8 +175,8 @@
   {#if open}
     <div class="ui-menu menu" class:up class:align-right={alignRight}>
       {#if searchable}
-        <label class="search">
-          <Search size={13} aria-hidden="true" />
+        <label class="ui-menu-head">
+          <Search size={14} aria-hidden="true" />
           <input
             bind:this={searchInput}
             bind:value={query}
@@ -199,8 +203,8 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => choose(option)}
         >
-          <span class="ui-menu-check">{#if option.value === value}<Check size={13} aria-hidden="true" />{/if}</span>
-          {option.label}
+          <span class="ui-menu-label">{option.label}</span>
+          <span class="ui-menu-check">{#if option.value === value}<Check size={14} aria-hidden="true" />{/if}</span>
         </button>
       {/each}
       </div>
@@ -209,6 +213,10 @@
 </div>
 
 <style>
+  .menu.up {
+    transform-origin: bottom;
+  }
+
   .select {
     position: relative;
     flex-shrink: 0;
@@ -237,6 +245,11 @@
 
   .trigger.compact {
     min-width: 0;
+  }
+
+  .select:not(.wide) .trigger.quiet {
+    min-width: 0;
+    max-width: 14rem;
   }
 
   .trigger:focus-visible {
@@ -294,28 +307,5 @@
     max-height: 16rem;
     flex-direction: column;
     overflow-y: auto;
-  }
-
-  .search {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-1);
-    padding: 0 var(--space-2);
-    height: 1.875rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--text-secondary);
-  }
-
-  .search input {
-    min-width: 0;
-    flex: 1;
-    padding: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    font-size: 0.8125rem;
   }
 </style>

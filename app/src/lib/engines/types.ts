@@ -59,6 +59,7 @@ export interface SqlProfile {
 
 // Un motor al que la app se conecta: su SQL mas lo de la conexion.
 export interface EngineProfile extends SqlProfile {
-  // La URL de conexion que se muestra en el formulario.
-  connectionUrl: { scheme: string; tlsParameter(mode: TlsModeName): string };
+  // La URL de conexion que se muestra en el formulario. `aliases`: otros
+  // esquemas con los que se escribe la de este motor.
+  connectionUrl: { scheme: string; aliases?: readonly string[]; tlsParameter(mode: TlsModeName): string };
 }

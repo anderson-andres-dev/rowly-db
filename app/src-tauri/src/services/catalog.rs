@@ -52,6 +52,7 @@ mod tests {
             comment: Some("Identificador unico".to_string()),
             default_value: None,
             generated: false,
+            locked: None,
         });
         let tables = vec![table];
 
@@ -72,6 +73,7 @@ mod tests {
         table.foreign_keys.push(ForeignKeyInfo {
             name: "fk_orders_user".to_string(),
             column: "user_id".to_string(),
+            referenced_schema: "public".to_string(),
             referenced_table: "users".to_string(),
             referenced_column: "id".to_string(),
         });

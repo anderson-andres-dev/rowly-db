@@ -8,7 +8,7 @@
 //   node tools/orient/index.mjs --quiet    sin salida (para los hooks de tools/orient/hooks.mjs)
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { code, createDomainOf, createReferences } from "../architecture/deps.mjs";
@@ -202,7 +202,13 @@ export function loadIndex({ root = ROOT, useCache = true, rebuild = false } = {}
     mkdirSync(dirname(cachePath), { recursive: true });
     const temp = `${cachePath}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify(built.cache));
-    renameSync(temp, cachePath);
+    // En Windows no se puede reemplazar un archivo que otro proceso esta
+    // leyendo: la cache es opcional y queda la anterior.
+    try {
+      renameSync(temp, cachePath);
+    } catch {
+      rmSync(temp, { force: true });
+    }
   }
   return built;
 }

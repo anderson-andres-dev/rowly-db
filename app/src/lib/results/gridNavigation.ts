@@ -74,3 +74,23 @@ export function navigationTarget(from: GridCell, key: string, ctrl: boolean, bou
       return null;
   }
 }
+
+const TAB_STOPS = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
+
+// Da el foco al control siguiente (1) o anterior (-1) a `container` en el
+// orden del documento, sin pasar por los suyos. false si no hay ninguno.
+export function focusBeyond(container: HTMLElement, direction: -1 | 1): boolean {
+  const side = direction === 1 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+  const stops = [...document.querySelectorAll<HTMLElement>(TAB_STOPS)].filter(
+    (element) =>
+      !container.contains(element) &&
+      (container.compareDocumentPosition(element) & side) !== 0 &&
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled") &&
+      !element.closest("[inert]") &&
+      (element.checkVisibility?.({ visibilityProperty: true }) ?? true),
+  );
+  const target = direction === 1 ? stops[0] : stops.at(-1);
+  target?.focus();
+  return target !== undefined;
+}

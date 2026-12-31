@@ -1,9 +1,11 @@
 import { writable, derived, type Readable, type Writable } from 'svelte/store';
 import { browser } from '$app/environment';
+import { invoke } from '$lib/backend';
 import {
 	THEME_FAMILIES,
 	resolveScheme,
 	themeVariant,
+	chartPalettes,
 	type ShellPalette,
 	type EditorPalette,
 	type ThemeFamily,
@@ -36,6 +38,8 @@ const SHELL_PALETTE_CSS_VARS: Record<keyof ShellPalette, string> = {
 	textOnAccent: '--palette-text-on-accent',
 	accent: '--palette-accent',
 	accentHover: '--palette-accent-hover',
+	accentSolid: '--palette-accent-solid',
+	accentSolidHover: '--palette-accent-solid-hover',
 	danger: '--palette-danger',
 	dangerSolid: '--palette-danger-solid',
 	dangerSolidHover: '--palette-danger-solid-hover',
@@ -48,7 +52,8 @@ const SHELL_PALETTE_CSS_VARS: Record<keyof ShellPalette, string> = {
 	scrim: '--palette-scrim',
 	scrollbarThumb: '--palette-scrollbar-thumb',
 	scrollbarThumbHover: '--palette-scrollbar-thumb-hover',
-	topbarBackground: '--palette-topbar-background'
+	topbarBackground: '--palette-topbar-background',
+	frame: '--palette-frame'
 };
 
 // --- systemPrefersDark ------------------------------------------------
@@ -139,6 +144,12 @@ export const editorPalette: Readable<EditorPalette> = derived(
 	([$themeChoice, $effectiveScheme]) => themeVariant($themeChoice.family, $effectiveScheme).editor
 );
 
+// Los colores de las series de un grafico, en orden fijo.
+export const chartPalette: Readable<string[]> = derived(
+	[themeChoice, effectiveScheme],
+	([$themeChoice, $effectiveScheme]) => chartPalettes[$themeChoice.family][$effectiveScheme] ?? chartPalettes[$themeChoice.family].dark
+);
+
 // --- efecto secundario ------------------------------------------------
 
 /**
@@ -160,6 +171,7 @@ export function initThemeEffects(): () => void {
 		})
 	);
 
+	let background = '';
 	const unsubscribe = combined.subscribe(({ choice, scheme, palette, editor }) => {
 		const root = document.documentElement;
 
@@ -182,6 +194,13 @@ export function initThemeEffects(): () => void {
 		// atributo, no prefers-color-scheme: el usuario puede elegir claro con
 		// el sistema en oscuro.
 		root.dataset.scheme = scheme;
+
+		// La ventana sale con este color antes de la primera pintura del proximo
+		// arranque (window_background.rs).
+		if (palette.frame !== background) {
+			background = palette.frame;
+			void invoke("remember_window_background", { color: background }).catch(() => {});
+		}
 
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(choice));

@@ -6,10 +6,12 @@
 //! (existencia de la tabla y columnas, clave primaria, tipos) se vuelve a
 //! comprobar aca contra el catalogo.
 
-use khipu_driver_core::{Message, RelationKind, SchemaObjects, TableInfo, TransactionStatement};
+use khipu_driver_core::{
+    ColumnLock, Message, RelationKind, SchemaObjects, TableInfo, TransactionStatement,
+};
 use khipu_engine::Dialect;
 use khipu_engine::editing::{
-    CellValue, ColumnValue, ResultChanges, RowUpdate, analyze_editable_query,
+    CellValue, ColumnValue, ResultChanges, RowDelete, RowUpdate, analyze_editable_query,
     build_change_statements,
 };
 use serde::{Deserialize, Serialize};
@@ -31,6 +33,7 @@ pub struct EditableColumn {
     pub is_primary_key: bool,
     pub default_value: Option<String>,
     pub generated: bool,
+    pub locked: Option<ColumnLock>,
 }
 
 /// Que se puede editar de un resultado: una entrada por columna del
@@ -134,6 +137,7 @@ pub fn edit_info(
                 is_primary_key: column.is_primary_key,
                 default_value: column.default_value.clone(),
                 generated: column.generated,
+                locked: column.locked,
             })
         })
         .collect();
@@ -196,8 +200,13 @@ pub fn statements(
                     .with("column", &item.column)
                     .with("table", &table.name)
             })?;
-        if writing && column.generated && item.value != CellValue::Default {
-            return Err(Message::key("edit.generatedColumn").with("column", &column.name));
+        let default = item.value == CellValue::Default;
+        if let Some(lock) = column.locked.filter(|_| writing && !default) {
+            let key = match lock {
+                ColumnLock::Computed => "edit.computedColumn",
+                ColumnLock::Identity => "edit.identityColumn",
+            };
+            return Err(Message::key(key).with("column", &column.name));
         }
         Ok(ColumnValue {
             column: column.name.clone(),
@@ -234,14 +243,28 @@ pub fn statements(
         deletes: changes
             .deletes
             .iter()
-            .map(|values| key(values))
-            .collect::<Result<_, _>>()?,
+            .map(|row| {
+                Ok(RowDelete {
+                    key: key(&row.key)?,
+                    was: row
+                        .was
+                        .iter()
+                        .map(|item| typed(item, false))
+                        .collect::<Result<_, Message>>()?,
+                })
+            })
+            .collect::<Result<_, Message>>()?,
         updates: changes
             .updates
             .iter()
             .map(|update| {
                 Ok(RowUpdate {
                     key: key(&update.key)?,
+                    was: update
+                        .was
+                        .iter()
+                        .map(|item| typed(item, false))
+                        .collect::<Result<_, Message>>()?,
                     set: update
                         .set
                         .iter()
@@ -291,7 +314,7 @@ pub fn statements(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use khipu_driver_core::ColumnInfo;
+    use khipu_driver_core::{ColumnInfo, ColumnLock};
 
     fn schemas() -> BTreeMap<String, SchemaObjects> {
         let mut table = TableInfo::new("core", "incidents".to_string(), RelationKind::Table, None);
@@ -308,6 +331,7 @@ mod tests {
                 comment: None,
                 default_value: None,
                 generated,
+                locked: generated.then_some(ColumnLock::Identity),
             });
         }
         let mut objects = SchemaObjects::new("core");
@@ -360,6 +384,7 @@ mod tests {
         };
         let changes = ResultChanges {
             updates: vec![RowUpdate {
+                was: Vec::new(),
                 key: vec![text("id", "24")],
                 set: vec![text("total", "10.50")],
             }],

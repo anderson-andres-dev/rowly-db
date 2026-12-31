@@ -139,7 +139,11 @@ jobs:
       - name: Novedades de esta version para el aviso de actualizacion
         run: |
           highlight="docs/release/${TAG}.json"
-          if [ -f "$highlight" ]; then cp "$highlight" dist/highlight.json; fi
+          if [ -f "$highlight" ]; then
+            cp "$highlight" dist/highlight.json
+            image="$(jq -r '.image // empty' "$highlight")"
+            if [ -n "$image" ]; then cp "docs/release/$image" "dist/$image"; fi
+          fi
       - name: Todas las plataformas, firmadas, en latest.json
         run: |
           jq -e --arg version "${TAG#v}" '.version == $version and (.platforms | length) == 12' dist/latest.json

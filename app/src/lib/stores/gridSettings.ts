@@ -1,28 +1,28 @@
 import { browser } from "$app/environment";
 import { writable } from "svelte/store";
 
-const STORAGE_KEY = "khipu:grid-settings:v1";
+const STORAGE_KEY = "khipu:grid-settings:v2";
 
-// Filas del resultado: con franjas alternas o todas del mismo fondo.
-export type GridRowStyle = "striped" | "plain";
-export const GRID_ROW_STYLES: readonly GridRowStyle[] = ["striped", "plain"];
+// Filas del resultado: todas del mismo fondo o con franjas alternas.
+export type GridRowStyle = "plain" | "striped";
+export const GRID_ROW_STYLES: readonly GridRowStyle[] = ["plain", "striped"];
 
 export interface GridSettings {
   rowStyle: GridRowStyle;
 }
 
 function normalizeRowStyle(value: unknown): GridRowStyle {
-  return GRID_ROW_STYLES.includes(value as GridRowStyle) ? (value as GridRowStyle) : "striped";
+  return GRID_ROW_STYLES.includes(value as GridRowStyle) ? (value as GridRowStyle) : "plain";
 }
 
 function loadGridSettings(): GridSettings {
-  if (!browser) return { rowStyle: "striped" };
+  if (!browser) return { rowStyle: "plain" };
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    const parsed = stored ? (JSON.parse(stored) as Partial<GridSettings>) : {};
+    const parsed = stored ? (JSON.parse(stored) as { rowStyle?: unknown }) : {};
     return { rowStyle: normalizeRowStyle(parsed.rowStyle) };
   } catch {
-    return { rowStyle: "striped" };
+    return { rowStyle: "plain" };
   }
 }
 

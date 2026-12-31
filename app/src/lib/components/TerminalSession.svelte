@@ -6,9 +6,12 @@
   import { onePerFrame } from "$lib/onePerFrame";
   import { editorPalette } from "$lib/theming/theme";
   import { sqlFolders } from "$lib/stores/sqlFolders";
-  import { databaseClientTarget } from "$lib/stores/connection";
+  import { connection as openedConnection, databaseClientTarget, openForUse, targetProfileId } from "$lib/stores/connection";
+  import { t } from "$lib/i18n";
   import type { EditorPalette } from "$lib/theming/palettes";
   import { backendText } from "$lib/backend";
+  import { startAgentSession, type AgentConnection } from "$lib/agent/bridge";
+  import type { SessionTask } from "$lib/agent/tasks";
   import { ackTerminal, closeTerminal, createTerminal, resizeTerminal, writeTerminal, type TerminalInfo } from "$lib/terminal";
 
   // Una sesion de la terminal: su xterm y su shell. Oculta (visible = false)
@@ -18,21 +21,27 @@
     visible,
     focused = visible,
     profileId,
-    database = false,
+    task,
+    connection,
     oninfo,
     onexit,
     onerror,
+    onasksfolder,
   }: {
     visible: boolean;
     focused?: boolean;
     // El shell arranca en la carpeta SQL de este perfil; sin ella, en HOME.
     profileId: string;
-    // En vez del shell, el cliente del motor conectado a la base (#107).
-    database?: boolean;
+    // Lo que corre: el shell, el cliente de la base o el CLI de un agente.
+    task: SessionTask;
+    // Solo la de un agente.
+    connection?: AgentConnection;
     oninfo: (info: TerminalInfo) => void;
-    // El shell termino (exit): el dueño quita la sesion.
-    onexit: () => void;
+    // El programa termino: el dueño quita la sesion. Su codigo, si lo dio.
+    onexit: (code: number | null) => void;
     onerror: (message: string) => void;
+    // El CLI del agente pregunta (o deja de preguntar) si confia en su carpeta.
+    onasksfolder?: (asking: boolean) => void;
   } = $props();
 
   // Lo procesado por xterm se confirma al backend de a 64 KiB (no por tecla);
@@ -54,8 +63,11 @@
   // la confirmacion al backend sigue ocurriendo solo despues de que xterm lo
   // proceso, asi que conserva la contrapresion del PTY.
   // Un lote grande hace que el parser de xterm ocupe el hilo principal por
-  // cientos de milisegundos con productores continuos como `yes`.
-  const OUTPUT_BATCH = 16 * 1024;
+  // cientos de milisegundos con productores continuos como `yes`: crece solo
+  // mientras le sobre tiempo del cuadro.
+  const MIN_BATCH = 16 * 1024;
+  const MAX_BATCH = 256 * 1024;
+  let batchSize = MIN_BATCH;
   let outputQueue: Uint8Array[] = [];
   let queuedBytes = 0;
   let outputWriting = false;
@@ -71,7 +83,7 @@
   function flushOutput() {
     outputFrame = null;
     if (destroyed || outputWriting || !term || queuedBytes === 0) return;
-    const size = Math.min(queuedBytes, OUTPUT_BATCH);
+    const size = Math.min(queuedBytes, batchSize);
     const batch = new Uint8Array(size);
     let at = 0;
     while (at < size) {
@@ -84,14 +96,44 @@
       else outputQueue[0] = chunk.subarray(take);
     }
     outputWriting = true;
+    const started = performance.now();
     term.write(batch, () => {
       outputWriting = false;
+      const took = performance.now() - started;
+      if (took > 8) batchSize = Math.max(MIN_BATCH, batchSize / 2);
+      else if (size === batchSize && took < 4) batchSize = Math.min(MAX_BATCH, batchSize * 2);
       written(size);
+      if (task.kind === "agent" && onasksfolder) watchFolder.set(undefined);
       if (queuedBytes && !destroyed) outputFrame = requestAnimationFrame(flushOutput);
     });
   }
 
+  // Un CLI pinta sin parar mientras trabaja y calla mientras espera. Lo que
+  // pinta como eco de una tecla no cuenta.
+  const WORKING_MS = 1200;
+  let lastOutput = 0;
+  let lastInput = 0;
+  export function working(): boolean {
+    const now = Date.now();
+    return task.kind === "agent" && now - lastOutput < WORKING_MS && now - lastInput > WORKING_MS;
+  }
+
+  // Al arrancar por primera vez el CLI pregunta, en ingles, si confia en la
+  // carpeta. Se mira lo que hay en pantalla hasta que deja de preguntar.
+  let askingFolder = false;
+  const watchFolder = onePerFrame(() => {
+    if (!term || destroyed) return;
+    const { active } = term.buffer;
+    let text = "";
+    for (let row = 0; row < term.rows; row++) text += ` ${active.getLine(active.baseY + row)?.translateToString(true) ?? ""}`;
+    const asking = /\btrust\b[^?]*\b(folder|directory|files)\b/i.test(text) && /\b(yes|no)\b/i.test(text);
+    if (asking === askingFolder) return;
+    askingFolder = asking;
+    onasksfolder?.(asking);
+  });
+
   function enqueueOutput(bytes: Uint8Array) {
+    lastOutput = Date.now();
     outputQueue.push(bytes);
     queuedBytes += bytes.length;
     if (!outputWriting && outputFrame === null) outputFrame = requestAnimationFrame(flushOutput);
@@ -138,6 +180,34 @@
     return true;
   }
 
+  // Deja `text` escrito en el shell cuando ya dibujo su linea de entrada: lo
+  // que llega antes se pierde o se ve dos veces.
+  function typeAhead(id: number, text: string) {
+    const quiet = 250;
+    const started = Date.now();
+    let seen = -1;
+    // Si el usuario empieza a escribir, la linea es suya.
+    let typing = false;
+    const input = term?.onKey(() => (typing = true));
+    const timer = setInterval(() => {
+      const received = term?.buffer.active.cursorX ?? 0;
+      if (destroyed || typing) return stop();
+      if ((received === 0 || received !== seen) && Date.now() - started < 5000) {
+        seen = received;
+        return;
+      }
+      stop();
+      void writeTerminal(id, text).catch(() => {});
+    }, quiet);
+    const stop = () => {
+      clearInterval(timer);
+      input?.dispose();
+    };
+  }
+
+  // La conexion de la consola activa puede no estar abierta todavia.
+  const clientTarget = (id: string) => openForUse(id).then(() => databaseClientTarget(id));
+
   onMount(async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
       import("@xterm/xterm"),
@@ -148,6 +218,9 @@
     term = new Terminal({
       scrollback: 5000,
       cursorBlink: false,
+      // Los grises de un CLI, legibles sobre cualquier tema. xterm exige la
+      // mitad al texto atenuado, y con el se pinta lo que escribio el usuario.
+      minimumContrastRatio: task.kind === "agent" ? 9 : 4.5,
       fontFamily: FONT_FAMILY,
       fontSize: 13,
     });
@@ -160,17 +233,18 @@
     });
     const opened = term;
     try {
-      const client = database ? await databaseClientTarget(profileId) : null;
-      info = await createTerminal(
-        opened.cols,
-        opened.rows,
-        get(sqlFolders).folderByProfile[profileId] ?? null,
-        { output: enqueueOutput, exit: () => onexit() },
-        client,
-      );
+      const callbacks = { output: enqueueOutput, exit: (code: number | null) => onexit(code) };
+      if (task.kind === "agent" && connection) {
+        // Sin la contraseña de la base: el agente solo llega a sus herramientas.
+        info = (await startAgentSession(task.agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
+      } else {
+        const client = task.kind === "database" ? await clientTarget(get(targetProfileId) ?? get(openedConnection).profileId ?? profileId) : null;
+        const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
+        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null, shell: task.kind === "shell" ? task.shell : null });
+      }
     } catch (error) {
       onerror(backendText(error));
-      onexit();
+      onexit(null);
       return;
     }
     if (destroyed) {
@@ -179,7 +253,18 @@
     }
     oninfo(info);
     const id = info.id;
-    opened.onData((data) => void writeTerminal(id, data).catch(() => {}));
+    if (task.kind === "shell" && task.typed) typeAhead(id, task.typed);
+    // Solo lo que se escribe: ni las flechas, ni el foco o el raton, que
+    // tambien llegan por onData.
+    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection?.ontyping?.());
+    opened.onData((data) => {
+      lastInput = Date.now();
+      // Ni el foco ni el raton escriben: lo demas ya es texto del usuario.
+      if (!placing && !/^\x1b\[(?:[IO]$|[<M])/.test(data)) reference = 0;
+      // Ctrl+Z suspenderia el CLI sin un shell que lo reanude: se quedaria muerto.
+      if (task.kind === "agent" && data === "\x1a") return;
+      void writeTerminal(id, data).catch(() => {});
+    });
     opened.onBinary((data) => void writeTerminal(id, data, true).catch(() => {}));
     opened.attachCustomKeyEventHandler(clipboardKeys);
     observer = new ResizeObserver(() => refit.set(undefined));
@@ -191,6 +276,7 @@
     destroyed = true;
     observer?.disconnect();
     refit.cancel();
+    watchFolder.cancel();
     if (outputFrame !== null) cancelAnimationFrame(outputFrame);
     outputFrame = null;
     outputQueue = [];
@@ -204,6 +290,25 @@
   });
 
   export function focus() { if (visible) term?.focus(); }
+
+  // Como si se pegara: un dialogo del CLI no lo toma por una respuesta.
+  export function insert(text: string) {
+    reference = 0;
+    term?.paste(text);
+  }
+
+  // La pieza o el dato señalado: reemplaza al anterior si desde entonces no se
+  // escribio nada; vacio, solo lo borra.
+  let reference = 0;
+  let placing = false;
+  export function refer(text: string) {
+    if (!term || !info) return;
+    placing = true;
+    if (reference > 0) term.input("\x7f".repeat(reference), false);
+    if (text) term.paste(text);
+    placing = false;
+    reference = [...text].length;
+  }
 
   // Varias sesiones pueden verse a la vez; solo una recibe el teclado.
   $effect(() => {

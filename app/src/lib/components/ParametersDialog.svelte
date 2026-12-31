@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ICON_STROKE_STRONG } from "$lib/iconStroke";
+  import { scrollFade } from "$lib/scrollFade";
   import { tick, untrack } from "svelte";
   import { Variable } from "@lucide/svelte";
   import { t } from "$lib/i18n";
@@ -144,14 +146,14 @@
 >
   <div class="alert-body">
     <span class="alert-icon" aria-hidden="true">
-      <Variable size={16} strokeWidth={2.25} />
+      <Variable size={16} strokeWidth={ICON_STROKE_STRONG} />
     </span>
     <div class="alert-text">
       <h2 id="parameters-dialog-title">{$t("workspace.parameters.title")}</h2>
       <p>{$t("workspace.parameters.message")}</p>
     </div>
   </div>
-  <div class="fields">
+  <div class="fields" use:scrollFade>
     {#each rows as row, index (row.name)}
       {@const value = resolved[index]}
       {@const invalid = !value.ok && value.error !== "empty" && row.value.trim() !== ""}
@@ -227,7 +229,7 @@
     gap: 1px;
     min-width: 0;
     color: var(--text-primary);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
   }
 
@@ -269,7 +271,7 @@
     border: 0;
     background: transparent;
     color: var(--text-primary);
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
     outline: none;
     -webkit-user-select: text;
@@ -300,7 +302,7 @@
   }
 
   .null-chip.active {
-    background: var(--accent);
+    background: var(--accent-solid);
     color: var(--text-on-accent);
   }
 
@@ -320,7 +322,7 @@
   }
 
   code.hint {
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   code.hint::before {

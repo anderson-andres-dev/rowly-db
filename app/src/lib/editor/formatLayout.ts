@@ -19,6 +19,7 @@
 // entre comillas.
 
 export interface LayoutOptions {
+  uppercase?: boolean;
   // Ancho hasta donde se juntan lineas o se alinea.
   width: number;
   alignAliases: boolean;
@@ -340,7 +341,8 @@ function alignConditionsPass(lines: string[], width: number): string[] {
 }
 
 export function refineLayout(formatted: string, options: LayoutOptions): string {
-  let lines = upperOperatorsPass(formatted.split("\n"));
+  let lines = formatted.split("\n");
+  if (options.uppercase !== false) lines = upperOperatorsPass(lines);
   lines = withPass(lines);
   lines = joinConditionPass(lines);
   lines = listPass(lines, options.width);

@@ -1,0 +1,4 @@
+- **Conexión · OK.** Guardé PostgreSQL `tienda` con la opción «Siempre» para la contraseña y volví a abrir la conexión sin volver a introducirla (capturas 017–019 y 046–050).
+- **1. Cierre con cambios pendientes · FALLA.** La X mostró la confirmación y «Cancelar» mantuvo la ventana abierta con el cambio pendiente (056–057). «Descartar» dejó la ventana abierta y el cambio pendiente, incluso con la consola cerrada (058–063 y 067–069). Deshice la edición sin aplicarla y comprobé que la X sí cerró la ventana y dejó la pantalla negra (070–072).
+- **2. Cancelación dentro de una transacción · FALLA.** Escape canceló `pg_sleep(20)` sin aviso de sesión perdida (037–038). `ROLLBACK` y el `SELECT` posterior devolvieron `25P02`, «transacción abortada» (041 y 044).
+- **3. Tabla temporal tras `ALTER TABLE` · OK.** En la misma consola, el primer `SELECT` mostró solo `id`. Tras añadir `nota`, el segundo mostró ambas columnas sin error (022, 025, 028 y 031).

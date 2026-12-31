@@ -12,6 +12,11 @@ export const MAX_FORMATTER_LINE_WIDTH = 240;
 export type TableAliasMode = "always" | "multiple" | "never";
 const TABLE_ALIAS_MODES: readonly TableAliasMode[] = ["always", "multiple", "never"];
 
+const DEFAULT_TABLE_ALIASES: TableAliasMode = "never";
+// Desde la 2, el alias de fabrica es "nunca". Lo guardado antes con "siempre"
+// era el valor de fabrica: pasa al nuevo.
+const SETTINGS_VERSION = 2;
+
 export interface EditorSettings {
   formatterLineWidth: number;
   autoUppercaseKeywords: boolean;
@@ -30,7 +35,7 @@ function normalizeLineWidth(value: unknown): number {
 }
 
 function normalizeTableAliases(value: unknown): TableAliasMode {
-  return TABLE_ALIAS_MODES.includes(value as TableAliasMode) ? (value as TableAliasMode) : "always";
+  return TABLE_ALIAS_MODES.includes(value as TableAliasMode) ? (value as TableAliasMode) : DEFAULT_TABLE_ALIASES;
 }
 
 function normalizeIndentStyle(value: unknown): IndentStyle {
@@ -49,7 +54,7 @@ function defaultEditorSettings(): EditorSettings {
     tabNavigatesCompletion: true,
     indentStyle: "spaces",
     indentSize: DEFAULT_INDENT_SIZE,
-    tableAliases: "always",
+    tableAliases: DEFAULT_TABLE_ALIASES,
   };
 }
 
@@ -59,7 +64,8 @@ function loadEditorSettings(): EditorSettings {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return defaultEditorSettings();
-    const parsed = JSON.parse(stored) as Partial<EditorSettings>;
+    const parsed = JSON.parse(stored) as Partial<EditorSettings> & { version?: number };
+    const factoryAliases = parsed.version === undefined && parsed.tableAliases === "always";
     return {
       formatterLineWidth: normalizeLineWidth(parsed.formatterLineWidth),
       autoUppercaseKeywords: parsed.autoUppercaseKeywords !== false,
@@ -67,7 +73,7 @@ function loadEditorSettings(): EditorSettings {
       tabNavigatesCompletion: parsed.tabNavigatesCompletion !== false,
       indentStyle: normalizeIndentStyle(parsed.indentStyle),
       indentSize: normalizeIndentSize(parsed.indentSize),
-      tableAliases: normalizeTableAliases(parsed.tableAliases),
+      tableAliases: factoryAliases ? DEFAULT_TABLE_ALIASES : normalizeTableAliases(parsed.tableAliases),
     };
   } catch {
     return defaultEditorSettings();
@@ -82,6 +88,7 @@ if (browser) {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
+          version: SETTINGS_VERSION,
           formatterLineWidth: normalizeLineWidth(settings.formatterLineWidth),
           autoUppercaseKeywords: settings.autoUppercaseKeywords,
           formatterAlignColumns: settings.formatterAlignColumns,

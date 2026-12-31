@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { THEME_FAMILIES, palettes, resolveScheme, type ColorScheme, type ThemeFamily } from "$lib/theming/palettes";
+import { THEME_FAMILIES, chartPalettes, palettes, resolveScheme, type ColorScheme, type ThemeFamily } from "$lib/theming/palettes";
 // ?raw de Vite: el archivo como texto, sin depender de node:fs.
 import appHtml from "../../app.html?raw";
 import tokensCss from "../styles/tokens.css?raw";
@@ -192,6 +192,26 @@ describe("contraste de las variantes oscuras portadas", () => {
   });
 });
 
+describe("contraste de Rowly en los textos pequeños", () => {
+  // color-mix en srgb, como lo hace el CSS.
+  const mix = (over: string, under: string, share: number) =>
+    `#${[1, 3, 5].map((at) => Math.round(parseInt(over.slice(at, at + 2), 16) * share + parseInt(under.slice(at, at + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
+
+  it.each(["dark", "light"] as const)("%s", (scheme) => {
+    const { shell } = palettes.rowly[scheme]!;
+    // Produccion en la fila resaltada de un menu (ContextMenu.svelte).
+    const highlighted = mix(shell.accent, shell.surfaceElevated, 0.22);
+    expect(contrast(mix(shell.danger, shell.textPrimary, 0.6), highlighted)).toBeGreaterThanOrEqual(4.5);
+    // El boton principal, y con el cursor encima.
+    expect(contrast(shell.textOnAccent, shell.accentSolid)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(shell.textOnAccent, shell.accentSolidHover)).toBeGreaterThanOrEqual(4.5);
+    // "Solo" en el filtro de una columna, sobre su fila.
+    expect(contrast(shell.accentHover, shell.surfaceHover)).toBeGreaterThanOrEqual(4.5);
+    // Los pasos del recorrido de los datos.
+    expect(contrast(shell.textSecondary, shell.surfaceContent)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("contraste de las variantes claras", () => {
   it.each(LIGHT_FAMILIES)("%s: texto del shell legible", (family) => {
     const shell = palettes[family].light!.shell;
@@ -215,5 +235,19 @@ describe("contraste de las variantes claras", () => {
       expect(contrast(color, editor.background), color).toBeGreaterThanOrEqual(minimum);
     }
     expect(contrast(editor.comment, editor.background)).toBeGreaterThanOrEqual(LIGHT_COMMENT_MIN[family] ?? 3);
+  });
+});
+
+describe("colores de los graficos", () => {
+  const schemes = FAMILIES.flatMap((family) => SCHEMES.filter((scheme) => palettes[family][scheme]).map((scheme) => [family, scheme] as const));
+
+  it.each(schemes)("%s %s: seis distintos y visibles sobre el contenido", (family, scheme) => {
+    const colors = chartPalettes[family][scheme] ?? chartPalettes[family].dark;
+    expect(new Set(colors).size).toBe(6);
+    for (const color of colors) expect(contrast(color, palettes[family][scheme]!.shell.surfaceContent), color).toBeGreaterThanOrEqual(3);
+  });
+
+  it("cada tema claro tiene los suyos", () => {
+    for (const family of LIGHT_FAMILIES) expect(chartPalettes[family].light, family).toBeDefined();
   });
 });

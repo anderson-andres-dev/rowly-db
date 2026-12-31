@@ -3,7 +3,7 @@ import { CompletionContext, nextSnippetField, type Completion } from "@codemirro
 import { EditorState, Transaction, type TransactionSpec } from "@codemirror/state";
 import { ENGINES } from "../engines";
 import { buildCatalogCompletions, catalogPosition } from "./catalogCompletions";
-import { buildCompletionSource, buildSqlSchema, dialectFor, extractDefaultTable } from "./completionSource";
+import { buildCompletionSource, buildSqlSchema, dialectFor } from "./completionSource";
 import type { CatalogTable, SchemaObjects } from "../types";
 
 const schemas: SchemaObjects[] = [
@@ -45,7 +45,7 @@ async function complete(input: string, driver: "mysql" | "mariadb" | "postgres",
     foreignKeys: relation.foreignKeys,
   })));
   const { schema, defaultSchema, fkIndex, tableIndex } = buildSqlSchema(tables, { defaultSchema: "core", engine, explorerSchemas: schemas, availableSchemas: ["core", "other", "unloaded"] });
-  return buildCompletionSource({ dialect, engine, schema, defaultSchema, fkIndex, tableIndex, defaultTable: extractDefaultTable(doc, pos), catalogCompletions: buildCatalogCompletions(schemas, engine, defaultSchema) })(context);
+  return buildCompletionSource({ dialect, engine, schema, defaultSchema, fkIndex, tableIndex, catalogCompletions: buildCatalogCompletions(schemas, engine, defaultSchema) })(context);
 }
 
 // Lo justo de una EditorView para aplicar una opcion: el documento y dispatch.

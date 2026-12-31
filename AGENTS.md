@@ -7,9 +7,9 @@ This file is the entry point for any coding agent. It is a map of where the cont
 ## How this repo works with you
 
 1. **Playbooks**: every kind of change has a procedure (what to read, steps, rules, checks). **Start every change with one call:** the MCP tool `start` if your client lists it, otherwise `orient --playbook "<the request>"`.
-2. **Map**: every feature and its entry file, below. Do not list directories to find one.
+2. **Map**: every feature and its entry file, below. Do not list directories.
 3. **Rules**: persistent decisions, each with its why and its check.
-4. **Tools**: the MCP server `rowly-orient` (`.mcp.json`: `start`, `ui_text`, `ipc`, `stack`, `impact`, `expand`) or the same from the command line, `node tools/orient/orient.mjs` (written `orient` below). Only Node.
+4. **Tools**: the MCP server `rowly-orient` (`.mcp.json`: `start`, `ui_text`, `ipc`, `stack`, `impact`, `expand`) or the same from the command line, `node tools/orient/orient.mjs` (written `orient` below).
 5. **Versions**: [docs/map/STACK.md](docs/map/STACK.md) has the real version of each dependency and its docs.
 
 ## The repository in one minute
@@ -19,7 +19,7 @@ This file is the entry point for any coding agent. It is a map of where the cont
 - **SQL engine** (`crates/engine`): knows nothing of Tauri, Svelte or any driver. Parser, execution guard (destructive statements), diagnostics, pagination and the dialect of each engine.
 - **Drivers** (`crates/driver-core` is the contract; `crates/drivers/{mysql,postgres}` implement it). What differs between engines is data (`support/*.json`, version lines) plus those crates, never `if engine == ...` in common code.
 - **Tests** live next to the code (Vitest, `#[cfg(test)]`); `crates/server-tests` runs against real servers; `app/tests/e2e` drives the real app. `tests/inventory.json` lists every test file with its owner and CI gate.
-- **Big files, read them by line range, never whole**: `Workspace.svelte` (~2 000 lines), `DataGrid.svelte` (~3 000), `terminal.rs` (~1 000), `SQL_ENGINE.md` and `docs/ARCHITECTURE.md` (use their section anchors).
+- **Big files, never read whole**: `Workspace.svelte` (~2 000 lines), `DataGrid.svelte` (~3 000), `terminal.rs` (~1 000), `SQL_ENGINE.md` and `docs/ARCHITECTURE.md` (use section anchors).
 
 ## Playbooks
 
@@ -58,17 +58,19 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 
 <!-- generated: map (tools/orient/blocks.mjs) -->
 - `connection-profiles` — Saved connections → `app/src/lib/components/ConnectionForm.svelte`
-- `explorer-tree` — The database explorer → `app/src/lib/components/SchemaTree.svelte`
-- `sql-editor` — The SQL editor itself → `app/src/lib/SqlEditor.svelte`
+- `spaces` — Workspaces → `app/src/lib/stores/spaces.ts`
+- `explorer-tree` — Database explorer → `app/src/lib/components/SchemaTree.svelte`
+- `table-design` — Table design → `app/src/lib/components/tableDesigner/`
+- `sql-editor` — The SQL editor → `app/src/lib/SqlEditor.svelte`
 - `editor-completion` — Autocompletion in the editor → `app/src/lib/editor/catalogCompletions.ts`
 - `sql-diagnostics` — Static analysis of SQL while typing → `app/src/lib/editor/analysisRunner.ts`
 - `editor-formatting` — Formatting SQL → `app/src/lib/editor/formatter.ts`
 - `editor-search` — Find and replace inside the editor → `app/src/lib/editorSearch/`
 - `statement-execution` — Running SQL → `app/src/lib/workspace/executionSession.ts`
-- `execution-guard` — The guard that classifies a statement as destructive and asks for confirmatio… → `crates/engine/src/execution_guard.rs`
+- `execution-guard` — Guard that confirms destructive statements → `crates/engine/src/execution_guard.rs`
 - `query-parameters` — Parameters in a query (named and positional) → `app/src/lib/components/ParametersDialog.svelte`
 - `results-grid` — The results grid → `app/src/lib/components/results/DataGrid.svelte`
-- `results-editing` — Editing data from the grid → `app/src/lib/components/results/ChangesPreview.svelte`
+- `results-editing` — Editing data from the grid → `app/src/lib/results/localFormats.ts`
 - `results-filter-sort` — Filtering and sorting results → `app/src/lib/components/results/TableFilters.svelte`
 - `results-paging` — Paging and counting rows → `app/src/lib/components/results/ResultPager.svelte`
 - `results-export-copy` — Getting data out → `app/src/lib/components/results/ExportDialog.svelte`
@@ -77,13 +79,15 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `console-files` — SQL files and folders → `app/src/lib/components/FileTree.svelte`
 - `query-history` — History of executed queries → `app/src/lib/components/QueryHistory.svelte`
 - `terminal` — The integrated terminal → `app/src/lib/components/Terminal.svelte`
+- `agent-reports` — Reports and explanations the AI agent creates → `app/src/lib/report/`
+- `ai-agent` — The AI agent → `app/src-tauri/src/services/agent_bridge.rs`
 - `keyboard-shortcuts` — Keyboard first → `app/src/lib/keybindings.ts`
-- `settings-theming` — The settings panel, colour palettes and themes, icon optics and motion → `app/src/lib/components/SettingsPanel.svelte`
+- `settings-theming` — Settings panel, themes, icons and motion → `app/src/lib/components/SettingsPanel.svelte`
 - `i18n` — Interface languages → `app/src/lib/i18n/`
 - `updates` — Updates and release highlights → `app/src/lib/components/UpdatePrompt.svelte`
 - `support-packs` — Version support packs → `app/src/lib/stores/supportPackages.ts`
-- `ui-components` — Shared UI pieces → `app/src/lib/components/Button.svelte`
-- `app-shell` — The app shell → `app/src-tauri/src/lib.rs`
+- `ui-components` — Shared UI pieces → `app/src/lib/components/AllTabsButton.svelte`
+- `app-shell` — App shell → `app/src-tauri/src/lib.rs`
 - `engine-registration` — How an engine is registered and described → `app/src-tauri/src/drivers.rs`
 - `engine-core` — The engine core → `crates/engine/src/lib.rs`
 - `driver-core` — The driver contract → `crates/driver-core/src/`
@@ -92,10 +96,10 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `version-lines` — Version lines → `support/`
 - `language-server` — The engine language server, a stub for now → `crates/engine-lsp/src/`
 - `real-server-tests` — Tests against real servers → `crates/server-tests/`
-- `e2e-and-benchmarks` — End-to-end tests of the real app, resource cycles and performance baselines → `app/tests/e2e/`
+- `e2e-and-benchmarks` — End-to-end tests of the real app, resources and performance → `app/tests/e2e/`
 - `ci-release` — Continuous integration and releases → `.github/workflows/`
 - `repo-tooling` — Repository tooling → `tools/architecture/`
-- `website` — The public website and its community pages, with the screenshots taken from t… → `site/`
+- `website` — Public website and community pages → `site/`
 - `build-config` — Project configuration files → `Cargo.toml`
 <!-- /generated: map -->
 
@@ -104,7 +108,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 1. Layout, domains and where each kind of change goes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The dependency rules are data in `tools/architecture/model.json`, checked in CI.
 2. Engines, drivers, generated SQL, analysis or execution: [SQL_ENGINE.md](SQL_ENGINE.md) first. Adding or changing an engine or a version line: [ENGINE_GUIDE.md](ENGINE_GUIDE.md).
 3. Which tests protect an area: `tests/inventory.json`. Real dependency versions and their docs: [docs/map/STACK.md](docs/map/STACK.md).
-4. Optional symbol graph: `graphify query "<question>"`; not versioned (`graphify update .`). Nothing depends on it.
+4. Optional symbol graph: `graphify query "<question>"`; not versioned (`graphify update .`).
 
 ## Rules
 
@@ -130,4 +134,4 @@ Persistent decisions, each with why it exists and the command that checks it.
 
 ## Checks
 
-The full list to run before a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md#workflow). CI runs only what a change touches (`Plan` job summary, `tools/ci/areas.json`). To change this toolkit, edit `tools/architecture/model.json` and run `node tools/orient/features.mjs --write` ([docs/AI.md](docs/AI.md#changing-the-toolkit)).
+The full list to run before a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md#workflow). CI runs only what a change touches (`Plan` job summary, `tools/ci/areas.json`). To change this toolkit, edit `tools/architecture/model.json` and run `node tools/orient/features.mjs --write`.

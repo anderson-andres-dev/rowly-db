@@ -6,11 +6,12 @@ import { invoke } from "$lib/backend";
 // faltante (p.ej. SHOW VIEW en MySQL) llega como un error real, no como un
 // exito silencioso con datos incompletos.
 export async function fetchTableDefinition(
+  connection: number | null,
   schema: string,
   table: string,
 ): Promise<{ ok: true; ddl: string } | { ok: false; message: string }> {
   try {
-    const ddl = await invoke<string>("table_definition", { schema, table });
+    const ddl = await invoke<string>("table_definition", { connection, schema, table });
     return { ok: true, ddl };
   } catch (e) {
     return { ok: false, message: String(e) };

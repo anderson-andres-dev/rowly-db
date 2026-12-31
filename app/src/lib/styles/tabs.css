@@ -1,47 +1,34 @@
-/* Las pestañas del panel inferior: las del resultado (Salida, resultados) y
-   las sesiones de la terminal. Una sola pieza: .result-tab, y en las que se
-   cierran, .closable con .tab-select y .tab-close.
+/* Las pestañas de consolas, resultados y terminal. Una sola pieza:
+   .result-tab, y en las que se cierran, .closable con .tab-select y
+   .tab-close.
 
-   Estilo carpeta: la fila (.tab-strip) es una franja con su linea base; la
-   pestaña elegida tiene el color de lo que muestra debajo (--tab-active) y
-   tapa la linea, asi se funde con su contenido. */
+   Van dentro de la tarjeta de lo que muestran, como pildoras. La consola
+   elegida lleva el tinte del acento; abajo la elegida es gris: un solo acento
+   por pantalla. Las demas, sin caja. */
 .tab-strip {
   display: flex;
   flex-shrink: 0;
-  align-items: flex-end;
-  gap: 6px;
-  /* Tan alta como las pestañas mas el aire de la carpeta: sin una elegida,
-     el texto no queda descuadrado; y sin ninguna (una consola sin
-     ejecutar), la fila no se encoge a una franja entre dos lineas. */
-  min-height: calc(2rem + 6px);
-  padding: 6px var(--space-2) 0;
+  align-items: center;
+  gap: 2px;
+  /* Sin ninguna (una consola sin ejecutar), la fila no se encoge. */
+  min-height: var(--card-header);
+  padding: 0 var(--space-2);
   box-sizing: border-box;
-  border-bottom: 1px solid var(--border);
-  --tab-strip-bg: color-mix(in srgb, var(--text-primary) 4%, var(--surface));
-  background: var(--tab-strip-bg);
-  /* El contorno activo incluye las curvas inferiores fuera de la pestaña. */
-  --tab-reach: 1rem;
-  --tab-curve: 8px;
+  background: var(--tab-strip-bg, transparent);
 }
 
-
-/* Incluso en reposo se ve el borde superior. El mismo SVG se acentúa al
-   pasar el puntero y al seleccionar, sin cambiar la silueta de pestaña. */
 .result-tab {
-  --tab-line: color-mix(in srgb, var(--text-secondary) 24%, transparent);
-  --tab-line-mid: 0.18;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
-  min-height: 2rem;
-  margin-bottom: -1px;
+  height: 1.75rem;
   padding: 0 var(--space-3);
   box-sizing: border-box;
   border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: var(--tab-curve, var(--radius-sm)) var(--tab-curve, var(--radius-sm)) 0 0;
+  border-radius: 8px;
   position: relative;
+  isolation: isolate;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
@@ -52,53 +39,52 @@
     color var(--duration-fast) ease;
 }
 
-/* En hover conserva los cuatro arcos de la pestaña y un brillo neutro que
-   se apaga hacia la base. */
-.result-tab:hover:not(.active),
-.tab-strip.dimmed .result-tab.active:hover {
-  --tab-line: color-mix(in srgb, var(--text-secondary) 42%, transparent);
-  --tab-line-mid: 0.38;
-  --tab-corner-fill: var(--tab-strip-bg);
-  z-index: 1;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--text-primary) 3%, var(--tab-strip-bg)), var(--tab-strip-bg) 90%);
+.result-tab:hover:not(.active) {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
   color: var(--text-primary);
 }
 
-/* La elegida tiene un solo trazo vectorial continuo (TabOutline.svelte),
-   brillante arriba y desvanecido al llegar al panel. */
+/* La pildora de la elegida, aparte de la pestaña: viaja de una a otra (glide
+   en motion.ts). */
+.result-tab::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  content: "";
+}
+
 .result-tab.active {
-  --tab-line: color-mix(in srgb, var(--accent) 58%, transparent);
-  --tab-line-mid: 0.56;
-  --tab-corner-fill: var(--tab-active, var(--surface));
-  z-index: 2;
-  background:
-    radial-gradient(ellipse 60% 12px at 50% 0, color-mix(in srgb, var(--accent) 4%, transparent), transparent),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--accent) 2%, var(--tab-active, var(--surface))),
-      var(--tab-active, var(--surface)) 85%
-    );
   color: var(--text-primary);
 }
 
-.result-tab svg:not(.tab-outline) {
+.result-tab.active::before {
+  border-color: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.console-strip:not(.dimmed) .result-tab.active::before {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.result-tab svg {
   flex-shrink: 0;
   color: var(--text-secondary);
-  opacity: 0.8;
 }
 
-.result-tab.active svg:not(.tab-outline) {
+.result-tab.active .tab-select svg:not(.work-icon) {
   color: var(--accent);
-  opacity: 1;
 }
 
-.result-tab .tab-outline {
-  opacity: 1;
+.result-tab.active .work-icon {
+  color: var(--text-primary);
 }
 
 .result-tab .tab-close svg {
   color: inherit;
-  opacity: 1;
 }
 
 .result-tab.closable.reorder-dragging {
@@ -107,10 +93,13 @@
 }
 
 .result-tab.closable.reorder-dragging:not(.active) {
-  --tab-line: color-mix(in srgb, var(--text-secondary) 42%, transparent);
-  --tab-line-mid: 0.38;
-  --tab-corner-fill: var(--tab-strip-bg);
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--text-primary) 3%, var(--tab-strip-bg)), var(--tab-strip-bg) 90%);
+  background: color-mix(in srgb, var(--text-primary) 9%, var(--surface-content));
+}
+
+/* El cierre se ve en la elegida y al pasar el puntero; el punto de "sin
+   guardar" se ve siempre. */
+.result-tab.closable:not(.active, .dirty, :hover, :focus-within) > .tab-close {
+  opacity: 0;
 }
 
 .result-tab.closable {
@@ -171,23 +160,31 @@
   cursor: pointer;
 }
 
+/* Fijar un resultado: encendido queda en acento. */
+.tab-pin[aria-pressed="true"],
+.result-tab .tab-pin[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+
 .tab-close:hover {
   background: color-mix(in srgb, var(--text-primary) 12%, transparent);
   color: var(--text-primary);
 }
 
-/* El foco conserva la forma correspondiente a cada estado. */
-.result-tab:not(.active):focus-visible,
-.result-tab:not(.active):has(> .tab-select:focus-visible) {
-  --tab-line: var(--focus-ring);
-}
-
-.result-tab.active:focus-visible,
-.result-tab.active:has(> .tab-select:focus-visible) {
-  --tab-line: var(--focus-ring);
-}
-
 .result-tab:focus-visible,
+.result-tab:has(> .tab-select:focus-visible) {
+  /* Un solo trazo y hacia dentro: sumado al borde, las esquinas no coinciden,
+     y por fuera lo recorta la fila que se desplaza. */
+  border-color: transparent;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.result-tab:focus-visible::before,
+.result-tab:has(> .tab-select:focus-visible)::before {
+  border-color: transparent;
+}
+
 .tab-select:focus-visible {
   outline: none;
 }
@@ -197,83 +194,59 @@
   outline-offset: 1px;
 }
 
-/* Un mosaico sin foco no conserva la iluminacion de su pestaña elegida:
-   visualmente queda como cualquier pestaña en reposo. */
-.tab-strip.dimmed .result-tab.active:not(:hover) {
-  --tab-line: color-mix(in srgb, var(--text-secondary) 24%, transparent);
-  --tab-line-mid: 0.18;
-  --tab-corner-fill: transparent;
-  background: transparent;
+/* En un mosaico sin foco, la elegida queda marcada en gris. */
+.tab-strip.dimmed .result-tab.active {
   color: var(--text-secondary);
 }
 
-.tab-strip.dimmed .result-tab.active svg:not(.tab-outline) {
-  color: var(--text-secondary);
-  opacity: 0.8;
+.tab-strip.dimmed .result-tab.active::before {
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
 }
 
-.tab-strip.dimmed .result-tab.active:focus-visible,
-.tab-strip.dimmed .result-tab.active:has(> .tab-select:focus-visible) {
-  --tab-line: var(--focus-ring);
+.tab-strip.dimmed .result-tab.active svg {
+  color: var(--text-secondary);
 }
 
 /* Las pestañas que se desplazan entre lo fijo de la fila (la Salida y la
    Terminal en el resultado, el + en las consolas): scroll nativo sin barra
    y un desvanecido en el borde que tiene mas (tabScroll.ts). */
 .result-tabs-scroll {
-  --fade: 0.75rem;
+  --fade: 1.5rem;
   display: flex;
   min-width: 0;
   flex: 0 1 auto;
   align-self: stretch;
-  align-items: flex-end;
-  gap: 6px;
-  /* 1px de aire arriba: el contorno de la pestaña elegida se dibuja 1px
-     por encima de ella (tabs.css) y overflow-y lo recortaba, despuntando
-     sus esquinas. */
-  margin: -1px calc(-1 * var(--tab-reach)) -1px calc(-1 * var(--tab-curve));
-  padding: 1px var(--tab-reach) 0 var(--tab-curve);
+  align-items: center;
+  gap: 2px;
   overflow-x: auto;
   overflow-y: hidden;
-  pointer-events: none;
   scrollbar-width: none;
-  /* En una fila estrecha la activa queda a 6px del borde. Así una pestaña
-     anterior no deja un fragmento sin su curva superior a la vista. */
-  scroll-padding-inline: 6px calc(var(--tab-reach) + var(--fade));
+  scroll-padding-inline: var(--fade);
 }
 
 .result-tabs-scroll::-webkit-scrollbar {
   display: none;
 }
 
-.result-tabs-scroll .result-tab {
-  margin-bottom: 0;
-  pointer-events: auto;
-}
-
 .result-tabs-scroll.fade-end {
-  mask-image: linear-gradient(to right, #000 calc(100% - var(--tab-reach) - var(--fade)), transparent calc(100% - var(--tab-reach)));
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
 }
 
 .result-tabs-scroll.fade-start {
-  mask-image: linear-gradient(to right, transparent, #000 6px);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
 }
 
 .result-tabs-scroll.fade-start.fade-end {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 6px,
-    #000 calc(100% - var(--tab-reach) - var(--fade)),
-    transparent calc(100% - var(--tab-reach))
-  );
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
 }
 
 /* Como las pestañas del navegador: en una fila angosta se encogen (el titulo
    se corta con ...) hasta un minimo, y recien ahi la fila se desplaza. */
+/* Cada una con su nombre legible: las que no caben se desplazan y estan todas
+   en la lista del final de la fila (AllTabsButton). */
 .result-tabs-scroll > .result-tab.closable {
-  flex: 0 1 auto;
-  min-width: 4.5rem;
+  flex: 0 0 auto;
+  max-width: 15rem;
 }
 
 .result-tabs-scroll > .result-tab.closable > .tab-select {
@@ -289,5 +262,11 @@
 }
 
 .result-tabs-scroll > .result-tab.closable > .tab-close {
+  flex-shrink: 0;
+}
+
+/* El motor de una pestaña (su ficha es de DriverLogo). */
+.tab-engine {
+  display: inline-flex;
   flex-shrink: 0;
 }

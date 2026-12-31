@@ -15,7 +15,7 @@
 // (UI -> IPC -> guard del backend -> servidor):
 //   - conectar con un perfil y ejecutar una consulta (Ctrl+Enter)
 //   - un DELETE sin WHERE pide confirmacion; Escape lo cancela y no toca datos;
-//     Enter lo confirma y se ejecuta (SQL_ENGINE S3)
+//     Enter lo cancela; Tab y Enter, sobre el boton, lo ejecutan (SQL_ENGINE S3)
 //   - en produccion toda escritura pide confirmacion en la app real (S7),
 //     tambien los cambios del grid, que el backend rechaza sin ella
 //   - contar el total pasa por el guard del backend y cuenta en la base
@@ -83,7 +83,7 @@ async function seedProfiles(session, profiles) {
 async function connect(session, name) {
   const card = await session.findBy(
     `la tarjeta "${name}"`,
-    `return [...document.querySelectorAll(".card-main")].find((card) => card.textContent.includes(arguments[0])) ?? null`,
+    `return [...document.querySelectorAll("[data-start-item]")].find((card) => card.textContent.includes(arguments[0])) ?? null`,
     name,
   );
   await card.click();
@@ -146,7 +146,7 @@ flow("conectar y ejecutar una consulta con Ctrl+Enter", async (session) => {
   await session.waitFor("las filas en el grid", async () => /uno[\s\S]*dos[\s\S]*tres/.test(await gridText(session)));
 });
 
-flow("DELETE sin WHERE: Escape cancela sin tocar datos y Enter confirma", async (session) => {
+flow("DELETE sin WHERE: Escape y Enter cancelan, y solo el boton confirma", async (session) => {
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");
   await run(session, "DELETE FROM victim");
@@ -159,6 +159,13 @@ flow("DELETE sin WHERE: Escape cancela sin tocar datos y Enter confirma", async 
   await run(session, "DELETE FROM victim");
   await session.find("dialog.execution-guard[open]");
   await session.keys(KEYS.enter);
+  await session.absent("dialog.execution-guard[open]");
+  await sleep(500);
+  if (count() !== 3) throw new Error(`Enter no debia borrar: quedan ${count()} filas`);
+
+  await run(session, "DELETE FROM victim");
+  await session.find("dialog.execution-guard[open]");
+  await session.keys(KEYS.tab, KEYS.enter);
   await session.waitFor("el DELETE confirmado", async () => count() === 0);
 });
 
@@ -194,6 +201,7 @@ flow("produccion: editar el grid se aplica solo tras confirmar la vista previa",
   await session.keys(KEYS.enter);
   await session.find(".cell-editor");
   await session.keys({ chord: [KEYS.control, "a"] }, "UNO", KEYS.enter);
+  // En produccion el atajo no aplica: abre la vista previa.
   await session.keys({ chord: [KEYS.control, KEYS.enter] });
   await session.find("dialog.changes-dialog[open]");
   await session.keys(KEYS.escape);
@@ -201,7 +209,8 @@ flow("produccion: editar el grid se aplica solo tras confirmar la vista previa",
   if (sql("SELECT name FROM rowly_e2e.victim WHERE id = 1") !== "uno") throw new Error("se aplico sin confirmar");
   await session.keys({ chord: [KEYS.control, KEYS.enter] });
   await session.find("dialog.changes-dialog[open]");
-  await session.keys(KEYS.enter);
+  // El foco esta en Cancelar: aplicar es Tab y Enter.
+  await session.keys(KEYS.tab, KEYS.enter);
   await session.waitFor("el cambio confirmado", async () => sql("SELECT name FROM rowly_e2e.victim WHERE id = 1") === "UNO");
 });
 

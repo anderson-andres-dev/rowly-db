@@ -1,0 +1,23 @@
+/* Al imprimir un reporte (report/export.ts) solo existe su hoja. */
+@media screen {
+  .print-sheet {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  html:has(.print-sheet),
+  html:has(.print-sheet) body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  html:has(.print-sheet) body > :not(.print-sheet) {
+    display: none !important;
+  }
+}

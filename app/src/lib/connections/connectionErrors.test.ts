@@ -20,8 +20,7 @@ describe("toConnectionFailure", () => {
 describe("explainConnectionFailure", () => {
   it("explica la causa con los datos de la conexion y guarda el detalle", () => {
     expect(explainConnectionFailure({ kind: "refused", detail: "Connection refused (os error 111)" }, target)).toEqual({
-      title: "El puerto 5432 no acepta conexiones",
-      hint: "Revisa el puerto y que la base de datos esté en marcha en db.local.",
+      title: "Conexión rechazada en el puerto 5432",
       detail: "Connection refused (os error 111)",
     });
   });
@@ -29,7 +28,6 @@ describe("explainConnectionFailure", () => {
   it("sin causa reconocida no inventa un titulo", () => {
     expect(explainConnectionFailure({ kind: "other", detail: "raro" }, target)).toEqual({
       title: null,
-      hint: null,
       detail: "raro",
     });
   });

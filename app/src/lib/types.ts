@@ -5,7 +5,7 @@ export interface CatalogColumn {
   dataType: string;
   nullable: boolean;
   isPrimaryKey: boolean;
-  comment?: string;
+  comment?: string | null;
 }
 
 // Metadata de catalogo emparejada a una columna del RESULTADO de una
@@ -50,6 +50,7 @@ export interface ExplorerColumn {
 export interface ExplorerForeignKey {
   name: string;
   column: string;
+  referencedSchema: string;
   referencedTable: string;
   referencedColumn: string;
 }
@@ -178,6 +179,9 @@ export type SupportStatus = "supported" | "grace" | "unsupported" | "newer";
 // conectar (ConnectionEngineContext en src-tauri/src/engine_context.rs). De
 // solo lectura: el frontend no deduce motor ni version de la etiqueta.
 export interface ConnectionEngineContext {
+  // Que conexion es: la lleva todo lo que se le pide al backend. Recargar la
+  // misma base la conserva; ir a otra es otra, y lo de la anterior no corre ahi.
+  connection: number;
   // Sube en cada conexion y cuando cambia el modo de la sesion: lo pedido
   // con otra ya no vale.
   generation: number;

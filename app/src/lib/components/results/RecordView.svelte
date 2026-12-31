@@ -23,6 +23,7 @@
     type ResultEditInfo,
   } from "$lib/results/resultEditing";
   import { MAX_RECORD_WIDTH, MIN_RECORD_WIDTH, clampRecordWidth, recordViewWidth } from "$lib/stores/recordView";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { tooltip } from "$lib/tooltip";
   import type { QueryColumn, QueryRow } from "$lib/types";
 
@@ -239,22 +240,13 @@
 
   // --- Ancho ---------------------------------------------------------------
   function startResize(event: PointerEvent) {
+    if (event.button !== 0) return;
     event.preventDefault();
-    const handle = event.currentTarget as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
     const startX = event.clientX;
     const startWidth = $recordViewWidth;
-    function onMove(moveEvent: PointerEvent) {
-      recordViewWidth.set(clampRecordWidth(startWidth + (startX - moveEvent.clientX)));
-    }
-    function onUp() {
-      handle.removeEventListener("pointermove", onMove);
-      handle.removeEventListener("pointerup", onUp);
-      handle.removeEventListener("pointercancel", onUp);
-    }
-    handle.addEventListener("pointermove", onMove);
-    handle.addEventListener("pointerup", onUp);
-    handle.addEventListener("pointercancel", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => recordViewWidth.set(clampRecordWidth(startWidth + (startX - moveEvent.clientX))),
+    });
   }
 
   function onResizeKeydown(event: KeyboardEvent) {

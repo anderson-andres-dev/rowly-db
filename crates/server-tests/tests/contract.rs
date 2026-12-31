@@ -3,12 +3,13 @@
 //! version exacta de tools/test-dbs/lines.json:
 //!   cargo test -p rowly-server-tests --test contract -- --ignored --test-threads=1
 use khipu_driver_core::{
-    ConnectionConfig, ConnectionErrorKind, DbConnector, DriverError, ParameterMode,
-    QueryExecutionOptions, QueryExecutionResult, RelationKind, RoutineKind, TlsMode,
+    ColumnLock, ConnectionConfig, ConnectionErrorKind, DbConnector, DriverError, Message,
+    ParameterMode, QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult,
+    QueryValue, RelationKind, RoutineKind, RowSink, TlsMode, TransactionStatement,
 };
 use rowly_server_tests::*;
 
-const OPTIONS: QueryExecutionOptions = QueryExecutionOptions { max_rows: 1000 };
+const OPTIONS: QueryExecutionOptions = QueryExecutionOptions::rows(1000);
 
 async fn connector(engine: Engine) -> Box<dyn DbConnector> {
     // Comprueba la version declarada y deja la evidencia.
@@ -173,9 +174,9 @@ async fn truncating_leaves_the_next_queries_complete() {
             &[900, 1_000_000]
         };
         for &pending in few_and_many {
-            let epoch = connector.console_epoch();
+            let epoch = connector.console_epoch(0);
             let truncated = connector
-                .execute_query(&series(pending), QueryExecutionOptions { max_rows: 2 })
+                .execute_query(&series(pending), QueryExecutionOptions::rows(2))
                 .await;
             assert!(
                 matches!(
@@ -206,7 +207,7 @@ async fn truncating_leaves_the_next_queries_complete() {
             // pendientes de las que se descargan: se cerro y se abrio otra.
             let expected = epoch.max(1) + if pending > 100_000 { 2 } else { 0 };
             assert_eq!(
-                connector.console_epoch(),
+                connector.console_epoch(0),
                 expected,
                 "{engine:?} tras truncar {pending}"
             );
@@ -303,7 +304,7 @@ async fn the_console_keeps_its_session_between_statements() {
             )
         };
         ok(engine, connector.as_ref(), set).await;
-        let epoch = connector.console_epoch();
+        let epoch = connector.console_epoch(0);
         ok(
             engine,
             connector.as_ref(),
@@ -356,7 +357,63 @@ async fn the_console_keeps_its_session_between_statements() {
                 "{engine:?}: {mode:?}"
             );
         }
-        assert_eq!(connector.console_epoch(), epoch, "{engine:?}");
+        assert_eq!(connector.console_epoch(0), epoch, "{engine:?}");
+    }
+}
+
+/// Cada consola tiene su sesion: lo que una deja abierto no lo ve otra,
+/// `in_transaction` lo dice solo de la suya y cerrarla revierte.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn each_console_has_its_own_session() {
+    const FIRST: QueryExecutionOptions = OPTIONS.in_session(1);
+    const SECOND: QueryExecutionOptions = OPTIONS.in_session(2);
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let table = format!("{}.rowly_sessions", engine.scope());
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("DROP TABLE IF EXISTS {table}"),
+        )
+        .await;
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("CREATE TABLE {table} (id INT)"),
+        )
+        .await;
+        let open = |session| connector.in_transaction(session);
+        let count = format!("SELECT COUNT(*) FROM {table}");
+
+        assert!(!open(1).await.expect("sin abrir"), "{engine:?}");
+        for sql in [
+            "BEGIN".to_string(),
+            format!("INSERT INTO {table} VALUES (1)"),
+        ] {
+            let result = connector.execute_query(&sql, FIRST).await;
+            assert!(
+                !is_error(&result),
+                "{engine:?}: {sql}: {}",
+                error_text(&result)
+            );
+        }
+        assert!(open(1).await.expect("la primera"), "{engine:?}");
+        assert!(!open(2).await.expect("la segunda"), "{engine:?}");
+        let other = rows(engine, connector.execute_query(&count, SECOND).await);
+        assert_eq!(
+            other[0][0].as_deref(),
+            Some("0"),
+            "{engine:?}: otra consola"
+        );
+        assert!(!open(2).await.expect("tras leer"), "{engine:?}");
+
+        connector.close_console(1);
+        assert!(!open(1).await.expect("cerrada"), "{engine:?}");
+        let after = rows(engine, connector.execute_query(&count, FIRST).await);
+        assert_eq!(after[0][0].as_deref(), Some("0"), "{engine:?}: ROLLBACK");
+        // Sin transacciones colgadas que bloqueen el DROP.
+        ok(engine, connector.as_ref(), &format!("DROP TABLE {table}")).await;
     }
 }
 
@@ -396,6 +453,7 @@ async fn grid_literals_follow_the_session_mode() {
             for escapes in [true, false] {
                 let changes = ResultChanges {
                     updates: vec![RowUpdate {
+                        was: Vec::new(),
                         key: vec![ColumnValue {
                             column: "id".into(),
                             data_type: "int".into(),
@@ -432,6 +490,186 @@ async fn grid_literals_follow_the_session_mode() {
                 );
             }
         }
+    }
+}
+
+/// El valor que mostro la grilla se vuelve a comparar en el WHERE: si la fila
+/// sigue igual se guarda, y si otra sesion la cambio no se toca.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn an_edit_applies_only_over_the_value_it_was_made_on() {
+    use khipu_engine::editing::{
+        CellValue, ColumnValue, ResultChanges, RowDelete, RowUpdate, build_change_statements,
+    };
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        ok(
+            engine,
+            connector.as_ref(),
+            "DROP TABLE IF EXISTS rowly_was_tmp",
+        )
+        .await;
+        let zoned = if engine.is_mysql_family() {
+            "DATETIME"
+        } else {
+            "TIMESTAMP"
+        };
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("CREATE TABLE rowly_was_tmp (id INT PRIMARY KEY, n INT, d DECIMAL(10,2), c CHAR(6), v VARCHAR(20), t TEXT, f DATE, h TIME, m {zoned}, hit INT)"),
+        )
+        .await;
+        ok(
+            engine,
+            connector.as_ref(),
+            "INSERT INTO rowly_was_tmp VALUES (1, 5, 4.50, 'ab', 'ñandú ', 'it''s', '2026-02-28', '10:30:00', '2026-02-28 10:30:05', 0), (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)",
+        )
+        .await;
+        // Columna, tipo y un valor que ya no es el suyo.
+        let typed = [
+            ("n", "int", "77"),
+            ("d", "decimal(10,2)", "77"),
+            ("c", "char(6)", "otro"),
+            ("v", "varchar(20)", "otro"),
+            ("t", "text", "otro"),
+            ("f", "date", "2020-01-01"),
+            ("h", "time", "01:00:00"),
+            ("m", "timestamp", "2020-01-01 00:00:00"),
+        ];
+        let item = |column: &str, data_type: &str, value: Option<&str>| ColumnValue {
+            column: column.into(),
+            data_type: data_type.into(),
+            value: value.map_or(CellValue::Null, |text| CellValue::Text(text.into())),
+        };
+        for id in ["1", "2"] {
+            let shown = rows(
+                engine,
+                run(
+                    connector.as_ref(),
+                    &format!("SELECT n, d, c, v, t, f, h, m FROM rowly_was_tmp WHERE id = {id}"),
+                )
+                .await,
+            )
+            .remove(0);
+            for (index, (column, data_type, stale)) in typed.iter().enumerate() {
+                for (was, expected) in [(shown[index].as_deref(), "1"), (Some(*stale), "0")] {
+                    let changes = ResultChanges {
+                        updates: vec![RowUpdate {
+                            key: vec![item("id", "int", Some(id))],
+                            set: vec![item("hit", "int", Some("1"))],
+                            was: vec![item(column, data_type, was)],
+                        }],
+                        ..Default::default()
+                    };
+                    ok(
+                        engine,
+                        connector.as_ref(),
+                        "UPDATE rowly_was_tmp SET hit = 0",
+                    )
+                    .await;
+                    let sql = build_change_statements(
+                        engine.dialect(),
+                        true,
+                        None,
+                        "rowly_was_tmp",
+                        &changes,
+                    )
+                    .remove(0);
+                    ok(engine, connector.as_ref(), sql.trim_end_matches(';')).await;
+                    let hit = rows(
+                        engine,
+                        run(
+                            connector.as_ref(),
+                            &format!("SELECT hit FROM rowly_was_tmp WHERE id = {id}"),
+                        )
+                        .await,
+                    )
+                    .remove(0)
+                    .remove(0);
+                    assert_eq!(hit.as_deref(), Some(expected), "{engine:?} {sql}");
+                }
+            }
+        }
+        // Borrar compara la fila entera: con lo que se mostro la borra (aunque
+        // la hora tenga fracciones), y cambiada por otro la deja.
+        let (stamp, precise) = if engine.is_mysql_family() {
+            ("TIMESTAMP(6)", "NOW(6)")
+        } else {
+            ("TIMESTAMPTZ", "now()")
+        };
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("ALTER TABLE rowly_was_tmp ADD COLUMN z {stamp} NULL"),
+        )
+        .await;
+        ok(
+            engine,
+            connector.as_ref(),
+            &format!("UPDATE rowly_was_tmp SET z = {precise}, hit = 0"),
+        )
+        .await;
+        let columns = [
+            ("n", "int"),
+            ("d", "decimal(10,2)"),
+            ("c", "char(6)"),
+            ("v", "varchar(20)"),
+            ("t", "text"),
+            ("f", "date"),
+            ("h", "time"),
+            ("m", "timestamp"),
+            ("z", "timestamptz"),
+        ];
+        for id in ["1", "2"] {
+            let shown = rows(
+                engine,
+                run(
+                    connector.as_ref(),
+                    &format!("SELECT n, d, c, v, t, f, h, m, z FROM rowly_was_tmp WHERE id = {id}"),
+                )
+                .await,
+            )
+            .remove(0);
+            for (changed, left) in [(true, "1"), (false, "0")] {
+                let mut was: Vec<ColumnValue> = columns
+                    .iter()
+                    .zip(&shown)
+                    .map(|((column, data_type), value)| item(column, data_type, value.as_deref()))
+                    .collect();
+                if changed {
+                    was[0] = item("n", "int", Some("77"));
+                }
+                let changes = ResultChanges {
+                    deletes: vec![RowDelete {
+                        key: vec![item("id", "int", Some(id))],
+                        was,
+                    }],
+                    ..Default::default()
+                };
+                let sql = build_change_statements(
+                    engine.dialect(),
+                    true,
+                    None,
+                    "rowly_was_tmp",
+                    &changes,
+                )
+                .remove(0);
+                ok(engine, connector.as_ref(), sql.trim_end_matches(';')).await;
+                let remaining = rows(
+                    engine,
+                    run(
+                        connector.as_ref(),
+                        &format!("SELECT COUNT(*) FROM rowly_was_tmp WHERE id = {id}"),
+                    )
+                    .await,
+                )
+                .remove(0)
+                .remove(0);
+                assert_eq!(remaining.as_deref(), Some(left), "{engine:?} {sql}");
+            }
+        }
+        ok(engine, connector.as_ref(), "DROP TABLE rowly_was_tmp").await;
     }
 }
 
@@ -501,6 +739,10 @@ async fn mysql_family_objects(engine: Engine, connector: &dyn DbConnector) {
     let primary = orders.keys.iter().find(|key| key.primary).expect("PK");
     assert_eq!(primary.columns, vec!["id", "line"]);
     assert_eq!(orders.foreign_keys[0].name, "fk_orders_customer");
+    assert_eq!(
+        orders.foreign_keys[0].referenced_schema,
+        table("customers").schema
+    );
     assert!(orders.indexes.iter().any(|index| index.name == "idx_total"));
     assert_eq!(orders.triggers[0].timing, "BEFORE");
     assert_eq!(orders.triggers[0].events, vec!["INSERT"]);
@@ -905,13 +1147,753 @@ async fn the_first_statement_after_connecting_loses_no_session() {
         if let Some(query) = engine.dialect().definition().sql_mode_query {
             ok(engine, connector.as_ref(), query).await;
         }
-        let known = connector.console_epoch();
+        let known = connector.console_epoch(0);
         ok(engine, connector.as_ref(), "SELECT 1").await;
         assert!(
-            !khipu_driver_core::session_lost(known, connector.console_epoch()),
+            !khipu_driver_core::session_lost(known, connector.console_epoch(0)),
             "{engine:?}: la primera sentencia aviso una sesion perdida ({known} -> {})",
-            connector.console_epoch()
+            connector.console_epoch(0)
         );
-        assert_eq!(connector.console_epoch(), 1, "{engine:?}");
+        assert_eq!(connector.console_epoch(0), 1, "{engine:?}");
+    }
+}
+
+// --- Cancelar y cambiar de columnas sin perder la sesion --------------------
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn cancelling_a_query_keeps_the_session_and_its_transaction() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let slow = if engine.is_mysql_family() {
+            "SELECT SLEEP(20)"
+        } else {
+            "SELECT pg_sleep(20)"
+        };
+        for statement in [
+            "CREATE TEMPORARY TABLE rowly_cancel_tmp (id INT)",
+            "BEGIN",
+            "INSERT INTO rowly_cancel_tmp VALUES (1)",
+        ] {
+            ok(engine, connector.as_ref(), statement).await;
+        }
+        let epoch = connector.console_epoch(0);
+        let cancel = khipu_driver_core::QueryCancel::default();
+        let started = std::time::Instant::now();
+        let (_, cancelled) = tokio::join!(
+            connector.execute_query_cancellable(slow, OPTIONS, &cancel),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert!(
+            started.elapsed().as_secs() < 15,
+            "{engine:?}: no se cancelo"
+        );
+        assert_eq!(
+            connector.console_epoch(0),
+            epoch,
+            "{engine:?}: cancelar cambio de sesion"
+        );
+        // PostgreSQL deja la transaccion abortada hasta el ROLLBACK; la tabla
+        // temporal, creada antes, sigue en la sesion. El ROLLBACK, cancelable
+        // como todo lo que ejecuta la app.
+        let rollback = connector
+            .execute_query_cancellable("ROLLBACK", OPTIONS, &Default::default())
+            .await;
+        assert!(
+            !is_error(&rollback),
+            "{engine:?}: {}",
+            error_text(&rollback)
+        );
+        let count = rows(
+            engine,
+            run(connector.as_ref(), "SELECT COUNT(*) FROM rowly_cancel_tmp").await,
+        );
+        assert_eq!(count[0][0].as_deref(), Some("0"), "{engine:?}");
+    }
+}
+
+/// Un destino que cuenta lo que recibe y, con `fails_at`, falla en esa fila.
+#[derive(Default)]
+struct Counting {
+    rows: u64,
+    fails_at: Option<u64>,
+    finished: bool,
+}
+
+impl RowSink for Counting {
+    fn begin(&mut self, _: &[QueryColumn]) -> Result<(), Message> {
+        Ok(())
+    }
+    fn row(&mut self, _: &[QueryValue]) -> Result<(), Message> {
+        self.rows += 1;
+        if self.fails_at == Some(self.rows) {
+            return Err(Message::key("export.writeFailed"));
+        }
+        Ok(())
+    }
+    fn finish(&mut self) -> Result<(), Message> {
+        self.finished = true;
+        Ok(())
+    }
+}
+
+/// Una transaccion con una fila sin confirmar en la sesion 0.
+async fn open_transaction(engine: Engine, connector: &dyn DbConnector) -> u64 {
+    for statement in [
+        "CREATE TEMPORARY TABLE rowly_read_tmp (id INT)",
+        "BEGIN",
+        "INSERT INTO rowly_read_tmp VALUES (1)",
+    ] {
+        ok(engine, connector, statement).await;
+    }
+    connector.console_epoch(0)
+}
+
+/// La misma sesion, con la transaccion viva y su fila.
+async fn assert_transaction_alive(
+    engine: Engine,
+    connector: &dyn DbConnector,
+    epoch: u64,
+    after: &str,
+) {
+    assert_eq!(
+        connector.console_epoch(0),
+        epoch,
+        "{engine:?}: {after} cambio de sesion"
+    );
+    assert!(
+        connector.in_transaction(0).await.unwrap(),
+        "{engine:?}: {after} cerro la transaccion"
+    );
+    let count = rows(
+        engine,
+        run(connector, "SELECT COUNT(*) FROM rowly_read_tmp").await,
+    );
+    assert_eq!(count[0][0].as_deref(), Some("1"), "{engine:?}: {after}");
+}
+
+/// Filas anchas: al parar hay que leer lo que la red ya tenia (hasta 32 MB en
+/// algun equipo), y en debug millones de filas de un numero no caben en el plazo.
+fn endless(engine: Engine) -> &'static str {
+    if engine.is_mysql_family() {
+        "SELECT a.actor_id, REPEAT('x', 200) FROM sakila.actor a, sakila.actor b, sakila.actor c, sakila.actor d"
+    } else {
+        "SELECT generate_series(1, 1000000000)"
+    }
+}
+
+fn sleeping(engine: Engine) -> &'static str {
+    if engine.is_mysql_family() {
+        "SELECT SLEEP(20)"
+    } else {
+        "SELECT pg_sleep(20)"
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_stopped_export_keeps_the_session_and_its_transaction() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let epoch = open_transaction(engine, connector).await;
+        // Con filas llegando sin parar y con el servidor aun sin mandar nada.
+        for (sql, sends) in [(endless(engine), true), (sleeping(engine), false)] {
+            let cancel = QueryCancel::default();
+            let mut sink = Counting::default();
+            let started = std::time::Instant::now();
+            let (cancelled, exported) = tokio::join!(
+                async {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    connector.cancel_query(&cancel).await
+                },
+                connector.stream_query(sql, Some(0), &mut sink, &cancel)
+            );
+            cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+            assert!(exported.is_err(), "{engine:?}: {sql} no se cancelo");
+            assert!(started.elapsed().as_secs() < 5, "{engine:?}: {sql} tardo");
+            assert_eq!(sink.rows > 0, sends, "{engine:?}: {sql}");
+            assert!(!sink.finished, "{engine:?}: se termino el archivo");
+            assert_transaction_alive(engine, connector, epoch, "cancelar").await;
+        }
+
+        // Esperando a que la sesion acabe con otra cosa.
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let sleep = sleeping(engine).replace("20", "2");
+        let (_, (exported, waited), _) = tokio::join!(
+            connector.execute_query(&sleep, OPTIONS),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                let sql = endless(engine);
+                let exported = connector
+                    .stream_query(sql, Some(0), &mut sink, &cancel)
+                    .await;
+                (exported, started.elapsed())
+            },
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        assert!(exported.is_err(), "{engine:?}");
+        assert!(waited.as_millis() < 1500, "{engine:?}: espero {waited:?}");
+        assert_transaction_alive(engine, connector, epoch, "dejar de esperar").await;
+
+        // El disco se llena a mitad.
+        let mut sink = Counting {
+            fails_at: Some(10),
+            ..Counting::default()
+        };
+        let error = connector
+            .stream_query(endless(engine), Some(0), &mut sink, &QueryCancel::default())
+            .await
+            .unwrap_err();
+        assert_eq!(error, Message::key("export.writeFailed"), "{engine:?}");
+        assert!(!sink.finished, "{engine:?}");
+        assert_eq!(sink.rows, 10, "{engine:?}: siguio escribiendo");
+        assert_transaction_alive(engine, connector, epoch, "un disco lleno").await;
+
+        // Una consulta que falla, y una que termina.
+        let mut sink = Counting::default();
+        let missing = "SELECT * FROM rowly_no_existe";
+        assert!(
+            connector
+                .stream_query(missing, Some(0), &mut sink, &QueryCancel::default())
+                .await
+                .is_err()
+        );
+        assert_transaction_alive(engine, connector, epoch, "un error").await;
+        let exported = connector
+            .stream_query(
+                "SELECT id FROM rowly_read_tmp",
+                Some(0),
+                &mut sink,
+                &QueryCancel::default(),
+            )
+            .await;
+        assert_eq!(exported, Ok(1), "{engine:?}");
+        assert!(sink.finished, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "exportar").await;
+        ok(engine, connector, "ROLLBACK").await;
+    }
+}
+
+/// La tabla bloqueada por otra sesion: la exportacion espera ya al prepararse.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn an_export_waiting_for_a_lock_can_be_cancelled() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let other = |sql: &'static str| connector.execute_query(sql, OPTIONS.in_session(9));
+        let (lock, unlock): (&[&str], _) = if engine.is_mysql_family() {
+            (&["LOCK TABLES rowly_locked WRITE"], "UNLOCK TABLES")
+        } else {
+            (
+                &["BEGIN", "LOCK TABLE rowly_locked IN ACCESS EXCLUSIVE MODE"],
+                "ROLLBACK",
+            )
+        };
+        let before = [
+            "DROP TABLE IF EXISTS rowly_locked",
+            "CREATE TABLE rowly_locked (id int)",
+        ];
+        for sql in before {
+            assert!(!is_error(&other(sql).await), "{engine:?}: {sql}");
+        }
+        let epoch = open_transaction(engine, connector).await;
+        for sql in lock {
+            assert!(!is_error(&other(sql).await), "{engine:?}: {sql}");
+        }
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let (cancelled, exported) = tokio::join!(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            },
+            connector.stream_query("SELECT * FROM rowly_locked", Some(0), &mut sink, &cancel)
+        );
+        let took = started.elapsed();
+        assert!(!is_error(&other(unlock).await), "{engine:?}");
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert_eq!(exported, Err(Message::key("query.cancelled")), "{engine:?}");
+        assert!(took.as_secs() < 4, "{engine:?}: {took:?}");
+        assert!(!sink.finished, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "cancelar el bloqueo").await;
+        ok(engine, connector, "ROLLBACK").await;
+        assert!(
+            !is_error(&other("DROP TABLE rowly_locked").await),
+            "{engine:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn an_export_on_its_own_connection_can_be_cancelled() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let cancel = QueryCancel::default();
+        let mut sink = Counting::default();
+        let started = std::time::Instant::now();
+        let (cancelled, exported) = tokio::join!(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            },
+            connector.stream_query(endless(engine), None, &mut sink, &cancel)
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert!(exported.is_err() && !sink.finished, "{engine:?}");
+        assert!(started.elapsed().as_secs() < 5, "{engine:?}");
+
+        // Cancelada antes de empezar: no manda ni una fila.
+        let cancel = QueryCancel::default();
+        cancel.request();
+        let mut sink = Counting::default();
+        let exported = connector
+            .stream_query(endless(engine), None, &mut sink, &cancel)
+            .await;
+        assert!(exported.is_err() && sink.rows == 0, "{engine:?}");
+    }
+}
+
+/// Contar filas es SQL que el usuario no escribio: ni cancelarlo ni que falle
+/// puede costarle su transaccion.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_stopped_count_keeps_the_open_transaction() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        let options = QueryExecutionOptions::rows(1).keeping_transaction();
+        let epoch = open_transaction(engine, connector).await;
+        let cancel = QueryCancel::default();
+        let started = std::time::Instant::now();
+        let (counted, cancelled) = tokio::join!(
+            connector.execute_query_cancellable(sleeping(engine), options, &cancel),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        // SLEEP interrumpido devuelve 1 en vez de un error.
+        assert!(
+            is_error(&counted) || engine.is_mysql_family(),
+            "{engine:?}: no se cancelo"
+        );
+        assert!(started.elapsed().as_secs() < 5, "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "cancelar").await;
+
+        // Cancelado antes de empezar, con un error y bien.
+        let cancel = QueryCancel::default();
+        cancel.request();
+        let sql = "SELECT COUNT(*) FROM rowly_read_tmp";
+        let result = connector
+            .execute_query_cancellable(sql, options, &cancel)
+            .await;
+        assert!(is_error(&result), "{engine:?}");
+        assert_transaction_alive(engine, connector, epoch, "no empezar").await;
+        let missing = "SELECT COUNT(*) FROM rowly_no_existe";
+        assert!(is_error(&connector.execute_query(missing, options).await));
+        assert_transaction_alive(engine, connector, epoch, "un error").await;
+        assert!(!is_error(&connector.execute_query(sql, options).await));
+        assert_transaction_alive(engine, connector, epoch, "contar").await;
+        ok(engine, connector, "ROLLBACK").await;
+        assert!(!connector.in_transaction(0).await.unwrap(), "{engine:?}");
+        assert!(!is_error(
+            &connector.execute_query("SELECT 1", options).await
+        ));
+    }
+}
+
+/// Con las conexiones que admite el servidor ya ocupadas (la de la consulta y
+/// la de repuesto), cancelar no necesita otra.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn cancelling_works_when_the_server_takes_no_more_connections() {
+    for engine in selected(Engine::ALL) {
+        let (create, remove, slow) = if engine.is_mysql_family() {
+            (
+                "CREATE USER 'rowly_full'@'%' IDENTIFIED BY 'rowly' WITH MAX_USER_CONNECTIONS 2",
+                "DROP USER IF EXISTS 'rowly_full'@'%'",
+                "SELECT SLEEP(20)",
+            )
+        } else {
+            (
+                "CREATE ROLE rowly_full LOGIN PASSWORD 'rowly' CONNECTION LIMIT 2",
+                "DROP ROLE IF EXISTS rowly_full",
+                "SELECT pg_sleep(20)",
+            )
+        };
+        admin(engine, remove);
+        admin(engine, create);
+        let mut config = engine.config_with_tls(TlsMode::Disabled);
+        config.username = "rowly_full".into();
+        if engine.is_mysql_family() {
+            config.database = String::new();
+        }
+        let connector = engine
+            .connector(&config)
+            .await
+            .unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        connector.warm_session();
+        let cancel = khipu_driver_core::QueryCancel::default();
+        let started = std::time::Instant::now();
+        let (_, cancelled) = tokio::join!(
+            connector.execute_query_cancellable(slow, OPTIONS, &cancel),
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                connector.cancel_query(&cancel).await
+            }
+        );
+        cancelled.unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        assert!(started.elapsed().as_secs() < 8, "{engine:?}: no se cancelo");
+        drop(connector);
+        admin(engine, remove);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn the_same_query_follows_a_column_change() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let names = |result: QueryExecutionResult| match result {
+            QueryExecutionResult::ResultSet { columns, .. } => {
+                columns.into_iter().map(|c| c.name).collect::<Vec<_>>()
+            }
+            other => panic!("{engine:?}: se esperaban filas: {other:?}"),
+        };
+        ok(
+            engine,
+            connector.as_ref(),
+            "CREATE TEMPORARY TABLE rowly_columns_tmp (id INT)",
+        )
+        .await;
+        let query = "SELECT * FROM rowly_columns_tmp";
+        assert_eq!(names(run(connector.as_ref(), query).await), ["id"]);
+        ok(
+            engine,
+            connector.as_ref(),
+            "ALTER TABLE rowly_columns_tmp ADD COLUMN nota VARCHAR(10)",
+        )
+        .await;
+        assert_eq!(names(run(connector.as_ref(), query).await), ["id", "nota"]);
+        // Y con una transaccion abierta, sin abortarla.
+        ok(engine, connector.as_ref(), "BEGIN").await;
+        ok(
+            engine,
+            connector.as_ref(),
+            "ALTER TABLE rowly_columns_tmp RENAME COLUMN nota TO observacion",
+        )
+        .await;
+        assert_eq!(
+            names(run(connector.as_ref(), query).await),
+            ["id", "observacion"]
+        );
+        ok(engine, connector.as_ref(), "ROLLBACK").await;
+    }
+}
+
+/// Lo que la app ya limito va directo, sin preguntar antes que devuelve: con
+/// las mismas columnas (tambien las de tipos propios), filas y errores.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_limited_read_answers_the_same_as_any_other() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let kind = if engine == Engine::Postgres {
+            ok(engine, &*connector, "DROP TABLE IF EXISTS limited_read").await;
+            ok(engine, &*connector, "DROP TYPE IF EXISTS limited_mood").await;
+            ok(
+                engine,
+                &*connector,
+                "CREATE TYPE limited_mood AS ENUM ('a', 'b')",
+            )
+            .await;
+            "limited_mood"
+        } else {
+            ok(engine, &*connector, "DROP TABLE IF EXISTS limited_read").await;
+            "ENUM('a', 'b')"
+        };
+        ok(
+            engine,
+            &*connector,
+            &format!("CREATE TABLE limited_read (id INT PRIMARY KEY, kind {kind}, note TEXT)"),
+        )
+        .await;
+        ok(
+            engine,
+            &*connector,
+            "INSERT INTO limited_read VALUES (1, 'a', NULL), (2, 'b', '')",
+        )
+        .await;
+        for sql in [
+            "SELECT * FROM limited_read ORDER BY id LIMIT 1001",
+            "SELECT * FROM limited_read WHERE id > 9 LIMIT 1001",
+            "SELECT missing FROM limited_read LIMIT 1001",
+        ] {
+            // Una conexion nueva no conoce aun los tipos de la base.
+            let fresh = self::connector(engine).await;
+            let limited = fresh.execute_query(sql, OPTIONS.limited_read(true)).await;
+            assert_eq!(
+                shape(&limited),
+                shape(&run(&*connector, sql).await),
+                "{engine:?}: {sql}"
+            );
+        }
+        ok(engine, &*connector, "DROP TABLE limited_read").await;
+        if engine == Engine::Postgres {
+            ok(engine, &*connector, "DROP TYPE limited_mood").await;
+        }
+    }
+}
+
+/// Lo que se ve de un resultado, sin su tiempo.
+fn shape(result: &QueryExecutionResult) -> String {
+    match result {
+        QueryExecutionResult::ResultSet {
+            columns,
+            rows,
+            truncated,
+            ..
+        } => {
+            let columns: Vec<_> = columns
+                .iter()
+                .map(|column| (&column.name, &column.data_type))
+                .collect();
+            format!("{columns:?} {rows:?} {truncated}")
+        }
+        other => error_text(other),
+    }
+}
+
+/// Una orden o un listado corren sin prepararse antes: con las filas, los
+/// avisos y los errores de siempre, y sin dejar pasar una segunda sentencia.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_statement_known_by_its_text_answers_the_same() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let connector = connector.as_ref();
+        ok(
+            engine,
+            connector,
+            "CREATE TEMPORARY TABLE rowly_shape (id INT, tiny SMALLINT)",
+        )
+        .await;
+        ok(
+            engine,
+            connector,
+            "INSERT INTO rowly_shape VALUES (1, 1), (2, 2)",
+        )
+        .await;
+        match run(connector, "UPDATE rowly_shape SET tiny = 3").await {
+            QueryExecutionResult::Command { affected_rows, .. } => assert_eq!(affected_rows, 2),
+            other => panic!("{engine:?}: {other:?}"),
+        }
+        // Con dos sentencias en el texto no corre ninguna.
+        for sql in [
+            "BEGIN; DELETE FROM rowly_shape",
+            "UPDATE rowly_shape SET tiny = 4; DELETE FROM rowly_shape",
+        ] {
+            assert!(
+                matches!(
+                    run(connector, sql).await,
+                    QueryExecutionResult::Error { .. }
+                ),
+                "{engine:?}: {sql}"
+            );
+        }
+        match run(connector, "SELECT id FROM rowly_shape WHERE tiny = 3").await {
+            QueryExecutionResult::ResultSet { rows, .. } => assert_eq!(rows.len(), 2),
+            other => panic!("{engine:?}: {other:?}"),
+        }
+        assert!(matches!(
+            run(connector, "UPDATE rowly_shape SET missing = 1").await,
+            QueryExecutionResult::Error { code: Some(_), .. }
+        ));
+        if engine == Engine::Postgres {
+            match run(connector, "SHOW search_path").await {
+                QueryExecutionResult::ResultSet { rows, columns, .. } => {
+                    assert_eq!((rows.len(), columns[0].name.as_str()), (1, "search_path"));
+                }
+                other => panic!("{other:?}"),
+            }
+            // La posicion del error es la del texto escrito, aunque se repita.
+            for _ in 0..3 {
+                match run(connector, "SELECT id, missing FROM rowly_shape").await {
+                    QueryExecutionResult::Error { position, .. } => assert_eq!(position, Some(12)),
+                    other => panic!("{other:?}"),
+                }
+            }
+        } else {
+            ok(engine, connector, "SET sql_mode = ''").await;
+            ok(
+                engine,
+                connector,
+                "INSERT INTO rowly_shape VALUES (3, 99999)",
+            )
+            .await;
+            match run(connector, "SHOW WARNINGS").await {
+                QueryExecutionResult::ResultSet { rows, .. } => {
+                    assert_eq!(rows[0][1].as_deref(), Some("1264"), "{engine:?}");
+                }
+                other => panic!("{engine:?}: {other:?}"),
+            }
+            ok(engine, connector, "SET @a = 1").await;
+            let empty = run(connector, "SHOW WARNINGS").await;
+            assert!(
+                !matches!(empty, QueryExecutionResult::Error { .. }),
+                "{engine:?}: {empty:?}"
+            );
+            // Un listado sin filas conserva sus columnas.
+            match run(connector, "SHOW TABLES LIKE 'rowly_nothing'").await {
+                QueryExecutionResult::ResultSet { rows, columns, .. } => {
+                    assert_eq!((rows.len(), columns.len()), (0, 1));
+                }
+                other => panic!("{engine:?}: {other:?}"),
+            }
+        }
+    }
+}
+
+/// Miles de filas viajan juntas: cada sentencia responde por si misma, un
+/// fallo dice cual fue y no queda nada de lo anterior.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn a_large_transaction_keeps_the_failing_row_and_leaves_nothing() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        ok(engine, &*connector, "DROP TABLE IF EXISTS batch_rows").await;
+        ok(
+            engine,
+            &*connector,
+            "CREATE TABLE batch_rows (id INT PRIMARY KEY, note VARCHAR(40))",
+        )
+        .await;
+        let insert = |id: usize| TransactionStatement {
+            sql: format!("INSERT INTO batch_rows (id, note)\nVALUES ({id}, 'a;b''c {id}');"),
+            expect_one_row: false,
+        };
+        let update = |id: usize| TransactionStatement {
+            sql: format!("UPDATE batch_rows SET note = 'x' WHERE id = {id};"),
+            expect_one_row: true,
+        };
+        let count = async || {
+            let counted = run(&*connector, "SELECT COUNT(*) FROM batch_rows").await;
+            rows(engine, counted)[0][0].clone().unwrap()
+        };
+
+        let all: Vec<_> = (0..1200).map(insert).collect();
+        // Repetida en medio de un lote: falla esa y no queda ninguna.
+        let mut repeated = all.clone();
+        repeated[777] = insert(3);
+        let error = connector
+            .execute_in_transaction(&repeated)
+            .await
+            .unwrap_err();
+        assert_eq!(error.statement_index, Some(777), "{engine:?}: {error:?}");
+        assert!(error.code.is_some(), "{engine:?}: {error:?}");
+        assert_eq!(count().await, "0", "{engine:?}");
+
+        assert_eq!(connector.execute_in_transaction(&all).await.unwrap(), 1200);
+        assert_eq!(count().await, "1200", "{engine:?}");
+
+        // Una fila que ya no esta, aunque las siguientes si entren.
+        let edits = [update(1), update(5000), update(2)];
+        let error = connector.execute_in_transaction(&edits).await.unwrap_err();
+        assert_eq!(error.statement_index, Some(1), "{engine:?}: {error:?}");
+        let untouched = run(
+            &*connector,
+            "SELECT COUNT(*) FROM batch_rows WHERE note = 'x'",
+        )
+        .await;
+        assert_eq!(
+            rows(engine, untouched)[0][0].as_deref(),
+            Some("0"),
+            "{engine:?}"
+        );
+        ok(engine, &*connector, "DROP TABLE batch_rows").await;
+
+        // Sin transacciones no hay vuelta atras: tras una fila que ya no esta,
+        // la siguiente no llega a correr.
+        if engine != Engine::Postgres {
+            for sql in [
+                "CREATE TABLE batch_rows (id INT PRIMARY KEY, note VARCHAR(40)) ENGINE=MyISAM",
+                "INSERT INTO batch_rows VALUES (2, 'a')",
+            ] {
+                ok(engine, &*connector, sql).await;
+            }
+            let edits = [update(1), update(2)];
+            let error = connector.execute_in_transaction(&edits).await.unwrap_err();
+            assert_eq!(error.statement_index, Some(0), "{engine:?}: {error:?}");
+            let kept = run(&*connector, "SELECT note FROM batch_rows").await;
+            assert_eq!(rows(engine, kept)[0][0].as_deref(), Some("a"), "{engine:?}");
+            ok(engine, &*connector, "DROP TABLE batch_rows").await;
+        }
+    }
+}
+
+/// La grilla solo bloquea lo que SQL no deja escribir: una calculada o un
+/// identity ALWAYS. Un autoincremental admite un valor explicito.
+#[tokio::test]
+#[ignore = "requiere tools/test-dbs/up.sh"]
+async fn only_columns_sql_refuses_to_write_are_locked() {
+    for engine in selected(Engine::ALL) {
+        let connector = connector(engine).await;
+        let columns = if engine.is_mysql_family() {
+            "id INT AUTO_INCREMENT PRIMARY KEY, a INT, total INT GENERATED ALWAYS AS (a + 1) STORED"
+        } else {
+            "id SERIAL PRIMARY KEY, a INT, total INT GENERATED ALWAYS AS (a + 1) STORED, \
+             fixed INT GENERATED ALWAYS AS IDENTITY, open INT GENERATED BY DEFAULT AS IDENTITY"
+        };
+        ok(
+            engine,
+            &*connector,
+            "DROP TABLE IF EXISTS rowly_test.locked_columns",
+        )
+        .await;
+        ok(
+            engine,
+            &*connector,
+            &format!("CREATE TABLE rowly_test.locked_columns ({columns})"),
+        )
+        .await;
+        let schema = connector
+            .introspect_schema(engine.scope())
+            .await
+            .unwrap_or_else(|error| panic!("{engine:?}: {error}"));
+        ok(engine, &*connector, "DROP TABLE rowly_test.locked_columns").await;
+        let table = schema
+            .tables
+            .iter()
+            .find(|table| table.name == "locked_columns")
+            .unwrap_or_else(|| panic!("{engine:?}: sin locked_columns"));
+        let found: Vec<(&str, bool, Option<ColumnLock>)> = table
+            .columns
+            .iter()
+            .map(|column| (column.name.as_str(), column.generated, column.locked))
+            .collect();
+        let mut expected = vec![
+            ("id", true, None),
+            ("a", false, None),
+            ("total", true, Some(ColumnLock::Computed)),
+        ];
+        if !engine.is_mysql_family() {
+            expected.push(("fixed", true, Some(ColumnLock::Identity)));
+            expected.push(("open", true, None));
+        }
+        assert_eq!(found, expected, "{engine:?}");
     }
 }

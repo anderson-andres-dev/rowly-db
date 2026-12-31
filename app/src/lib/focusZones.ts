@@ -52,7 +52,7 @@ export function neighborZone(from: Zone, direction: Direction, leftZone: Zone, r
   return from === "editor" ? "results" : "editor";
 }
 
-function zoneOf(node: EventTarget | null): Zone | null {
+export function zoneOf(node: EventTarget | null): Zone | null {
   if (!(node instanceof Element)) return null;
   const element = node.closest<HTMLElement>("[data-focus-zone]");
   return (element?.dataset.focusZone as Zone | undefined) ?? null;

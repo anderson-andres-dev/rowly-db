@@ -259,7 +259,7 @@ impl Conn {
 
     /// Ejecuta tal cual, sin guard: lo que haria el servidor con el texto.
     pub async fn raw(&self, sql: &str) -> QueryExecutionResult {
-        let options = QueryExecutionOptions { max_rows: 1000 };
+        let options = QueryExecutionOptions::rows(1000);
         match self {
             Conn::My(connector) => connector.execute_query(sql, options).await,
             Conn::Pg(connector) => connector.execute_query(sql, options).await,

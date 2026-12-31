@@ -22,6 +22,7 @@ function schema(name: string, overrides: Partial<SchemaObjects> = {}): SchemaObj
 }
 
 const CONTEXT: ConnectionEngineContext = {
+  connection: 1,
   generation: 1,
   engineId: "mysql",
   server: { engine: "mysql", version: [8, 4, 0], label: "MySQL 8.4.0" },
@@ -58,8 +59,8 @@ const core = schema("core", {
       ],
       keys: [{ name: "PRIMARY", columns: ["id"], primary: true }],
       foreignKeys: [
-        { name: "fk_customer", column: "customer_id", referencedTable: "customers", referencedColumn: "id" },
-        { name: "fk_customer", column: "region", referencedTable: "customers", referencedColumn: "region" },
+        { name: "fk_customer", column: "customer_id", referencedSchema: "public", referencedTable: "customers", referencedColumn: "id" },
+        { name: "fk_customer", column: "region", referencedSchema: "public", referencedTable: "customers", referencedColumn: "region" },
       ],
       triggers: [{ name: "audit", timing: "AFTER", events: ["INSERT", "UPDATE"] }],
     }),

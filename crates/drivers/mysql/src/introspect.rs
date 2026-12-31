@@ -15,8 +15,9 @@
 use crate::version::{Capabilities, CheckConstraints};
 use khipu_driver_core::assembly::{IndexColumnRow, KeyColumnRow, TableSet, TriggerEventRow};
 use khipu_driver_core::{
-    CheckInfo, ColumnInfo, DriverError, EventInfo, ForeignKeyInfo, Message, ParameterMode,
-    RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects, SequenceInfo,
+    CheckInfo, ColumnInfo, ColumnLock, DriverError, EventInfo, ForeignKeyInfo, Message,
+    ParameterMode, RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects,
+    SequenceInfo,
 };
 use sqlx::mysql::MySqlRow;
 use sqlx::{MySqlPool, Row};
@@ -36,9 +37,10 @@ fn text(row: &MySqlRow, index: usize) -> Result<String, DriverError> {
 }
 
 async fn fetch(pool: &MySqlPool, sql: &str, schema: &str) -> Result<Vec<MySqlRow>, DriverError> {
+    let mut conn = crate::acquire_for_catalog(pool).await?;
     sqlx::query(sql)
         .bind(schema)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(query_error)
 }
@@ -97,6 +99,8 @@ pub async fn introspect_schema(
 
     for row in columns? {
         let table = text(&row, 0)?;
+        let extra = opt_text(&row, 7)?.unwrap_or_default().to_ascii_lowercase();
+        let computed = extra.contains("virtual generated") || extra.contains("stored generated");
         set.add_column(
             &table,
             ColumnInfo {
@@ -110,12 +114,8 @@ pub async fn introspect_schema(
                 // EXTRA: "auto_increment", "VIRTUAL GENERATED", "STORED
                 // GENERATED"... ("DEFAULT_GENERATED" es solo un DEFAULT con
                 // expresion: esa columna si se puede escribir).
-                generated: opt_text(&row, 7)?.is_some_and(|extra| {
-                    let extra = extra.to_ascii_lowercase();
-                    extra.contains("auto_increment")
-                        || extra.contains("virtual generated")
-                        || extra.contains("stored generated")
-                }),
+                generated: extra.contains("auto_increment") || computed,
+                locked: computed.then_some(ColumnLock::Computed),
             },
         );
     }
@@ -206,7 +206,8 @@ fn key_row(row: &MySqlRow) -> Result<KeyColumnRow, DriverError> {
 
 const FOREIGN_KEYS_SQL: &str = "\
     SELECT table_name AS tbl, constraint_name AS name, column_name AS col, \
-           referenced_table_name AS ref_tbl, referenced_column_name AS ref_col \
+           referenced_table_name AS ref_tbl, referenced_column_name AS ref_col, \
+           referenced_table_schema AS ref_schema \
     FROM information_schema.key_column_usage \
     WHERE table_schema = ? AND referenced_table_name IS NOT NULL \
     ORDER BY table_name, constraint_name, ordinal_position";
@@ -217,6 +218,7 @@ fn foreign_key_row(row: &MySqlRow) -> Result<(String, ForeignKeyInfo), DriverErr
         ForeignKeyInfo {
             name: text(row, 1)?,
             column: text(row, 2)?,
+            referenced_schema: text(row, 5)?,
             referenced_table: text(row, 3)?,
             referenced_column: text(row, 4)?,
         },
@@ -305,7 +307,7 @@ fn trigger_row(row: &MySqlRow) -> Result<TriggerEventRow, DriverError> {
 async fn read_routines(pool: &MySqlPool, schema: &str) -> Result<Vec<RoutineInfo>, DriverError> {
     // MariaDB in Oracle mode also lists PACKAGE / PACKAGE BODY here; only
     // procedures and functions are routines in the explorer's sense.
-    let routine_rows = fetch(
+    let routines = fetch(
         pool,
         "SELECT specific_name AS id, routine_name AS name, routine_type AS kind, \
                 dtd_identifier AS returns \
@@ -313,11 +315,10 @@ async fn read_routines(pool: &MySqlPool, schema: &str) -> Result<Vec<RoutineInfo
          WHERE routine_schema = ? AND routine_type IN ('PROCEDURE', 'FUNCTION') \
          ORDER BY routine_name",
         schema,
-    )
-    .await?;
+    );
 
     // Ordinal 0 is a function's return value, not an argument.
-    let parameter_rows = fetch(
+    let parameters = fetch(
         pool,
         "SELECT specific_name AS id, parameter_mode AS mode, parameter_name AS name, \
                 dtd_identifier AS type \
@@ -325,8 +326,8 @@ async fn read_routines(pool: &MySqlPool, schema: &str) -> Result<Vec<RoutineInfo
          WHERE specific_schema = ? AND ordinal_position > 0 \
          ORDER BY specific_name, ordinal_position",
         schema,
-    )
-    .await?;
+    );
+    let (routine_rows, parameter_rows) = futures_util::try_join!(routines, parameters)?;
 
     let mut arguments: HashMap<String, Vec<String>> = HashMap::new();
     let mut parameters: HashMap<String, Vec<RoutineParameter>> = HashMap::new();

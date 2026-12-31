@@ -37,7 +37,9 @@ env:
 jobs:
   list:
     name: Escenarios pedidos
-    runs-on: ubuntu-latest
+    # 24.04: las lineas base se midieron ahi, y en 26.04 webkit2gtk-driver
+    # ya no existe con ese nombre.
+    runs-on: ubuntu-24.04
     outputs:
       scenarios: ${{ steps.list.outputs.scenarios }}
       mysql: ${{ steps.images.outputs.mysql }}
@@ -46,7 +48,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-          sparse-checkout: tools/ci
+          sparse-checkout: |
+            tools/ci
+            tools/test-dbs
       - id: list
         env:
           SCENARIOS: ${{ inputs.scenarios }}
@@ -54,19 +58,13 @@ jobs:
           if [ "$SCENARIOS" = "*" ]; then SCENARIOS=$(jq -c '.resources' tools/ci/areas.json); fi
           jq -e 'type == "array" and length > 0' <<< "$SCENARIOS" > /dev/null
           echo "scenarios=$(jq -c . <<< "$SCENARIOS")" >> "$GITHUB_OUTPUT"
-      # Con reintentos, como tools/test-dbs/up.sh.
       - name: Imagenes de los servidores, una vez
         id: images
         run: |
-          for image in "$MYSQL_IMAGE" "$POSTGRES_IMAGE"; do
-            for attempt in 1 2 3 4 5 6; do
-              docker pull -q "$image" && break
-              [ "$attempt" = 6 ] && { echo "no se pudo descargar $image" >&2; exit 1; }
-              sleep $((attempt * 20))
-            done
-          done
-          docker tag "$MYSQL_IMAGE" rowly-ci/mysql
-          docker tag "$POSTGRES_IMAGE" rowly-ci/postgres
+          mysql=$(tools/test-dbs/pull.sh "$MYSQL_IMAGE")
+          postgres=$(tools/test-dbs/pull.sh "$POSTGRES_IMAGE")
+          docker tag "$mysql" rowly-ci/mysql
+          docker tag "$postgres" rowly-ci/postgres
           echo "mysql=$(docker image inspect -f '{{.Id}}' rowly-ci/mysql)" >> "$GITHUB_OUTPUT"
           echo "postgres=$(docker image inspect -f '{{.Id}}' rowly-ci/postgres)" >> "$GITHUB_OUTPUT"
           docker save rowly-ci/mysql rowly-ci/postgres | gzip -1 > images.tar.gz
@@ -80,7 +78,7 @@ jobs:
   scenario:
     name: Recursos ${{ matrix.scenario }}
     needs: list
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # El escenario mas largo (1, 5 y 10 sesiones en reposo) tarda unos 9 min;
     # un runner con apt lento necesita margen.
     timeout-minutes: 30
@@ -156,7 +154,7 @@ jobs:
     name: Cada escenario corrio y paso
     needs: [list, scenario]
     if: always() && needs.list.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:

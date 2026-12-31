@@ -17,6 +17,8 @@ function fixture(options: { save?: () => Promise<boolean>; discard?: boolean } =
     fallbackTitle: () => "console",
     confirmDiscard: async () => options.discard ?? true,
     forgetResults: (id) => forgotten.push(id),
+    releaseSession: () => {},
+    confirmRollback: async () => true,
     notifyError: (error) => errors.push(error),
   };
   const backend: FileBackend = {

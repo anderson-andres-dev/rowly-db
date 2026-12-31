@@ -43,6 +43,10 @@ export interface FilesView {
   confirmDiscard(key: string): Promise<boolean>;
   // Las pestañas de resultado de la consola (normal y fijadas).
   forgetResults(consoleId: string): void;
+  // Suelta su sesion SQL.
+  releaseSession(consoleId: string): void;
+  // Con una transaccion abierta, pregunta antes de cerrar (se revierte).
+  confirmRollback(consoleId: string): Promise<boolean>;
   notifyError(error: unknown): void;
 }
 
@@ -86,6 +90,7 @@ export function createConsoleFiles(view: FilesView, backend: FileBackend = tauri
     forgetResultEdits(id);
     forgetLog(id);
     view.forgetResults(id);
+    view.releaseSession(id);
   }
 
   // Las tres respuestas del aviso llegan cuando termino de cerrarse.
@@ -114,6 +119,7 @@ export function createConsoleFiles(view: FilesView, backend: FileBackend = tauri
 
     async requestClose(id) {
       if (!(await view.confirmDiscard(id))) return;
+      if (!(await view.confirmRollback(id))) return;
       // Con el texto del editor al dia (lo manda con un retraso).
       const item = currentQueryConsole(id);
       // Solo se pregunta cuando cerrar perderia algo.

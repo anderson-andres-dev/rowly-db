@@ -27,31 +27,34 @@
   color-scheme: light dark;
 
   /* Paleta cruda (Rowly oscuro) — fuente real, ver comentario arriba */
-  --palette-surface: #1B1E1F;
-  --palette-surface-elevated: #272B2C;
-  --palette-surface-hover: #232829;
-  --palette-surface-content: #161819;
-  --palette-border: #313739;
-  --palette-grid-line: #2B3031;
-  --palette-control-border: #515A5D;
-  --palette-text-primary: #DDE3E4;
-  --palette-text-secondary: #98A2A5;
-  --palette-text-on-accent: #04191D;
-  --palette-accent: #2EB8AA;
-  --palette-accent-hover: #49C5B6;
-  --palette-danger: #F28B82;
-  --palette-danger-solid: #D6454D;
-  --palette-danger-solid-hover: #E05A61;
-  --palette-success: #5CCB8A;
-  --palette-warning: #E9B45A;
-  --palette-key-primary: #E9B45A;
-  --palette-control-disabled: #3A4143;
-  --palette-focus-ring: #49C5B6;
+  --palette-surface: #1C1E24;
+  --palette-surface-elevated: #292B33;
+  --palette-surface-hover: #25272D;
+  --palette-surface-content: #121319;
+  --palette-border: #373941;
+  --palette-grid-line: #282A31;
+  --palette-control-border: #60636C;
+  --palette-text-primary: #E7E8EB;
+  --palette-text-secondary: #A7A9B1;
+  --palette-text-on-accent: #FFFFFF;
+  --palette-accent: #46D8C4;
+  --palette-accent-hover: #6AE6D3;
+  --palette-accent-solid: #088178;
+  --palette-accent-solid-hover: #06766E;
+  --palette-danger: #F78C8A;
+  --palette-danger-solid: #C13B3D;
+  --palette-danger-solid-hover: #CD4344;
+  --palette-success: #75D291;
+  --palette-warning: #EDBB64;
+  --palette-key-primary: #EDBB64;
+  --palette-control-disabled: #454750;
+  --palette-focus-ring: #46D8C4;
   --palette-shadow: 0 10px 32px rgba(0,0,0,0.5);
   --palette-scrim: rgba(0,0,0,0.55);
-  --palette-scrollbar-thumb: rgba(150,160,163,0.35);
-  --palette-scrollbar-thumb-hover: rgba(150,160,163,0.6);
-  --palette-topbar-background: rgba(27,30,31,0.78);
+  --palette-scrollbar-thumb: rgba(156,158,167,0.3);
+  --palette-scrollbar-thumb-hover: rgba(156,158,167,0.55);
+  --palette-topbar-background: rgba(28,30,36,0.78);
+  --palette-frame: #1C1E24;
 
   /* Color semántico — alias estable sobre --palette-* */
   --surface: var(--palette-surface);
@@ -66,6 +69,8 @@
   --text-on-accent: var(--palette-text-on-accent);
   --accent: var(--palette-accent);
   --accent-hover: var(--palette-accent-hover);
+  --accent-solid: var(--palette-accent-solid);
+  --accent-solid-hover: var(--palette-accent-solid-hover);
   --danger: var(--palette-danger);
   --danger-solid: var(--palette-danger-solid);
   --danger-solid-hover: var(--palette-danger-solid-hover);
@@ -80,6 +85,18 @@
   --scrollbar-thumb-hover: var(--palette-scrollbar-thumb-hover);
   --topbar-background: var(--palette-topbar-background);
 
+  /* Area de trabajo: tarjetas sobre el marco */
+  --frame: var(--palette-frame);
+  --frame-gap: 6px;
+  --card-radius: 10px;
+  /* Cabecera de cada tarjeta: la misma en todas, para que se alineen. */
+  --card-header: 2.5rem;
+  /* Fondo de los modales: el del marco en oscuro, blanco en claro. */
+  --surface-modal: var(--frame);
+  /* Explorador y archivos: en claro, entre el marco y el editor, para que lo
+     principal sea lo mas luminoso. */
+  --surface-side: var(--surface-content);
+
   /* Espaciado — base 4px */
   --space-1: 4px;
   --space-2: 8px;
@@ -88,16 +105,23 @@
   --space-5: 20px;
   --space-6: 24px;
 
+  /* Donde empiezan el inicio y las ventanas: el centro de lo que muestran cae
+     a la misma altura en cualquier pantalla. */
+  --page-top: clamp(24px, calc(46vh - 240px), 320px);
+
   /* Radios */
   --radius-sm: 6px;
   --radius-md: 12px;
 
   /* Movimiento */
   --duration-fast: 150ms;
+  --duration-move: 200ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Tipografía */
   --font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    "Inter Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono", Consolas, monospace;
   --font-size-base: 1rem;
 
   /* Nivel "heading": texto de énfasis/títulos cortos */
@@ -120,37 +144,46 @@
  */
 @media (prefers-color-scheme: light) {
   :root {
-    --palette-surface: #EEF4F5;
+    --palette-surface: #EAEBF0;
     --palette-surface-elevated: #FFFFFF;
-    --palette-surface-hover: #E3EDEF;
-    --palette-surface-content: #FFFFFF;
-    --palette-border: #D9E5E7;
-    --palette-grid-line: #E7EFF0;
-    --palette-control-border: #B7C9CD;
-    --palette-text-primary: #0B2D33;
-    --palette-text-secondary: #56696F;
+    --palette-surface-hover: #E1E3E9;
+    --palette-surface-content: #F9FAFC;
+    --palette-border: #D0D2DA;
+    --palette-grid-line: #E3E4EA;
+    --palette-control-border: #9598A1;
+    --palette-text-primary: #1F212B;
+    --palette-text-secondary: #595C67;
     --palette-text-on-accent: #FFFFFF;
-    --palette-accent: #0B8281;
-    --palette-accent-hover: #0A7070;
-    --palette-danger: #C23B45;
-    --palette-danger-solid: #C23B45;
-    --palette-danger-solid-hover: #D0505A;
-    --palette-success: #1F8A5B;
-    --palette-warning: #A87310;
-    --palette-key-primary: #B07A12;
-    --palette-control-disabled: #B7C9CD;
-    --palette-focus-ring: #0E9594;
-    --palette-shadow: 0 10px 30px rgba(11,45,51,0.10);
-    --palette-scrim: rgba(8,33,38,0.28);
-    --palette-scrollbar-thumb: #C9D8DB;
-    --palette-scrollbar-thumb-hover: #A9BEC3;
-    --palette-topbar-background: rgba(238,244,245,0.82);
+    --palette-accent: #07736B;
+    --palette-accent-hover: #03635C;
+    --palette-accent-solid: #067971;
+    --palette-accent-solid-hover: #026962;
+    --palette-danger: #B32D32;
+    --palette-danger-solid: #C5353A;
+    --palette-danger-solid-hover: #B02A2F;
+    --palette-success: #1A763F;
+    --palette-warning: #945F0E;
+    --palette-key-primary: #A06B01;
+    --palette-control-disabled: #AEB1BA;
+    --palette-focus-ring: #0A8D83;
+    --palette-shadow: 0 10px 30px rgba(20,22,40,0.12);
+    --palette-scrim: rgba(20,22,34,0.32);
+    --palette-scrollbar-thumb: #BBBDC6;
+    --palette-scrollbar-thumb-hover: #9698A1;
+    --palette-topbar-background: rgba(228,230,236,0.82);
+    --palette-frame: #E4E6EC;
   }
+}
+
+:root[data-scheme="light"] {
+  --surface-modal: var(--surface-elevated);
+  --surface-side: color-mix(in srgb, var(--frame) 45%, var(--surface-content));
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration-fast: 0ms;
+    --duration-move: 0ms;
   }
 }
 
@@ -187,12 +220,12 @@
 dialog {
   outline: none;
   opacity: 0;
-  transform: translateY(12px) scale(0.985);
+  transform: translateY(8px) scale(0.98);
   transition:
-    opacity var(--duration-fast) ease-out,
-    transform var(--duration-fast) ease-out,
-    display var(--duration-fast) allow-discrete,
-    overlay var(--duration-fast) allow-discrete;
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-move) var(--ease-out),
+    display var(--duration-move) allow-discrete,
+    overlay var(--duration-move) allow-discrete;
 }
 
 dialog[open] {
@@ -221,26 +254,26 @@ dialog[open]::backdrop {
 }
 
 /* Salida de cualquier modal (ver dialogMotion.ts): mismo recorrido que la
-   entrada pero un poco mas rapida y con ease-in, y el fondo se aclara a la
+   entrada pero mas rapida, y el fondo se aclara a la
    par. Va antes de @starting-style y despues de dialog[open] para ganarle. */
 dialog.is-closing {
   opacity: 0;
   transform: translateY(8px) scale(0.985);
   transition:
-    opacity 150ms ease-in,
-    transform 150ms ease-in;
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
   animation: none !important;
 }
 
 dialog.is-closing::backdrop {
   background: rgb(0 0 0 / 0%);
-  transition: background-color 150ms ease-in;
+  transition: background-color 150ms var(--ease-out);
 }
 
 @starting-style {
   dialog[open] {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
+    transform: translateY(8px) scale(0.98);
   }
 
   dialog[open]::backdrop {

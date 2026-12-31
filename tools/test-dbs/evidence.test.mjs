@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { RELEASE_SEEDS, requiredVersions, verify } from "./evidence.mjs";
+import { RELEASE_SEEDS, requiredVersions, SUITES, verify } from "./evidence.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const SHA = "a".repeat(40);
@@ -28,10 +28,8 @@ function evidence(commit = SHA) {
   for (const { engine, version, digest } of requiredVersions(LINES)) {
     job(`real-${engine}-${version}`, {
       "evidence.jsonl": JSON.stringify({ engine: ENGINE[engine], version, image: `${engine}:${version}`, digest }) + "\n",
-      // Cinco suites, 3 pruebas en total.
-      "real.log": ["2 passed; 0 failed; 0 ignored", "1 passed; 0 failed; 0 ignored", "0 passed; 0 failed; 0 ignored", "0 passed; 0 failed; 0 ignored", "0 passed; 0 failed; 0 ignored"]
-        .map((counts) => `test result: ok. ${counts}; 0 measured; 0 filtered out`)
-        .join("\n"),
+      // Todas las suites, 3 pruebas en total.
+      "real.log": SUITES.map((_, i) => `test result: ok. ${[2, 1][i] ?? 0} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`).join("\n"),
     });
   }
   for (const engine of Object.keys(LINES.engines))
@@ -76,7 +74,7 @@ test("evidencia ausente: rechazada", (t) => {
   rmSync(join(dir, "real-mysql-8.4.11"), { recursive: true });
   rmSync(join(dir, "lines-postgres", "origin.json"));
   const { problems } = check(dir);
-  assert.match(problems[0], /^mysql 8\.4\.11: sin origin\.json.*sin registro del servidor; sin el resultado de las 5 suites/);
+  assert.match(problems[0], /^mysql 8\.4\.11: sin origin\.json.*sin registro del servidor; sin el resultado de las 6 suites/);
   assert.match(problems[1], /^lineas postgres: sin origin\.json/);
   assert.equal(problems.length, 2);
 });
@@ -182,4 +180,9 @@ test("las semillas de la release son las que documenta SQL_ENGINE", () => {
     assert.ok(row, doc);
     assert.match(row, new RegExp(`ROWLY_FUZZ_SEEDS=${RELEASE_SEEDS.join(",")}`), doc);
   }
+});
+
+test("las suites que corre CI son las que se exigen", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/sql-engine.yml", import.meta.url), "utf8");
+  assert.deepEqual(workflow.match(/^  SUITES: (.+)$/m)[1].split(" "), SUITES);
 });

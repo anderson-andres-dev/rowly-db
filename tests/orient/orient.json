@@ -36,245 +36,245 @@
     }
   },
   "summary": {
-    "likelyRate": 0.423728813559322,
-    "likelyOk": 0.84,
-    "likelyStrong": 0.64,
-    "p95ms": 2.7493369999999686,
+    "likelyRate": 0.4350282485875706,
+    "likelyOk": 0.8311688311688312,
+    "likelyStrong": 0.6233766233766234,
+    "p95ms": 1.7888169999999946,
     "tasks": 177,
-    "recall": 0.466478342749529,
-    "hit": 0.7175141242937854,
-    "precision": 0.20960451977401134,
-    "shown": 4.785310734463277,
-    "all": 0.6435319702268855,
-    "mrr": 0.5150659133709982,
-    "tests": 0.5393939393939394,
-    "tokens": 580.0508474576271
+    "recall": 0.4472693032015066,
+    "hit": 0.7231638418079096,
+    "precision": 0.2022598870056497,
+    "shown": 4.853107344632768,
+    "all": 0.581102591695812,
+    "mrr": 0.5021657250470809,
+    "tests": 0.4838383838383839,
+    "tokens": 590.090395480226
   },
   "negatives": {
     "tasks": 48,
-    "falseLikely": 0,
-    "noMatch": 0.4791666666666667,
-    "tokens": 338.7916666666667,
+    "falseLikely": 0.020833333333333332,
+    "noMatch": 0.4166666666666667,
+    "tokens": 369.1458333333333,
     "bySplit": {
       "train": {
         "tasks": 24,
         "falseLikely": 0,
-        "noMatch": 0.4166666666666667,
-        "tokens": 379.8333333333333
+        "noMatch": 0.3333333333333333,
+        "tokens": 414.2083333333333
       },
       "seen": {
         "tasks": 6,
         "falseLikely": 0,
-        "noMatch": 0.6666666666666666,
-        "tokens": 213.66666666666666
+        "noMatch": 0.5,
+        "tokens": 248.16666666666666
       },
       "seen2": {
         "tasks": 6,
         "falseLikely": 0,
         "noMatch": 0.8333333333333334,
-        "tokens": 142.33333333333334
+        "tokens": 151.66666666666666
       },
       "seen3": {
         "tasks": 6,
         "falseLikely": 0,
-        "noMatch": 0.6666666666666666,
-        "tokens": 255.33333333333334
+        "noMatch": 0.5,
+        "tokens": 359.3333333333333
       },
       "seen4": {
         "tasks": 6,
-        "falseLikely": 0,
-        "noMatch": 0,
-        "tokens": 579.6666666666666
+        "falseLikely": 0.16666666666666666,
+        "noMatch": 0.16666666666666666,
+        "tokens": 537.1666666666666
       }
     }
   },
   "short": {
     "tasks": 12,
-    "hit": 0.8333333333333334,
+    "hit": 0.9166666666666666,
     "noMatch": 0
   },
   "byKind": {
     "bug": {
-      "likelyRate": 0.37254901960784315,
-      "likelyOk": 0.8421052631578947,
-      "likelyStrong": 0.7894736842105263,
-      "p95ms": 3.141286999999977,
+      "likelyRate": 0.29411764705882354,
+      "likelyOk": 1,
+      "likelyStrong": 0.8,
+      "p95ms": 2.026580999999993,
       "tasks": 51,
-      "recall": 0.46895424836601307,
-      "hit": 0.6274509803921569,
-      "precision": 0.15392156862745107,
-      "shown": 4.784313725490196,
-      "all": 0.5751633986928104,
-      "mrr": 0.434640522875817,
-      "tests": 0.4772727272727273,
-      "tokens": 548.156862745098
+      "recall": 0.41339869281045755,
+      "hit": 0.6078431372549019,
+      "precision": 0.14084967320261446,
+      "shown": 4.8431372549019605,
+      "all": 0.5245098039215687,
+      "mrr": 0.407516339869281,
+      "tests": 0.38636363636363635,
+      "tokens": 560.156862745098
     },
     "feature": {
-      "likelyRate": 0.5487804878048781,
-      "likelyOk": 0.8444444444444444,
-      "likelyStrong": 0.6222222222222222,
-      "p95ms": 2.357642999999996,
+      "likelyRate": 0.5853658536585366,
+      "likelyOk": 0.75,
+      "likelyStrong": 0.5833333333333334,
+      "p95ms": 1.6524109999999723,
       "tasks": 82,
-      "recall": 0.5111788617886179,
-      "hit": 0.8048780487804879,
-      "precision": 0.25020325203252014,
-      "shown": 4.7560975609756095,
-      "all": 0.6846883468834688,
-      "mrr": 0.5754065040650406,
-      "tests": 0.6922222222222222,
-      "tokens": 584.3536585365854
+      "recall": 0.4813008130081301,
+      "hit": 0.7804878048780488,
+      "precision": 0.2337398373983737,
+      "shown": 4.853658536585366,
+      "all": 0.6165989159891601,
+      "mrr": 0.5619918699186994,
+      "tests": 0.6033333333333334,
+      "tokens": 600.390243902439
     },
     "refactor": {
-      "likelyRate": 0.35714285714285715,
-      "likelyOk": 0.8,
-      "likelyStrong": 0.6,
-      "p95ms": 2.472139000000027,
+      "likelyRate": 0.42857142857142855,
+      "likelyOk": 0.8333333333333334,
+      "likelyStrong": 0.5,
+      "p95ms": 1.676932000000022,
       "tasks": 14,
-      "recall": 0.3345238095238095,
+      "recall": 0.35238095238095235,
       "hit": 0.7142857142857143,
-      "precision": 0.2857142857142857,
+      "precision": 0.3,
       "shown": 4.642857142857143,
-      "all": 0.47814625850340126,
-      "mrr": 0.5202380952380953,
-      "tests": 0.37037037037037035,
-      "tokens": 573.6428571428571
+      "all": 0.47100340136054425,
+      "mrr": 0.4333333333333333,
+      "tests": 0.48148148148148145,
+      "tokens": 561.2857142857143
     },
     "analysis": {
       "likelyRate": 0.6666666666666666,
       "likelyOk": 1,
       "likelyStrong": 0.5,
-      "p95ms": 3.329238000000032,
+      "p95ms": 2.031052999999986,
       "tasks": 3,
       "recall": 0.4444444444444444,
       "hit": 1,
-      "precision": 0.3111111111111111,
-      "shown": 4.333333333333333,
-      "all": 0.8055555555555555,
+      "precision": 0.2833333333333334,
+      "shown": 4.666666666666667,
+      "all": 0.8888888888888888,
       "mrr": 0.8333333333333334,
-      "tests": 0,
-      "tokens": 354.3333333333333
+      "tests": 1,
+      "tokens": 378
     },
     "modify": {
-      "likelyRate": 0.14814814814814814,
-      "likelyOk": 0.75,
-      "likelyStrong": 0.25,
-      "p95ms": 2.5489809999999693,
+      "likelyRate": 0.2222222222222222,
+      "likelyOk": 1,
+      "likelyStrong": 0.6666666666666666,
+      "p95ms": 1.2524349999999913,
       "tasks": 27,
-      "recall": 0.39691358024691364,
-      "hit": 0.5925925925925926,
-      "precision": 0.1407407407407408,
+      "recall": 0.4574074074074075,
+      "hit": 0.7407407407407407,
+      "precision": 0.162962962962963,
       "shown": 5,
-      "all": 0.715432098765432,
-      "mrr": 0.4456790123456789,
-      "tests": 0.25,
-      "tokens": 655.6296296296297
+      "all": 0.6030864197530863,
+      "mrr": 0.4981481481481482,
+      "tests": 0,
+      "tokens": 653.8518518518518
     }
   },
   "bySplit": {
     "train": {
       "likelyRate": 0.43333333333333335,
       "likelyOk": 0.9230769230769231,
-      "likelyStrong": 0.7692307692307693,
-      "p95ms": 2.9082840000000374,
+      "likelyStrong": 0.8076923076923077,
+      "p95ms": 1.9090550000000235,
       "tasks": 60,
-      "recall": 0.5405555555555555,
-      "hit": 0.8,
-      "precision": 0.251111111111111,
-      "shown": 4.7,
-      "all": 0.6566137566137566,
-      "mrr": 0.5666666666666667,
-      "tests": 0.6206896551724138,
-      "tokens": 568.45
+      "recall": 0.46527777777777773,
+      "hit": 0.75,
+      "precision": 0.22861111111111102,
+      "shown": 4.75,
+      "all": 0.5741137566137567,
+      "mrr": 0.5094444444444444,
+      "tests": 0.5632183908045977,
+      "tokens": 572.7666666666667
     },
     "holdout": {
-      "likelyRate": 0.38461538461538464,
+      "likelyRate": 0.23076923076923078,
       "likelyOk": 1,
-      "likelyStrong": 0.6,
-      "p95ms": 3.531663999999978,
+      "likelyStrong": 0.3333333333333333,
+      "p95ms": 3.177681000000007,
       "tasks": 13,
-      "recall": 0.4102564102564103,
+      "recall": 0.41538461538461535,
       "hit": 0.7692307692307693,
-      "precision": 0.2307692307692308,
+      "precision": 0.24615384615384617,
       "shown": 5,
-      "all": 0.5679487179487179,
-      "mrr": 0.4897435897435897,
-      "tests": 0.4,
-      "tokens": 530.0769230769231
+      "all": 0.6282051282051282,
+      "mrr": 0.4474358974358975,
+      "tests": 0.6,
+      "tokens": 524.3076923076923
     },
     "seen": {
-      "likelyRate": 0.5,
-      "likelyOk": 1,
-      "likelyStrong": 0.8333333333333334,
-      "p95ms": 2.7493369999999686,
+      "likelyRate": 0.5833333333333334,
+      "likelyOk": 0.8571428571428571,
+      "likelyStrong": 0.7142857142857143,
+      "p95ms": 1.676932000000022,
       "tasks": 12,
-      "recall": 0.548611111111111,
-      "hit": 0.75,
-      "precision": 0.25277777777777777,
+      "recall": 0.625,
+      "hit": 0.8333333333333334,
+      "precision": 0.30277777777777776,
       "shown": 4.583333333333333,
-      "all": 0.6944444444444443,
-      "mrr": 0.513888888888889,
+      "all": 0.6666666666666666,
+      "mrr": 0.638888888888889,
       "tests": 0.7142857142857143,
-      "tokens": 531.5
+      "tokens": 549.4166666666666
     },
     "seen2": {
-      "likelyRate": 0.6,
-      "likelyOk": 0.8333333333333334,
-      "likelyStrong": 0.6666666666666666,
-      "p95ms": 1.7128450000000157,
+      "likelyRate": 0.65,
+      "likelyOk": 0.6153846153846154,
+      "likelyStrong": 0.5384615384615384,
+      "p95ms": 1.2437160000000063,
       "tasks": 20,
-      "recall": 0.47916666666666663,
-      "hit": 0.75,
-      "precision": 0.16000000000000003,
+      "recall": 0.4458333333333333,
+      "hit": 0.65,
+      "precision": 0.15000000000000005,
       "shown": 5,
-      "all": 0.6208333333333333,
-      "mrr": 0.5016666666666667,
-      "tests": 0.8,
-      "tokens": 578.2
+      "all": 0.55,
+      "mrr": 0.51,
+      "tests": 0.4,
+      "tokens": 586.95
     },
     "seen3": {
       "likelyRate": 0.5217391304347826,
-      "likelyOk": 0.6666666666666666,
+      "likelyOk": 0.8333333333333334,
       "likelyStrong": 0.5833333333333334,
-      "p95ms": 2.3711849999999686,
+      "p95ms": 1.2787130000000388,
       "tasks": 23,
-      "recall": 0.5297101449275362,
-      "hit": 0.7391304347826086,
-      "precision": 0.25217391304347825,
-      "shown": 5,
-      "all": 0.8286231884057971,
-      "mrr": 0.5884057971014492,
+      "recall": 0.49420289855072463,
+      "hit": 0.782608695652174,
+      "precision": 0.2195652173913044,
+      "shown": 4.956521739130435,
+      "all": 0.7206521739130435,
+      "mrr": 0.6775362318840579,
       "tests": 0.32,
-      "tokens": 618.7391304347826
+      "tokens": 619.2173913043479
     },
     "seen4": {
-      "likelyRate": 0.2,
-      "likelyOk": 0.6,
-      "likelyStrong": 0,
-      "p95ms": 2.0510570000000143,
+      "likelyRate": 0.32,
+      "likelyOk": 0.75,
+      "likelyStrong": 0.25,
+      "p95ms": 1.2463940000000093,
       "tasks": 25,
-      "recall": 0.2606666666666667,
-      "hit": 0.52,
-      "precision": 0.14400000000000002,
-      "shown": 4.4,
-      "all": 0.46199999999999997,
-      "mrr": 0.39799999999999996,
+      "recall": 0.2946666666666667,
+      "hit": 0.64,
+      "precision": 0.15200000000000002,
+      "shown": 4.8,
+      "all": 0.5053333333333333,
+      "mrr": 0.3440000000000001,
       "tests": 0.18181818181818182,
-      "tokens": 578.64
+      "tokens": 632.92
     },
     "validation5": {
-      "likelyRate": 0.375,
-      "likelyOk": 0.7777777777777778,
-      "likelyStrong": 0.5555555555555556,
-      "p95ms": 1.8721500000000333,
+      "likelyRate": 0.3333333333333333,
+      "likelyOk": 0.875,
+      "likelyStrong": 0.625,
+      "p95ms": 1.2524349999999913,
       "tasks": 24,
-      "recall": 0.4138888888888889,
-      "hit": 0.625,
+      "recall": 0.44583333333333336,
+      "hit": 0.6666666666666666,
       "precision": 0.1416666666666667,
       "shown": 5,
-      "all": 0.6569444444444444,
-      "mrr": 0.46319444444444446,
-      "tests": 0.75,
-      "tokens": 626.3333333333334
+      "all": 0.501388888888889,
+      "mrr": 0.4354166666666666,
+      "tests": 0.5,
+      "tokens": 619.4583333333334
     }
   },
   "tasks": [
@@ -286,36 +286,36 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 494,
+      "tokens": 477,
       "likely": true,
-      "ms": 23.42560400000002,
+      "ms": 9.279997000000009,
       "tests": 1
     },
     {
       "id": "issue-104-null",
-      "recall": 0,
-      "precision": 0,
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
-      "all": 0,
-      "mrr": 0,
-      "tokens": 368,
+      "hit": 1,
+      "all": 0.3333333333333333,
+      "mrr": 0.25,
+      "tokens": 420,
       "likely": false,
-      "ms": 3.531663999999978,
+      "ms": 3.177681000000007,
       "tests": 0
     },
     {
       "id": "issue-105-sin-base",
-      "recall": 0.2,
-      "precision": 0.2,
+      "recall": 0.4,
+      "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 0.4444444444444444,
-      "mrr": 0.3333333333333333,
-      "tokens": 736,
+      "mrr": 1,
+      "tokens": 709,
       "likely": false,
-      "ms": 2.3753409999999917,
-      "tests": 0.6666666666666666
+      "ms": 1.9090550000000235,
+      "tests": 0
     },
     {
       "id": "issue-106-schemas-cortado",
@@ -324,34 +324,34 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 479,
-      "likely": true,
-      "ms": 2.223774999999989
+      "mrr": 1,
+      "tokens": 519,
+      "likely": false,
+      "ms": 1.510850000000005
     },
     {
       "id": "issue-107-terminal-conectada",
-      "recall": 0.6,
-      "precision": 0.6,
+      "recall": 0.4,
+      "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 0.6666666666666666,
-      "mrr": 1,
-      "tokens": 639,
+      "mrr": 0.5,
+      "tokens": 663,
       "likely": true,
-      "ms": 2.357642999999996
+      "ms": 2.807282000000015
     },
     {
       "id": "pr-92-terminal-recursos",
-      "recall": 0.5,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
-      "all": 0.5,
-      "mrr": 0.5,
-      "tokens": 494,
+      "hit": 0,
+      "all": 0,
+      "mrr": 0,
+      "tokens": 477,
       "likely": false,
-      "ms": 2.078713999999991
+      "ms": 1.2937849999999855
     },
     {
       "id": "pr-87-pestana-esquina",
@@ -361,9 +361,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 509,
+      "tokens": 529,
       "likely": false,
-      "ms": 2.2439379999999574
+      "ms": 1.3910129999999867
     },
     {
       "id": "pr-78-portal-linux",
@@ -373,22 +373,22 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 412,
+      "tokens": 408,
       "likely": true,
-      "ms": 2.37838499999998
+      "ms": 1.1378210000000024
     },
     {
       "id": "pr-77-fuga-consola",
-      "recall": 1,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 0.25,
-      "tokens": 474,
+      "hit": 0,
+      "all": 0,
+      "mrr": 0,
+      "tokens": 443,
       "likely": false,
-      "ms": 2.574741999999958,
-      "tests": 1
+      "ms": 1.152875000000023,
+      "tests": 0
     },
     {
       "id": "pr-76-resaltado-barra",
@@ -398,22 +398,22 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 655,
+      "tokens": 571,
       "likely": false,
-      "ms": 2.513046000000031,
+      "ms": 1.218874999999997,
       "tests": 0
     },
     {
       "id": "pr-76-red-soporte",
       "recall": 0.5,
-      "precision": 0.25,
-      "shown": 4,
+      "precision": 0.3333333333333333,
+      "shown": 3,
       "hit": 1,
       "all": 0.5,
       "mrr": 0.3333333333333333,
-      "tokens": 392,
+      "tokens": 381,
       "likely": true,
-      "ms": 2.9082840000000374,
+      "ms": 1.8928069999999764,
       "tests": 0
     },
     {
@@ -424,22 +424,22 @@
       "hit": 1,
       "all": 0.8,
       "mrr": 1,
-      "tokens": 681,
+      "tokens": 632,
       "likely": false,
-      "ms": 3.133699999999976,
+      "ms": 1.776818999999989,
       "tests": 1
     },
     {
       "id": "pr-82-terminal-backend",
       "recall": 0.4,
-      "precision": 0.5,
-      "shown": 4,
+      "precision": 0.4,
+      "shown": 5,
       "hit": 1,
-      "all": 1,
+      "all": 0.6,
       "mrr": 1,
-      "tokens": 587,
+      "tokens": 680,
       "likely": true,
-      "ms": 3.060692999999958,
+      "ms": 1.7888169999999946,
       "tests": 1
     },
     {
@@ -449,10 +449,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 1,
-      "tokens": 607,
+      "mrr": 0.3333333333333333,
+      "tokens": 619,
       "likely": false,
-      "ms": 2.2288790000000063,
+      "ms": 1.0889180000000067,
       "tests": 1
     },
     {
@@ -462,74 +462,74 @@
       "shown": 5,
       "hit": 1,
       "all": 0.6666666666666666,
-      "mrr": 1,
-      "tokens": 543,
+      "mrr": 0.5,
+      "tokens": 548,
       "likely": false,
-      "ms": 2.764203000000009,
+      "ms": 2.026580999999993,
       "tests": 0
     },
     {
       "id": "pr-46-confirmar-produccion",
-      "recall": 0.6666666666666666,
-      "precision": 0.4,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
+      "hit": 0,
       "all": 0.6666666666666666,
-      "mrr": 0.3333333333333333,
-      "tokens": 676,
-      "likely": true,
-      "ms": 2.2943900000000212
+      "mrr": 0,
+      "tokens": 661,
+      "likely": false,
+      "ms": 1.179928000000018
     },
     {
       "id": "pr-44-nombres-citados",
-      "recall": 1,
-      "precision": 0.2,
-      "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 531,
-      "likely": false,
-      "ms": 1.5812660000000278,
-      "tests": 1
-    },
-    {
-      "id": "pr-37-diagnosticos",
       "recall": 0,
       "precision": 0,
       "shown": 5,
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 628,
+      "tokens": 514,
       "likely": false,
-      "ms": 1.7202899999999772
+      "ms": 0.9485940000000141,
+      "tests": 1
     },
     {
-      "id": "pr-45-workspace-puro",
-      "recall": 0.25,
+      "id": "pr-37-diagnosticos",
+      "recall": 0.5,
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.25,
-      "tokens": 735,
+      "mrr": 0.2,
+      "tokens": 606,
       "likely": false,
-      "ms": 1.8161310000000412,
+      "ms": 1.0159989999999937
+    },
+    {
+      "id": "pr-45-workspace-puro",
+      "recall": 0.5,
+      "precision": 0.4,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.5,
+      "mrr": 0.5,
+      "tokens": 624,
+      "likely": false,
+      "ms": 1.2887630000000172,
       "tests": 0.6666666666666666
     },
     {
       "id": "pr-48-workspace-parte-2",
-      "recall": 0.2,
-      "precision": 0.2,
+      "recall": 0.6,
+      "precision": 0.6,
       "shown": 5,
       "hit": 1,
-      "all": 0.4,
-      "mrr": 0.5,
-      "tokens": 674,
+      "all": 0.6,
+      "mrr": 0.3333333333333333,
+      "tokens": 666,
       "likely": false,
-      "ms": 2.2939369999999712,
-      "tests": 0
+      "ms": 1.4682710000000156,
+      "tests": 1
     },
     {
       "id": "pr-50-editor",
@@ -537,11 +537,11 @@
       "precision": 0.8,
       "shown": 5,
       "hit": 1,
-      "all": 1,
-      "mrr": 1,
-      "tokens": 710,
+      "all": 0.8,
+      "mrr": 0.5,
+      "tokens": 697,
       "likely": true,
-      "ms": 2.073520999999971,
+      "ms": 1.0947980000000257,
       "tests": 0.6666666666666666
     },
     {
@@ -552,9 +552,9 @@
       "hit": 1,
       "all": 0.6,
       "mrr": 0.2,
-      "tokens": 492,
+      "tokens": 491,
       "likely": true,
-      "ms": 2.472139000000027
+      "ms": 1.0565989999999488
     },
     {
       "id": "pr-79-ajustes",
@@ -564,9 +564,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 663,
+      "tokens": 646,
       "likely": true,
-      "ms": 2.571257000000003,
+      "ms": 1.5114979999999605,
       "tests": 1
     },
     {
@@ -577,22 +577,22 @@
       "hit": 1,
       "all": 0.6666666666666666,
       "mrr": 0.5,
-      "tokens": 375,
+      "tokens": 381,
       "likely": true,
-      "ms": 3.329238000000032
+      "ms": 2.031052999999986
     },
     {
       "id": "analisis-sentencia-destructiva",
       "recall": 0.5,
-      "precision": 0.3333333333333333,
-      "shown": 3,
+      "precision": 0.25,
+      "shown": 4,
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 338,
+      "tokens": 388,
       "likely": true,
-      "ms": 2.1471389999999815,
-      "tests": 0
+      "ms": 1.1239969999999744,
+      "tests": 1
     },
     {
       "id": "analisis-nuevo-motor",
@@ -600,23 +600,23 @@
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
-      "all": 0.75,
+      "all": 1,
       "mrr": 1,
-      "tokens": 350,
+      "tokens": 365,
       "likely": false,
-      "ms": 1.9568229999999858
+      "ms": 1.46736199999998
     },
     {
       "id": "n01-salida-copiar-lineas",
-      "recall": 0.6666666666666666,
-      "precision": 0.4,
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.6666666666666666,
+      "all": 0.3333333333333333,
       "mrr": 1,
-      "tokens": 689,
+      "tokens": 703,
       "likely": true,
-      "ms": 2.213977,
+      "ms": 1.0923349999999914,
       "tests": 1
     },
     {
@@ -626,10 +626,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.25,
-      "mrr": 0.5,
-      "tokens": 711,
+      "mrr": 1,
+      "tokens": 707,
       "likely": true,
-      "ms": 2.4914549999999736
+      "ms": 0.9895259999999553
     },
     {
       "id": "n03-arrastre-libre",
@@ -639,9 +639,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 486,
+      "tokens": 484,
       "likely": true,
-      "ms": 2.1067659999999933,
+      "ms": 0.917321999999956,
       "tests": 1
     },
     {
@@ -652,49 +652,49 @@
       "hit": 1,
       "all": 0.6666666666666666,
       "mrr": 0.5,
-      "tokens": 524,
+      "tokens": 530,
       "likely": true,
-      "ms": 2.558879000000047,
+      "ms": 1.1909330000000296,
       "tests": 1
     },
     {
       "id": "n05-tab-del-editor",
-      "recall": 1,
-      "precision": 0.4,
-      "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 1,
-      "tokens": 652,
-      "likely": true,
-      "ms": 3.141286999999977,
-      "tests": 0.5
-    },
-    {
-      "id": "n06-modo-mover",
       "recall": 0.5,
-      "precision": 0.4,
-      "shown": 5,
-      "hit": 1,
-      "all": 0.75,
-      "mrr": 1,
-      "tokens": 612,
-      "likely": false,
-      "ms": 1.767120000000034,
-      "tests": 1
-    },
-    {
-      "id": "n07-tabscroll",
-      "recall": 1,
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
       "all": 1,
       "mrr": 0.5,
-      "tokens": 573,
+      "tokens": 648,
+      "likely": true,
+      "ms": 1.1856930000000148,
+      "tests": 0.5
+    },
+    {
+      "id": "n06-modo-mover",
+      "recall": 0.75,
+      "precision": 0.6,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.75,
+      "mrr": 1,
+      "tokens": 628,
       "likely": false,
-      "ms": 2.0026560000000018,
+      "ms": 1.1293660000000045,
       "tests": 1
+    },
+    {
+      "id": "n07-tabscroll",
+      "recall": 0,
+      "precision": 0,
+      "shown": 5,
+      "hit": 0,
+      "all": 0,
+      "mrr": 0,
+      "tokens": 598,
+      "likely": false,
+      "ms": 1.2106099999999742,
+      "tests": 0
     },
     {
       "id": "n08-bash-historial",
@@ -704,9 +704,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.3333333333333333,
-      "tokens": 514,
+      "tokens": 503,
       "likely": false,
-      "ms": 1.8417220000000043
+      "ms": 1.0672289999999975
     },
     {
       "id": "n09-shell-cabecera",
@@ -716,9 +716,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 586,
+      "tokens": 638,
       "likely": false,
-      "ms": 1.4889540000000352
+      "ms": 0.8446720000000028
     },
     {
       "id": "n10-aviso-imagen",
@@ -727,10 +727,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 590,
+      "mrr": 0.5,
+      "tokens": 597,
       "likely": true,
-      "ms": 1.504320000000007
+      "ms": 0.8320590000000152
     },
     {
       "id": "n11-terminal-espacio-propio",
@@ -740,9 +740,9 @@
       "hit": 1,
       "all": 0.5,
       "mrr": 0.5,
-      "tokens": 659,
-      "likely": false,
-      "ms": 1.8369880000000194
+      "tokens": 680,
+      "likely": true,
+      "ms": 1.417301000000009
     },
     {
       "id": "n12-un-dueno-por-comando",
@@ -752,9 +752,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 433,
-      "likely": false,
-      "ms": 1.5208350000000337,
+      "tokens": 414,
+      "likely": true,
+      "ms": 1.676932000000022,
       "tests": 1
     },
     {
@@ -763,11 +763,11 @@
       "precision": 0,
       "shown": 5,
       "hit": 0,
-      "all": 0,
+      "all": 0.5,
       "mrr": 0,
-      "tokens": 673,
-      "likely": true,
-      "ms": 1.473831999999959,
+      "tokens": 669,
+      "likely": false,
+      "ms": 1.2337079999999787,
       "tests": 1
     },
     {
@@ -776,11 +776,11 @@
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
-      "all": 1,
-      "mrr": 0.5,
-      "tokens": 552,
+      "all": 0.6666666666666666,
+      "mrr": 0.3333333333333333,
+      "tokens": 632,
       "likely": false,
-      "ms": 1.4305400000000077,
+      "ms": 0.944769000000008,
       "tests": 1
     },
     {
@@ -791,9 +791,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 481,
+      "tokens": 478,
       "likely": false,
-      "ms": 1.5047449999999571,
+      "ms": 1.006744000000026,
       "tests": 0
     },
     {
@@ -806,7 +806,7 @@
       "mrr": 0,
       "tokens": 398,
       "likely": false,
-      "ms": 1.5288029999999821,
+      "ms": 1.0613219999999615,
       "tests": 0
     },
     {
@@ -817,9 +817,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 543,
+      "tokens": 534,
       "likely": true,
-      "ms": 1.4177400000000375,
+      "ms": 0.8563280000000191,
       "tests": 1
     },
     {
@@ -830,22 +830,22 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 463,
+      "tokens": 458,
       "likely": true,
-      "ms": 1.567809000000011,
+      "ms": 0.9552209999999945,
       "tests": 1
     },
     {
       "id": "n19-recursos-paralelo",
       "recall": 0.5,
-      "precision": 0.25,
-      "shown": 4,
+      "precision": 0.2,
+      "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.3333333333333333,
-      "tokens": 478,
+      "mrr": 0.25,
+      "tokens": 500,
       "likely": false,
-      "ms": 1.455034000000012,
+      "ms": 0.9113350000000082,
       "tests": 1
     },
     {
@@ -856,9 +856,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 346,
+      "tokens": 360,
       "likely": true,
-      "ms": 1.277353000000005
+      "ms": 0.69578800000005
     },
     {
       "id": "n21-sql-mode",
@@ -868,9 +868,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 584,
+      "tokens": 593,
       "likely": true,
-      "ms": 1.5464709999999968
+      "ms": 0.8617099999999596
     },
     {
       "id": "n22-tests-driver-harness",
@@ -880,22 +880,22 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 623,
+      "tokens": 642,
       "likely": true,
-      "ms": 1.4031609999999546,
+      "ms": 0.8765559999999937,
       "tests": 0
     },
     {
       "id": "n24-pestanas-carpeta",
-      "recall": 0,
-      "precision": 0,
+      "recall": 0.6666666666666666,
+      "precision": 0.4,
       "shown": 5,
-      "hit": 0,
+      "hit": 1,
       "all": 0.6666666666666666,
-      "mrr": 0,
-      "tokens": 612,
+      "mrr": 1,
+      "tokens": 724,
       "likely": false,
-      "ms": 2.7493369999999686
+      "ms": 1.24606
     },
     {
       "id": "p01-sentencia-bajo-cursor",
@@ -905,9 +905,9 @@
       "hit": 1,
       "all": 0.5,
       "mrr": 1,
-      "tokens": 733,
+      "tokens": 741,
       "likely": true,
-      "ms": 1.7128450000000157,
+      "ms": 0.9345189999999661,
       "tests": 1
     },
     {
@@ -918,9 +918,9 @@
       "hit": 1,
       "all": 0.3333333333333333,
       "mrr": 1,
-      "tokens": 617,
+      "tokens": 605,
       "likely": false,
-      "ms": 1.829808000000014
+      "ms": 1.0693330000000287
     },
     {
       "id": "p03-idioma-primera-vez",
@@ -932,7 +932,7 @@
       "mrr": 0,
       "tokens": 73,
       "likely": false,
-      "ms": 0.9214699999999993
+      "ms": 0.47607499999998026
     },
     {
       "id": "p04-menu-contextual-nativo",
@@ -942,21 +942,21 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 550,
+      "tokens": 596,
       "likely": true,
-      "ms": 1.5909750000000145
+      "ms": 1.1561140000000023
     },
     {
       "id": "p05-pastillas-cambios",
-      "recall": 1,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 1,
-      "tokens": 631,
+      "hit": 0,
+      "all": 0,
+      "mrr": 0,
+      "tokens": 644,
       "likely": true,
-      "ms": 1.4808050000000321
+      "ms": 1.5941470000000209
     },
     {
       "id": "p06-error-aplicar-cambios",
@@ -966,34 +966,34 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.5,
-      "tokens": 509,
-      "likely": true,
-      "ms": 2.00208200000003
+      "tokens": 516,
+      "likely": false,
+      "ms": 1.4633200000000102
     },
     {
       "id": "p07-editar-conexion",
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.6666666666666666,
+      "mrr": 1,
+      "tokens": 735,
+      "likely": true,
+      "ms": 1.118011000000024
+    },
+    {
+      "id": "p08-formulario-entornos",
       "recall": 0,
       "precision": 0,
       "shown": 5,
       "hit": 0,
-      "all": 0.3333333333333333,
+      "all": 0,
       "mrr": 0,
-      "tokens": 735,
+      "tokens": 524,
       "likely": true,
-      "ms": 1.5910470000000032
-    },
-    {
-      "id": "p08-formulario-entornos",
-      "recall": 0.25,
-      "precision": 0.2,
-      "shown": 5,
-      "hit": 1,
-      "all": 0.25,
-      "mrr": 0.2,
-      "tokens": 520,
-      "likely": true,
-      "ms": 1.472016999999994,
-      "tests": 1
+      "ms": 0.917573999999945,
+      "tests": 0
     },
     {
       "id": "p09-modal-cierre",
@@ -1002,60 +1002,60 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.3333333333333333,
-      "tokens": 712,
+      "mrr": 0.5,
+      "tokens": 719,
       "likely": false,
-      "ms": 2.0903299999999945,
+      "ms": 1.2285469999999918,
       "tests": 0
     },
     {
       "id": "p10-estados-resultado",
+      "recall": 1,
+      "precision": 0.4,
+      "shown": 5,
+      "hit": 1,
+      "all": 1,
+      "mrr": 1,
+      "tokens": 733,
+      "likely": false,
+      "ms": 1.223175000000026
+    },
+    {
+      "id": "p11-filtros-compactos",
       "recall": 0,
       "precision": 0,
       "shown": 5,
       "hit": 0,
-      "all": 1,
+      "all": 0,
       "mrr": 0,
       "tokens": 672,
-      "likely": false,
-      "ms": 1.6723289999999906
+      "likely": true,
+      "ms": 0.8432099999999991,
+      "tests": 0
     },
     {
-      "id": "p11-filtros-compactos",
+      "id": "p12-grupo-ssl",
       "recall": 0.5,
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 1,
-      "mrr": 0.5,
-      "tokens": 667,
+      "all": 0.5,
+      "mrr": 1,
+      "tokens": 699,
       "likely": true,
-      "ms": 1.6430790000000002,
-      "tests": 1
-    },
-    {
-      "id": "p12-grupo-ssl",
-      "recall": 0.3333333333333333,
-      "precision": 0.2,
-      "shown": 5,
-      "hit": 1,
-      "all": 0.3333333333333333,
-      "mrr": 0.5,
-      "tokens": 691,
-      "likely": true,
-      "ms": 1.5574530000000095
+      "ms": 0.9212479999999914
     },
     {
       "id": "p13-catalogo-conexion",
-      "recall": 0.25,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
+      "hit": 0,
       "all": 0.25,
-      "mrr": 0.3333333333333333,
-      "tokens": 669,
+      "mrr": 0,
+      "tokens": 646,
       "likely": true,
-      "ms": 1.586355000000026
+      "ms": 0.7931650000000445
     },
     {
       "id": "p14-release-paralelo",
@@ -1065,9 +1065,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 521,
+      "tokens": 503,
       "likely": true,
-      "ms": 1.5617719999999622,
+      "ms": 0.8020089999999982,
       "tests": 1
     },
     {
@@ -1080,7 +1080,7 @@
       "mrr": 1,
       "tokens": 507,
       "likely": true,
-      "ms": 1.5190510000000472,
+      "ms": 0.8421549999999911,
       "tests": 0.5
     },
     {
@@ -1091,9 +1091,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 536,
+      "tokens": 538,
       "likely": false,
-      "ms": 1.3913029999999935
+      "ms": 0.7847500000000309
     },
     {
       "id": "p17-grafo-desde-codigo",
@@ -1102,22 +1102,22 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.5,
-      "tokens": 412,
+      "mrr": 1,
+      "tokens": 420,
       "likely": true,
-      "ms": 1.4375099999999748
+      "ms": 0.7675419999999917
     },
     {
       "id": "p18-ciclos-recursos",
       "recall": 0,
       "precision": 0,
-      "shown": 4,
+      "shown": 5,
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 375,
+      "tokens": 389,
       "likely": true,
-      "ms": 1.3968399999999974
+      "ms": 1.310925999999995
     },
     {
       "id": "p19-motor-sin-lineas",
@@ -1127,9 +1127,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 353,
+      "tokens": 361,
       "likely": false,
-      "ms": 1.4843099999999936
+      "ms": 0.9882900000000063
     },
     {
       "id": "p20-prueba-huerfana",
@@ -1139,9 +1139,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 394,
+      "tokens": 414,
       "likely": true,
-      "ms": 1.3957840000000488
+      "ms": 1.2437160000000063
     },
     {
       "id": "p21-paquetes-soporte",
@@ -1150,10 +1150,10 @@
       "shown": 3,
       "hit": 1,
       "all": 1,
-      "mrr": 0.5,
-      "tokens": 524,
+      "mrr": 0.3333333333333333,
+      "tokens": 536,
       "likely": true,
-      "ms": 2.2907450000000154
+      "ms": 1.1659359999999879
     },
     {
       "id": "p22-servidores-digest",
@@ -1162,10 +1162,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.3333333333333333,
-      "tokens": 395,
-      "likely": false,
-      "ms": 1.5050089999999727,
+      "mrr": 0.25,
+      "tokens": 411,
+      "likely": true,
+      "ms": 0.9896629999999504,
       "tests": 0
     },
     {
@@ -1175,10 +1175,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 573,
+      "mrr": 0.25,
+      "tokens": 631,
       "likely": true,
-      "ms": 1.6585830000000215
+      "ms": 1.0463680000000295
     },
     {
       "id": "p24-na-con-prueba",
@@ -1187,10 +1187,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.3333333333333333,
-      "tokens": 592,
-      "likely": false,
-      "ms": 1.5983340000000226,
+      "mrr": 0.25,
+      "tokens": 598,
+      "likely": true,
+      "ms": 0.7779900000000453,
       "tests": 1
     },
     {
@@ -1199,11 +1199,11 @@
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.5,
-      "mrr": 0.3333333333333333,
-      "tokens": 401,
+      "all": 1,
+      "mrr": 0.5,
+      "tokens": 423,
       "likely": true,
-      "ms": 1.6061260000000175
+      "ms": 0.9337489999999775
     },
     {
       "id": "p26-rebranding",
@@ -1212,22 +1212,22 @@
       "shown": 5,
       "hit": 1,
       "all": 0.25,
-      "mrr": 0.5,
-      "tokens": 707,
+      "mrr": 0.2,
+      "tokens": 709,
       "likely": false,
-      "ms": 1.6377970000000346
+      "ms": 0.9866339999999809
     },
     {
       "id": "p27-tema-rowly",
-      "recall": 0.5,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 0.25,
-      "tokens": 562,
+      "hit": 0,
+      "all": 0.5,
+      "mrr": 0,
+      "tokens": 563,
       "likely": true,
-      "ms": 1.4044419999999604
+      "ms": 0.8706240000000207
     },
     {
       "id": "p28-fabrica-drivers",
@@ -1237,9 +1237,9 @@
       "hit": 0,
       "all": 0.5,
       "mrr": 0,
-      "tokens": 772,
+      "tokens": 722,
       "likely": false,
-      "ms": 1.5311930000000302
+      "ms": 1.1049449999999865
     },
     {
       "id": "p29-pestanas-consola-resaltado",
@@ -1249,57 +1249,57 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 706,
+      "tokens": 711,
       "likely": false,
-      "ms": 1.6734749999999963
+      "ms": 1.150647000000049
     },
     {
       "id": "p30-resumen-vista-previa",
-      "recall": 1,
-      "precision": 0.6,
-      "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 0.5,
-      "tokens": 651,
-      "likely": true,
-      "ms": 1.8308209999999576
-    },
-    {
-      "id": "q01-3fb2fef",
-      "recall": 1,
-      "precision": 0.4,
-      "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 0.5,
-      "tokens": 751,
-      "likely": false,
-      "ms": 2.0020750000000476
-    },
-    {
-      "id": "q02-b5f994d",
       "recall": 0.6666666666666666,
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 1,
       "mrr": 0.3333333333333333,
-      "tokens": 723,
+      "tokens": 610,
       "likely": true,
-      "ms": 2.0983889999999974
+      "ms": 0.8060869999999909
+    },
+    {
+      "id": "q01-3fb2fef",
+      "recall": 0.5,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 1,
+      "mrr": 1,
+      "tokens": 735,
+      "likely": false,
+      "ms": 1.1864300000000298
+    },
+    {
+      "id": "q02-b5f994d",
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 1,
+      "mrr": 1,
+      "tokens": 716,
+      "likely": true,
+      "ms": 1.0555679999999938
     },
     {
       "id": "q03-147cb7c",
-      "recall": 0.6,
-      "precision": 0.6,
+      "recall": 0.2,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.8,
-      "mrr": 0.5,
-      "tokens": 721,
+      "all": 0.6,
+      "mrr": 1,
+      "tokens": 699,
       "likely": false,
-      "ms": 2.060571999999979,
+      "ms": 1.3600549999999885,
       "tests": 0
     },
     {
@@ -1310,21 +1310,21 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 697,
+      "tokens": 716,
       "likely": false,
-      "ms": 1.8653940000000375
+      "ms": 1.1359129999999595
     },
     {
       "id": "q05-e8ab84b",
-      "recall": 0,
-      "precision": 0,
+      "recall": 1,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
+      "hit": 1,
       "all": 1,
-      "mrr": 0,
-      "tokens": 476,
+      "mrr": 0.5,
+      "tokens": 482,
       "likely": true,
-      "ms": 1.6083619999999996
+      "ms": 1.1993539999999712
     },
     {
       "id": "q06-a28139a",
@@ -1332,11 +1332,11 @@
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 635,
+      "all": 0.5,
+      "mrr": 1,
+      "tokens": 649,
       "likely": false,
-      "ms": 1.751497000000029,
+      "ms": 1.6524109999999723,
       "tests": 0
     },
     {
@@ -1346,22 +1346,22 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.5,
-      "tokens": 563,
+      "mrr": 1,
+      "tokens": 574,
       "likely": false,
-      "ms": 1.8459379999999896
+      "ms": 1.2787130000000388
     },
     {
       "id": "q08-68fb03f",
-      "recall": 0.25,
-      "precision": 0.2,
+      "recall": 0.5,
+      "precision": 0.4,
       "shown": 5,
       "hit": 1,
-      "all": 0.75,
+      "all": 0.5,
       "mrr": 1,
-      "tokens": 577,
+      "tokens": 574,
       "likely": true,
-      "ms": 1.5974039999999832,
+      "ms": 1.0421059999999898,
       "tests": 0
     },
     {
@@ -1372,9 +1372,9 @@
       "hit": 1,
       "all": 0.6666666666666666,
       "mrr": 0.5,
-      "tokens": 598,
+      "tokens": 642,
       "likely": false,
-      "ms": 2.227787000000035
+      "ms": 0.9103420000000142
     },
     {
       "id": "q10-c59cb22",
@@ -1384,21 +1384,21 @@
       "hit": 1,
       "all": 0.5,
       "mrr": 1,
-      "tokens": 578,
+      "tokens": 574,
       "likely": true,
-      "ms": 1.5417450000000485
+      "ms": 0.9047790000000191
     },
     {
       "id": "q11-5ece585",
-      "recall": 0,
-      "precision": 0,
+      "recall": 0.5,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
-      "all": 1,
-      "mrr": 0,
-      "tokens": 711,
+      "hit": 1,
+      "all": 0.5,
+      "mrr": 0.3333333333333333,
+      "tokens": 702,
       "likely": true,
-      "ms": 2.5489809999999693
+      "ms": 0.8381919999999923
     },
     {
       "id": "q12-34ac668",
@@ -1406,11 +1406,11 @@
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.6666666666666666,
-      "mrr": 1,
-      "tokens": 683,
-      "likely": true,
-      "ms": 1.5871759999999995
+      "all": 0.3333333333333333,
+      "mrr": 0.5,
+      "tokens": 703,
+      "likely": false,
+      "ms": 0.8832879999999932
     },
     {
       "id": "q13-d36ef4d",
@@ -1420,21 +1420,21 @@
       "hit": 0,
       "all": 1,
       "mrr": 0,
-      "tokens": 706,
+      "tokens": 672,
       "likely": false,
-      "ms": 1.5120650000000069
+      "ms": 0.7810959999999909
     },
     {
       "id": "q14-760a464",
-      "recall": 0.6666666666666666,
-      "precision": 0.4,
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 1,
-      "mrr": 0.5,
-      "tokens": 541,
+      "all": 0.6666666666666666,
+      "mrr": 0.25,
+      "tokens": 524,
       "likely": false,
-      "ms": 1.561173999999994,
+      "ms": 0.7452989999999886,
       "tests": 1
     },
     {
@@ -1445,9 +1445,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 540,
+      "tokens": 556,
       "likely": false,
-      "ms": 1.5363709999999742
+      "ms": 0.8225069999999732
     },
     {
       "id": "q16-f8c905d",
@@ -1457,9 +1457,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.5,
-      "tokens": 727,
+      "tokens": 730,
       "likely": false,
-      "ms": 2.3711849999999686
+      "ms": 1.2238289999999665
     },
     {
       "id": "q17-44ab672",
@@ -1469,9 +1469,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 544,
+      "tokens": 558,
       "likely": false,
-      "ms": 1.5385780000000295
+      "ms": 0.8365579999999682
     },
     {
       "id": "q18-9597b7d",
@@ -1481,33 +1481,33 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 523,
+      "tokens": 554,
       "likely": false,
-      "ms": 1.4154589999999985
+      "ms": 1.001895999999988
     },
     {
       "id": "q19-81aa10b",
-      "recall": 1,
-      "precision": 0.4,
+      "recall": 0.5,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 1,
+      "all": 0.5,
       "mrr": 1,
-      "tokens": 677,
+      "tokens": 691,
       "likely": false,
-      "ms": 1.3170749999999884
+      "ms": 0.8701680000000351
     },
     {
       "id": "q20-f8a495b",
-      "recall": 0.4,
-      "precision": 0.4,
+      "recall": 0.2,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.6,
+      "all": 0.2,
       "mrr": 1,
-      "tokens": 496,
-      "likely": false,
-      "ms": 1.313065999999992
+      "tokens": 571,
+      "likely": true,
+      "ms": 0.7773000000000252
     },
     {
       "id": "q21-f5486f2",
@@ -1517,21 +1517,21 @@
       "hit": 0,
       "all": 0.6666666666666666,
       "mrr": 0,
-      "tokens": 445,
+      "tokens": 433,
       "likely": false,
-      "ms": 1.5775859999999966
+      "ms": 0.9982589999999618
     },
     {
       "id": "q22-8e967e5",
       "recall": 0.5,
-      "precision": 0.2,
-      "shown": 5,
+      "precision": 0.25,
+      "shown": 4,
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 640,
+      "tokens": 597,
       "likely": true,
-      "ms": 2.057499000000007
+      "ms": 1.0020159999999692
     },
     {
       "id": "q23-79a1c7a",
@@ -1541,9 +1541,9 @@
       "hit": 1,
       "all": 0.5,
       "mrr": 1,
-      "tokens": 602,
-      "likely": true,
-      "ms": 1.539572000000021
+      "tokens": 573,
+      "likely": false,
+      "ms": 1.3254770000000349
     },
     {
       "id": "q24-25086ea",
@@ -1553,9 +1553,9 @@
       "hit": 1,
       "all": 0.5,
       "mrr": 0.25,
-      "tokens": 508,
+      "tokens": 511,
       "likely": true,
-      "ms": 1.7190139999999587,
+      "ms": 1.2782490000000166,
       "tests": 1
     },
     {
@@ -1566,9 +1566,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 618,
+      "tokens": 615,
       "likely": false,
-      "ms": 1.5083819999999832
+      "ms": 0.8406469999999899
     },
     {
       "id": "q26-21d6136",
@@ -1578,9 +1578,9 @@
       "hit": 0,
       "all": 1,
       "mrr": 0,
-      "tokens": 713,
+      "tokens": 731,
       "likely": true,
-      "ms": 1.8469050000000493
+      "ms": 0.9551850000000286
     },
     {
       "id": "q27-817354e",
@@ -1590,9 +1590,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 661,
+      "tokens": 662,
       "likely": false,
-      "ms": 1.7490549999999985
+      "ms": 0.9604779999999664
     },
     {
       "id": "q28-7cd0bcb",
@@ -1602,34 +1602,34 @@
       "hit": 0,
       "all": 1,
       "mrr": 0,
-      "tokens": 702,
+      "tokens": 691,
       "likely": true,
-      "ms": 1.617719999999963
+      "ms": 0.8781309999999962
     },
     {
       "id": "q29-4563a96",
-      "recall": 0.6,
-      "precision": 0.6,
-      "shown": 5,
-      "hit": 1,
-      "all": 0.8333333333333334,
-      "mrr": 1,
-      "tokens": 619,
-      "likely": true,
-      "ms": 1.418608000000006,
-      "tests": 0.6
-    },
-    {
-      "id": "q30-a9a6aa9",
       "recall": 0.4,
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
-      "all": 0.2857142857142857,
+      "all": 0.8333333333333334,
       "mrr": 1,
-      "tokens": 580,
+      "tokens": 632,
+      "likely": true,
+      "ms": 0.8411340000000109,
+      "tests": 0.6
+    },
+    {
+      "id": "q30-a9a6aa9",
+      "recall": 0.2,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.2857142857142857,
+      "mrr": 0.2,
+      "tokens": 552,
       "likely": false,
-      "ms": 1.8152880000000096,
+      "ms": 0.9583569999999781,
       "tests": 0
     },
     {
@@ -1640,9 +1640,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 596,
+      "tokens": 606,
       "likely": true,
-      "ms": 1.5700459999999907,
+      "ms": 0.8160589999999956,
       "tests": 0
     },
     {
@@ -1653,9 +1653,9 @@
       "hit": 1,
       "all": 0.375,
       "mrr": 1,
-      "tokens": 553,
+      "tokens": 520,
       "likely": true,
-      "ms": 1.4057350000000497,
+      "ms": 0.7678260000000137,
       "tests": 0
     },
     {
@@ -1666,33 +1666,33 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.3333333333333333,
-      "tokens": 562,
-      "likely": true,
-      "ms": 2.2825209999999743
+      "tokens": 564,
+      "likely": false,
+      "ms": 0.711798999999985
     },
     {
       "id": "q34-16308b2",
-      "recall": 0.5,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
-      "all": 0.5,
-      "mrr": 0.2,
-      "tokens": 421,
+      "hit": 0,
+      "all": 0,
+      "mrr": 0,
+      "tokens": 458,
       "likely": false,
-      "ms": 1.3709359999999151
+      "ms": 0.8804420000000164
     },
     {
       "id": "r01-12bfef8",
-      "recall": 0.2,
-      "precision": 0.2,
+      "recall": 0.4,
+      "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 0.6,
-      "mrr": 1,
-      "tokens": 715,
+      "mrr": 0.5,
+      "tokens": 724,
       "likely": true,
-      "ms": 1.9728320000000394
+      "ms": 1.2463940000000093
     },
     {
       "id": "r02-cb4a9cc",
@@ -1704,7 +1704,7 @@
       "mrr": 0,
       "tokens": 509,
       "likely": false,
-      "ms": 2.004238999999984,
+      "ms": 1.0586289999999963,
       "tests": 0
     },
     {
@@ -1713,11 +1713,11 @@
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.4,
+      "all": 0.2,
       "mrr": 1,
-      "tokens": 511,
+      "tokens": 516,
       "likely": false,
-      "ms": 1.5306370000000697
+      "ms": 0.821672000000035
     },
     {
       "id": "r04-512793b",
@@ -1727,9 +1727,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 658,
+      "tokens": 698,
       "likely": false,
-      "ms": 1.6417780000000448,
+      "ms": 0.766544999999951,
       "tests": 0
     },
     {
@@ -1740,21 +1740,21 @@
       "hit": 0,
       "all": 0.5,
       "mrr": 0,
-      "tokens": 627,
+      "tokens": 628,
       "likely": false,
-      "ms": 1.4368729999999914
+      "ms": 0.8335799999999836
     },
     {
       "id": "r06-d1c272d",
-      "recall": 0,
-      "precision": 0,
+      "recall": 0.5,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
-      "all": 0.5,
-      "mrr": 0,
-      "tokens": 561,
+      "hit": 1,
+      "all": 1,
+      "mrr": 0.2,
+      "tokens": 584,
       "likely": false,
-      "ms": 1.396368999999936,
+      "ms": 1.1228490000000306,
       "tests": 1
     },
     {
@@ -1767,7 +1767,7 @@
       "mrr": 0,
       "tokens": 531,
       "likely": false,
-      "ms": 1.531833000000006,
+      "ms": 1.2218479999999659,
       "tests": 0
     },
     {
@@ -1777,22 +1777,22 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.5,
-      "tokens": 642,
-      "likely": false,
-      "ms": 1.5686640000000125
+      "mrr": 1,
+      "tokens": 705,
+      "likely": true,
+      "ms": 0.9902830000000336
     },
     {
       "id": "r09-702513f",
-      "recall": 0.5,
-      "precision": 0.4,
+      "recall": 0.25,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.75,
-      "mrr": 0.5,
-      "tokens": 738,
+      "all": 0.5,
+      "mrr": 0.3333333333333333,
+      "tokens": 712,
       "likely": false,
-      "ms": 1.8251149999999825,
+      "ms": 1.1631590000000074,
       "tests": 0
     },
     {
@@ -1802,10 +1802,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 1,
-      "tokens": 663,
-      "likely": false,
-      "ms": 1.6875159999999596
+      "mrr": 0.5,
+      "tokens": 673,
+      "likely": true,
+      "ms": 0.9787200000000098
     },
     {
       "id": "r11-c541dea",
@@ -1814,10 +1814,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 1,
-      "tokens": 636,
+      "mrr": 0.3333333333333333,
+      "tokens": 648,
       "likely": true,
-      "ms": 1.5206399999999576
+      "ms": 0.921389999999974
     },
     {
       "id": "r12-82838ed",
@@ -1826,10 +1826,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 1,
-      "tokens": 571,
+      "mrr": 0.5,
+      "tokens": 582,
       "likely": false,
-      "ms": 1.756279999999947
+      "ms": 0.9962600000000066
     },
     {
       "id": "r13-8d67a0a",
@@ -1837,11 +1837,11 @@
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.6666666666666666,
-      "mrr": 0.5,
-      "tokens": 641,
+      "all": 1,
+      "mrr": 0.3333333333333333,
+      "tokens": 666,
       "likely": false,
-      "ms": 1.4302549999999883
+      "ms": 0.796605999999997
     },
     {
       "id": "r14-bdb977f",
@@ -1849,11 +1849,11 @@
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
-      "all": 0.75,
+      "all": 0.5,
       "mrr": 1,
-      "tokens": 496,
+      "tokens": 538,
       "likely": false,
-      "ms": 1.7002809999999045
+      "ms": 0.9046029999999519
     },
     {
       "id": "r15-13c1bb2",
@@ -1863,9 +1863,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 594,
+      "tokens": 585,
       "likely": true,
-      "ms": 1.573301000000015
+      "ms": 1.1091480000000047
     },
     {
       "id": "r16-9fe8e94",
@@ -1875,9 +1875,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 627,
+      "tokens": 636,
       "likely": true,
-      "ms": 2.094961000000012,
+      "ms": 0.9939330000000268,
       "tests": 1
     },
     {
@@ -1890,20 +1890,20 @@
       "mrr": 0,
       "tokens": 68,
       "likely": false,
-      "ms": 0.6592410000000655,
+      "ms": 0.38670200000001387,
       "tests": 0
     },
     {
       "id": "r18-b90621c",
-      "recall": 0,
-      "precision": 0,
-      "shown": 0,
-      "hit": 0,
-      "all": 0,
-      "mrr": 0,
-      "tokens": 71,
+      "recall": 0.2,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.2,
+      "mrr": 0.2,
+      "tokens": 672,
       "likely": false,
-      "ms": 0.6761970000000019,
+      "ms": 0.9129300000000171,
       "tests": 0
     },
     {
@@ -1912,11 +1912,11 @@
       "precision": 0.6,
       "shown": 5,
       "hit": 1,
-      "all": 0.8,
+      "all": 0.6,
       "mrr": 1,
-      "tokens": 653,
-      "likely": false,
-      "ms": 1.725336000000084
+      "tokens": 679,
+      "likely": true,
+      "ms": 1.109606000000042
     },
     {
       "id": "r20-df690e5",
@@ -1926,9 +1926,9 @@
       "hit": 0,
       "all": 0.5,
       "mrr": 0,
-      "tokens": 694,
-      "likely": false,
-      "ms": 1.681291999999985
+      "tokens": 714,
+      "likely": true,
+      "ms": 0.8793780000000311
     },
     {
       "id": "r21-2a56629",
@@ -1940,20 +1940,20 @@
       "mrr": 0,
       "tokens": 677,
       "likely": false,
-      "ms": 2.4062509999999975,
+      "ms": 0.8803550000000087,
       "tests": 0
     },
     {
       "id": "r22-198ba65",
-      "recall": 1,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
+      "hit": 0,
       "all": 1,
-      "mrr": 0.5,
-      "tokens": 662,
+      "mrr": 0,
+      "tokens": 610,
       "likely": false,
-      "ms": 1.4616989999999532
+      "ms": 0.7300460000000157
     },
     {
       "id": "r23-7e1ac96",
@@ -1962,34 +1962,34 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 1,
-      "tokens": 699,
+      "mrr": 0.5,
+      "tokens": 716,
       "likely": false,
-      "ms": 1.591195999999968
+      "ms": 1.0978910000000042
     },
     {
       "id": "r24-719e36c",
+      "recall": 0.75,
+      "precision": 0.6,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.75,
+      "mrr": 0.5,
+      "tokens": 698,
+      "likely": false,
+      "ms": 1.583172999999988
+    },
+    {
+      "id": "r25-84eb032",
       "recall": 0.5,
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 0.75,
       "mrr": 1,
-      "tokens": 684,
-      "likely": false,
-      "ms": 1.9955639999999448
-    },
-    {
-      "id": "r25-84eb032",
-      "recall": 0.75,
-      "precision": 0.6,
-      "shown": 5,
-      "hit": 1,
-      "all": 0.75,
-      "mrr": 1,
       "tokens": 611,
       "likely": false,
-      "ms": 1.9142160000000104,
+      "ms": 0.9235279999999761,
       "tests": 1
     },
     {
@@ -2000,9 +2000,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 714,
+      "tokens": 703,
       "likely": true,
-      "ms": 1.6950539999999137
+      "ms": 0.990476000000001
     },
     {
       "id": "r27-0b5d181",
@@ -2011,10 +2011,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 1,
-      "tokens": 641,
+      "mrr": 0.25,
+      "tokens": 628,
       "likely": false,
-      "ms": 1.7689739999999574
+      "ms": 0.953913
     },
     {
       "id": "r28-bef6b9a",
@@ -2024,21 +2024,21 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.5,
-      "tokens": 694,
+      "tokens": 722,
       "likely": false,
-      "ms": 1.6948619999999437
+      "ms": 0.9029709999999795
     },
     {
       "id": "r29-f393cab",
-      "recall": 0.5,
-      "precision": 0.4,
+      "recall": 0.25,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
       "all": 0.75,
       "mrr": 1,
-      "tokens": 621,
+      "tokens": 654,
       "likely": false,
-      "ms": 2.0510570000000143,
+      "ms": 0.8074819999999931,
       "tests": 1
     },
     {
@@ -2049,9 +2049,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 624,
+      "tokens": 626,
       "likely": false,
-      "ms": 1.4628470000000107,
+      "ms": 0.753737000000001,
       "tests": 0
     },
     {
@@ -2060,11 +2060,11 @@
       "precision": 0.4,
       "shown": 5,
       "hit": 1,
-      "all": 0.6,
-      "mrr": 0.25,
-      "tokens": 733,
+      "all": 0.4,
+      "mrr": 0.5,
+      "tokens": 699,
       "likely": true,
-      "ms": 1.7417110000000093,
+      "ms": 0.9288160000000403,
       "tests": 0
     },
     {
@@ -2074,22 +2074,22 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 553,
+      "mrr": 0.5,
+      "tokens": 550,
       "likely": false,
-      "ms": 1.8168380000000752
+      "ms": 1.1878619999999955
     },
     {
       "id": "r33-5059cf1",
-      "recall": 0,
-      "precision": 0,
+      "recall": 0.2,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
-      "all": 0,
-      "mrr": 0,
-      "tokens": 535,
+      "hit": 1,
+      "all": 0.2,
+      "mrr": 0.2,
+      "tokens": 538,
       "likely": true,
-      "ms": 1.6947390000000269
+      "ms": 0.9633800000000292
     },
     {
       "id": "r34-b914381",
@@ -2099,21 +2099,21 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.2,
-      "tokens": 726,
+      "tokens": 749,
       "likely": false,
-      "ms": 1.709844999999973
+      "ms": 0.9276800000000094
     },
     {
       "id": "r35-f04fb26",
-      "recall": 0.25,
-      "precision": 0.2,
+      "recall": 0.5,
+      "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 0.5,
       "mrr": 1,
-      "tokens": 615,
+      "tokens": 622,
       "likely": true,
-      "ms": 1.4901599999999462
+      "ms": 0.9118829999999889
     },
     {
       "id": "r36-b9b636e",
@@ -2123,33 +2123,33 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 623,
-      "likely": false,
-      "ms": 1.6032350000000406
+      "tokens": 633,
+      "likely": true,
+      "ms": 0.9749879999999962
     },
     {
       "id": "r37-0524c44",
-      "recall": 0,
-      "precision": 0,
-      "shown": 0,
-      "hit": 0,
-      "all": 0,
-      "mrr": 0,
-      "tokens": 69,
+      "recall": 1,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 1,
+      "mrr": 0.3333333333333333,
+      "tokens": 669,
       "likely": false,
-      "ms": 1.374967999999967
+      "ms": 1.8362800000000448
     },
     {
       "id": "r38-4e8b0b2",
-      "recall": 0,
-      "precision": 0,
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
+      "hit": 1,
       "all": 0.3333333333333333,
-      "mrr": 0,
-      "tokens": 727,
+      "mrr": 0.5,
+      "tokens": 699,
       "likely": false,
-      "ms": 1.5289229999999634
+      "ms": 0.7195590000000038
     },
     {
       "id": "r39-ad21e1d",
@@ -2157,11 +2157,11 @@
       "precision": 0,
       "shown": 5,
       "hit": 0,
-      "all": 0.6,
+      "all": 0.4,
       "mrr": 0,
-      "tokens": 684,
+      "tokens": 690,
       "likely": false,
-      "ms": 1.5406860000000506,
+      "ms": 0.9603490000000079,
       "tests": 0
     },
     {
@@ -2174,7 +2174,7 @@
       "mrr": 0,
       "tokens": 68,
       "likely": false,
-      "ms": 0.7820220000000973
+      "ms": 0.65417199999996
     },
     {
       "id": "s01-3dc8700",
@@ -2183,34 +2183,34 @@
       "shown": 5,
       "hit": 1,
       "all": 0.6666666666666666,
-      "mrr": 1,
-      "tokens": 713,
+      "mrr": 0.5,
+      "tokens": 690,
       "likely": false,
-      "ms": 1.8721500000000333
+      "ms": 1.2524349999999913
     },
     {
       "id": "s02-2513052",
-      "recall": 0,
-      "precision": 0,
+      "recall": 1,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
+      "hit": 1,
       "all": 1,
-      "mrr": 0,
-      "tokens": 644,
+      "mrr": 0.3333333333333333,
+      "tokens": 647,
       "likely": false,
-      "ms": 1.5155490000000782
+      "ms": 1.217174
     },
     {
       "id": "s03-9efd978",
-      "recall": 0,
-      "precision": 0,
+      "recall": 1,
+      "precision": 0.2,
       "shown": 5,
-      "hit": 0,
+      "hit": 1,
       "all": 1,
-      "mrr": 0,
-      "tokens": 629,
+      "mrr": 1,
+      "tokens": 660,
       "likely": false,
-      "ms": 1.5880130000000463
+      "ms": 1.2193680000000313
     },
     {
       "id": "s04-341c2e7",
@@ -2219,10 +2219,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 0.25,
-      "tokens": 634,
-      "likely": true,
-      "ms": 1.7067250000000058
+      "mrr": 1,
+      "tokens": 649,
+      "likely": false,
+      "ms": 1.057066999999961
     },
     {
       "id": "s05-b504aa5",
@@ -2232,9 +2232,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 0.5,
-      "tokens": 649,
+      "tokens": 689,
       "likely": true,
-      "ms": 1.9180709999999408
+      "ms": 1.1910219999999754
     },
     {
       "id": "s06-7c467a3",
@@ -2246,7 +2246,7 @@
       "mrr": 0,
       "tokens": 473,
       "likely": false,
-      "ms": 1.4482920000000377,
+      "ms": 0.8845890000000054,
       "tests": 0
     },
     {
@@ -2257,22 +2257,22 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 456,
+      "tokens": 457,
       "likely": false,
-      "ms": 1.563853999999992,
+      "ms": 1.1783169999999927,
       "tests": 1
     },
     {
       "id": "s08-2fc3910",
-      "recall": 0.6,
-      "precision": 0.6,
+      "recall": 0.2,
+      "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.6,
-      "mrr": 1,
-      "tokens": 717,
-      "likely": false,
-      "ms": 1.8703570000000127
+      "all": 0.2,
+      "mrr": 0.2,
+      "tokens": 694,
+      "likely": true,
+      "ms": 0.9344869999999901
     },
     {
       "id": "s09-a0ded77",
@@ -2282,9 +2282,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 519,
+      "tokens": 511,
       "likely": false,
-      "ms": 1.483816000000047
+      "ms": 0.8252750000000333
     },
     {
       "id": "s10-00419dd",
@@ -2294,9 +2294,9 @@
       "hit": 1,
       "all": 1,
       "mrr": 1,
-      "tokens": 596,
+      "tokens": 612,
       "likely": false,
-      "ms": 1.468166999999994
+      "ms": 1.002299999999991
     },
     {
       "id": "s11-0c5a002",
@@ -2305,10 +2305,10 @@
       "shown": 5,
       "hit": 1,
       "all": 1,
-      "mrr": 1,
-      "tokens": 590,
+      "mrr": 0.5,
+      "tokens": 582,
       "likely": true,
-      "ms": 1.5800110000000132,
+      "ms": 0.9604830000000106,
       "tests": 1
     },
     {
@@ -2318,10 +2318,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 1,
-      "tokens": 611,
+      "mrr": 0.5,
+      "tokens": 619,
       "likely": true,
-      "ms": 1.6604889999999841
+      "ms": 0.8657649999999535
     },
     {
       "id": "s13-396bc52",
@@ -2329,36 +2329,36 @@
       "precision": 0,
       "shown": 5,
       "hit": 0,
-      "all": 1,
+      "all": 0,
       "mrr": 0,
-      "tokens": 679,
+      "tokens": 596,
       "likely": false,
-      "ms": 1.339996000000042
+      "ms": 0.7717000000000098
     },
     {
       "id": "s14-c46e604",
+      "recall": 0.3333333333333333,
+      "precision": 0.2,
+      "shown": 5,
+      "hit": 1,
+      "all": 0.3333333333333333,
+      "mrr": 0.3333333333333333,
+      "tokens": 647,
+      "likely": false,
+      "ms": 0.7546130000000062
+    },
+    {
+      "id": "s15-48e8a5a",
       "recall": 0,
       "precision": 0,
       "shown": 5,
       "hit": 0,
-      "all": 0.3333333333333333,
+      "all": 0,
       "mrr": 0,
-      "tokens": 674,
+      "tokens": 687,
       "likely": false,
-      "ms": 1.528283999999985
-    },
-    {
-      "id": "s15-48e8a5a",
-      "recall": 0.5,
-      "precision": 0.2,
-      "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 1,
-      "tokens": 716,
-      "likely": false,
-      "ms": 1.6256449999999631,
-      "tests": 1
+      "ms": 0.8828979999999547,
+      "tests": 0
     },
     {
       "id": "s16-dd803ae",
@@ -2368,9 +2368,9 @@
       "hit": 1,
       "all": 0.3333333333333333,
       "mrr": 0.3333333333333333,
-      "tokens": 613,
+      "tokens": 538,
       "likely": false,
-      "ms": 1.754370999999992
+      "ms": 1.4286590000000388
     },
     {
       "id": "s17-2013f67",
@@ -2379,10 +2379,10 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.2,
-      "tokens": 481,
+      "mrr": 0.25,
+      "tokens": 505,
       "likely": false,
-      "ms": 1.4587920000000167
+      "ms": 1.0410049999999842
     },
     {
       "id": "s18-6b49eb6",
@@ -2390,11 +2390,11 @@
       "precision": 0.2,
       "shown": 5,
       "hit": 1,
-      "all": 0.6666666666666666,
+      "all": 0.3333333333333333,
       "mrr": 1,
-      "tokens": 702,
+      "tokens": 689,
       "likely": true,
-      "ms": 1.7566630000000032
+      "ms": 1.0419999999999732
     },
     {
       "id": "s19-e5dd986",
@@ -2404,21 +2404,21 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 688,
-      "likely": true,
-      "ms": 1.5053870000000416
+      "tokens": 727,
+      "likely": false,
+      "ms": 0.8001910000000407
     },
     {
       "id": "s20-7e39edb",
-      "recall": 1,
-      "precision": 0.2,
+      "recall": 0,
+      "precision": 0,
       "shown": 5,
-      "hit": 1,
-      "all": 1,
-      "mrr": 0.3333333333333333,
-      "tokens": 718,
+      "hit": 0,
+      "all": 0,
+      "mrr": 0,
+      "tokens": 695,
       "likely": false,
-      "ms": 1.4217780000000175
+      "ms": 0.8803849999999898
     },
     {
       "id": "s21-3babb3d",
@@ -2427,22 +2427,22 @@
       "shown": 5,
       "hit": 1,
       "all": 0.5,
-      "mrr": 0.5,
-      "tokens": 606,
+      "mrr": 1,
+      "tokens": 574,
       "likely": true,
-      "ms": 1.6588860000000523
+      "ms": 0.7971140000000219
     },
     {
       "id": "s22-0e68418",
-      "recall": 0.3333333333333333,
-      "precision": 0.2,
+      "recall": 0.6666666666666666,
+      "precision": 0.4,
       "shown": 5,
       "hit": 1,
       "all": 0.6666666666666666,
       "mrr": 1,
-      "tokens": 591,
+      "tokens": 602,
       "likely": true,
-      "ms": 1.557728000000111
+      "ms": 0.8416629999999827
     },
     {
       "id": "s23-a03fe3c",
@@ -2452,9 +2452,9 @@
       "hit": 0,
       "all": 1,
       "mrr": 0,
-      "tokens": 594,
+      "tokens": 584,
       "likely": false,
-      "ms": 1.4435040000000754
+      "ms": 1.1535579999999754
     },
     {
       "id": "s24-0777ab4",
@@ -2464,9 +2464,9 @@
       "hit": 0,
       "all": 0,
       "mrr": 0,
-      "tokens": 739,
+      "tokens": 740,
       "likely": true,
-      "ms": 1.7714300000000094
+      "ms": 1.0807889999999816
     }
   ]
 }

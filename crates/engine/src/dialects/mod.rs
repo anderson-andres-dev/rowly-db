@@ -13,6 +13,8 @@ pub mod mariadb;
 pub mod mysql;
 pub mod postgres;
 
+use crate::table_design::TableRules;
+
 /// Lo que define a un motor para el analisis, el guard y el SQL generado.
 pub struct EngineDefinition {
     /// El mismo identificador que `ConnectionDriver` del frontend y
@@ -30,6 +32,18 @@ pub struct EngineDefinition {
     /// Escrituras validas que sqlparser no lee y el guard reconoce por sus
     /// primeras palabras.
     pub unparsed_writes: &'static [&'static [&'static str]],
+    /// Funciones que, llamadas desde un SELECT, hacen algo que una transaccion
+    /// de solo lectura no frena: tocan archivos u otros servidores, terminan
+    /// sesiones o cambian el servidor. En minusculas; `*` al final es un
+    /// prefijo.
+    pub side_effect_functions: &'static [&'static str],
+    /// El codigo con que el servidor rechaza modificar en una transaccion de
+    /// solo lectura.
+    pub read_only_error: &'static str,
+    /// Los errores que hablan de la sentencia (sintaxis, una columna que no
+    /// existe) y como se le explican a quien la propuso sin repetir el texto
+    /// del servidor, que puede llevar valores: una rutina elige codigo y texto.
+    pub statement_errors: &'static [(&'static str, &'static str)],
     /// Tablas del sistema que se nombran sin schema y no estan en el
     /// catalogo: por nombre exacto o por prefijo.
     pub system_tables: &'static [&'static str],
@@ -55,6 +69,8 @@ pub struct EngineDefinition {
     /// Como se compara una columna por el texto que muestra el grid, byte a
     /// byte (el embudo de cada columna, pagination::filter_sql).
     pub exact_text: ExactText,
+    /// Lo que admite al crear una tabla (table_design.rs).
+    pub tables: TableRules,
     /// Sus lineas de version, como datos: `support/<motor>.json` (lines.rs).
     pub lines: &'static str,
     /// El cliente de linea de comandos que abre la terminal conectada.
@@ -71,6 +87,9 @@ pub struct CliClient {
     pub args: &'static [&'static [&'static str]],
     /// La variable de entorno de la contraseña, solo para ese proceso.
     pub password_env: &'static str,
+    /// Lo que hay que decirle para que la pida cuando no la hay. Vacio: la
+    /// pide solo si el servidor la exige.
+    pub ask_password: &'static [&'static str],
 }
 
 impl CliClient {

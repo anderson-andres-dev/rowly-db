@@ -16,16 +16,46 @@ function lastPart(name: string): string {
   return parts[parts.length - 1].trim().replace(/^[`"[]|[`"\]]$/g, "");
 }
 
-export function createdTables(doc: Text): string[] {
-  const names = new Set<string>();
-  let previous = "";
-  const scan = (text: string) => {
-    for (const match of text.matchAll(CREATE)) names.add(lastPart(match[1]));
+// Lo que aporta cada trozo del documento. CodeMirror conserva los trozos que no
+// se tocan: tras editar solo se vuelve a leer el cambiado, no las 100 000 lineas.
+interface Part {
+  names: string[];
+  first: string;
+  last: string;
+}
+const parts = new WeakMap<Text, Part>();
+
+function namesIn(text: string): string[] {
+  return MENTIONS_CREATE.test(text) ? [...text.matchAll(CREATE)].map((match) => lastPart(match[1])) : [];
+}
+
+// Una linea que nombra create, con la siguiente pegada.
+const across = (line: string, next: string) => (MENTIONS_CREATE.test(line) ? namesIn(`${line} ${next}`) : []);
+
+function partOf(doc: Text): Part {
+  const known = parts.get(doc);
+  if (known) return known;
+  const names: string[] = [];
+  let first: string | null = null;
+  let last = "";
+  const join = (from: string, to: string) => {
+    if (first === null) first = from;
+    else names.push(...across(last, from));
+    last = to;
   };
-  for (const line of doc.iterLines()) {
-    if (MENTIONS_CREATE.test(previous)) scan(`${previous} ${line}`);
-    previous = line;
-  }
-  if (MENTIONS_CREATE.test(previous)) scan(previous);
-  return [...names].sort();
+  if (doc.children) {
+    for (const child of doc.children) {
+      const part = partOf(child);
+      names.push(...part.names);
+      join(part.first, part.last);
+    }
+  } else for (const line of doc.iterLines()) join(line, line);
+  const part = { names, first: first ?? "", last };
+  parts.set(doc, part);
+  return part;
+}
+
+export function createdTables(doc: Text): string[] {
+  const { names, last } = partOf(doc);
+  return [...new Set([...names, ...namesIn(last)])].sort();
 }

@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
+  import { unfold } from "$lib/motion";
   import { treeKeys } from "$lib/treeKeys";
   import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { ChevronRight, FileCode, FilePlus, Folder, FolderOpen, RefreshCw, TriangleAlert, X } from "@lucide/svelte";
+  import { ChevronRight, FileCode, FilePlus, Folder, FolderOpen, Pencil, RefreshCw, Trash2, TriangleAlert, X } from "@lucide/svelte";
+  import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
@@ -11,7 +14,7 @@
   import {
     createSqlFile,
     listSqlDir,
-    openSqlFileAtPath,
+    createdFiles, openSqlFileAtPath,
     renameSqlFile,
     trashSqlFile,
     type SqlDirEntry,
@@ -71,6 +74,11 @@
       listings.clear();
       refreshAll();
     });
+  });
+
+  $effect(() => {
+    $createdFiles;
+    untrack(refreshAll);
   });
 
   function toggleDir(path: string) {
@@ -197,27 +205,27 @@
 
   function folderMenuItems(dir: string): ContextMenuItem[] {
     const items: ContextMenuItem[] = [
-      { label: $t("workspace.files.newFile"), action: () => void startCreate(dir) },
-      { label: $t("workspace.files.refresh"), action: refreshAll },
+      { label: $t("workspace.files.newFile"), icon: FilePlus, action: () => void startCreate(dir) },
+      { label: $t("workspace.files.refresh"), icon: RefreshCw, action: refreshAll },
     ];
     if (dir === folder) {
-      items.push({ label: $t("workspace.files.closeFolder"), separatorBefore: true, action: () => closeSqlFolder(profileId) });
+      items.push({ label: $t("workspace.files.closeFolder"), icon: X, separatorBefore: true, action: () => closeSqlFolder(profileId) });
     }
     return items;
   }
 
   function fileMenuItems(path: string): ContextMenuItem[] {
     return [
-      { label: $t("workspace.files.open"), action: () => openFile(path) },
-      { label: $t("workspace.rename"), action: () => void startRename(path) },
-      { label: $t("workspace.files.trash"), separatorBefore: true, action: () => void requestTrash(path) },
+      { label: $t("workspace.files.open"), icon: FileCode, action: () => openFile(path) },
+      { label: $t("workspace.rename"), icon: Pencil, action: () => void startRename(path) },
+      { label: $t("workspace.files.trash"), icon: Trash2, separatorBefore: true, action: () => void requestTrash(path) },
     ];
   }
 </script>
 
 {#snippet editRow(depth: number)}
   <li class="row editing" style:--depth={depth}>
-    <FileCode size={14} class="node-icon icon-file" aria-hidden="true" />
+    <WorkIcon kind="file" size={14} class="node-icon icon-file" />
     <input
       class="edit-input"
       aria-label={editing?.kind === "create" ? $t("workspace.files.newFileName") : $t("workspace.files.newName")}
@@ -259,7 +267,7 @@
             <span class="label">{entry.name}</span>
           </button>
           {#if open}
-            <ul role="group">
+            <ul role="group" transition:unfold>
               {@render dirContents(entry.path, depth + 1)}
             </ul>
           {/if}
@@ -287,7 +295,7 @@
               }
             }}
           >
-            <FileCode size={14} class="node-icon icon-file" aria-hidden="true" />
+            <WorkIcon kind="file" size={14} class="node-icon icon-file" />
             <span class="label">{entry.name}</span>
             {#if dirtyPaths.has(entry.path)}
               <span class="dirty-dot" use:tooltip={$t("workspace.files.unsaved")}></span>
@@ -301,7 +309,7 @@
     {/if}
   {:else if listing?.status === "error"}
     <li class="row message error" style:--depth={depth} use:tooltip={listing.message}>
-      <TriangleAlert size={13} aria-hidden="true" />
+      <TriangleAlert size={14} aria-hidden="true" />
       <span class="label">{$t("workspace.files.readError")}</span>
     </li>
   {/if}
@@ -328,10 +336,10 @@
         aria-label={$t("workspace.files.newFile")}
         onclick={() => void startCreate(folder)}
       >
-        <FilePlus size={13} aria-hidden="true" />
+        <FilePlus size={14} aria-hidden="true" />
       </button>
       <button type="button" class="action" use:tooltip={$t("workspace.files.refresh")} aria-label={$t("workspace.files.refreshAria")} onclick={refreshAll}>
-        <RefreshCw size={13} aria-hidden="true" />
+        <RefreshCw size={14} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -340,7 +348,7 @@
         aria-label={$t("workspace.files.closeFolder")}
         onclick={() => closeSqlFolder(profileId)}
       >
-        <X size={13} aria-hidden="true" />
+        <X size={14} aria-hidden="true" />
       </button>
     </div>
   </header>
@@ -351,6 +359,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <nav
     class="files-scroll"
+    use:scrollFade
     aria-label={$t("workspace.files.folderAria")}
     inert={collapsed}
     oncontextmenu={(event) => openMenu(event, folderMenuItems(folder))}
@@ -376,225 +385,3 @@
     oncancel={() => (pendingTrash = null)}
   />
 {/if}
-
-<style>
-  .file-tree {
-    display: flex;
-    min-height: 0;
-    height: 100%;
-    flex-direction: column;
-    font-size: 0.8rem;
-  }
-
-  .files-header {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    min-height: 2rem;
-    padding: 0 var(--space-2) 0 var(--space-1);
-  }
-
-  .files-title {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 5px;
-    padding: 2px var(--space-1);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .files-title:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-
-  /* Igual que el explorador de la base: las acciones aparecen solo con el
-     cursor sobre el panel o con foco dentro. */
-  .files-actions {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 2px;
-    opacity: 0;
-    transition: opacity var(--duration-fast) ease;
-  }
-
-  .file-tree:hover .files-actions,
-  .files-actions:focus-within {
-    opacity: 1;
-  }
-
-  .action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition:
-      color var(--duration-fast),
-      background-color var(--duration-fast);
-  }
-
-  .action:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-  }
-
-  .action:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-
-  .files-scroll {
-    overflow-y: auto;
-    min-height: 0;
-    flex: 1;
-    padding: 0 var(--space-1) var(--space-2);
-    box-sizing: border-box;
-  }
-
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  /* Mismas medidas que las filas de SchemaTree.svelte: 16px por nivel y las
-     hojas corridas el ancho del chevron. */
-  .row {
-    --indent: 16px;
-    display: flex;
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    align-items: center;
-    gap: 5px;
-    min-height: 1.5rem;
-    padding: 0 var(--space-2) 0 calc(var(--space-1) + var(--depth) * var(--indent));
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-primary);
-    font: inherit;
-    text-align: left;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .row:hover {
-    background: var(--surface-hover);
-  }
-
-  /* Seleccion de arbol clasico (treeKeys.ts): la fila con el foco lleva la
-     barra de acento, por encima del gris del mouse; fuera del arbol, la
-     ultima queda en tono suave. Moviendose entre zonas (Ctrl+Shift), nada. */
-  .row:global([data-selected]) {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-  }
-
-  .row:focus {
-    outline: none;
-    background: color-mix(in srgb, var(--accent) 24%, transparent);
-  }
-
-  :global(:root.zone-moving) .row:focus {
-    background: transparent;
-  }
-
-  .row.leaf,
-  .row.editing {
-    padding-left: calc(var(--space-1) + var(--depth) * var(--indent) + 19px);
-  }
-
-  .row.active {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  .row.message {
-    color: var(--text-secondary);
-    cursor: default;
-  }
-
-  .row.error {
-    color: var(--danger);
-  }
-
-  .row.editing {
-    cursor: default;
-  }
-
-  .row.editing:hover {
-    background: transparent;
-  }
-
-  :global(.file-tree .chevron) {
-    flex-shrink: 0;
-    color: var(--text-secondary);
-    transition: transform var(--duration-fast) ease;
-  }
-
-  .files-title :global(.chevron) {
-    transition-duration: calc(var(--duration-fast) * 1.6);
-  }
-
-  :global(.file-tree .chevron.open) {
-    transform: rotate(90deg);
-  }
-
-  .row :global(.node-icon) {
-    flex-shrink: 0;
-    color: var(--text-secondary);
-  }
-
-  .row :global(.icon-folder) {
-    color: var(--accent);
-  }
-
-  .label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* La misma bolita que la pestaña del archivo (Workspace.svelte). */
-  .dirty-dot {
-    flex-shrink: 0;
-    width: 0.4375rem;
-    height: 0.4375rem;
-    margin-left: auto;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  .empty {
-    padding: var(--space-1) var(--space-3);
-    color: color-mix(in srgb, var(--text-secondary) 75%, transparent);
-  }
-
-  .edit-input {
-    min-width: 0;
-    flex: 1;
-    padding: 1px var(--space-1);
-    border: 1px solid var(--focus-ring);
-    border-radius: calc(var(--radius-sm) - 2px);
-    outline: none;
-    background: var(--surface);
-    color: var(--text-primary);
-    font: inherit;
-  }
-
-</style>

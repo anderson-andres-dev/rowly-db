@@ -41,7 +41,13 @@ if (browser) {
   });
 }
 
+let revision = 0;
+
+// Cambia con cada uso: lo ordenado por boostFor quedo atras.
+export const usageRevision = () => revision;
+
 export function recordUsage(key: string): void {
+  revision += 1;
   usage.update((counts) => ({ ...counts, [key]: (counts[key] ?? 0) + 1 }));
 }
 

@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Component } from "svelte";
+  import { ChevronDown } from "@lucide/svelte";
   import { tooltip } from "$lib/tooltip";
   import { settleTransitions } from "$lib/settleTransitions";
-  import { opticalIconSize, TOOLBAR_ICON_STROKE } from "$lib/iconOptics";
+  import { opticalIconSize } from "$lib/iconOptics";
+  import { ICON_STROKE } from "$lib/iconStroke";
 
   // Boton de icono de las barras del resultado, con el tooltip de la app
   // (etiqueta + atajo, lib/tooltip.ts).
@@ -11,10 +13,12 @@
     label,
     shortcut = "",
     disabled = false,
+    disabledReason = null,
     tone = "default",
     badge = 0,
     size,
     onclick,
+    popup = false,
   }: {
     icon: Component<{
       size?: number;
@@ -25,6 +29,9 @@
     label: string;
     shortcut?: string;
     disabled?: boolean;
+    // Por que esta deshabilitado, si se sabe: el tooltip lo dice en vez de la
+    // etiqueta.
+    disabledReason?: string | null;
     // "submit": el verde de "aplicar" cuando esta habilitado.
     // "active": algo encendido (p. ej. un filtro aplicado), en acento.
     // "danger": algo que fallo (p. ej. un filtro invalido), en rojo.
@@ -34,8 +41,13 @@
     // Sin valor usa la correccion optica de iconOptics.ts: cada glifo a su
     // tamaño medido para que todos se vean del mismo tamaño.
     size?: number;
-    onclick: () => void;
+    // Recibe el boton: un menu se abre junto a el.
+    onclick: (button: HTMLElement) => void;
+    // Abre un menu: lleva su flecha.
+    popup?: boolean;
   } = $props();
+
+  const reason = $derived(disabled ? disabledReason : null);
 </script>
 
 <button
@@ -45,17 +57,20 @@
   class:active={tone === "active"}
   class:danger={tone === "danger"}
   aria-label={label}
+  {...reason ? { "aria-description": reason } : {}}
   {disabled}
-  use:tooltip={{ label, shortcut }}
+  use:tooltip={reason ? { label: reason } : { label, shortcut }}
   use:settleTransitions
-  {onclick}
+  aria-haspopup={popup ? "menu" : undefined}
+  onclick={(event) => onclick(event.currentTarget)}
 >
   <Icon
     size={size ?? opticalIconSize(Icon as Component<never>)}
-    strokeWidth={TOOLBAR_ICON_STROKE}
+    strokeWidth={ICON_STROKE}
     absoluteStrokeWidth
     aria-hidden="true"
   />
+  {#if popup}<span class="more"><ChevronDown size={12} aria-hidden="true" /></span>{/if}
   {#if badge > 0}
     <!-- {#key}: cada cambio del numero vuelve a montar la burbuja y repite
          su pequeño "pop", asi se nota que el contador cambio. -->
@@ -71,18 +86,36 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
+    min-width: 1.75rem;
     height: 1.75rem;
-    padding: 0;
+    padding: 0 5px;
+    box-sizing: border-box;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
     cursor: pointer;
     transition:
+      scale var(--duration-fast) var(--ease-out),
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease,
       opacity var(--duration-fast) ease;
+  }
+
+  .toolbar-button:active:not(:disabled) {
+    scale: 0.92;
+  }
+
+  .toolbar-button :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .more {
+    display: inline-flex;
+    margin-left: 2px;
   }
 
   /* Sin transicion hasta el primer pintado (lib/settleTransitions.ts). */
@@ -95,8 +128,15 @@
     color: var(--text-primary);
   }
 
+  /* Lo que sigue cuando hay algo pendiente: el unico boton lleno de la barra. */
   .toolbar-button.submit:not(:disabled) {
-    color: var(--success);
+    background: var(--accent-solid);
+    color: var(--text-on-accent);
+  }
+
+  .toolbar-button.submit:not(:disabled) .badge {
+    background: var(--surface);
+    color: var(--text-primary);
   }
 
   .toolbar-button.active {
@@ -117,30 +157,31 @@
   .badge {
     position: absolute;
     /* Anclada a la esquina superior derecha del ICONO (16px centrado en
-       el boton de 28px => 6px de margen), no a la del boton. */
+       el boton de 28px => 6px de margen), no a la del boton. Fija por su
+       izquierda: con mas cifras crece hacia afuera y no tapa el icono. */
     top: 6px;
-    right: 6px;
+    left: 16px;
     min-width: 13px;
     height: 13px;
     box-sizing: border-box;
-    padding: 0 3px;
+    padding: 0 2px;
     border-radius: 999px;
-    background: var(--accent);
+    background: var(--accent-solid);
     box-shadow: 0 0 0 1.5px var(--surface);
     color: var(--text-on-accent);
     font-size: 8.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 13px;
     text-align: center;
-    transform: translate(55%, -45%);
+    transform: translateY(-45%);
     pointer-events: none;
     animation: badge-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
   }
 
   @keyframes badge-in {
     from {
-      transform: translate(55%, -45%) scale(0.4);
+      transform: translateY(-45%) scale(0.4);
       opacity: 0;
     }
   }
