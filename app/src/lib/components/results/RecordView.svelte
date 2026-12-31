@@ -72,11 +72,16 @@
 
   // La columna activa sigue a la rejilla mientras el foco no este aqui: si
   // se esta tecleando en el panel, la rejilla no le mueve el campo.
+  // Al abrirse, el campo de la columna queda centrado; despues basta con que
+  // se vea.
+  let followed = false;
   $effect(() => {
     const target = Math.min(Math.max(column, 0), Math.max(fields.length - 1, 0));
     if (root?.contains(document.activeElement)) return;
     active = target;
-    void tick().then(() => list?.querySelector(`.field[data-col="${target}"]`)?.scrollIntoView({ block: "nearest" }));
+    const block = followed ? "nearest" : "center";
+    followed = true;
+    void tick().then(() => list?.querySelector(`.field[data-col="${target}"]`)?.scrollIntoView({ block }));
   });
 
   // Otra fila u otro resultado: lo que se estaba escribiendo ya no es de esta.

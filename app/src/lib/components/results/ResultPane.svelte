@@ -339,7 +339,9 @@
       return;
     }
     recordOpen = true;
-    void tick().then(() => recordView?.focus());
+    // Abrirla no mueve a nadie: la celda sigue enfocada y a la vista aunque la
+    // rejilla se estreche. Otra pulsacion lleva el foco al panel.
+    void tick().then(() => requestAnimationFrame(() => void grid?.keepCellInView()));
   }
 
   function closeRecordView() {

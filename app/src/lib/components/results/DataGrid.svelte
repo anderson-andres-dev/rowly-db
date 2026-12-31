@@ -2269,6 +2269,17 @@
 
   // Devuelve el foco al grid (p.ej. al cerrar la busqueda), en la celda
   // seleccionada si la hay.
+  // Lo justo para que la celda activa se vea (al estrecharse la rejilla), y
+  // el foco en ella.
+  export async function keepCellInView() {
+    if (selection) {
+      scrollCellIntoView(selection.endRow, selection.endCol);
+      syncChunks();
+      await tick();
+    }
+    focusCell();
+  }
+
   export function focusCell() {
     const range = selection ? normalized(selection) : null;
     const td = range ? cellElement(range.minRow, range.minCol) : null;
