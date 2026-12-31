@@ -713,6 +713,46 @@
       "status": "partial",
       "tests": [
         {
+          "file": "crates/server-tests/tests/table_design.rs",
+          "name": "the_generated_table_is_accepted_and_read_back",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/table_design.rs",
+          "name": "what_is_blocked_fails_on_the_server",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/table_design.rs",
+          "name": "an_existing_table_changes_only_what_was_changed",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/table_design.rs",
+          "name": "a_change_never_rewrites_or_cuts_what_it_cannot_keep",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
           "file": "crates/engine/src/editing.rs",
           "name": "fn ",
           "scope": "unit",
@@ -895,6 +935,16 @@
     "D4": {
       "status": "gap",
       "tests": [
+        {
+          "file": "crates/server-tests/tests/contract.rs",
+          "name": "only_columns_sql_refuses_to_write_are_locked",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
         {
           "file": "crates/server-tests/tests/generated.rs",
           "name": "completion_calls_run_on_the_real_servers",
