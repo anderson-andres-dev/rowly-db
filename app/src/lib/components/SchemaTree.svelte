@@ -8,7 +8,6 @@
   import { treeKeys } from "$lib/treeKeys";
   import {
     Bot,
-    CalendarClock,
     Check,
     ChevronDown,
     ChevronRight,
@@ -19,7 +18,6 @@
     Copy,
     Eye,
     Folder,
-    EllipsisVertical,
     FileCode,
     FolderOpen,
     Grid2x2,
@@ -41,7 +39,7 @@
     PanelLeftClose,
     RefreshCw,
     Search,
-    SquareCode,
+    SquarePlay,
     SquareFunction,
     Table,
     Grid2x2Plus,
@@ -49,6 +47,8 @@
     RotateCw,
     X,
     Zap,
+    Ellipsis,
+    AlarmClock,
   } from "@lucide/svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
@@ -183,10 +183,10 @@
     index: ListTree,
     trigger: Zap,
     check: CircleCheck,
-    procedure: SquareCode,
+    procedure: SquarePlay,
     function: SquareFunction,
     sequence: ListOrdered,
-    event: CalendarClock,
+    event: AlarmClock,
   };
 
   const rootKey = (profileId: string) => `${profileId}/connection`;
@@ -715,7 +715,7 @@
         bind:this={moreButton}
         onclick={(event) => (openMenuAt = placeUnder(event))}
       >
-        <EllipsisVertical size={15} aria-hidden="true" />
+        <Ellipsis size={15} aria-hidden="true" />
       </button>
     </div>
   </header>

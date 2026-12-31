@@ -12,7 +12,7 @@
   import { engineFor } from "$lib/engines";
   import { tooltip } from "$lib/tooltip";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import { ArrowLeft, Check, ChevronDown, CircleAlert, CircleCheck, Copy, Database, KeyRound, Layers, PlugZap, Server, ShieldCheck, Tag, TriangleAlert, UserRound, X } from "@lucide/svelte";
+  import { ArrowLeft, Check, ChevronDown, CircleCheck, Copy, Database, KeyRound, Layers, PlugZap, Server, ShieldCheck, Tag, TriangleAlert, UserRound, X, CircleX } from "@lucide/svelte";
   import { glide, unfold } from "$lib/motion";
   import Field from "$lib/components/Field.svelte";
   import Button from "$lib/components/Button.svelte";
@@ -740,7 +740,7 @@
             {#if testSummary.outcome === "success"}
               <CircleCheck size={14} aria-hidden="true" />
             {:else}
-              <CircleAlert size={14} aria-hidden="true" />
+              <CircleX size={14} aria-hidden="true" />
             {/if}
             <span>{testSummary.badge}</span>
           </button>
