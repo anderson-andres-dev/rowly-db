@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 225,
-    "tests": 2115,
+    "files": 228,
+    "tests": 2133,
     "ignored": 56,
     "byDecision": {
-      "keep": 225,
+      "keep": 228,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 216,
+      "pr": 219,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -2146,6 +2146,26 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/middleClick.dom.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/middleClick.ts",
+      "property": "El boton central no llega a pegar, que en WebKitGTK cierra la app; los demas botones siguen igual",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "middleClick"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/motion.dom.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/motion.ts",
@@ -2206,26 +2226,6 @@
       "durationMs": 5
     },
     {
-      "path": "app/src/lib/pointerDrag.dom.test.ts",
-      "domain": "platform",
-      "owner": "app/src/lib/pointerDrag.ts",
-      "property": "Un arrastre termina aunque se pierda el soltar: lo arrastrado no sigue al puntero sin boton",
-      "risk": "P2",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 6,
-      "ignored": 0,
-      "environment": "happy-dom",
-      "dependencies": [
-        "pointerDrag"
-      ],
-      "external": [
-        "vitest"
-      ],
-      "durationMs": 5
-    },
-    {
       "path": "app/src/lib/pointerAway.dom.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/pointerAway.ts",
@@ -2244,6 +2244,26 @@
         "vitest"
       ],
       "durationMs": null
+    },
+    {
+      "path": "app/src/lib/pointerDrag.dom.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/pointerDrag.ts",
+      "property": "Un arrastre termina aunque se pierda el soltar: lo arrastrado no sigue al puntero sin boton",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "pointerDrag"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 5
     },
     {
       "path": "app/src/lib/releaseArt.test.ts",
@@ -2884,6 +2904,27 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/results/recordView.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/results/recordView.ts",
+      "property": "La vista de registro muestra cada columna con su tipo y valor (JSON sangrado sin tocar los numeros, binario en hex con su tamaño), navega saltando las filas ocultas y marca lo editado o invalido igual que la rejilla",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 11,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "recordView",
+        "resultEditing"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/results/resultEditing.test.ts",
       "domain": "results",
       "owner": "app/src/lib/results/resultEditing.ts",
@@ -2983,20 +3024,6 @@
         "vitest"
       ],
       "durationMs": null
-    },
-    {
-      "path": "app/src/lib/middleClick.dom.test.ts",
-      "domain": "workspace",
-      "owner": "app/src/lib/middleClick.ts",
-      "property": "El boton central no llega a pegar, que en WebKitGTK cierra la app; los demas botones siguen igual",
-      "risk": "P1",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 1,
-      "ignored": 0,
-      "environment": "happy-dom",
-      "external": []
     },
     {
       "path": "app/src/lib/scrollbars.dom.test.ts",

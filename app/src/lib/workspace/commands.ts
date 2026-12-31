@@ -102,6 +102,7 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "revert-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Z" },
   { id: "redo-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Shift+Z", aliasKeys: ["Ctrl+Y"] },
   { id: "submit-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Enter" },
+  { id: "toggle-record-view", zone: "results", group: "results", defaultKeys: "Ctrl+Shift+E" },
   // Actuan sobre el resultado, pero sirven tambien desde el editor, recien
   // ejecutada la consulta.
   { id: "next-result-page", zone: "global", group: "results", defaultKeys: "Alt+ArrowRight" },

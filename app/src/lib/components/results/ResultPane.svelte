@@ -32,6 +32,7 @@
     Pin,
     Search,
     Filter,
+    PanelRight,
   } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
@@ -53,6 +54,7 @@
   import DataGrid from "$lib/components/results/DataGrid.svelte";
   import ResultPager from "$lib/components/results/ResultPager.svelte";
   import ToolbarButton from "$lib/components/results/ToolbarButton.svelte";
+  import RecordView from "$lib/components/results/RecordView.svelte";
   import type { Watching } from "$lib/results/resultWatch";
   import ResultActions, { type ResultAction } from "$lib/components/results/ResultActions.svelte";
   import {
@@ -319,6 +321,45 @@
   const hasSelection = $derived(gridSelection !== null);
   // Filas, celdas y suma de lo seleccionado, a la derecha de la barra.
   let selectionSummary = $state<SelectionSummary | null>(null);
+
+  // Vista de registro (#133): la fila seleccionada como formulario. La
+  // seleccion es la de la rejilla; el panel pide moverla y escribe por
+  // commitCell, asi que no hay una segunda copia de nada.
+  let recordOpen = $state(false);
+  let recordView = $state<ReturnType<typeof RecordView>>();
+
+  function toggleRecordView() {
+    if (!showingResult) return;
+    if (recordOpen && document.activeElement?.closest(".record-view")) {
+      closeRecordView();
+      return;
+    }
+    if (recordOpen) {
+      recordView?.focus();
+      return;
+    }
+    recordOpen = true;
+    // Abrirla no mueve a nadie: la celda sigue enfocada y a la vista aunque la
+    // rejilla se estreche. Otra pulsacion lleva el foco al panel.
+    void tick().then(() => requestAnimationFrame(() => void grid?.keepCellInView()));
+  }
+
+  function closeRecordView() {
+    recordOpen = false;
+    void tick().then(() => grid?.focusCell());
+  }
+
+  function moveRecord(row: number, col: number) {
+    const range = { minRow: row, maxRow: row, minCol: col, maxCol: col };
+    grid?.selectRange(range);
+    void grid?.reveal(range);
+  }
+
+  // Desde la rejilla el foco sigue en la celda de la fila a la que se llega.
+  function stepRecordFromGrid(step: 1 | -1) {
+    recordView?.stepRecord(step);
+    void tick().then(() => grid?.focusCell());
+  }
 
   const rows = $derived(result?.type === "resultSet" ? result.rows : []);
   const pending = $derived(pendingCount(edits));
@@ -871,6 +912,11 @@
     }
     list.push(
       { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
+      {
+        id: "record", icon: PanelRight, label: $t("results.record.label"), shortcut: shortcutKeys("toggle-record-view"),
+        tone: recordOpen ? "active" : "default", forced: recordOpen,
+        run: () => (recordOpen ? closeRecordView() : toggleRecordView()),
+      },
       { id: "copy", icon: copied ? Check : Copy, label: $t("results.actions.copyAs"), popup: true, run: (button) => void openCopyMenu(button) },
       { id: "export", icon: Download, label: $t("results.export.title"), disabled: isExecuting, run: () => onexport?.() },
     );
@@ -913,6 +959,10 @@
       "submit-result-changes": inGrid(() => {
         if (pending > 0) onsubmit?.();
       }),
+      "toggle-record-view": () => {
+        if (!showingResult) return false;
+        toggleRecordView();
+      },
       // Ctrl+S en el grid con cambios pendientes: aplicarlos. Sin cambios,
       // sigue el guardar de siempre.
       "save-query-console": () => pending > 0 && inGrid(() => onsubmit?.())() !== false,
@@ -1127,6 +1177,7 @@
     {/if}
   {:else}
     <div class="grid-region">
+      <div class="grid-row">
       <div class="grid-scroll" bind:this={gridScroll}>
 
         <!-- Siempre montado (aunque no haya filas): asi un filtro sin
@@ -1155,6 +1206,7 @@
             onfillcells={fillSelectedCells}
             oneditblocked={onnotice}
             ondeleterows={deleteSelectedRows}
+            onrowstep={recordOpen ? stepRecordFromGrid : undefined}
             onselectionchange={(range) => (gridSelection = range)}
             onselectionsummary={(summary) => (selectionSummary = summary)}
             copyFormat={$copySettings.format}
@@ -1165,6 +1217,7 @@
             findCurrent={findOpen ? findCurrent : -1}
             {hiddenRows}
             {markedRows}
+            recordRow={recordOpen ? (gridSelection?.minRow ?? 0) : null}
             {freshColumns}
             {compare}
             {filteredColumns}
@@ -1186,6 +1239,24 @@
             {#if isExecuting}{@render cancelButton()}{/if}
           </div>
         {/if}
+      </div>
+      {#if recordOpen && result?.type === "resultSet"}
+        <RecordView
+          bind:this={recordView}
+          columns={result.columns}
+          rows={result.rows}
+          {edits}
+          {editInfo}
+          {editBlockedReason}
+          row={gridSelection?.minRow ?? null}
+          column={gridSelection?.minCol ?? 0}
+          hidden={hiddenRows}
+          onmove={moveRecord}
+          oncommit={commitCell}
+          onclose={closeRecordView}
+          {onnotice}
+        />
+      {/if}
       </div>
       <!-- El pie: cuantas filas a la izquierda, las paginas al centro (grid de
            tres columnas: no se corren con el texto de los costados) y a la
@@ -1472,8 +1543,15 @@
     background: var(--surface-content);
   }
 
+  .grid-row {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+  }
+
   .grid-scroll {
     position: relative;
+    min-width: 0;
     min-height: 0;
     flex: 1;
     overflow: hidden;
