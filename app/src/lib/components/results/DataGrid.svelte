@@ -75,6 +75,7 @@
     findCurrent = -1,
     hiddenRows = null,
     markedRows = null,
+    recordRow = null,
     freshColumns: dataFresh = null,
     compare = false,
     sort: dataSort = [],
@@ -127,6 +128,8 @@
     hiddenRows?: ReadonlySet<number> | null;
     // Filas que cumplen una condicion que pidio el agente, sin ocultar el resto.
     markedRows?: ReadonlySet<number> | null;
+    // La fila que muestra la vista de registro, resaltada entera.
+    recordRow?: number | null;
     // Columnas que trajo el ultimo paso: quedan señaladas.
     freshColumns?: ReadonlySet<number> | null;
     // Cada celda cambiada enseña tambien lo que tenia: son cambios propuestos.
@@ -2228,6 +2231,18 @@
     markPatched = wanted;
   });
 
+  // La fila de la vista de registro se pinta entera, sin seleccionarla (Supr
+  // borraria la fila); la celda activa conserva su marco.
+  let recordPatched: HTMLTableRowElement[] = [];
+
+  $effect(() => {
+    insertedShown;
+    const wanted = recordRow === null ? [] : untrack(() => rowElements(recordRow!));
+    for (const tr of recordPatched) if (!wanted.includes(tr)) tr.classList.remove("row-record");
+    for (const tr of wanted) tr.classList.add("row-record");
+    recordPatched = wanted;
+  });
+
   // Las franjas de lo ya montado, por la posicion visible (ver rowsHtml).
   function syncZebra() {
     for (const [chunk, tiles] of mountedTiles) {
@@ -2453,6 +2468,10 @@
       if (markedRows?.has(row)) {
         tr.classList.add("row-marked");
         markPatched.add(tr);
+      }
+      if (row === recordRow) {
+        tr.classList.add("row-record");
+        recordPatched.push(tr);
       }
     }
     if (findMatches.length === 0) return;
@@ -3054,6 +3073,7 @@
                     class:deleted={edits.deleted.has(rowIndex)}
                     class:find-hidden={hiddenRows?.has(rowIndex)}
                     class:marked={markedRows?.has(rowIndex)}
+                    class:record={rowIndex === recordRow}
                     class:selected={isRowSelected(rowIndex)}
                     onclick={(event) => selectRow(rowIndex, event)}
                   >
@@ -3708,6 +3728,15 @@
      dependa solo del color. */
   .grid-body-table :global(tr.row-marked) {
     background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .grid-body-table :global(tr.row-record) {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .row-number.record {
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-content));
+    color: var(--text-primary);
   }
 
   .row-number.marked {

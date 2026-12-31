@@ -1215,6 +1215,7 @@
             findCurrent={findOpen ? findCurrent : -1}
             {hiddenRows}
             {markedRows}
+            recordRow={recordOpen ? (gridSelection?.minRow ?? 0) : null}
             {freshColumns}
             {compare}
             {filteredColumns}
