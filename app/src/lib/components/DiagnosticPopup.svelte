@@ -104,7 +104,7 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => void copyDetail()}
         >
-          {#if copied}<Check size={13} aria-hidden="true" />{:else}<Copy size={13} aria-hidden="true" />{/if}
+          {#if copied}<Check size={14} aria-hidden="true" />{:else}<Copy size={14} aria-hidden="true" />{/if}
         </button>
       </div>
       <code>{diagnostic.message}</code>
@@ -172,7 +172,7 @@
   .code {
     flex-shrink: 0;
     color: var(--text-secondary);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 400;
   }
@@ -202,7 +202,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text-primary);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

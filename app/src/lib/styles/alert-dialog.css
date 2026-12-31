@@ -23,12 +23,13 @@
 
 .alert-dialog {
   --alert-tone: var(--warning);
-  width: min(24rem, calc(100vw - 2rem));
+  width: min(26.25rem, calc(100vw - 2rem));
+  margin-top: calc(var(--page-top) + 12vh);
   padding: var(--space-5) var(--space-5) var(--space-4);
   box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface-elevated);
+  background: var(--surface-modal);
   box-shadow: var(--shadow-elevated);
   color: var(--text-primary);
   outline: none;

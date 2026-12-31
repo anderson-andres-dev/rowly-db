@@ -159,7 +159,7 @@ pub fn bind(
 }
 
 /// De linea y columna (en caracteres, desde 1) a byte del texto.
-fn offsets(sql: &str) -> impl Fn(Location) -> usize + '_ {
+pub(crate) fn offsets(sql: &str) -> impl Fn(Location) -> usize + '_ {
     let mut lines = vec![0];
     lines.extend(sql.match_indices('\n').map(|(at, _)| at + 1));
     move |location| {

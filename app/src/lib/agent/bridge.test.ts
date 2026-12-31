@@ -19,7 +19,7 @@ async function open(handle: AgentActionHandler) {
     return { session: 7, terminal: { id: 3, shell: "", cwd: "" } };
   });
   const exit = vi.fn();
-  await startAgentSession("claude", 80, 24, { handle, generation: () => 4, output: () => {}, exit });
+  await startAgentSession("claude", 80, 24, { handle, generations: () => [2, 4], output: () => {}, exit });
   return { ...ports, exited: exit };
 }
 
@@ -29,12 +29,12 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 describe("puente con el agente", () => {
   beforeEach(() => invoke.mockReset());
 
-  it("contesta cada accion una vez, con la generacion de la conexion", async () => {
+  it("contesta cada accion una vez, y solo con sus conexiones abiertas", async () => {
     const { events } = await open(async (action, args) => ({ action, args }));
-    events.onmessage({ type: "request", id: 1, action: "open_table", args: { table: "cobros" }, generation: 4 });
+    events.onmessage({ type: "request", id: 1, action: "open_table", args: { table: "cobros" }, generations: [4] });
     await settle();
     expect(answers()).toEqual([
-      { session: 7, request: 1, generation: 4, outcome: { ok: { action: "open_table", args: { table: "cobros" } } } },
+      { session: 7, request: 1, outcome: { ok: { action: "open_table", args: { table: "cobros" } } } },
     ]);
   });
 
@@ -43,8 +43,8 @@ describe("puente con el agente", () => {
       if (action === "open_table") throw new AgentActionError("ambiguous", "Several", true, { candidates: [] });
       throw new Error("valor secreto de la base");
     });
-    events.onmessage({ type: "request", id: 1, action: "open_table", args: {}, generation: 4 });
-    events.onmessage({ type: "request", id: 2, action: "otra", args: {}, generation: 4 });
+    events.onmessage({ type: "request", id: 1, action: "open_table", args: {}, generations: [4] });
+    events.onmessage({ type: "request", id: 2, action: "otra", args: {}, generations: [4] });
     await settle();
     expect(answers()[0].outcome.error).toMatchObject({ code: "ambiguous", details: { candidates: [] } });
     expect(answers()[1].outcome.error.code).toBe("failed");
@@ -54,7 +54,7 @@ describe("puente con el agente", () => {
   it("una accion pedida para otra conexion no se atiende", async () => {
     const handle = vi.fn(async () => null);
     const { events } = await open(handle);
-    events.onmessage({ type: "request", id: 1, action: "open_table", args: {}, generation: 3 });
+    events.onmessage({ type: "request", id: 1, action: "open_table", args: {}, generations: [3] });
     await settle();
     expect(handle).not.toHaveBeenCalled();
     expect(answers()[0].outcome.error.code).toBe("connection_changed");
@@ -67,8 +67,8 @@ describe("puente con el agente", () => {
       signals.push(signal);
       return new Promise((resolve) => release.push(() => resolve(null)));
     });
-    events.onmessage({ type: "request", id: 1, action: "a", args: {}, generation: 4 });
-    events.onmessage({ type: "request", id: 2, action: "a", args: {}, generation: 4 });
+    events.onmessage({ type: "request", id: 1, action: "a", args: {}, generations: [4] });
+    events.onmessage({ type: "request", id: 2, action: "a", args: {}, generations: [4] });
     events.onmessage({ type: "cancelled", id: 1 });
     exit.onmessage(0);
     release.forEach((run) => run());

@@ -1,5 +1,5 @@
 // Los que viven sobre dos ejes: tiempo, comparacion y ranking.
-import { alpha, amount, axisName, base, categoryAxis, colorOf, compact, cut, gap, gray, grid, inkOn, label, legend, mix, number, percent, ramp, signed, timeLabel, tip, tooltip, truncate, valueAxis, wrapped } from "./base";
+import { alpha, amount, axisName, base, categoryAxis, colorOf, compact, cut, gap, gray, grid, inkOn, label, legend, mix, number, percent, ramp, shortNames, signed, timeLabel, tip, tooltip, truncate, valueAxis, wrapped } from "./base";
 import { MAX_BARS } from "./catalog";
 import { cutTable, niceStep, partList, quantile, records, roleName, tableOf, type Series, type Table } from "./shape";
 import type { Builder, ChartView } from "./view";
@@ -248,8 +248,11 @@ export const percentBars: Builder = (view) => columns(view, "percent");
 // Los nombres a la izquierda de un ranking: lo que quepa sin comerse el dibujo.
 const nameWidth = (view: ChartView) => Math.round(Math.min(180, Math.max(72, view.width * 0.3)));
 
-const ranked = (view: ChartView, names: string[], extra: Record<string, unknown> = {}) =>
-  categoryAxis(view, names, { inverse: true, axisLine: { show: false }, ...extra }, { width: nameWidth(view), hideOverlap: false, color: view.palette.textPrimary, fontSize: 12, interval: 0, margin: 12 });
+const ranked = (view: ChartView, names: string[], extra: Record<string, unknown> = {}) => {
+  const short = shortNames(names, Math.floor(nameWidth(view) / 6.4));
+  const formatter = (name: string, index: number) => short[index] ?? name;
+  return categoryAxis(view, names, { inverse: true, axisLine: { show: false }, ...extra }, { width: undefined, overflow: "none", hideOverlap: false, color: view.palette.textPrimary, fontSize: 12, lineHeight: 13, interval: 0, margin: 12, formatter });
+};
 
 const hidden = { type: "value", show: false };
 

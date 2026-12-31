@@ -5,6 +5,7 @@ import type { ConnectionEngineContext } from "$lib/types";
 import { buildWhere, newCondition, quoteIdentifier, sqlLiteral, type FilterCondition } from "./filterBuilder";
 
 const context = (engineId: ConnectionDriver, noBackslashEscapes: boolean): ConnectionEngineContext => ({
+  connection: 1,
   generation: 1,
   engineId,
   server: { engine: engineId, version: [8, 4, 11], label: "MySQL 8.4.11" },

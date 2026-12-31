@@ -3,6 +3,9 @@ import { defineMessages } from "../define";
 // Los reportes y explicaciones del agente.
 export default defineMessages({
   es: {
+    "notes": "Notas",
+    "redraw": "Cambiar gráfico",
+    "askPiece": "Sobre «{label}», ",
     "working": "Actualizando el reporte",
     "workingPieces": "Actualizando {names}",
     "newPiece": "Pieza nueva",
@@ -56,6 +59,9 @@ export default defineMessages({
     "changedColumns": "«{title}» ya no encaja con la base: cambió una columna",
   },
   en: {
+    "notes": "Notes",
+    "redraw": "Change chart",
+    "askPiece": "About “{label}”, ",
     "working": "Updating the report",
     "workingPieces": "Updating {names}",
     "newPiece": "New piece",
@@ -109,6 +115,9 @@ export default defineMessages({
     "changedColumns": "“{title}” no longer matches the database: a column changed",
   },
   "pt-BR": {
+    "notes": "Notas",
+    "redraw": "Mudar gráfico",
+    "askPiece": "Sobre “{label}”, ",
     "working": "Atualizando o relatório",
     "workingPieces": "Atualizando {names}",
     "newPiece": "Nova peça",
@@ -162,6 +171,9 @@ export default defineMessages({
     "changedColumns": "“{title}” não corresponde mais ao banco: uma coluna mudou",
   },
   fr: {
+    "notes": "Notes",
+    "redraw": "Changer de graphique",
+    "askPiece": "À propos de « {label} », ",
     "working": "Actualisation du rapport",
     "workingPieces": "Actualisation : {names}",
     "newPiece": "Nouvel élément",
@@ -215,6 +227,9 @@ export default defineMessages({
     "changedColumns": "« {title} » ne correspond plus à la base : une colonne a changé",
   },
   de: {
+    "notes": "Hinweise",
+    "redraw": "Diagramm ändern",
+    "askPiece": "Zu „{label}“: ",
     "working": "Bericht wird aktualisiert",
     "workingPieces": "Wird aktualisiert: {names}",
     "newPiece": "Neues Element",

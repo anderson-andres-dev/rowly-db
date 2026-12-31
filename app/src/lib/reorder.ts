@@ -23,6 +23,18 @@ export interface ReorderParams {
   // Selector de los elementos reordenables, hijos del contenedor.
   items: string;
   onmove: (from: number, to: number) => void;
+  // Lo que se desplaza al llevar un elemento al borde, si no es el contenedor.
+  scroller?: () => HTMLElement | null | undefined;
+  // Cuanto esta corrido cada elemento mientras se arrastra, para llevar con
+  // el lo que no es su hijo (el cuerpo de una columna). onrelease: se solto
+  // sin cambiar de lugar.
+  onpaint?: (offsets: readonly number[], from: number) => void;
+  onrelease?: () => void;
+  // La vecina cede su sitio cuando la pasa el borde de la que se arrastra, no
+  // su centro: con anchos muy distintos no hay que llevarla tan lejos.
+  edges?: boolean;
+  // Duracion y curva propias, para quien mueve algo mas al mismo compas.
+  motion?: { ms: number; ease: string };
   // Sacar la pestaña de la fila, como en el navegador: al alejarse el
   // puntero en vertical, el reordenar se suelta (todo vuelve a su lugar) y el
   // arrastre sigue a cargo de quien la recibe (MosaicArea), con los mismos
@@ -59,7 +71,7 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
     if (event.button !== 0) return;
     const target = event.target as Element | null;
     // Renombrar y cerrar tienen sus propios gestos; no arrastran la pestaña.
-    if (target?.closest("input, textarea, .tab-close")) return;
+    if (target?.closest("input, textarea, .tab-close, .col-resize-handle")) return;
     const found = target?.closest<HTMLElement>(params.items);
     if (!found || !node.contains(found)) return;
     const item: HTMLElement = found;
@@ -73,7 +85,11 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
     const startX = event.clientX;
     const startY = event.clientY;
     const pointerId = event.pointerId;
-    const startScroll = node.scrollLeft;
+    const scroller = params.scroller?.() ?? node;
+    const ease = params.motion?.ease ?? EASE;
+    const shiftMs = params.motion?.ms ?? SHIFT_MS;
+    const settleMs = params.motion?.ms ?? SETTLE_MS;
+    const startScroll = scroller.scrollLeft;
     // La fila entera (la franja de pestañas, no solo las que hay).
     const row = (node.parentElement ?? node).getBoundingClientRect();
     const rects = items.map((element) => element.getBoundingClientRect());
@@ -81,16 +97,19 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
     const shift = rects[from].width + gap;
     let dragging = false;
     let to = from;
+    const offsets = items.map(() => 0);
     let latest = { x: startX, y: startY };
     let scrollFrame = 0;
 
     function targetIndex(dx: number): number {
       const center = rects[from].left + rects[from].width / 2 + dx;
+      const left = params.edges ? rects[from].left + dx : center;
+      const right = params.edges ? rects[from].right + dx : center;
       let index = from;
       for (let i = 0; i < rects.length; i++) {
         const middle = rects[i].left + rects[i].width / 2;
-        if (i < from && center <= middle) return i;
-        if (i > from && center >= middle) index = i;
+        if (i < from && left <= middle) return i;
+        if (i > from && right >= middle) index = i;
       }
       return index;
     }
@@ -103,7 +122,7 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
       item.classList.add("reorder-dragging");
       for (const element of items) {
         element.style.willChange = "transform";
-        if (element !== item) element.style.transition = `transform ${SHIFT_MS}ms ${EASE}`;
+        if (element !== item) element.style.transition = `transform ${shiftMs}ms ${ease}`;
       }
       requestScroll();
     }
@@ -111,13 +130,14 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
     function paint() {
       // El scroll mueve el DOM bajo el puntero: sumarlo al transform mantiene
       // la pestaña agarrada en el mismo punto mientras se revelan las vecinas.
-      const dx = latest.x - startX + node.scrollLeft - startScroll;
+      const dx = latest.x - startX + scroller.scrollLeft - startScroll;
       const minDx = rects[0].left - rects[from].left;
       const maxDx = rects[rects.length - 1].right - rects[from].right;
       const clamped = Math.min(maxDx, Math.max(minDx, dx));
       item.style.transform = `translateX(${clamped}px)`;
+      offsets[from] = clamped;
       const next = targetIndex(clamped);
-      if (next === to) return;
+      if (next === to) return params.onpaint?.(offsets, from);
       to = next;
       items.forEach((element, index) => {
         if (element === item) return;
@@ -125,21 +145,23 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
         if (from < to && index > from && index <= to) offset = -shift;
         if (from > to && index < from && index >= to) offset = shift;
         element.style.transform = offset ? `translateX(${offset}px)` : "";
+        offsets[index] = offset;
       });
+      params.onpaint?.(offsets, from);
     }
 
     function autoScroll() {
       scrollFrame = 0;
-      if (!dragging || node.scrollWidth <= node.clientWidth) return;
-      const box = node.getBoundingClientRect();
+      if (!dragging || scroller.scrollWidth <= scroller.clientWidth) return;
+      const box = scroller.getBoundingClientRect();
       if (latest.y >= box.top && latest.y <= box.bottom) {
         const left = Math.max(0, SCROLL_EDGE - (latest.x - box.left));
         const right = Math.max(0, SCROLL_EDGE - (box.right - latest.x));
         const speed = Math.round((right - left) * 0.4);
         if (speed) {
-          const before = node.scrollLeft;
-          node.scrollLeft += speed;
-          if (node.scrollLeft !== before) {
+          const before = scroller.scrollLeft;
+          scroller.scrollLeft += speed;
+          if (scroller.scrollLeft !== before) {
             paint();
             requestScroll();
           }
@@ -148,7 +170,7 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
     }
 
     function requestScroll() {
-      if (!scrollFrame && node.scrollWidth > node.clientWidth) {
+      if (!scrollFrame && scroller.scrollWidth > scroller.clientWidth) {
         scrollFrame = requestAnimationFrame(autoScroll);
       }
     }
@@ -211,7 +233,7 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
       // ...P(lay): y se anima UNA vez a su lugar.
       void node.offsetWidth;
       for (const element of moving) {
-        element.style.transition = `transform ${SETTLE_MS}ms ${EASE}`;
+        element.style.transition = `transform ${settleMs}ms ${ease}`;
         element.style.transform = "";
       }
       setTimeout(() => {
@@ -219,13 +241,14 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
           element.style.transition = "";
           element.style.willChange = "";
         }
-      }, SETTLE_MS + 20);
+      }, settleMs + 20);
     }
 
     function detach() {
       cleanup();
       item.classList.remove("reorder-dragging");
       resetStyles();
+      params.onrelease?.();
     }
 
     function onCancel(cancelEvent: PointerEvent) {
@@ -241,10 +264,11 @@ export function reorderable(node: HTMLElement, initial: ReorderParams) {
       item.classList.remove("reorder-dragging");
 
       if (to === from || prefersReducedMotion()) {
-        const duration = prefersReducedMotion() ? 0 : SHIFT_MS;
-        for (const element of items) element.style.transition = duration ? `transform ${duration}ms ${EASE}` : "";
+        const duration = prefersReducedMotion() ? 0 : shiftMs;
+        for (const element of items) element.style.transition = duration ? `transform ${duration}ms ${ease}` : "";
         for (const element of items) element.style.transform = "";
         if (to !== from) params.onmove(from, to);
+        else params.onrelease?.();
         if (duration) setTimeout(resetStyles, duration + 20);
         else resetStyles();
         return;

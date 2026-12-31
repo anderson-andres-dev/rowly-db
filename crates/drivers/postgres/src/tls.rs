@@ -6,11 +6,12 @@
 //! classifies errors is identical on purpose (driver-core stays free of
 //! sqlx, so it can't host it).
 
+use super::RawStatement;
 use khipu_driver_core::{
     ConnectionErrorKind, DriverError, TlsMode, TlsStatus, io_error_kind, tls_failure_kind,
 };
-use sqlx::PgPool;
-use sqlx::postgres::{PgConnectOptions, PgSslMode};
+use sqlx::postgres::{PgConnectOptions, PgConnection, PgSslMode};
+use sqlx::{Executor, Row};
 use std::io::ErrorKind;
 
 pub fn ssl_mode(mode: TlsMode) -> PgSslMode {
@@ -79,13 +80,18 @@ pub fn connection_error(error: sqlx::Error, mode: TlsMode) -> DriverError {
 /// Reads this session's row of `pg_stat_ssl` (9.5+). Without the view, or
 /// without a row for the backend, the status is unknown rather than
 /// assumed.
-pub async fn read_status(pool: &PgPool, fell_back: bool) -> TlsStatus {
+pub async fn read_status(conn: &mut PgConnection, fell_back: bool) -> TlsStatus {
     // (ssl, version, cipher)
     type SslRow = (bool, Option<String>, Option<String>);
-    let row: Result<Option<SslRow>, _> =
-        sqlx::query_as("SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
-            .fetch_optional(pool)
-            .await;
+    let row: Result<Option<SslRow>, sqlx::Error> = conn
+        .fetch_optional(RawStatement(
+            "SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid()",
+        ))
+        .await
+        .and_then(|row| {
+            row.map(|row| Ok((row.try_get(0)?, row.try_get(1)?, row.try_get(2)?)))
+                .transpose()
+        });
 
     match row {
         Ok(Some((encrypted, version, cipher))) => TlsStatus {

@@ -1,14 +1,26 @@
+<script lang="ts" module>
+  export interface SavedConnection {
+    profile: ConnectionProfile;
+    config: ConnectionConfig;
+  }
+</script>
+
 <script lang="ts">
+  import { get } from "svelte/store";
+  import { scrollFade } from "$lib/scrollFade";
+  import { untrack } from "svelte";
   import { engineFor } from "$lib/engines";
   import { tooltip } from "$lib/tooltip";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
-  import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, TriangleAlert, X } from "@lucide/svelte";
-  import { slide } from "svelte/transition";
+  import { ArrowLeft, Check, ChevronDown, CircleAlert, CircleCheck, Copy, Database, KeyRound, Layers, PlugZap, Server, ShieldCheck, Tag, TriangleAlert, UserRound, X } from "@lucide/svelte";
+  import { glide, unfold } from "$lib/motion";
   import Field from "$lib/components/Field.svelte";
   import Button from "$lib/components/Button.svelte";
   import ColorPicker from "$lib/components/ColorPicker.svelte";
-  import GroupPicker from "$lib/components/GroupPicker.svelte";
+  import EnginePicker from "$lib/components/EnginePicker.svelte";
   import { getDriver, type ConnectionDriver } from "$lib/connections";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import type { ConnectionUrl } from "$lib/connections/connectionUrl";
   import { summarizeError, summarizeReport, summaryText, type TestSummary } from "$lib/connections/connectionTest";
   import { writeClipboard } from "$lib/clipboard";
   import { t, type MessageKey } from "$lib/i18n";
@@ -21,7 +33,6 @@
   } from "$lib/stores/connection";
   import {
     CONNECTION_ENVIRONMENTS,
-    connectionProfiles,
     createConnectionProfileId,
     saveConnectionProfile,
     type ConnectionEnvironment,
@@ -35,29 +46,39 @@
   import type { ConnectionFailure, TestConnectionReport, TlsMode } from "$lib/types";
   import { explainConnectionFailure, toConnectionFailure } from "$lib/connections/connectionErrors";
 
+  // Un solo modal para todo: sin motor empieza por elegirlo, y luego es el
+  // formulario.
   let {
-    driver,
+    driver: initialDriver = null,
+    url = null,
     profile = null,
     initialError = null,
     intent = "connect",
     onclose,
   }: {
-    driver: ConnectionDriver;
+    driver?: ConnectionDriver | null;
+    // Una URL ya leida, con la que empieza lleno.
+    url?: ConnectionUrl | null;
     profile?: ConnectionProfile | null;
     initialError?: ConnectionFailure | null;
-    // "edit": se abrio con el lapiz para cambiar algo; el boton solo guarda.
-    // "connect": conexion nueva o un intento de conectar que necesita datos;
-    // el boton guarda y conecta.
-    intent?: "connect" | "edit";
-    onclose: () => void;
+    // "connect": guarda y conecta (o suma la conexion al espacio abierto).
+    // "save": solo guarda, para el espacio que se esta armando.
+    // "switch": comprueba que conecta y guarda; quien lo abrio cambia a ella.
+    // "edit": guarda los cambios de una que ya existe.
+    intent?: "connect" | "save" | "switch" | "edit";
+    // La conexion guardada y con que se conecta (su contraseña puede no
+    // guardarse), o null si se cancelo.
+    onclose: (saved: SavedConnection | null) => void;
   } = $props();
 
-  const driverDefinition = $derived(getDriver(driver));
+  let driver = $state<ConnectionDriver | null>(untrack(() => profile?.driver ?? url?.driver ?? initialDriver));
+  let picking = $state(untrack(() => driver === null));
+  const driverDefinition = $derived(driver && getDriver(driver));
+  let saved: SavedConnection | null = null;
   let dialogEl: HTMLDialogElement | undefined = $state();
 
   let profileId = $state("");
   let name = $state("");
-  let group = $state<string | undefined>(undefined);
   let color = $state<string | undefined>(undefined);
   let environment = $state<ConnectionEnvironment | undefined>(undefined);
   let host = $state("localhost");
@@ -74,6 +95,9 @@
   let caCertificatePath = $state("");
   let initialized = $state(false);
   let attempted = $state(false);
+  // Por que no conecto al comprobarla antes de cambiar; null, lo que diga
+  // $connection.
+  let failure = $state<ConnectionFailure | null>(null);
   let testing = $state(false);
   let credentialLoading = $state(false);
   let saving = $state(false);
@@ -85,12 +109,16 @@
   // Resultado de la ultima prueba: el resumen se arma con `$t` para que
   // cambie de idioma sin volver a probar.
   let testResult = $state<
-    | { kind: "report"; report: TestConnectionReport }
-    | { kind: "error"; failure: ConnectionFailure; target: { host: string; port: number; database: string } }
+    | { kind: "report"; report: TestConnectionReport; signature: string }
+    | { kind: "error"; failure: ConnectionFailure; target: { host: string; port: number; database: string }; signature: string }
     | null
   >(null);
+  // Los datos con los que se conecta: un resultado solo vale mientras no cambien.
+  const targetSignature = $derived(
+    JSON.stringify([driver, host, port, username, password, database, tlsMode, caCertificatePath]),
+  );
   const testSummary = $derived<TestSummary | null>(
-    testResult === null
+    testResult === null || testResult.signature !== targetSignature
       ? null
       : testResult.kind === "report"
         ? summarizeReport(testResult.report, $t)
@@ -100,7 +128,6 @@
   let testArea = $state<HTMLElement>();
   let copied = $state<"test" | "url" | "detail" | null>(null);
   let errors = $state<{
-    name?: MessageKey;
     host?: MessageKey;
     port?: MessageKey;
     username?: MessageKey;
@@ -110,18 +137,14 @@
   const verifiesCertificate = $derived(tlsMode === "verifyCa" || tlsMode === "verifyIdentity");
   const hasStoredPassword = $derived(storedPassword !== null && storedPassword !== "");
   const effectivePassword = $derived(password !== "" ? password : (storedPassword ?? ""));
-  const existingGroups = $derived(
-    [...new Set($connectionProfiles.map((candidate) => candidate.group).filter((value): value is string => !!value))].sort(
-      (a, b) => a.localeCompare(b),
-    ),
-  );
   const connectionUrl = $derived.by(() => {
+    if (!driver || !driverDefinition) return "";
     const scheme = engineFor(driver).connectionUrl.scheme;
     const encodedUser = username.trim() ? `${encodeURIComponent(username.trim())}@` : "";
     const encodedDatabase = database.trim() ? `/${encodeURIComponent(database.trim())}` : "";
     // Mismo nombre de parametro y valores que usan los clientes oficiales de
     // cada motor (ssl-mode en MySQL, sslmode en libpq).
-    const sslParam = tlsMode === "auto" ? "" : `?${sslUrlParameter(tlsMode)}`;
+    const sslParam = tlsMode === "auto" ? "" : `?${engineFor(driver).connectionUrl.tlsParameter(tlsMode)}`;
     return `${scheme}://${encodedUser}${host.trim() || "localhost"}:${Number(port) || driverDefinition.defaultPort}${encodedDatabase}${sslParam}`;
   });
   const passwordPolicyOptions = $derived([
@@ -144,41 +167,76 @@
     }
   }
 
-  // El nombre y los valores del parametro, los de los clientes oficiales de
-  // cada motor (perfil en lib/engines).
-  function sslUrlParameter(mode: TlsMode): string {
-    return engineFor(driver).connectionUrl.tlsParameter(mode);
-  }
-
-
   $effect(() => {
     if (!initialized) {
       profileId = profile?.id ?? createConnectionProfileId();
       name = profile?.name ?? "";
-      group = profile?.group;
       color = profile?.color;
       environment = profile?.environment;
       host = profile?.host ?? "localhost";
-      port = profile?.port ?? driverDefinition.defaultPort;
+      port = profile?.port ?? driverDefinition?.defaultPort ?? 0;
       username = profile?.username ?? "";
       database = profile?.database ?? "";
       passwordPolicy = profile?.passwordPolicy ?? "forever";
       tlsMode = profile?.tlsMode ?? "auto";
       caCertificatePath = profile?.caCertificatePath ?? "";
+      if (url) fillFrom(url);
       initialized = true;
       if (initialError) attempted = true;
+      baseline = untrack(() => formSnapshot());
 
       if (profile) void hydratePassword(profile.id, profile.passwordPolicy);
     }
   });
 
-  // Al abrir, el foco va al Nombre (lo primero que se escribe), no a la ✕
-  // con su anillo.
+  function fillFrom(from: ConnectionUrl) {
+    driver = from.driver;
+    host = from.host;
+    port = from.port ?? getDriver(from.driver).defaultPort;
+    username = from.username;
+    password = from.password;
+    database = from.database;
+    tlsMode = from.tlsMode;
+  }
+
+  function pasteUrl(from: ConnectionUrl) {
+    fillFrom(from);
+    picking = false;
+  }
+
+  // Cambiar de motor conserva lo escrito; el puerto, solo si no era el de
+  // fabrica del anterior.
+  function pickEngine(next: ConnectionDriver) {
+    if (!driverDefinition || port === driverDefinition.defaultPort) port = getDriver(next).defaultPort;
+    if (driver === null) baseline = untrack(() => formSnapshot());
+    driver = next;
+    picking = false;
+  }
+
+  // Un error de conexion deja de valer al cambiar los datos.
+  let attemptedSignature: string | null = null;
   $effect(() => {
-    if (dialogEl && !dialogEl.open) {
-      dialogEl.showModal();
-      dialogEl.querySelector<HTMLInputElement>("#connection-name")?.focus();
-    }
+    const signature = targetSignature;
+    if (attemptedSignature !== null && attemptedSignature !== signature) attempted = false;
+    attemptedSignature = signature;
+  });
+
+  // Escape y el clic fuera preguntan antes de perder lo escrito.
+  let baseline = "";
+  let confirmingDiscard = $state(false);
+  function formSnapshot(): string {
+    return JSON.stringify([name, color, environment, passwordPolicy, host, port, username, password, database, tlsMode, caCertificatePath]);
+  }
+
+  $effect(() => {
+    if (dialogEl && !dialogEl.open) dialogEl.showModal();
+  });
+
+  // Al llegar al formulario, el foco va al Nombre; al que se abrio por faltarle
+  // la contraseña, a ella. El de motores enfoca su buscador.
+  const missingPassword = untrack(() => intent === "connect" && profile !== null && initialError === null);
+  $effect(() => {
+    if (dialogEl && !picking) dialogEl.querySelector<HTMLInputElement>(missingPassword ? "#password" : "#connection-name")?.focus();
   });
 
   async function hydratePassword(id: string, policy: PasswordPolicy) {
@@ -197,7 +255,6 @@
   function validatedConfig(): ConnectionConfig | null {
     const nextErrors: typeof errors = {};
 
-    if (!name.trim()) nextErrors.name = "connections.form.error.name";
     if (!host.trim()) nextErrors.host = "connections.form.error.host";
     if (!username.trim()) nextErrors.username = "connections.form.error.username";
 
@@ -224,20 +281,22 @@
 
   async function handleTest() {
     const config = validatedConfig();
-    if (!config) return;
+    if (!config || !driver) return;
 
     attempted = false;
     persistenceError = null;
     testing = true;
     testPopoverOpen = false;
 
+    const signature = targetSignature;
     try {
-      testResult = { kind: "report", report: await testConnection(driverDefinition.id, config) };
+      testResult = { kind: "report", report: await testConnection(driver, config), signature };
     } catch (error) {
       testResult = {
         kind: "error",
+        signature,
         failure: toConnectionFailure(error),
-        target: { host: config.host, port: config.port, database: config.database },
+        target: targetOf(config),
       };
     } finally {
       testing = false;
@@ -245,71 +304,62 @@
     }
   }
 
-  async function handleSubmit() {
-    const config = validatedConfig();
-    if (!config) return;
-    if (intent === "edit") {
-      await saveOnly(config);
-      return;
-    }
-
-    attempted = true;
-    persistenceError = null;
-    testPopoverOpen = false;
-    const tableCount = await connect(driverDefinition.id, config, environment === "production", profileId);
-    if (tableCount === null) return;
-
-    saving = true;
-    try {
-      await saveConnectionPassword(profileId, config.password, passwordPolicy);
-      saveConnectionProfile({
-        id: profileId,
-        name: name.trim(),
-        group,
-        color,
-        environment,
-        driver,
-        host: config.host,
-        port: config.port,
-        database: config.database,
-        username: config.username,
-        passwordPolicy,
-        tlsMode,
-        caCertificatePath: config.caCertificatePath,
-      });
-      completeConnection(tableCount, profileId);
-    } catch (error) {
-      persistenceError = String(error);
-    } finally {
-      saving = false;
-    }
+  function targetOf(config: ConnectionConfig) {
+    return { host: config.host, port: config.port, database: config.database };
   }
 
-  // Editar no conecta: guarda perfil y contraseña y vuelve a la pantalla
-  // de conexiones, donde un clic en la tarjeta conecta cuando haga falta.
-  async function saveOnly(config: ConnectionConfig) {
-    attempted = true;
+  async function handleSubmit() {
+    const config = validatedConfig();
+    if (!config || !driver) return;
     persistenceError = null;
     testPopoverOpen = false;
+
+    if (intent === "switch") {
+      // Aun no se suelta nada de lo abierto: solo se comprueba.
+      testing = true;
+      try {
+        await testConnection(driver, config);
+      } catch (error) {
+        failure = toConnectionFailure(error);
+        attempted = true;
+        return;
+      } finally {
+        testing = false;
+      }
+    }
+
+    // Con un espacio abierto, el formulario lo cierra el mismo: no cambia la
+    // pantalla que lo haria.
+    const adding = get(connection).connected;
+    let tableCount: number | null = null;
+    if (intent === "connect") {
+      attempted = true;
+      failure = null;
+      tableCount = await connect(driver, config, environment === "production", profileId);
+      if (tableCount === null) return;
+    }
+
     saving = true;
     try {
       await saveConnectionPassword(profileId, config.password, passwordPolicy);
-      saveConnectionProfile({
+      const stored: ConnectionProfile = {
+        // Lo que el formulario no muestra se conserva.
+        ...profile,
         id: profileId,
-        name: name.trim(),
-        group,
+        name: name.trim() || config.host,
         color,
         environment,
         driver,
-        host: config.host,
-        port: config.port,
-        database: config.database,
+        ...targetOf(config),
         username: config.username,
         passwordPolicy,
         tlsMode,
         caCertificatePath: config.caCertificatePath,
-      });
-      dialogEl?.close();
+      };
+      saveConnectionProfile(stored);
+      saved = { profile: stored, config };
+      if (tableCount !== null) completeConnection(tableCount, profileId);
+      if (intent !== "connect" || adding) dialogEl?.close();
     } catch (error) {
       persistenceError = String(error);
     } finally {
@@ -326,7 +376,9 @@
   }
 
   function requestClose() {
-    if (!busy) dialogEl?.close();
+    if (busy) return;
+    if (formSnapshot() !== baseline) confirmingDiscard = true;
+    else dialogEl?.close();
   }
 
   function handleCancel(event: Event) {
@@ -336,7 +388,16 @@
       testPopoverOpen = false;
       return;
     }
-    if (busy) event.preventDefault();
+    // De elegir otro motor se vuelve al formulario, con lo escrito.
+    if (picking && driver) {
+      event.preventDefault();
+      picking = false;
+      return;
+    }
+    if (busy || formSnapshot() !== baseline) {
+      event.preventDefault();
+      requestClose();
+    }
   }
 
   function handleDialogClick(event: MouseEvent) {
@@ -352,55 +413,88 @@
 
 <dialog
   bind:this={dialogEl}
+  class="ui-frame"
   aria-labelledby="connection-dialog-title"
-  onclose={onclose}
+  onclose={() => onclose(saved)}
   oncancel={handleCancel}
   onclick={handleDialogClick}
 >
   <header class="dialog-header">
-    <DriverLogo {driver} size={28} />
+    {#if picking && driver}
+      <button class="icon-action" type="button" aria-label={$t("connections.engine.back")} use:tooltip={$t("connections.engine.back")} onclick={() => (picking = false)}>
+        <ArrowLeft size={16} aria-hidden="true" />
+      </button>
+    {:else if driver && !picking}
+      <DriverLogo {driver} {color} size={31} tile />
+    {/if}
     <div class="dialog-title">
-      <h1 id="connection-dialog-title">
-        {profile ? profile.name : $t("connections.newConnection")}
-      </h1>
-      <p>{driverDefinition.name}{group ? ` · ${group}` : ""}</p>
+      <h1 id="connection-dialog-title">{$t(intent === "edit" ? "connections.landing.editTitle" : "connections.newConnection")}</h1>
+      {#if !picking}
+        <div class="address">
+          <code use:tooltip={{ label: connectionUrl, whenCut: true }}>{connectionUrl}</code>
+          <button
+            type="button"
+            class="icon-action"
+            aria-label={$t("connections.form.copyUrl")}
+            use:tooltip={copied === "url" ? $t("connections.form.urlCopied") : $t("connections.form.copyUrl")}
+            onclick={() => copy(connectionUrl, "url")}
+          >
+            {#if copied === "url"}
+              <Check size={14} aria-hidden="true" />
+            {:else}
+              <Copy size={14} aria-hidden="true" />
+            {/if}
+          </button>
+        </div>
+      {/if}
     </div>
+    {#if driverDefinition && !picking && !profile}
+      <button
+        class="engine-button"
+        type="button"
+        aria-label={$t("connections.engine.change")}
+        use:tooltip={$t("connections.engine.change")}
+        disabled={busy}
+        onclick={() => (picking = true)}
+      >
+        {driverDefinition.name}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+    {/if}
     <button class="close" type="button" aria-label={$t("common.close")} onclick={requestClose} disabled={busy}>
       <X size={16} aria-hidden="true" />
     </button>
   </header>
 
+  {#if picking}
+    <EnginePicker onpick={pickEngine} onurl={pasteUrl} />
+  {:else}
   <form
     onsubmit={(event) => {
       event.preventDefault();
       handleSubmit();
     }}
   >
-    <div class="form-body">
-      <div class="identity">
-        <div class="name-row">
+    <div class="form-body" use:scrollFade>
+      <section class="section">
+        <div class="block">
           <Field
             label={$t("connections.form.name")}
+            icon={Tag}
             id="connection-name"
             name="connection-name"
             bind:value={name}
-            error={errors.name && $t(errors.name)}
+            placeholder={host.trim()}
             autocomplete="off"
             orientation="horizontal"
-            required
             disabled={busy}
-          >
-            {#snippet trailing()}
-              <ColorPicker bind:value={color} disabled={busy} />
-            {/snippet}
-          </Field>
-          <GroupPicker bind:value={group} groups={existingGroups} disabled={busy} />
-        </div>
+          />
 
         <!-- Un clic elige el entorno; otro clic sobre el elegido lo quita. -->
+        <div class="pair">
         <div class="environment-row">
-          <span class="row-label" id="environment-label">{$t("connections.environment.label")}</span>
-          <div class="environment-options" role="radiogroup" aria-labelledby="environment-label">
+          <span class="row-label" id="environment-label"><Layers size={14} aria-hidden="true" />{$t("connections.environment.label")}</span>
+          <div class="ui-segmented environment-options" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-labelledby="environment-label">
             {#each CONNECTION_ENVIRONMENTS as option (option)}
               <button
                 class="environment-option {option}"
@@ -415,16 +509,19 @@
               </button>
             {/each}
           </div>
-          {#if environment === "production"}
-            <p class="environment-hint">{$t("connections.environment.productionHint")}</p>
-          {/if}
         </div>
-      </div>
+        <div class="side">
+          <span class="row-label" aria-hidden="true">{$t("connections.color.button")}</span>
+          <ColorPicker bind:value={color} disabled={busy} />
+        </div>
+        </div>
+        </div>
 
-      <section class="section">
-        <div class="endpoint">
+        <div class="block">
+        <div class="pair">
           <Field
             label={$t("connections.form.host")}
+            icon={Server}
             id="host"
             name="host"
             bind:value={host}
@@ -452,6 +549,7 @@
 
         <Field
           label={$t("connections.form.database")}
+          icon={Database}
           id="database"
           name="database"
           bind:value={database}
@@ -460,11 +558,13 @@
           orientation="horizontal"
           disabled={busy}
         />
-      </section>
 
-      <section class="section">
+        </div>
+
+        <div class="block">
         <Field
           label={$t("connections.form.username")}
+          icon={UserRound}
           id="username"
           name="username"
           bind:value={username}
@@ -475,9 +575,10 @@
           disabled={busy}
         />
 
-        <div class="password-row">
+        <div class="pair">
           <Field
             label={$t("connections.form.password")}
+            icon={KeyRound}
             id="password"
             name="password"
             type="password"
@@ -502,11 +603,9 @@
             disabled={busy}
           />
         </div>
-      </section>
 
-      <section class="section">
         <div class="ssl-row">
-          <span class="row-label" id="ssl-label">{$t("connections.form.ssl")}</span>
+          <span class="row-label" id="ssl-label"><ShieldCheck size={14} aria-hidden="true" />{$t("connections.form.ssl")}</span>
           <div class="ssl-controls">
             <button
               class="ui-switch"
@@ -530,10 +629,8 @@
                 disabled={busy}
                 onclick={() => (sslExpanded = !sslExpanded)}
               >
-                <!-- Automatico es lo normal y no hace falta decirlo: solo se
-                     nombra un modo mas estricto. -->
-                {#if tlsMode !== "auto"}{$t(`connections.form.tls.${tlsMode}`)}{/if}
-                <ChevronDown size={13} class="ssl-chevron" aria-hidden="true" />
+                {$t(`connections.form.tls.${tlsMode}`)}
+                <ChevronDown size={14} class="ssl-chevron" aria-hidden="true" />
               </button>
             {:else}
               <span class="ssl-off">{$t("connections.form.tls.disabled")}</span>
@@ -541,7 +638,7 @@
           </div>
 
           {#if sslEnabled && sslExpanded}
-            <div id="ssl-modes" class="ssl-modes" role="radiogroup" aria-labelledby="ssl-label" transition:slide={{ duration: 140 }}>
+            <div id="ssl-modes" class="ssl-modes" role="radiogroup" aria-labelledby="ssl-label" transition:unfold>
               {#each SSL_MODES as mode (mode)}
                 <button
                   class="ssl-mode"
@@ -575,78 +672,59 @@
             disabled={busy}
           />
         {/if}
+        </div>
+
+        {#if credentialError}
+          <div role="alert" class="feedback"><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
+        {/if}
+
+        {#if persistenceError}
+          <div role="alert" class="feedback"><span>{$t("connections.form.error.savePassword", { error: persistenceError })}</span></div>
+        {/if}
+
+        {#if attempted && (failure ?? $connection.error)}
+          <!-- Titulo corto y el texto del servidor (connections/connectionErrors.ts). -->
+          {@const explained = explainConnectionFailure(
+            (failure ?? $connection.error)!,
+            { host: host.trim(), port, database: database.trim() },
+            $t,
+          )}
+          <div role="alert" class="feedback with-action">
+            <div class="feedback-text">
+              <strong>
+                {explained.title ??
+                  $t("connections.form.error.connect", {
+                    host: host.trim() || $t("connections.form.error.theServer"),
+                    port,
+                  })}
+              </strong>
+              <span>{explained.detail}</span>
+            </div>
+            {#if explained.detail}
+              <button
+                type="button"
+                class="icon-action"
+                aria-label={$t("connections.form.copyDetail")}
+                use:tooltip={copied === "detail" ? $t("connections.form.detailCopied") : $t("connections.form.copyDetail")}
+                onclick={() => copy(explained.detail, "detail")}
+              >
+                {#if copied === "detail"}
+                  <Check size={14} aria-hidden="true" />
+                {:else}
+                  <Copy size={14} aria-hidden="true" />
+                {/if}
+              </button>
+            {/if}
+          </div>
+        {/if}
       </section>
 
-      <div class="url-row">
-        <span class="row-label">{$t("connections.form.url")}</span>
-        <div class="url-box">
-          <code use:tooltip={connectionUrl}>{connectionUrl}</code>
-          <button
-            type="button"
-            class="icon-action"
-            aria-label={$t("connections.form.copyUrl")}
-            use:tooltip={copied === "url" ? $t("connections.form.urlCopied") : $t("connections.form.copyUrl")}
-            onclick={() => copy(connectionUrl, "url")}
-          >
-            {#if copied === "url"}
-              <Check size={14} aria-hidden="true" />
-            {:else}
-              <Copy size={14} aria-hidden="true" />
-            {/if}
-          </button>
-        </div>
-      </div>
-
-      {#if credentialError}
-        <div role="alert" class="feedback error"><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
-      {/if}
-
-      {#if persistenceError}
-        <div role="alert" class="feedback error"><span>{$t("connections.form.error.savePassword", { error: persistenceError })}</span></div>
-      {/if}
-
-      {#if attempted && $connection.error}
-        <!-- Que paso y que revisar; el texto crudo del driver queda para
-             copiar (connections/connectionErrors.ts). Sin causa reconocida, se muestra
-             tal cual. -->
-        {@const explained = explainConnectionFailure(
-          $connection.error,
-          { host: host.trim(), port, database: database.trim() },
-          $t,
-        )}
-        <div role="alert" class="feedback error with-action">
-          <div class="feedback-text">
-            <strong>
-              {explained.title ??
-                $t("connections.form.error.connect", {
-                  host: host.trim() || $t("connections.form.error.theServer"),
-                  port,
-                })}
-            </strong>
-            <span>{explained.hint ?? explained.detail}</span>
-          </div>
-          {#if explained.detail}
-            <button
-              type="button"
-              class="icon-action"
-              aria-label={$t("connections.form.copyDetail")}
-              use:tooltip={copied === "detail" ? $t("connections.form.detailCopied") : $t("connections.form.copyDetail")}
-              onclick={() => copy(explained.detail, "detail")}
-            >
-              {#if copied === "detail"}
-                <Check size={14} aria-hidden="true" />
-              {:else}
-                <Copy size={14} aria-hidden="true" />
-              {/if}
-            </button>
-          {/if}
-        </div>
-      {/if}
     </div>
 
     <footer>
       <div class="test-area" bind:this={testArea}>
         <button class="test-action" type="button" onclick={handleTest} disabled={busy}>
+          <PlugZap size={14} aria-hidden="true" />
           {testing ? $t("connections.form.testing") : $t("connections.form.test")}
         </button>
 
@@ -682,9 +760,9 @@
                 onclick={() => testSummary && copy(summaryText(testSummary), "test")}
               >
                 {#if copied === "test"}
-                  <Check size={13} aria-hidden="true" /> {$t("connections.form.copied")}
+                  <Check size={14} aria-hidden="true" /> {$t("connections.form.copied")}
                 {:else}
-                  <Copy size={13} aria-hidden="true" /> {$t("connections.form.copy")}
+                  <Copy size={14} aria-hidden="true" /> {$t("connections.form.copy")}
                 {/if}
               </button>
             </div>
@@ -693,7 +771,7 @@
                 <dt>{line.label}</dt>
                 <dd class:line-warning={line.warning}>
                   {#if line.warning}
-                    <TriangleAlert size={13} aria-hidden="true" />
+                    <TriangleAlert size={14} aria-hidden="true" />
                   {/if}
                   {line.value}
                 </dd>
@@ -704,7 +782,7 @@
       </div>
 
       <div class="primary-actions" data-dialog-actions>
-        <Button type="button" variant="secondary" onclick={requestClose} disabled={busy}>
+        <Button type="button" variant="secondary" onclick={() => dialogEl?.close()} disabled={busy}>
           {$t("common.cancel")}
         </Button>
         <Button type="submit" variant="primary" loading={$connection.connecting || saving} disabled={busy}>
@@ -712,60 +790,76 @@
             ? $t("connections.form.connecting")
             : saving
               ? $t("connections.form.saving")
-              : intent === "edit"
-                ? $t("connections.form.save")
-                : $t("connections.form.saveAndConnect")}
+              : $t(intent === "edit" || intent === "save" ? "connections.form.save" : "connections.form.saveAndConnect")}
         </Button>
       </div>
     </footer>
   </form>
+  {/if}
 </dialog>
+
+{#if confirmingDiscard}
+  <ConfirmDialog
+    title={$t("connections.form.discard.title")}
+    message={$t("connections.form.discard.message")}
+    confirmLabel={$t("common.discard")}
+    onconfirm={() => {
+      confirmingDiscard = false;
+      dialogEl?.close();
+    }}
+    oncancel={() => (confirmingDiscard = false)}
+  />
+{/if}
 
 <style>
   dialog {
-    width: min(44rem, calc(100vw - 2rem));
+    width: min(45rem, calc(100vw - 2rem));
     max-width: none;
-    max-height: calc(100vh - 2rem);
+    max-height: none;
+    margin: var(--page-top) auto 0;
     padding: 0;
     overflow: visible;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-elevated);
   }
 
   .dialog-header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    display: flex;
+    min-height: 2.25rem;
     align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-5) var(--space-4) calc(var(--space-5) + var(--frame-gap));
   }
 
   .dialog-title {
+    flex: 1;
     min-width: 0;
   }
 
   h1 {
-    overflow: hidden;
-    margin: 0 0 2px;
+    margin: 0;
     font-size: 0.9375rem;
     font-weight: var(--font-weight-heading);
     letter-spacing: var(--tracking-heading);
     line-height: var(--leading-heading);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .dialog-title p {
-    margin: 0;
-    overflow: hidden;
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .engine-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    height: 2rem;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--control-track);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .engine-button:hover:not(:disabled) {
+    background: var(--surface-hover);
   }
 
   .close {
@@ -789,6 +883,7 @@
   }
 
   .close:focus-visible,
+  .engine-button:focus-visible,
   .test-action:focus-visible,
   .test-badge:focus-visible,
   .copy-report:focus-visible,
@@ -802,43 +897,54 @@
     cursor: not-allowed;
   }
 
+  /* Elegir motor y llenar los datos son dos pasos: el que llega, entra. */
+  header ~ :global(*) {
+    animation: step-in var(--duration-move) var(--ease-out) backwards;
+  }
+
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      translate: 8px 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    header ~ :global(*) {
+      animation: none;
+    }
+  }
+
   form {
     display: flex;
-    max-height: calc(100vh - 7rem);
+    max-height: calc(100vh - var(--page-top) - 6rem);
     flex-direction: column;
   }
 
   .form-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--frame-gap);
     overflow-y: auto;
-    padding: var(--space-3) var(--space-5) var(--space-5);
+    padding: 0 var(--frame-gap);
   }
 
-  /* Bloques (servidor, autenticacion, seguridad) separados solo por aire,
-     sin lineas ni titulos: la jerarquia la da el espacio, como en los
-     dialogos de DataGrip. */
+  /* El desvanecido (scrollFade) recortaria el menu abierto. */
+  .form-body:has(:global([aria-haspopup][aria-expanded="true"])) {
+    mask-image: none !important;
+  }
+
   .section {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: calc(var(--space-6) + var(--space-1));
+    padding: var(--space-5);
+    border-radius: var(--card-radius);
+    background: var(--surface-content);
   }
 
-  .name-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: var(--space-3);
-  }
-
-  /* La pastilla (1.875rem) queda centrada respecto del input (2.125rem)
-     sin depender de align-items, que se correria si Nombre muestra error. */
-  .name-row :global(.group-picker) {
-    margin-top: 2px;
-  }
-
-  .identity {
+  /* Que es, donde esta y con que cuenta se entra: lo separa el espacio. */
+  .block {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -853,58 +959,25 @@
   }
 
   .environment-options {
-    display: inline-flex;
-    justify-self: start;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
+    display: flex;
+    min-width: 0;
   }
 
   .environment-option {
-    height: 1.75rem;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: transparent;
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.8125rem;
-    cursor: pointer;
-    transition:
-      background 120ms ease,
-      color 120ms ease;
-  }
-
-  .environment-option:hover:not(:disabled, .selected) {
-    color: var(--text-primary);
-  }
-
-  .environment-option.selected {
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: inset 0 0 0 1px var(--border);
+    flex: 1 1 auto;
+    justify-content: center;
   }
 
   .environment-option.production.selected {
-    background: color-mix(in srgb, var(--danger) 16%, var(--surface));
     color: var(--danger);
   }
 
-  .environment-option:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
+  .environment-option.production.selected::before {
+    background: color-mix(in srgb, var(--danger) 16%, var(--surface));
   }
 
   .environment-option:disabled {
     cursor: default;
-  }
-
-  .environment-hint {
-    grid-column: 2;
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.75rem;
   }
 
   .ssl-row {
@@ -973,9 +1046,6 @@
     grid-column: 2;
     flex-direction: column;
     gap: 2px;
-    padding: 4px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
   }
 
   .ssl-mode {
@@ -994,11 +1064,11 @@
   }
 
   .ssl-mode:hover:not(:disabled, .selected) {
-    background: color-mix(in srgb, var(--surface) 50%, transparent);
+    background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   }
 
   .ssl-mode.selected {
-    background: var(--surface);
+    background: var(--control-track);
   }
 
   .radio {
@@ -1037,45 +1107,53 @@
 
   /* Mismo tamaño que las etiquetas de Field: una sola columna de rotulos. */
   .row-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     color: var(--text-primary);
     font-size: 0.8125rem;
   }
 
-  /* Campo principal a lo ancho y, a su derecha, uno corto (Puerto, Guardar)
-     con el mismo ancho en ambas filas para que queden alineados. */
-  .endpoint,
-  .password-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 12.5rem;
-    gap: var(--space-4);
+  .row-label :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
   }
 
-  .url-row {
+  /* Campo principal y, a su derecha, uno corto. Todas las filas comparten las
+     dos columnas y sus rotulos. */
+  .pair {
     display: grid;
-    grid-template-columns: 7.5rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 13.5rem;
+    align-items: start;
+    gap: var(--space-5);
+  }
+
+  .side,
+  .pair > :global(.field.compact) {
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
     align-items: center;
-    column-gap: var(--space-4);
+    column-gap: var(--space-2);
   }
 
-  .url-box {
+  .address {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: var(--space-2);
-    min-height: 2.125rem;
-    box-sizing: border-box;
-    padding: 0 var(--space-1) 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background: var(--surface-elevated);
+    gap: var(--space-1);
+    height: 1.25rem;
   }
 
-  .url-box code {
-    flex: 1;
+  .address .icon-action {
+    padding: 4px;
+  }
+
+  .address code {
     min-width: 0;
     overflow: hidden;
     color: var(--text-secondary);
-    font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 0.8rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1102,10 +1180,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    margin-left: calc(7.5rem + var(--space-4));
     padding: var(--space-3);
-    border-left: 2px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--danger) 9%, transparent);
     font-size: 0.8125rem;
     line-height: 1.4;
   }
@@ -1128,9 +1205,8 @@
     margin: -4px -4px 0 0;
   }
 
-  .feedback.error {
-    border-left-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 9%, transparent);
+  .feedback strong {
+    color: var(--danger);
   }
 
   .feedback strong {
@@ -1147,10 +1223,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
-    border-top: 1px solid var(--border);
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--surface-elevated);
+    padding: var(--space-3) calc(var(--space-5) + var(--frame-gap));
   }
 
   .test-area {
@@ -1162,7 +1235,10 @@
   }
 
   .test-action {
+    display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-2) 0;
     border: 0;
     background: transparent;
@@ -1310,24 +1386,9 @@
     gap: var(--space-2);
   }
 
-  @media (max-width: 40rem) {
-    .feedback {
-      margin-left: 0;
-    }
-
-    .endpoint,
-    .password-row,
-    .name-row,
-    .url-row {
-      grid-template-columns: 1fr;
-      gap: var(--space-3);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .test-popover {
       animation: none;
     }
-
   }
 </style>

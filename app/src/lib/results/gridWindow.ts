@@ -6,7 +6,7 @@
 // "visual" (sin contar las ocultas), y `hiddenBefore[r]` dice cuantas
 // ocultas hay antes de la fila r.
 
-export const CHUNK_ROWS = 40;
+export const CHUNK_ROWS = 8;
 
 // La primera fila real cuya posicion visual es >= `visual`.
 export function rowAtVisual(visual: number, rowCount: number, hiddenBefore: Int32Array | null): number {
@@ -19,6 +19,28 @@ export function rowAtVisual(visual: number, rowCount: number, hiddenBefore: Int3
     else high = mid;
   }
   return low;
+}
+
+// La fila que ocupa un lugar en pantalla, nunca una oculta: la anterior a la
+// primera del lugar siguiente. null si no hay ninguna ahi.
+export function shownRowAt(visual: number, rowCount: number, hiddenBefore: Int32Array | null): number | null {
+  const shown = hiddenBefore ? rowCount - hiddenBefore[rowCount] : rowCount;
+  if (visual < 0 || visual >= shown) return null;
+  return rowAtVisual(visual + 1, rowCount, hiddenBefore) - 1;
+}
+
+// Las filas nuevas van debajo y son pocas, salvo al pegar miles: a partir de
+// aqui solo se montan las que estan cerca de la vista. `top`: lo desplazado
+// desde la primera nueva (negativo si aun no se llega). Por tramos, para que
+// un paso de scroll no toque el DOM y las bandas no cambien de fila.
+const ALL_INSERTED = 100;
+
+export function insertedWindow(options: { top: number; height: number; rowHeight: number; count: number }): { from: number; to: number } {
+  const { top, height, rowHeight, count } = options;
+  if (count <= ALL_INSERTED || rowHeight <= 0) return { from: 0, to: count };
+  const chunk = (px: number) => Math.floor(px / rowHeight / CHUNK_ROWS) * CHUNK_ROWS;
+  const from = Math.min(Math.max(0, chunk(top - height)), count - 1 - ((count - 1) % CHUNK_ROWS));
+  return { from, to: Math.min(count, Math.max(from, chunk(top + height * 2)) + CHUNK_ROWS) };
 }
 
 export interface ChunkWindow {
@@ -51,10 +73,7 @@ export function chunkWindow(options: {
   const range = (fromPx: number, toPx: number) => {
     const firstVisual = Math.min(visibleCount - 1, Math.max(0, Math.floor(fromPx / rowHeight)));
     const lastVisual = Math.min(visibleCount - 1, Math.max(firstVisual, Math.ceil(toPx / rowHeight)));
-    // La fila (no oculta) que ocupa un lugar visual: la anterior a la
-    // primera del lugar siguiente.
-    const rowIn = (visual: number) =>
-      Math.min(rowCount - 1, Math.max(0, rowAtVisual(visual + 1, rowCount, hiddenBefore) - 1));
+    const rowIn = (visual: number) => shownRowAt(visual, rowCount, hiddenBefore) ?? 0;
     const firstRow = rowIn(firstVisual);
     const lastRow = Math.max(firstRow, rowIn(lastVisual));
     return {
@@ -70,11 +89,19 @@ export function chunkWindow(options: {
   };
 }
 
+// Un filtro que deja una fila cada muchas: entre la primera y la ultima a la
+// vista hay tramos enteros ocultos, que no se montan.
+export function chunkHasRows(chunk: number, rowCount: number, hiddenBefore: Int32Array | null): boolean {
+  if (!hiddenBefore) return true;
+  const from = chunk * CHUNK_ROWS;
+  const to = Math.min(rowCount, from + CHUNK_ROWS);
+  return hiddenBefore[to] - hiddenBefore[from] < to - from;
+}
+
 // Columnas: el mismo esquema en horizontal. Cada tramo de filas se divide
 // en grupos de GROUP_COLS columnas; se montan los grupos que tocan lo
-// visible (mas un margen). Con pocas columnas hay un solo grupo y todo es
-// como una tabla por tramo.
-export const GROUP_COLS = 32;
+// visible (mas un margen).
+export const GROUP_COLS = 4;
 
 export function groupCount(columnCount: number): number {
   return Math.ceil(columnCount / GROUP_COLS);

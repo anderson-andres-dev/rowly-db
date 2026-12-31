@@ -51,6 +51,17 @@ const MULTILINE = new Set(["sql", "svg", "code"]);
 
 const MAX_TITLE = 60;
 
+// Lo que se acepta del agente. El esquema admite mas porque los reportes
+// guardados antes pueden traer textos mas largos.
+const MAX_TEXT = { finding: 120, notes: 160 };
+
+export function assertTexts(texts: { finding?: string; notes?: string }, path: string): void {
+  const errors = (["finding", "notes"] as const)
+    .filter((name) => (texts[name]?.length ?? 0) > MAX_TEXT[name])
+    .map((name) => `${path}.${name}: over ${MAX_TEXT[name]} characters. The report presents the data: do not repeat or explain it.`);
+  if (errors.length > 0) throw new Invalid(errors);
+}
+
 // Un titulo escrito por el usuario, dentro de lo que el esquema admite y sin
 // partir un emoji por la mitad.
 export function cleanTitle(text: string): string {
@@ -147,7 +158,7 @@ function checkNode(node: SurfaceNode, path: string, errors: string[], report = f
   const [required, optional] = FIELDS[node.type];
   for (const name of required) if (!Object.hasOwn(node, name)) errors.push(`${path}: ${node.type} needs "${name}".`);
   for (const name of Object.keys(node)) {
-    if (!["id", "type", "label", ...required, ...optional, ...(report ? ["width"] : [])].includes(name)) errors.push(`${path}: ${node.type} does not use "${name}".`);
+    if (!["id", "type", "label", ...required, ...optional, ...(report ? ["width", "caption"] : [])].includes(name)) errors.push(`${path}: ${node.type} does not use "${name}".`);
   }
   if (errors.length > 0) return;
   const measures = node.type === "metric" ? [node] : node.type === "figures" ? node.items : [];
@@ -259,5 +270,6 @@ export function validateDefinition(definition: SurfaceDefinition, lexical: SqlLe
 export function readDefinition(kind: SurfaceDefinition["kind"], content: unknown, lexical: SqlLexical): SurfaceDefinition {
   assertShape(content, kind, "definition");
   const body = structuredClone(content) as object;
+  if (kind === "report") assertTexts(body, "definition");
   return validateDefinition({ schemaVersion: SCHEMA_VERSION, kind, ...(kind === "report" ? { parameters: [] } : {}), ...body } as SurfaceDefinition, lexical);
 }

@@ -2,7 +2,7 @@
   import { locale, t } from "$lib/i18n";
   import { measure, type Dataset } from "$lib/report/data";
   import type { FiguresNode, Measure, MetricNode } from "$lib/report/schema";
-  import { formatNumber, labelUnit, valueUnit, variation } from "$lib/report/labels";
+  import { exactNumber, formatNumber, labelUnit, valueUnit, variation } from "$lib/report/labels";
 
   // La cifra protagonista o las menores, cada una con su variacion.
   let { node, data, previous, label, rowsLabel, month }: {
@@ -18,7 +18,10 @@
 
   const show = (item: Measure) => {
     const value = measure(data[item.dataset], item);
-    return value === null ? "–" : valueUnit(formatNumber(value, $locale), item.unit);
+    if (value === null) return "–";
+    // Un importe con centavos no se redondea en la cifra protagonista.
+    const cents = node.type === "metric" && !Number.isInteger(value);
+    return valueUnit(cents ? exactNumber(value, $locale) : formatNumber(value, $locale), item.unit);
   };
   function changeOf(item: Measure) {
     const [now, before] = [data[item.dataset], previous[item.dataset]];
@@ -85,21 +88,29 @@
   .figures {
     display: grid;
     /* Las filas comparten columnas: las cifras quedan una bajo otra. */
-    grid-template-columns: repeat(var(--columns), minmax(max-content, 160px));
-    gap: var(--space-6) 40px;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    gap: var(--space-6);
   }
 
   .figures b {
     display: block;
-    font-size: 1.75rem;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.375rem, 3.4cqi, 2rem);
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     line-height: 1.2;
   }
 
-  @container (max-width: 760px) {
+  /* De cuatro a dos, sin pasar por tres y una. */
+  @container (max-width: 680px) {
     .figures {
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      grid-template-columns: repeat(min(2, var(--columns)), minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 280px) {
+    .figures {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

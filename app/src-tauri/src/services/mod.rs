@@ -4,10 +4,12 @@
 
 pub(crate) mod agent_audit;
 pub(crate) mod agent_bridge;
+pub(crate) mod agent_files;
 pub(crate) mod agent_launch;
 pub(crate) mod agent_privacy;
 pub(crate) mod agent_query;
 pub(crate) mod agent_tools;
+pub(crate) mod agent_usage;
 pub(crate) mod artifacts;
 pub(crate) mod catalog;
 pub(crate) mod console_texts;
@@ -15,4 +17,6 @@ pub(crate) mod export;
 pub(crate) mod query_execution;
 pub(crate) mod report_query;
 pub(crate) mod result_editing;
+pub(crate) mod spaces;
 pub(crate) mod sql_files;
+pub(crate) mod table_design;

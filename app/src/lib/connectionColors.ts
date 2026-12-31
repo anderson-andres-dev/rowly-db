@@ -16,10 +16,6 @@ export const CONNECTION_COLORS: readonly { value: string; labelKey: MessageKey }
   { value: "#8b929c", labelKey: "connections.color.gray" },
 ];
 
-// Color de identidad de una conexion sin color elegido (avatar, degradados):
-// el mismo gris de la paleta, para que se vea sobrio en vez de inventar uno.
-export const NEUTRAL_IDENTITY_COLOR = "#8b929c";
-
 export function isPaletteColor(color: string | undefined): boolean {
   return CONNECTION_COLORS.some((option) => option.value === color);
 }

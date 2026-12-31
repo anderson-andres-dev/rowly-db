@@ -22,6 +22,8 @@ export interface FindResult {
   error: string | null;
   // Se corto en MAX_MATCHES: el contador lo indica ("5.000+").
   capped: boolean;
+  // Con `everyRow`: todas las filas con alguna coincidencia, pasado el tope.
+  rows?: ReadonlySet<number>;
 }
 
 // Tope de coincidencias: cada una se resalta tocando su <td>; buscar "1" en
@@ -55,12 +57,17 @@ export function findInPage(
   edits: PendingEdits,
   query: string,
   options: FindOptions,
+  // Para ocultar las que no coinciden: el tope es de lo que se resalta, no
+  // puede dejar fuera una fila que si coincide.
+  everyRow = false,
 ): FindResult {
   if (query === "") return { matches: [], error: null, capped: false };
   const matcher = buildMatcher(query, options);
   if ("error" in matcher) return { matches: [], error: matcher.error, capped: false };
 
   const matches: FindMatch[] = [];
+  const found = new Set<number>();
+  let capped = false;
   const total = rows.length + edits.inserted.length;
   for (let row = 0; row < total; row++) {
     const updates = row < rows.length ? edits.updates.get(row) : undefined;
@@ -71,9 +78,14 @@ export function findInPage(
           : (updates?.get(col) ?? originalValue(rows[row][col]));
       const text = cellText(value);
       if (text === null || !matcher.test(text)) continue;
+      found.add(row);
+      if (capped) break;
       matches.push({ row, col });
-      if (matches.length >= MAX_MATCHES) return { matches, error: null, capped: true };
+      if (matches.length < MAX_MATCHES) continue;
+      capped = true;
+      if (!everyRow) return { matches, error: null, capped };
+      break;
     }
   }
-  return { matches, error: null, capped: false };
+  return { matches, error: null, capped, ...(everyRow ? { rows: found } : {}) };
 }

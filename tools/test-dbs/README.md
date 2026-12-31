@@ -35,7 +35,7 @@ tools/test-dbs/lines.sh down postgres
 tools/test-dbs/lines.sh list             # lines, images and ports
 ```
 
-They are pulled from `public.ecr.aws/docker/library`, the public mirror of the official images, so that twenty servers do not hit Docker Hub's anonymous pull limit. Ports go from 34001 (MySQL), 34101 (MariaDB) and 34201 (PostgreSQL). Root (or `postgres`) password: `rowly`. Starting a whole engine at once takes about 3 GB of RAM for MySQL, less for the others.
+They are pulled from `public.ecr.aws/docker/library`, the public mirror of the official images, so that twenty servers do not hit Docker Hub's anonymous pull limit. If that registry refuses a download, `pull.sh` takes the same image, checked by its digest, from `mirror.gcr.io`. Ports go from 34001 (MySQL), 34101 (MariaDB) and 34201 (PostgreSQL). Root (or `postgres`) password: `rowly`. Starting a whole engine at once takes about 3 GB of RAM for MySQL, less for the others.
 
 ## Server tests
 

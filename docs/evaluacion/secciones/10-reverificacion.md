@@ -1,0 +1,5 @@
+Creé y guardé la conexión PostgreSQL `tienda` con la opción **Guardar contraseña: Siempre**. Capturas 017–019.
+
+3. **OK.** Ejecuté las cuatro sentencias por separado en la misma consola. El primer `SELECT` mostró solo `id`. Tras el `ALTER TABLE`, el segundo mostró `id` y `nota` sin error. Capturas 023, 027, 031 y 035.
+2. **OK.** Después de `BEGIN`, pulsé Escape durante `pg_sleep(20)`. Rowly registró «consulta cancelada» sin mostrar un aviso de sesión perdida. `ROLLBACK` se completó y `SELECT * FROM v_tmp` volvió a mostrar ambas columnas. Capturas 039, 043–045, 049 y 053.
+1. **OK.** Edité un nombre en `clientes` y pulsé Enter sin aplicar. La X abrió la confirmación. Al pulsar **Cancelar**, la ventana siguió abierta con un cambio pendiente. Volví a pulsar la X y elegí **Descartar**. La ventana se cerró y la pantalla quedó negra. Capturas 057–062.

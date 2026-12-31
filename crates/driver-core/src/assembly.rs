@@ -248,6 +248,7 @@ mod tests {
                 comment: None,
                 default_value: None,
                 generated: false,
+                locked: None,
             },
         );
         set.add_key_columns([key_row("gone", "PRIMARY", "id")]);

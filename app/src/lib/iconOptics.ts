@@ -1,8 +1,9 @@
 import type { Component } from "svelte";
 import {
   ArrowUpFromLine,
+  Copy,
   Eye,
-  FileOutput,
+  Download,
   Filter,
   Minus,
   Pin,
@@ -35,20 +36,17 @@ import {
 //   pin                  15.9 x 21.9   18.7   14.75
 //   rotate-cw            20.0 x 20.0   20.0   14.25
 //   search               20.0 x 20.0   20.0   14.25
+//   copy                 21.9 x 21.9   21.9   14.25 (dos hojas, casi vacio)
 //   file-output          20.0 x 21.9   20.9   14
 //   pin-off              21.9 x 21.9   21.9   13.75
 //   funnel (Filter)      21.9 x 20.9   21.4   13.75
 //
-// El trazo va fijo en px (absoluteStrokeWidth en ToolbarButton): si no,
-// achicar un icono tambien afinaria sus lineas.
+// El trazo va fijo en px (setLucideProps en +layout.svelte): si no, achicar un
+// icono tambien afinaria sus lineas.
 //
 // Para un icono nuevo: medirlo igual y sumarlo aca; sin entrada usa 16.
 
 export const TOOLBAR_ICON_SIZE = 16;
-
-// Grosor del trazo en px: el que tiene un icono de 16 con el trazo 2 de
-// lucide (2 * 16 / 24).
-export const TOOLBAR_ICON_STROKE = 1.33;
 
 const OPTICAL_SIZES = new Map<Component<never>, number>([
   [Plus, 16],
@@ -59,7 +57,8 @@ const OPTICAL_SIZES = new Map<Component<never>, number>([
   [Pin, 14.75],
   [RotateCw, 14.25],
   [Search, 14.25],
-  [FileOutput, 14],
+  [Copy, 14.25],
+  [Download, 15],
   [PinOff, 13.75],
   [Filter, 13.75],
 ] as [Component<never>, number][]);

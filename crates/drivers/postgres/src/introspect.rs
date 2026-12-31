@@ -12,8 +12,8 @@
 use crate::version::Capabilities;
 use khipu_driver_core::assembly::{IndexColumnRow, KeyColumnRow, TableSet, TriggerEventRow};
 use khipu_driver_core::{
-    CheckInfo, ColumnInfo, DriverError, ForeignKeyInfo, Message, ParameterMode, RelationKind,
-    RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects, SequenceInfo,
+    CheckInfo, ColumnInfo, ColumnLock, DriverError, ForeignKeyInfo, Message, ParameterMode,
+    RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects, SequenceInfo,
 };
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
@@ -30,9 +30,10 @@ where
 }
 
 async fn fetch(pool: &PgPool, sql: &str, schema: &str) -> Result<Vec<PgRow>, DriverError> {
+    let mut conn = crate::acquire_for_catalog(pool).await?;
     sqlx::query(sql)
         .bind(schema)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await
         .map_err(query_error)
 }
@@ -113,6 +114,11 @@ pub async fn introspect_schema(
                 comment: get(&row, 5)?,
                 default_value: get(&row, 6)?,
                 generated: get(&row, 7)?,
+                locked: match get::<String>(&row, 8)?.as_str() {
+                    "computed" => Some(ColumnLock::Computed),
+                    "identity" => Some(ColumnLock::Identity),
+                    _ => None,
+                },
             },
         );
     }
@@ -172,7 +178,10 @@ const COLUMNS_SQL: &str = "\
            pg_get_expr(d.adbin, d.adrelid), \
            coalesce(to_jsonb(a) ->> 'attidentity', '') <> '' \
              OR coalesce(to_jsonb(a) ->> 'attgenerated', '') <> '' \
-             OR coalesce(pg_get_expr(d.adbin, d.adrelid), '') LIKE 'nextval(%' \
+             OR coalesce(pg_get_expr(d.adbin, d.adrelid), '') LIKE 'nextval(%', \
+           CASE WHEN coalesce(to_jsonb(a) ->> 'attgenerated', '') <> '' THEN 'computed' \
+                WHEN to_jsonb(a) ->> 'attidentity' = 'a' THEN 'identity' \
+                ELSE '' END \
     FROM pg_attribute a \
     JOIN pg_class c ON c.oid = a.attrelid \
     JOIN pg_namespace n ON n.oid = c.relnamespace \

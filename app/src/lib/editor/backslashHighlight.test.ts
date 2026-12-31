@@ -12,6 +12,7 @@ import { sqlTokens } from "$lib/editor/context";
 // segunda comilla y `AS v` es codigo.
 
 const context = (engineId: ConnectionDriver, noBackslashEscapes: boolean): ConnectionEngineContext => ({
+  connection: 1,
   generation: 1,
   engineId,
   server: { engine: engineId, version: [8, 4, 0], label: engineId },

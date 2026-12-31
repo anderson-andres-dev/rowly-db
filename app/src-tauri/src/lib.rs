@@ -11,10 +11,16 @@ mod terminal;
 mod text_encoding;
 mod updates;
 mod webkit_env;
+mod window_background;
 
 use state::AppState;
 use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;
+
+/// `true` si el proceso era solo el mensajero del uso del agente.
+pub fn agent_usage_forwarded() -> bool {
+    services::agent_usage::forwarded()
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -41,6 +47,7 @@ pub fn run() {
             // GTK ya registro la aplicacion: si el portal la hizo esperar, se dice.
             desktop_portal::report_slow_start(started.elapsed());
             support::activate_installed(app.handle());
+            window_background::apply(app);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -51,7 +58,7 @@ pub fn run() {
                     .connections
                     .lock()
                     .expect("connections mutex poisoned")
-                    .remove(window.label());
+                    .close_window(window.label());
                 state.agents.close_window(window.label());
                 // Esperar a sus shells puede tardar: fuera del hilo de
                 // la interfaz.
@@ -61,16 +68,23 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            window_background::remember_window_background,
             commands::agent::agent_status,
             commands::agent::agent_row_access,
             commands::agent::revoke_agent_rows,
             commands::agent::complete_agent_request,
             commands::agent::start_agent_session,
-            commands::catalog::list_tables,
             commands::catalog::database_explorer,
             commands::catalog::set_visible_schemas,
             commands::connection::connect,
             commands::connection::disconnect,
+            commands::console::close_console_session,
+            commands::console::console_in_transaction,
+            commands::spaces::list_spaces,
+            commands::spaces::remove_space,
+            commands::spaces::set_window_shared,
+            commands::spaces::set_window_folder,
+            commands::spaces::save_space,
             commands::query::execute_query,
             commands::query::cancel_query,
             commands::query::classify_statements,
@@ -91,7 +105,9 @@ pub fn run() {
             commands::files::trash_sql_file,
             commands::query::count_query_rows,
             commands::query::column_values,
+            commands::query::rewrite_select,
             commands::report::read_report_dataset,
+            commands::report::count_report_dataset,
             commands::artifacts::list_saved_reports,
             commands::artifacts::read_saved_report,
             commands::artifacts::save_report,
@@ -101,6 +117,9 @@ pub fn run() {
             commands::results::result_edit_info,
             commands::results::preview_result_changes,
             commands::results::apply_result_changes,
+            commands::table::design_table,
+            commands::table::load_table_design,
+            commands::table::apply_table_design,
             commands::results::export_query_to_file,
             updates::update_context,
             updates::list_releases,
@@ -113,6 +132,7 @@ pub fn run() {
             support::remove_support_package,
             support::set_support_line_enabled,
             terminal::create_terminal,
+            terminal::terminal_shells,
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::ack_terminal,

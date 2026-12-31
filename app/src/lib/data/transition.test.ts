@@ -38,4 +38,14 @@ describe("que cambio entre dos resultados", () => {
   it("sin columnas en comun es otra cosa", () => {
     expect(transition(page("a", [["1"]]), page("b", [["1"]]))).toBeNull();
   });
+
+  it("dos paginas ya comparadas no se recorren otra vez, y otra anterior si", () => {
+    const before = page("id n", [["1", "a"], ["2", "b"]]);
+    const after = page("id n", [["2", "b"], ["1", "x"]]);
+    const first = transition(before, after);
+    expect(first).toMatchObject({ rowFrom: [1, 0], changedCells: [{ row: 1, col: 1 }] });
+    expect(transition({ ...before }, { ...after })).toBe(first);
+    expect(transition(before, { ...after, truncated: true })?.partial).toBe(true);
+    expect(transition(page("id n", [["1", "x"]]), after)).toMatchObject({ addedRows: [0], changedCells: [] });
+  });
 });

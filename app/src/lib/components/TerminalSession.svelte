@@ -6,7 +6,8 @@
   import { onePerFrame } from "$lib/onePerFrame";
   import { editorPalette } from "$lib/theming/theme";
   import { sqlFolders } from "$lib/stores/sqlFolders";
-  import { databaseClientTarget } from "$lib/stores/connection";
+  import { connection as openedConnection, databaseClientTarget, openForUse, targetProfileId } from "$lib/stores/connection";
+  import { t } from "$lib/i18n";
   import type { EditorPalette } from "$lib/theming/palettes";
   import { backendText } from "$lib/backend";
   import { startAgentSession, type AgentConnection } from "$lib/agent/bridge";
@@ -33,7 +34,8 @@
     profileId: string;
     // Lo que corre: el shell, el cliente de la base o el CLI de un agente.
     task: SessionTask;
-    connection: AgentConnection;
+    // Solo la de un agente.
+    connection?: AgentConnection;
     oninfo: (info: TerminalInfo) => void;
     // El programa termino: el dueño quita la sesion. Su codigo, si lo dio.
     onexit: (code: number | null) => void;
@@ -61,8 +63,11 @@
   // la confirmacion al backend sigue ocurriendo solo despues de que xterm lo
   // proceso, asi que conserva la contrapresion del PTY.
   // Un lote grande hace que el parser de xterm ocupe el hilo principal por
-  // cientos de milisegundos con productores continuos como `yes`.
-  const OUTPUT_BATCH = 16 * 1024;
+  // cientos de milisegundos con productores continuos como `yes`: crece solo
+  // mientras le sobre tiempo del cuadro.
+  const MIN_BATCH = 16 * 1024;
+  const MAX_BATCH = 256 * 1024;
+  let batchSize = MIN_BATCH;
   let outputQueue: Uint8Array[] = [];
   let queuedBytes = 0;
   let outputWriting = false;
@@ -78,7 +83,7 @@
   function flushOutput() {
     outputFrame = null;
     if (destroyed || outputWriting || !term || queuedBytes === 0) return;
-    const size = Math.min(queuedBytes, OUTPUT_BATCH);
+    const size = Math.min(queuedBytes, batchSize);
     const batch = new Uint8Array(size);
     let at = 0;
     while (at < size) {
@@ -91,8 +96,12 @@
       else outputQueue[0] = chunk.subarray(take);
     }
     outputWriting = true;
+    const started = performance.now();
     term.write(batch, () => {
       outputWriting = false;
+      const took = performance.now() - started;
+      if (took > 8) batchSize = Math.max(MIN_BATCH, batchSize / 2);
+      else if (size === batchSize && took < 4) batchSize = Math.min(MAX_BATCH, batchSize * 2);
       written(size);
       if (task.kind === "agent" && onasksfolder) watchFolder.set(undefined);
       if (queuedBytes && !destroyed) outputFrame = requestAnimationFrame(flushOutput);
@@ -196,6 +205,9 @@
     };
   }
 
+  // La conexion de la consola activa puede no estar abierta todavia.
+  const clientTarget = (id: string) => openForUse(id).then(() => databaseClientTarget(id));
+
   onMount(async () => {
     const [{ Terminal }, { FitAddon }] = await Promise.all([
       import("@xterm/xterm"),
@@ -222,13 +234,13 @@
     const opened = term;
     try {
       const callbacks = { output: enqueueOutput, exit: (code: number | null) => onexit(code) };
-      if (task.kind === "agent") {
+      if (task.kind === "agent" && connection) {
         // Sin la contraseña de la base: el agente solo llega a sus herramientas.
         info = (await startAgentSession(task.agent, opened.cols, opened.rows, { ...connection, ...callbacks })).terminal;
       } else {
-        const client = task.kind === "database" ? await databaseClientTarget(profileId) : null;
+        const client = task.kind === "database" ? await clientTarget(get(targetProfileId) ?? get(openedConnection).profileId ?? profileId) : null;
         const folder = get(sqlFolders).folderByProfile[profileId] ?? null;
-        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null });
+        info = await createTerminal(opened.cols, opened.rows, folder, callbacks, { client, login: task.kind === "login" ? task.agent : null, shell: task.kind === "shell" ? task.shell : null });
       }
     } catch (error) {
       onerror(backendText(error));
@@ -244,7 +256,7 @@
     if (task.kind === "shell" && task.typed) typeAhead(id, task.typed);
     // Solo lo que se escribe: ni las flechas, ni el foco o el raton, que
     // tambien llegan por onData.
-    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection.ontyping?.());
+    if (task.kind === "agent") opened.onKey(({ domEvent }) => domEvent.key.length === 1 && !domEvent.ctrlKey && !domEvent.metaKey && connection?.ontyping?.());
     opened.onData((data) => {
       lastInput = Date.now();
       // Ni el foco ni el raton escriben: lo demas ya es texto del usuario.

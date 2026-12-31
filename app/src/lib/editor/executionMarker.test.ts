@@ -86,11 +86,13 @@ describe("scripts enormes", () => {
 
   it("marcar las sentencias en orden crece lineal, no cuadratico", () => {
     markAll(2_000); // calentar
-    const small = markAll(10_000).ms;
-    const big = markAll(40_000).ms;
+    // El mejor de varios: una pausa del recolector no es coste del codigo.
+    const best = (count: number) => Math.min(...[0, 1, 2].map(() => markAll(count).ms));
+    const small = best(10_000);
+    const big = best(40_000);
     // Cuatro veces mas sentencias: lineal ~4x; cuadratico, ~16x.
     expect(big / small).toBeLessThan(8);
-  });
+  }, 60_000); // tres medidas de cada tamano: en una maquina cargada pasan de 5 s
 
   it("sigue a las ediciones despues de marcar", () => {
     const count = 10_000;
@@ -113,12 +115,16 @@ describe("tiempo de ejecucion al escribir", () => {
     expect(positions(state, false)).toEqual([{ pos: 20, text: "411 ms" }]);
   });
 
-  it("al seguir escribiendo al final no queda entre la sentencia y lo nuevo", () => {
-    // Se ejecuto "SELECT * FRO" y despues se escribe la M.
+  it("alargar la sentencia ejecutada retira el resultado", () => {
     let state = stateWithMarker("SELECT * FRO", 0, 12);
     state = state.update({ changes: { from: 12, insert: "M" }, selection: { anchor: 13 } }).state;
-    // Sin foco, el tiempo va despues de la M, no antes.
-    expect(positions(state, false)).toEqual([{ pos: 13, text: "411 ms" }]);
+    expect(state.field(executionMarkerField)).toBeNull();
+  });
+
+  it("escribir despues del punto y coma lo conserva", () => {
+    let state = stateWithMarker("SELECT 1;", 0, 9);
+    state = state.update({ changes: { from: 9, insert: " SELECT 2" }, selection: { anchor: 18 } }).state;
+    expect(positions(state, false)).toEqual([{ pos: 18, text: "411 ms" }]);
   });
 
   it("se oculta mientras el cursor esta en esa linea", () => {
@@ -139,5 +145,35 @@ describe("tiempo de ejecucion al escribir", () => {
     expect(state.field(executionMarkerField)).toBeNull();
     state = state.update({ changes: { from: 10, insert: "SELECT * FRO" }, selection: { anchor: 22 } }).state;
     expect(state.field(executionMarkerField)).toBeNull();
+  });
+});
+
+describe("editar un script marcado", () => {
+  const doc = "SELECT 1;\nSELECT 2\nSELECT 3;";
+  const marked = () =>
+    EditorState.create({ doc, extensions: [executionMarkerField] }).update({
+      effects: setExecutionMarker.of({
+        from: 0,
+        to: doc.length,
+        status: "success",
+        parts: [
+          { from: 0, to: 9, status: "success" },
+          { from: 10, to: 18, status: "success" },
+          { from: 19, to: 28, status: "success" },
+        ],
+      }),
+    }).state;
+  const left = (state: EditorState) => {
+    const found: number[] = [];
+    state.field(executionMarkerField)?.parts?.between(0, state.doc.length, (from) => void found.push(from));
+    return found;
+  };
+
+  it("solo retira la marca de la sentencia tocada", () => {
+    expect(left(marked().update({ changes: { from: 17, to: 18, insert: "9" } }).state)).toEqual([0, 19]);
+  });
+
+  it("alargar una sentencia sin punto y coma retira la suya", () => {
+    expect(left(marked().update({ changes: { from: 18, insert: " + 1" } }).state)).toEqual([0, 23]);
   });
 });

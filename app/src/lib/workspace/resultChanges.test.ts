@@ -13,6 +13,7 @@ import {
 } from "$lib/stores/resultEdits";
 import type { QueryExecutionResult } from "$lib/types";
 import { createResultChanges, type ChangesBackend, type ChangesView } from "./resultChanges";
+import { editorSettings } from "$lib/stores/editorSettings";
 
 const SQL = "SELECT id, name FROM t";
 const column = (name: string, dataType: string, isPrimaryKey = false): EditableColumn => ({
@@ -39,10 +40,10 @@ const RESULT = {
 let counter = 0;
 
 // Una pestaña con el resultado de SQL, editable, y `cell` cambiada en la fila 0.
-function fixture(options: { production?: boolean; proposed?: boolean; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
+function fixture(options: { production?: boolean; proposed?: boolean; session?: () => number; cell?: [number, CellValue]; apply?: () => Promise<number>; after?: QueryExecutionResult } = {}) {
   const key = `changes-${++counter}`;
-  finishQueryExecution(key, SQL, RESULT);
-  resetResultEdits(key, SQL);
+  finishQueryExecution(key, SQL, RESULT, null, false, 1);
+  resetResultEdits(key, SQL, 1);
   setResultEditInfo(key, SQL, INFO, null);
   const [col, value] = options.cell ?? [1, { kind: "text", value: "UNO" }];
   commitResultEdits(key, { updates: new Map([[0, new Map([[col, value]])]]), deleted: new Set(), inserted: [] }, null);
@@ -53,12 +54,15 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
   const failures: string[] = [];
   const gone: { gone: number; paged: boolean }[] = [];
   const sent: ResultChanges[] = [];
+  const sentTo: (number | null)[] = [];
+  const analyzed: (number | null)[] = [];
   const view: ChangesView = {
     text: (message, params) => (params ? `${message} ${JSON.stringify(params)}` : message),
     number: (value) => String(value),
     schema: () => "core",
     production: () => options.production ?? false,
     proposed: () => options.proposed ?? false,
+    session: options.session,
     notifyError: (error) => errors.push(error),
     reload: (reload) => {
       reloaded.push(reload);
@@ -68,9 +72,10 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     failed: (_key, error) => failures.push(error.message),
   };
   const backend: ChangesBackend = {
-    info: async () => INFO,
+    info: async (connection) => (analyzed.push(connection), INFO),
     preview: async () => ["UPDATE core.t SET name = 'UNO' WHERE id = 1"],
-    apply: async (_target, changes, confirmed) => {
+    apply: async (connection, _target, changes, confirmed) => {
+      sentTo.push(connection);
       sent.push(changes);
       applied.push(confirmed);
       return options.apply ? options.apply() : 1;
@@ -87,6 +92,8 @@ function fixture(options: { production?: boolean; proposed?: boolean; cell?: [nu
     failures,
     gone,
     sent,
+    sentTo,
+    analyzed,
     pending: () => controller.pendingCount(key),
     log: () => (get(executionLog)[key] ?? []).map((entry) => `${entry.kind}: ${entry.text}`),
   };
@@ -108,15 +115,33 @@ describe("createResultChanges", () => {
   });
 
   it("in production the shortcut opens the preview and applies nothing until it is confirmed there", async () => {
+    editorSettings.update((settings) => ({ ...settings, formatterLineWidth: 20 }));
     const changes = fixture({ production: true });
     await changes.controller.submit(changes.key);
     await Promise.resolve();
     expect(changes.applied).toEqual([]);
-    // Formateada para leerla: una clausula por linea.
-    expect(get(changes.controller.preview)?.statements).toEqual(["UPDATE core.t\nSET name = 'UNO'\nWHERE id = 1"]);
+    // Con el formateador y los ajustes del editor.
+    expect(get(changes.controller.preview)?.statements[0]).toMatch(/^UPDATE core\.t\s*\nSET[\s\S]*\nWHERE/);
     await changes.controller.submit(changes.key, true);
     expect(changes.applied).toEqual([true]);
     expect(get(changes.controller.preview)?.dismiss).toBe(true);
+  });
+
+  it("removing a change from the preview takes it out of the draft, and the last one closes it", async () => {
+    const changes = fixture();
+    commitResultEdits(changes.key, { updates: new Map([[0, new Map([[1, { kind: "text", value: "UNO" }]])]]), deleted: new Set(), inserted: [[{ kind: "default" }, { kind: "text", value: "nueva" }]] }, null);
+    await changes.controller.openPreview(changes.key);
+    await changes.controller.revert("inserts", 0);
+    expect(get(changes.controller.preview)?.changes.inserts).toEqual([]);
+    expect(changes.pending()).toBe(1);
+    await changes.controller.revert("updates", 0);
+    expect([changes.pending(), get(changes.controller.preview)?.dismiss]).toEqual([0, true]);
+  });
+
+  it("after reconnecting to the same place, it applies on the session that is open now", async () => {
+    const changes = fixture({ session: () => 7 });
+    await changes.controller.submit(changes.key);
+    expect(changes.sentTo).toEqual([7]);
   });
 
   it("deleting rows always goes through the review, because it cannot be put back", async () => {
@@ -232,5 +257,33 @@ describe("createResultChanges", () => {
     expect([applied.length, pending(), get(controller.preview)?.consoleId]).toEqual([0, 1, key]);
     await controller.submit(key, true);
     expect([applied.length, pending()]).toEqual([1, 0]);
+  });
+});
+
+describe("la conexion del resultado", () => {
+  it("aplica en la conexion que dio las filas, no en la de la ventana", async () => {
+    const changes = fixture();
+    await changes.controller.submit(changes.key);
+    expect(changes.sentTo).toEqual([1]);
+  });
+
+  it("deshacer lo guardado vuelve a la misma, aunque el resultado ya sea de otra", async () => {
+    const changes = fixture();
+    await changes.controller.submit(changes.key);
+    await Promise.resolve();
+    finishQueryExecution(changes.key, SQL, RESULT, null, false, 2);
+    changes.controller.prepare(changes.key, SQL, RESULT);
+    expect(await changes.controller.openRestore(changes.key)).toBe(true);
+    await changes.controller.submit(changes.key, true);
+    expect(changes.sentTo).toEqual([1, 1]);
+  });
+
+  it("la misma consulta en otra base se vuelve a analizar", () => {
+    const changes = fixture();
+    changes.controller.prepare(changes.key, SQL, RESULT);
+    expect(changes.analyzed).toEqual([]);
+    finishQueryExecution(changes.key, SQL, RESULT, null, false, 2);
+    changes.controller.prepare(changes.key, SQL, RESULT);
+    expect(changes.analyzed).toEqual([2]);
   });
 });

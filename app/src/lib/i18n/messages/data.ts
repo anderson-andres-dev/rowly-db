@@ -23,9 +23,6 @@ export default defineMessages({
     "missing": "Falta {columns}",
     "complete": "Completar",
     "byYou": "Tú",
-    "byBoth": "{agent} y tú",
-    "discard": "Descartar",
-    "review": "Revisar",
   },
   en: {
     "steps": "Steps",
@@ -47,9 +44,6 @@ export default defineMessages({
     "missing": "Missing {columns}",
     "complete": "Fill in",
     "byYou": "You",
-    "byBoth": "{agent} and you",
-    "discard": "Discard",
-    "review": "Review",
   },
   "pt-BR": {
     "steps": "Etapas",
@@ -71,9 +65,6 @@ export default defineMessages({
     "missing": "Falta {columns}",
     "complete": "Preencher",
     "byYou": "Você",
-    "byBoth": "{agent} e você",
-    "discard": "Descartar",
-    "review": "Revisar",
   },
   fr: {
     "steps": "Étapes",
@@ -95,9 +86,6 @@ export default defineMessages({
     "missing": "Il manque {columns}",
     "complete": "Compléter",
     "byYou": "Vous",
-    "byBoth": "{agent} et vous",
-    "discard": "Abandonner",
-    "review": "Vérifier",
   },
   de: {
     "steps": "Schritte",
@@ -119,8 +107,5 @@ export default defineMessages({
     "missing": "Es fehlt {columns}",
     "complete": "Ausfüllen",
     "byYou": "Du",
-    "byBoth": "{agent} und du",
-    "discard": "Verwerfen",
-    "review": "Prüfen",
   },
 });

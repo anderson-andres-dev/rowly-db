@@ -643,7 +643,7 @@ async fn fetch_index(key: &str) -> Result<Index, Rejected> {
 }
 
 /// Las lineas de cada motor y su estado, con lo que se sepa del indice.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn support_lines<R: Runtime>(app: AppHandle<R>) -> Result<Vec<LineStatus>, Message> {
     Ok(current_status(&app)?)
 }

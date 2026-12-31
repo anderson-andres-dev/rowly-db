@@ -12,6 +12,7 @@
 use crate::services::agent_launch::Agent;
 use crate::services::agent_privacy::{Destination, RowConsent};
 use crate::services::agent_tools::{self, Tool};
+use crate::services::agent_usage::{self, Usage};
 use crate::state::AppState;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
@@ -24,7 +25,8 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::oneshot;
@@ -57,8 +59,9 @@ pub(crate) enum AgentEvent {
         id: u64,
         action: &'static str,
         args: Value,
-        /// La conexion para la que se pidio: la ventana no la atiende con otra.
-        generation: Option<u64>,
+        /// Las conexiones para las que se pidio: la ventana no la atiende si
+        /// alguna ya es otra.
+        generations: Vec<u64>,
     },
     /// Como acabo una modificacion aprobada. Sin respuesta, y aunque la sesion
     /// ya se haya cerrado: el usuario la aprobo y tiene que saberlo.
@@ -66,6 +69,8 @@ pub(crate) enum AgentEvent {
     /// Empezo una lectura para la grilla (`tabId` y `label`), que la espera a
     /// la vista. `null` cuando termina, como sea que termine.
     Reading { reading: Value },
+    /// Lo que el CLI informa de su modelo, su contexto y su plan.
+    Usage { usage: Usage },
     /// La accion ya no espera respuesta: la cancelo el CLI o vencio.
     Cancelled { id: u64 },
 }
@@ -107,7 +112,7 @@ pub(crate) type Send_ = Arc<dyn Fn(AgentEvent) -> bool + Send + Sync>;
 
 struct Pending {
     reply: oneshot::Sender<Result<Value, AgentError>>,
-    generation: Option<u64>,
+    generations: Vec<u64>,
 }
 
 struct Session {
@@ -128,6 +133,10 @@ pub(crate) struct AgentBroker {
     pub(crate) consent: RowConsent,
     /// El turno de los dialogos de cada ventana: de a uno.
     dialogs: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// La carpeta del espacio de cada ventana.
+    folders: Mutex<HashMap<String, PathBuf>>,
+    /// Las carpetas que cada sesion puede leer.
+    files: Mutex<HashSet<(u64, PathBuf)>>,
 }
 
 /// Lo que necesita el proceso del CLI para llegar a su sesion. La capacidad no
@@ -195,6 +204,30 @@ impl AgentBroker {
         Arc::clone(dialogs.entry(window.to_string()).or_default())
     }
 
+    /// Lo dice la ventana: la carpeta abierta en su espacio.
+    pub(crate) fn set_folder(&self, window: &str, folder: Option<PathBuf>) {
+        let mut folders = self.folders.lock().expect("agent folders mutex poisoned");
+        match folder.filter(|folder| folder.is_absolute()) {
+            Some(folder) => folders.insert(window.to_string(), folder),
+            None => folders.remove(window),
+        };
+    }
+
+    pub(crate) fn folder(&self, window: &str) -> Option<PathBuf> {
+        let folders = self.folders.lock().expect("agent folders mutex poisoned");
+        folders.get(window).cloned()
+    }
+
+    pub(crate) fn may_use(&self, session: u64, folder: &Path) -> bool {
+        let files = self.files.lock().expect("agent files mutex poisoned");
+        files.contains(&(session, folder.to_path_buf()))
+    }
+
+    pub(crate) fn allow(&self, session: u64, folder: PathBuf) {
+        let mut files = self.files.lock().expect("agent files mutex poisoned");
+        files.insert((session, folder));
+    }
+
     /// Invalida la capacidad, corta el listener y resuelve lo pendiente.
     pub(crate) fn close(&self, session: u64) {
         let Some(closed) = self.lock().remove(&session) else {
@@ -202,6 +235,10 @@ impl AgentBroker {
         };
         closed.stop.cancel();
         self.consent.forget(session);
+        self.files
+            .lock()
+            .expect("agent files mutex poisoned")
+            .retain(|(owner, _)| *owner != session);
         for (_, pending) in closed.pending {
             let _ = pending.reply.send(Err(session_closed()));
         }
@@ -237,7 +274,7 @@ impl AgentBroker {
         window: &str,
         session: u64,
         request: u64,
-        generation: Option<u64>,
+        open_now: &[u64],
         outcome: Outcome,
     ) -> bool {
         let pending = {
@@ -250,7 +287,7 @@ impl AgentBroker {
         let Some(pending) = pending else {
             return false;
         };
-        let result = if pending.generation != generation {
+        let result = if !pending.generations.iter().all(|one| open_now.contains(one)) {
             Err(connection_changed())
         } else {
             match outcome {
@@ -280,7 +317,7 @@ pub(crate) fn session_closed() -> AgentError {
     AgentError::new("session_closed", "The Rowly DB session ended.", false)
 }
 
-fn connection_changed() -> AgentError {
+pub(crate) fn connection_changed() -> AgentError {
     AgentError::new(
         "connection_changed",
         "The database connection changed while the action was running. Read the context again.",
@@ -288,13 +325,12 @@ fn connection_changed() -> AgentError {
     )
 }
 
-/// La generacion de la conexion de `window`, si hay una.
-pub(crate) fn generation(app: &AppState, window: &str) -> Option<u64> {
+/// Las generaciones de las conexiones abiertas en `window`.
+pub(crate) fn generations(app: &AppState, window: &str) -> Vec<u64> {
     app.connections
         .lock()
         .expect("connections mutex poisoned")
-        .get(window)
-        .map(|active| active.context.generation)
+        .generations(window)
 }
 
 /// Quita la solicitud si la espera termina antes que la respuesta (el CLI
@@ -334,10 +370,12 @@ pub(crate) async fn ask_window(
 ) -> Result<Value, AgentError> {
     let broker = &app.agents;
     let window = broker.window_of(session).ok_or_else(session_closed)?;
-    let generation = generation(app, &window);
-    if expected.is_some() && expected != generation {
-        return Err(connection_changed());
-    }
+    let open_now = generations(app, &window);
+    let generations = match expected {
+        Some(expected) if !open_now.contains(&expected) => return Err(connection_changed()),
+        Some(expected) => vec![expected],
+        None => open_now,
+    };
     let request = broker.next_id();
     let (reply, answer) = oneshot::channel();
     let send = {
@@ -350,7 +388,13 @@ pub(crate) async fn ask_window(
                 true,
             ));
         }
-        open.pending.insert(request, Pending { reply, generation });
+        open.pending.insert(
+            request,
+            Pending {
+                reply,
+                generations: generations.clone(),
+            },
+        );
         Arc::clone(&open.send)
     };
     let _waiting = Waiting {
@@ -362,7 +406,7 @@ pub(crate) async fn ask_window(
         id: request,
         action,
         args,
-        generation,
+        generations,
     }) {
         return Err(session_closed());
     }
@@ -445,6 +489,7 @@ async fn serve(
     let mut keep = SessionConfig::default();
     keep.keep_alive = None;
     sessions.session_config = keep;
+    let reports = Arc::clone(&host);
     let service = StreamableHttpService::new(
         move || {
             Ok(AgentServer {
@@ -479,14 +524,32 @@ async fn serve(
         };
         let service = service.clone();
         let stop = stop.clone();
+        let reports = Arc::clone(&reports);
         tokio::spawn(async move {
             let _slot = slot;
             let handler = hyper::service::service_fn(move |request: http::Request<_>| {
                 let service = service.clone();
+                let reports = Arc::clone(&reports);
                 async move {
-                    use http_body_util::{BodyExt, Empty};
+                    use http_body_util::{BodyExt, Empty, Limited};
                     let refused = if !authorized(request.headers(), &expected) {
                         Some(http::StatusCode::UNAUTHORIZED)
+                    } else if request.uri().path() == agent_usage::PATH {
+                        let body = Limited::new(request.into_body(), agent_usage::MAX_BYTES);
+                        let usage = match body.collect().await {
+                            Ok(body) => Usage::read(&body.to_bytes()),
+                            Err(_) => None,
+                        };
+                        let known = usage
+                            .zip(reports.app().agents.sender(session))
+                            .is_some_and(|(usage, send)| send(AgentEvent::Usage { usage }));
+                        let mut response = http::Response::new(Empty::new().boxed_unsync());
+                        *response.status_mut() = if known {
+                            http::StatusCode::NO_CONTENT
+                        } else {
+                            http::StatusCode::BAD_REQUEST
+                        };
+                        return Ok(response);
                     } else if request.uri().path() != "/mcp" {
                         Some(http::StatusCode::NOT_FOUND)
                     } else {
@@ -597,13 +660,23 @@ pub(crate) mod tests {
 
     /// Un cliente MCP falso, sobre TCP: lo que hace un CLI, sin login ni red.
     async fn post(port: u16, token: Option<&str>, extra: &str, body: &Value) -> (u16, String) {
+        post_to("/mcp", port, token, extra, body).await
+    }
+
+    async fn post_to(
+        path: &str,
+        port: u16,
+        token: Option<&str>,
+        extra: &str,
+        body: &Value,
+    ) -> (u16, String) {
         let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap();
         let body = body.to_string();
         let auth = token.map_or(String::new(), |t| format!("Authorization: Bearer {t}\r\n"));
         let request = format!(
-            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}{extra}Content-Type: application/json\r\n\
+            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}{extra}Content-Type: application/json\r\n\
              Accept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
@@ -693,6 +766,21 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn the_usage_reaches_its_window_only_with_the_capability() {
+        let host = Arc::new(TestHost::default());
+        let (one, mut events) = session(&host, "main").await;
+        let report = serde_json::json!({ "model": { "display_name": "Sonnet" } });
+        let path = agent_usage::PATH;
+        let sent = |token| post_to(path, one.port, token, "", &report);
+        assert_eq!(sent(Some("nope")).await.0, 401);
+        assert!(events.try_recv().is_err());
+        assert_eq!(sent(Some(&one.token)).await.0, 204);
+        let event = serde_json::to_value(events.try_recv().unwrap()).unwrap();
+        assert_eq!(event["type"], "usage");
+        assert_eq!(event["usage"]["model"], "Sonnet");
+    }
+
+    #[tokio::test]
     async fn an_action_reaches_its_window_once_and_answers() {
         let host = Arc::new(TestHost::default());
         let (one, mut events_one) = session(&host, "main").await;
@@ -709,10 +797,10 @@ pub(crate) mod tests {
         let broker = &host.0.agents;
         let answer = || Outcome::Ok(serde_json::json!({ "status": "opened", "tabId": "t1" }));
         // Otra ventana no puede contestar por ella.
-        assert!(!broker.complete("connection-2", one.session, id, None, answer()));
-        assert!(broker.complete("main", one.session, id, None, answer()));
+        assert!(!broker.complete("connection-2", one.session, id, &[], answer()));
+        assert!(broker.complete("main", one.session, id, &[], answer()));
         // Una segunda respuesta no cuenta.
-        assert!(!broker.complete("main", one.session, id, None, answer()));
+        assert!(!broker.complete("main", one.session, id, &[], answer()));
         assert!(asked.await.unwrap().1.contains("opened"));
         assert!(events_two.try_recv().is_err());
     }
@@ -720,6 +808,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_reconnection_during_the_action_discards_its_answer() {
         let host = Arc::new(TestHost::default());
+        crate::services::agent_query::tests::connect(&host.0, 4);
         let (one, mut events) = session(&host, "main").await;
         let header = handshake(&one).await;
         let session = one.session;
@@ -727,10 +816,11 @@ pub(crate) mod tests {
             post(one.port, Some(&one.token), &header, &open_table("cobros")).await
         });
         let (id, _) = next_request(&mut events).await;
-        // La solicitud salio sin conexion; la respuesta es de la generacion 4.
+        // La ventana ya esta en otra conexion cuando contesta.
+        crate::services::agent_query::tests::connect(&host.0, 5);
         host.0
             .agents
-            .complete("main", session, id, Some(4), Outcome::Ok(Value::Null));
+            .complete("main", session, id, &[5], Outcome::Ok(Value::Null));
         assert!(asked.await.unwrap().1.contains("connection_changed"));
     }
 
@@ -787,7 +877,7 @@ pub(crate) mod tests {
             !host
                 .0
                 .agents
-                .complete("main", one.session, id, None, Outcome::Ok(Value::Null))
+                .complete("main", one.session, id, &[], Outcome::Ok(Value::Null))
         );
     }
 

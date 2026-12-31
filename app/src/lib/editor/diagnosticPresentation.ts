@@ -21,6 +21,7 @@ import {
 } from "$lib/editor/diagnostics";
 import { groupByFixes } from "$lib/editor/errorHelp";
 import type { QueryExecutionResult } from "$lib/types";
+import { onPointerAway } from "$lib/pointerAway";
 
 type Text = (key: MessageKey, params?: MessageParams) => string;
 
@@ -140,6 +141,11 @@ export function createDiagnosticPopup(view: () => EditorView | undefined): Diagn
     hoverTimer = null;
   }
 
+  const releasePointerAway = onPointerAway(() => {
+    clearHoverTimer();
+    if (current && !current.focused) close(false);
+  });
+
   // Mouse quieto 400 ms sobre un subrayado: su detalle, sin quitarle el foco
   // al editor.
   const hover = EditorView.domEventHandlers({
@@ -197,6 +203,7 @@ export function createDiagnosticPopup(view: () => EditorView | undefined): Diagn
     destroy() {
       clearHoverTimer();
       cancelHoverClose();
+      releasePointerAway();
     },
   };
 }

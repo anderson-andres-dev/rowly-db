@@ -57,12 +57,10 @@ export function summarizeReport(report: TestConnectionReport, t: Translate = tra
   };
 }
 
-// La causa va de titulo y lo que conviene revisar como primera linea; el
-// detalle crudo del driver, al final (tambien entra en "Copiar").
+// La causa va de titulo y el detalle crudo del driver, al final (tambien entra en "Copiar").
 export function summarizeError(failure: ConnectionFailure, target: ConnectionTarget, t: Translate = translate): TestSummary {
   const explained = explainConnectionFailure(failure, target, t);
   const lines: TestLine[] = [{ label: t("connections.test.target"), value: `${target.host}:${target.port}` }];
-  if (explained.hint) lines.push({ label: t("connections.test.hint"), value: explained.hint });
   lines.push({
     label: explained.title ? t("connections.test.detail") : t("connections.test.error"),
     value: explained.detail,

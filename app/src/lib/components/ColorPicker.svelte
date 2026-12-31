@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { tooltip } from "$lib/tooltip";
   import { Ban, Check, ChevronDown, Pipette } from "@lucide/svelte";
   import { CONNECTION_COLORS, colorLabel, isPaletteColor } from "$lib/connectionColors";
+  import { connectionTone } from "$lib/connections/connectionTone";
   import { t } from "$lib/i18n";
+  import { menuKeys } from "$lib/menuKeys";
+  import { effectiveScheme } from "$lib/theming/theme";
 
-  // Menu "Color ⌄" que va dentro del campo Nombre del formulario de
-  // conexion, como en DataGrip: sin color, la paleta con nombre y un color
+  // El color de la conexion en su formulario, con el aspecto de un campo: sin
+  // color, la paleta con nombre y un color
   // personalizado con el selector nativo del sistema.
   let {
     value = $bindable<string | undefined>(undefined),
@@ -17,21 +19,17 @@
 
   let open = $state(false);
   let root = $state<HTMLElement>();
+  let trigger = $state<HTMLButtonElement>();
   let customInput = $state<HTMLInputElement>();
   const custom = $derived(value !== undefined && !isPaletteColor(value));
 
+  // Como se va a ver en la app, no el color crudo.
+  const dot = (color: string) => connectionTone(color, $effectiveScheme).tile;
+
   function choose(color: string | undefined) {
     value = color;
+    trigger?.focus({ preventScroll: true });
     open = false;
-  }
-
-  function handleKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape" && open) {
-      // Cierra el menu, no el modal que lo contiene.
-      event.preventDefault();
-      event.stopPropagation();
-      open = false;
-    }
   }
 
   function handleFocusOut(event: FocusEvent) {
@@ -39,32 +37,32 @@
   }
 </script>
 
-<div class="color-picker" bind:this={root} onfocusout={handleFocusOut} onkeydown={handleKeydown} role="presentation">
+<div class="color-picker" bind:this={root} onfocusout={handleFocusOut} role="presentation">
   <button
     type="button"
     class="trigger"
+    bind:this={trigger}
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label={$t("connections.color.buttonLabel", { color: colorLabel(value, $t) })}
-    use:tooltip={colorLabel(value, $t)}
     {disabled}
     onclick={() => (open = !open)}
   >
     {#if value}
-      <span class="dot" style:--dot={value}></span>
+      <span class="dot" style:--dot={dot(value)}></span>
     {/if}
-    <span>{$t("connections.color.button")}</span>
-    <ChevronDown size={13} aria-hidden="true" />
+    <span class="name">{colorLabel(value, $t)}</span>
+    <ChevronDown size={14} aria-hidden="true" />
   </button>
 
   {#if open}
-    <div class="ui-menu menu" role="menu" aria-label={$t("connections.color.menu")}>
+    <div class="ui-menu menu" use:menuKeys={{ opener: trigger, onclose: () => (open = false) }} role="menu" aria-label={$t("connections.color.menu")}>
       <button type="button" class="ui-menu-item" role="menuitemradio" aria-checked={!value} onclick={() => choose(undefined)}>
-        <span class="ui-menu-check">{#if !value}<Check size={13} aria-hidden="true" />{/if}</span>
-        <Ban size={13} class="none-icon" aria-hidden="true" />
-        <span>{$t("connections.color.none")}</span>
+        <Ban size={14} aria-hidden="true" />
+        <span class="ui-menu-label">{$t("connections.color.none")}</span>
+        <span class="ui-menu-check">{#if !value}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
-      <div class="separator" role="separator"></div>
+      <div class="ui-menu-separator" role="separator"></div>
       {#each CONNECTION_COLORS as option (option.value)}
         <button
           type="button"
@@ -73,12 +71,12 @@
           aria-checked={value === option.value}
           onclick={() => choose(option.value)}
         >
-          <span class="ui-menu-check">{#if value === option.value}<Check size={13} aria-hidden="true" />{/if}</span>
-          <span class="dot" style:--dot={option.value}></span>
-          <span>{$t(option.labelKey)}</span>
+          <span class="dot" style:--dot={dot(option.value)}></span>
+          <span class="ui-menu-label">{$t(option.labelKey)}</span>
+          <span class="ui-menu-check">{#if value === option.value}<Check size={14} aria-hidden="true" />{/if}</span>
         </button>
       {/each}
-      <div class="separator" role="separator"></div>
+      <div class="ui-menu-separator" role="separator"></div>
       <button
         type="button"
         class="ui-menu-item"
@@ -86,13 +84,13 @@
         aria-checked={custom}
         onclick={() => customInput?.click()}
       >
-        <span class="ui-menu-check">{#if custom}<Check size={13} aria-hidden="true" />{/if}</span>
-        {#if custom}
-          <span class="dot" style:--dot={value}></span>
+        {#if custom && value}
+          <span class="dot" style:--dot={dot(value)}></span>
         {:else}
-          <Pipette size={13} class="none-icon" aria-hidden="true" />
+          <Pipette size={14} aria-hidden="true" />
         {/if}
-        <span>{$t("connections.color.customOption")}</span>
+        <span class="ui-menu-label">{$t("connections.color.customOption")}</span>
+        <span class="ui-menu-check">{#if custom}<Check size={14} aria-hidden="true" />{/if}</span>
       </button>
     </div>
   {/if}
@@ -114,69 +112,81 @@
 <style>
   .color-picker {
     position: relative;
-    display: inline-flex;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
   }
 
   .trigger {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    height: 2rem;
     align-items: center;
-    gap: 5px;
-    padding: 3px 6px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
+    gap: var(--space-2);
+    padding: 0 var(--space-2) 0 var(--space-3);
+    box-sizing: border-box;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--control-track);
+    color: var(--text-primary);
     font: inherit;
     font-size: 0.8125rem;
+    text-align: left;
     cursor: pointer;
+    transition: border-color var(--duration-fast);
+  }
+
+  .trigger > :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-secondary);
+    transition: transform var(--duration-move) var(--ease-out);
+  }
+
+  .trigger[aria-expanded="true"] > :global(svg) {
+    transform: rotate(180deg);
+  }
+
+  .name {
+    overflow: hidden;
+    flex: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .trigger:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--text-primary);
+    border-color: var(--control-hover-border);
   }
 
   .trigger:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    border-color: var(--focus-ring);
+    outline: none;
   }
 
   .trigger:disabled {
     cursor: not-allowed;
   }
 
-  /* Como en DataGrip: anillo del color con un relleno tenue, no un punto
-     solido; se lee igual en tema claro y oscuro. */
   .dot {
     display: inline-block;
     flex-shrink: 0;
     width: 12px;
     height: 12px;
-    box-sizing: border-box;
-    border: 1.5px solid var(--dot);
     border-radius: 50%;
-    background: color-mix(in srgb, var(--dot) 28%, transparent);
+    background: var(--dot);
   }
 
+  /* fixed sin coordenadas: queda bajo su boton, pero el panel que se desplaza
+     no lo recorta. */
   .menu {
-    position: absolute;
+    position: fixed;
     z-index: 30;
-    top: calc(100% + 6px);
-    right: 0;
+    margin-top: calc(2rem + 4px);
     min-width: 11rem;
   }
 
-
-
-  .menu :global(.none-icon) {
-    color: var(--text-secondary);
-  }
-
-
-  .separator {
-    height: 1px;
-    margin: 4px 2px;
-    background: var(--border);
+  /* Ocupa lo que un icono: los nombres quedan en la misma columna. */
+  .menu .dot {
+    margin: 0 1px;
   }
 
   .native-color {

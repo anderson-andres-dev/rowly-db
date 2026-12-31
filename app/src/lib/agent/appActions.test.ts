@@ -200,7 +200,7 @@ describe("run_app_action", () => {
     expect(app.refreshExplorer).toHaveBeenCalledOnce();
     expect(app.checkUpdates).toHaveBeenCalledOnce();
     await expect(action(workspace({}, { exportReport: () => false }).run, "print-report")).rejects.toMatchObject({ code: "not_available" });
-    await expect(run("open_settings", { setting: "default-page-size" })).rejects.toMatchObject({ code: "not_available" });
+    expect(await run("open_settings", { setting: "default-page-size" })).toMatchObject({ status: "opened", section: "general" });
   });
 
   it("lo que no tiene tecla: explorador, reportes guardados y exportar", async () => {

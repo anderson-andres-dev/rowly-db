@@ -142,7 +142,7 @@ async fn the_console_session_is_neither_seen_nor_touched() {
             &format!("UPDATE {T} SET note = 'sin confirmar' WHERE id = 1"),
         )
         .await;
-        let epoch = connector.console_epoch();
+        let epoch = connector.console_epoch(0);
         let seen = isolated(
             &*connector,
             &format!("SELECT note FROM {T} WHERE id = 1"),
@@ -175,7 +175,7 @@ async fn the_console_session_is_neither_seen_nor_touched() {
             ),
             "{engine:?}: {written:?}"
         );
-        assert_eq!(connector.console_epoch(), epoch, "{engine:?}");
+        assert_eq!(connector.console_epoch(0), epoch, "{engine:?}");
         console(&*connector, "ROLLBACK").await;
         let kept = console(&*connector, &format!("SELECT note FROM {T} WHERE id = 2")).await;
         assert_eq!(cell(&kept), Some("aprobada"), "{engine:?}");
@@ -236,6 +236,9 @@ async fn bytes_limit_the_result_too() {
                 QueryExecutionOptions {
                     max_rows: 100,
                     max_bytes: 4500,
+                    session: 0,
+                    limited_read: false,
+                    keeps_transaction: false,
                 },
                 &QueryCancel::default(),
             )
@@ -260,6 +263,9 @@ async fn bytes_limit_the_result_too() {
                 QueryExecutionOptions {
                     max_rows: 100,
                     max_bytes: 4500,
+                    session: 0,
+                    limited_read: false,
+                    keeps_transaction: false,
                 },
                 &QueryCancel::default(),
             )

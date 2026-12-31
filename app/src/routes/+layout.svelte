@@ -1,15 +1,31 @@
 <script lang="ts">
+  import {
+    connectionIdOf,
+    refreshCatalog,
+  } from "$lib/stores/connection";
+  import { consoleOfKey, removePinnedTab } from "$lib/stores/pinnedResults";
+  import { clearQueryResult } from "$lib/stores/queryConsoles";
+  import { editStateFor, resultEdits } from "$lib/stores/resultEdits";
+  import { pendingCount } from "$lib/results/resultEditing";
+  import { pinnedIdOf } from "$lib/workspace/resultTabs";
+  import { get } from "svelte/store";
+  import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { tooltip } from "$lib/tooltip";
-  import { onMount, onDestroy, tick } from "svelte";
+  import { onMount, onDestroy, tick, untrack } from "svelte";
   import { onePerFrame } from "$lib/onePerFrame";
   import { focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
-  import { registerCommands } from "$lib/workspace/commands";
+  import { registerCommands, runCommand } from "$lib/workspace/commands";
+  import { AGENT_NAMES } from "$lib/agent/bridge";
+  import { agentActivity, agentPanelOpen, agentQuestion } from "$lib/stores/agentPanel";
   import { installKeybindings } from "$lib/keybindings";
   import { installNumpadFix } from "$lib/numpadKeys";
   import type { Snippet } from "svelte";
+  import { connectionTone } from "$lib/connections/connectionTone";
+  import { effectiveScheme, initThemeEffects } from "$lib/theming/theme";
   import "$lib/styles/tokens.css";
   import "$lib/styles/buttons.css";
   import "$lib/styles/controls.css";
+  import "$lib/styles/start.css";
   import "$lib/styles/tabs.css";
   import "$lib/styles/native.css";
   import "$lib/styles/alert-dialog.css";
@@ -17,17 +33,28 @@
   import "$lib/styles/side-tree.css";
   import "$lib/styles/print.css";
   import "$lib/styles/tooltip.css";
+  import "$lib/styles/scrollbars.css";
+  import { installScrollbars } from "$lib/scrollbars";
   import {
+    activeProfile,
     connection,
     connectToProfile,
-    databaseExplorer,
-    explorerLoading,
+    disconnect,
+    engineOf,
+    openConnection,
     pendingEdit,
-    reset,
+    reloadExplorer,
+    removeConnection,
     setVisibleSchemas,
+    spaceConnections,
     switchDatabase,
+    targetProfileId,
   } from "$lib/stores/connection";
-  import { connectionProfiles } from "$lib/stores/connectionProfiles";
+  import { consoleInTransaction } from "$lib/queryExecution";
+  import { connectionProfiles, type ConnectionProfile } from "$lib/stores/connectionProfiles";
+  import { addMenu, finder } from "$lib/stores/connectionFlow";
+  import { followSpace, windowSpace } from "$lib/stores/spaces";
+  import SpaceSwitcher from "$lib/components/SpaceSwitcher.svelte";
   import { shortcuts } from "$lib/stores/shortcuts";
   import {
     DEFAULT_SIDEBAR_WIDTH,
@@ -40,32 +67,36 @@
   } from "$lib/stores/sidebarLayout";
   import { registerShellControls } from "$lib/shellControls";
   import { closeSettings, openSettings, settingsPanel } from "$lib/stores/settingsPanel";
-  import { initThemeEffects } from "$lib/theming/theme";
   import { initLocaleEffects, t } from "$lib/i18n";
   import { checkOnStartup, newerRelease } from "$lib/stores/updates";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { fade } from "svelte/transition";
+  import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
+  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import { exitRequest, requestExit } from "$lib/stores/resultEdits";
+  import WindowResizeEdges from "$lib/components/WindowResizeEdges.svelte";
   import {
-    ArrowLeft,
     Minus,
-    PanelLeftOpen,
     Settings,
     Square,
     X,
+    Bot,
   } from "@lucide/svelte";
-  import SettingsPanel from "$lib/components/SettingsPanel.svelte";
   import ShortcutSheet from "$lib/components/ShortcutSheet.svelte";
+  import { setLucideProps } from "@lucide/svelte";
+  import { ICON_STROKE } from "$lib/iconStroke";
   import RowlyMark from "$lib/components/RowlyMark.svelte";
+  import AppMenu from "$lib/components/AppMenu.svelte";
+  import { answerSpaceFocus, openNewWindow, openSpaceWindow } from "$lib/connectionWindow";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { flushConsolePersistence, flushConsoleTexts, openTableConsole } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
+  import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
   import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
-  import { notifyError } from "$lib/stores/notifications";
-  import ConnectionSwitcher from "$lib/components/ConnectionSwitcher.svelte";
+  import { notifyError, notifySuccess } from "$lib/stores/notifications";
 
   let cleanupThemeEffects: (() => void) | undefined;
   let cleanupLocaleEffects: (() => void) | undefined;
@@ -102,16 +133,36 @@
   let dragWidth = $state<number | null>(null);
   const liveSidebarWidth = $derived(dragWidth ?? $sidebarWidth);
   const toggleSidebarKeys = $derived($shortcuts.find((shortcut) => shortcut.id === "toggle-sidebar")?.keys ?? "");
-  const activeProfile = $derived($connectionProfiles.find((profile) => profile.id === $connection.profileId));
-  // Misma convencion "schema@host" que dataSourceLabel en Workspace.svelte.
-  const connectionLabel = $derived(
-    activeProfile ? `${$databaseExplorer?.database || activeProfile.database || activeProfile.name}@${activeProfile.host}` : "",
+  // Las raices del explorador, en el orden en que entraron al espacio.
+  const roots = $derived(
+    $spaceConnections.flatMap(({ profileId, explorer, connecting, error, loading }) => {
+      const profile = $connectionProfiles.find((candidate) => candidate.id === profileId);
+      return profile ? [{ profile, explorer, connecting, error, loading }] : [];
+    }),
   );
   let { children }: { children: Snippet } = $props();
 
+  // El trazo de todos los iconos, en px de pantalla (iconOptics.ts).
+  setLucideProps({ strokeWidth: ICON_STROKE, absoluteStrokeWidth: true });
+
   // --- Panel de archivos (parte inferior del sidebar) -------------------
-  const profileId = $derived($connection.profileId ?? "default");
-  const sqlFolder = $derived($sqlFolders.folderByProfile[profileId] ?? null);
+  // La conexion principal de la ventana y su espacio, que la del propio
+  // perfil comparte con ella.
+  const homeId = $derived($connection.profileId ?? "default");
+  const spaceId = $derived($windowSpace ?? "default");
+  // Sus conexiones se restauran y se guardan mientras la ventana este abierta.
+  $effect(() => {
+    const id = $windowSpace;
+    const home = $connection.profileId;
+    untrack(() => setOwnSpace(id));
+    if (id && home) return untrack(() => followSpace(id, home));
+  });
+  // Otra ventana pide este espacio: se enfoca en vez de abrirlo dos veces.
+  onMount(() => {
+    const stop = answerSpaceFocus(() => get(windowSpace));
+    return () => void stop.then((unlisten) => unlisten());
+  });
+  const sqlFolder = $derived($sqlFolders.folderByProfile[spaceId] ?? null);
   let sidebarContent = $state<HTMLElement>();
   // Alto en vivo mientras se arrastra el divisor; null fuera del arrastre.
   let dragFilePanelHeight = $state<number | null>(null);
@@ -163,48 +214,146 @@
   async function handleOpenFolder() {
     try {
       const picked = await pickSqlFolder();
-      if (picked) setSqlFolder(profileId, picked);
+      if (picked) setSqlFolder(spaceId, picked);
     } catch (error) {
       notifyError(error);
     }
   }
   const appWindow = getCurrentWindow();
+  const ISSUES_URL = "https://github.com/anderson-andres-dev/rowly-db/issues";
+  let menuOpen = $state(false);
 
-  // Lo que se guarda con retraso (consolas, textos grandes, historial) sale
-  // antes de cerrar: no se depende de que el webview dispare pagehide.
-  function closeWindow() {
-    flushConsoleTexts();
-    flushConsolePersistence();
-    flushQueryHistory();
-    void appWindow.close();
+  // Cada ventana pasa por su propio aviso de cambios sin aplicar; esta, al
+  // final, para que las demas alcancen a recibir el pedido.
+  async function quit() {
+    const windows = await getAllWindows();
+    for (const other of windows) if (other.label !== appWindow.label) await other.close();
+    await appWindow.close();
   }
 
-  // "Recargar tablas" es, en la practica, volver a conectar al mismo
-  // perfil activo: connect reemplaza la conexion de la ventana y vuelve a
-  // introspectar, que es exactamente lo que un refresh necesita.
-  async function handleRefreshTables() {
-    const profile = activeProfile;
-    if (!profile || refreshingTables) return;
+  // Lo que solo aplica con una conexion abierta: sin ella, el menu lo apaga.
+  $effect(() => {
+    if (!$connection.connected || $connection.connecting) return;
+    return registerCommands("global", {
+      "toggle-sidebar": toggleSidebar,
+      "open-sql-folder": () => void handleOpenFolder(),
+    });
+  });
 
+  // Cierra cuando los textos grandes estan en el disco. Si no se pudo, avisa y
+  // se queda: se puede guardar en otro lado. Volver a cerrar ya cierra, salvo
+  // que se haya escrito algo mas: de eso no se aviso.
+  let warnedAbout: unknown = null;
+  async function leaveWindow() {
+    for (;;) {
+      flushConsoleTexts();
+      const kept = flushConsolePersistence();
+      const writing = flushDiskTexts();
+      if (kept && !writing) break;
+      const late = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000));
+      if (kept && (await Promise.race([writing, late]))) continue;
+      if (warnedAbout === $queryConsoles.consoles) break;
+      warnedAbout = $queryConsoles.consoles;
+      return notifyError($t("workspace.persistFailed"));
+    }
+    // destroy no vuelve a pedir el cierre.
+    await appWindow.destroy();
+  }
+
+  // Pasa por aqui todo cierre: el boton de la app y el del sistema. Lo que se
+  // guarda con retraso (consolas, textos grandes, historial) sale antes, sin
+  // depender de que el webview dispare pagehide. Las ediciones del grid no se
+  // guardan: si hay pendientes, se pregunta.
+  onMount(() => {
+    const unlisten = appWindow.onCloseRequested((event) => {
+      flushConsoleTexts();
+      const kept = flushConsolePersistence();
+      flushQueryHistory();
+      let leave = false;
+      requestExit(() => (leave = true));
+      if (leave && kept && !flushDiskTexts()) return;
+      event.preventDefault();
+      if (leave) void leaveWindow();
+      // Al descartar lo pendiente de la grilla.
+      else exitRequest.set(() => void leaveWindow());
+    });
+    return () => void unlisten.then((stop) => stop());
+  });
+
+  const shownProfileId = $derived($targetProfileId ?? homeId);
+  const profileOf = (id: string) => $connectionProfiles.find((candidate) => candidate.id === id);
+
+  // Lo que hace el explorador con una conexion, de a una cosa por vez.
+  async function whileRefreshing(id: string, run: (profile: ConnectionProfile) => ReturnType<typeof connectToProfile>) {
+    const profile = profileOf(id);
+    if (!profile || refreshingTables) return;
     refreshingTables = true;
+    try {
+      const result = await run(profile);
+      if (!result.ok) pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      refreshingTables = false;
+    }
+  }
+
+  const handleRefreshTables = () => whileRefreshing(shownProfileId, reloadExplorer);
+
+  // Otra base en el explorador (#105), para un perfil sin base fija. Es otra
+  // conexion: las sesiones de sus consolas se sueltan.
+  async function askDatabase(id: string, database: string) {
+    if (await rollsBack(consolesOn(id))) leaving = { action: "database", id, name: database, rollback: true, pending: false };
+    else changeDatabase(id, database);
+  }
+
+  const changeDatabase = (id: string, database: string) =>
+    void whileRefreshing(id, (profile) => switchDatabase(profile, database));
+
+  // Abrir una raiz: si no responde, el error se queda en ella y el resto del
+  // espacio sigue. Solo una sin contraseña guardada abre el formulario.
+  async function openRoot(id: string) {
+    const profile = profileOf(id);
+    if (!profile) return;
     const result = await connectToProfile(profile);
-    refreshingTables = false;
-
-    if (!result.ok) {
-      pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
-    }
+    if (!result.ok && result.reason === "no-password") pendingEdit.set({ profile, error: null });
   }
 
-  // Otra base en el explorador (#105), para un perfil sin base fija.
-  async function handleDatabaseChange(database: string) {
-    const profile = activeProfile;
-    if (!profile || refreshingTables) return;
-    refreshingTables = true;
-    const result = await switchDatabase(profile, database);
-    refreshingTables = false;
-    if (!result.ok) {
-      pendingEdit.set({ profile, error: result.reason === "connect-failed" ? result.error : null });
+  // Las pestañas de este espacio cuyo resultado dio esa conexion.
+  function resultKeys(id: string): string[] {
+    const open = connectionIdOf(id);
+    if (open === null) return [];
+    const own = new Set($queryConsoles.consoles.filter((item) => item.profileId === spaceId).map((item) => item.id));
+    return Object.entries($queryConsoles.executionByConsole)
+      .filter(([key, execution]) => execution.connection === open && own.has(consoleOfKey(key)))
+      .map(([key]) => key);
+  }
+
+  function removeFromSpace(id: string) {
+    // Sin la conexion, sus filas quedarian en pantalla sin decir de donde son.
+    for (const key of resultKeys(id)) {
+      const pin = pinnedIdOf(key);
+      clearQueryResult(key);
+      forgetResultEdits(key);
+      if (pin !== null) removePinnedTab(consoleOfKey(key), pin);
     }
+    for (const table of dropQueryConsoleTarget(spaceId, id)) forgetResultEdits(table);
+    removeConnection(id);
+  }
+
+  // Desconectar, quitar o cambiar de base avisa antes de revertir una
+  // transaccion abierta. `name`: la conexion o, al cambiar, la base nueva.
+  let leaving = $state<{ action: "disconnect" | "remove" | "database"; id: string; name: string; rollback: boolean; pending: boolean } | null>(null);
+
+  const consolesOn = (id: string) => $queryConsoles.consoles.filter((item) => item.profileId === spaceId && targetOf(item) === id);
+  const rollsBack = async (consoles: { id: string }[]) => (await Promise.all(consoles.map((item) => consoleInTransaction(item.id)))).includes(true);
+
+  async function askLeave(id: string, remove: boolean) {
+    const consoles = consolesOn(id);
+    const rollback = await rollsBack(consoles);
+    const pending = remove && resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0);
+    if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
+    leaving = { action: remove ? "remove" : "disconnect", id, name: profileOf(id)?.name ?? "", rollback, pending };
   }
 
   // Buscar con el sidebar como zona activa (foco o ultimo clic, nunca el
@@ -239,6 +388,21 @@
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: "nearest" });
     return true;
+  }
+
+
+  // La tabla que se esta diseñando (`table`: la que se modifica) y donde.
+  let designing = $state<{ target: string; schema: string; table?: string } | null>(null);
+
+  function tableApplied(target: string, table: string, existing: boolean) {
+    designing = null;
+    notifySuccess($t(existing ? "tableDesign.altered" : "tableDesign.created", { table }));
+    void refreshCatalog(target).catch(notifyError);
+  }
+
+  function designToConsole(target: string, sql: string) {
+    designing = null;
+    updateQueryConsoleSql(createQueryConsole(spaceId, target), sql);
   }
 
   function toggleSidebar(): boolean {
@@ -318,12 +482,13 @@
   let cleanupFocusZones: (() => void) | undefined;
   let cleanupKeybindings: (() => void) | undefined;
   let cleanupNumpadFix: (() => void) | undefined;
+  let cleanupScrollbars: (() => void) | undefined;
   let cleanupCommands: (() => void) | undefined;
   let cleanupShellControls: (() => void) | undefined;
 
   // El selector se abre como con un clic; elegir sigue siendo del usuario.
   function openPicker(kind: "schemas" | "databases"): boolean {
-    const button = sidebar?.querySelector<HTMLButtonElement>(`[data-picker="${kind}"]`);
+    const button = sidebar?.querySelector<HTMLButtonElement>(`[data-profile="${shownProfileId}"] [data-picker="${kind}"]`);
     if (!button) return false;
     button.focus({ preventScroll: true });
     if (button.getAttribute("aria-expanded") !== "true") button.click();
@@ -332,6 +497,7 @@
 
   onMount(() => {
     installDialogMotion();
+    cleanupScrollbars = installScrollbars();
     window.addEventListener("contextmenu", blockNativeContextMenu);
     cleanupThemeEffects = initThemeEffects();
     cleanupLocaleEffects = initLocaleEffects();
@@ -340,7 +506,8 @@
     if (getCurrentWindow().label === "main") void checkOnStartup();
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
-    const shortcutsBlocked = () => $settingsPanel.open || !!document.querySelector("dialog[open]");
+    // Un menu abierto recibe sus teclas: Esc lo cierra, no cancela la consulta.
+    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || !!document.querySelector("dialog[open], .context-menu");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
@@ -349,9 +516,12 @@
     cleanupFocusZones = installFocusZones(shortcutsBlocked);
     cleanupKeybindings = installKeybindings(shortcutsBlocked);
     const cleanupSidebarCommands = registerCommands("global", {
-      "toggle-sidebar": toggleSidebar,
       "shortcut-sheet": toggleShortcutSheet,
       "open-settings": () => openSettings("general"),
+      "open-updates": () => openSettings("updates"),
+      "new-window": () => void openNewWindow().catch(notifyError),
+      "report-problem": () => void openUrl(ISSUES_URL).catch(notifyError),
+      quit: () => void quit().catch(notifyError),
     });
     const cleanupExplorerFind = registerCommands("explorer", { find: findInSidebar });
     const cleanupFilesFind = registerCommands("files", { find: findInSidebar });
@@ -362,7 +532,7 @@
     };
     cleanupShellControls = registerShellControls({
       refreshExplorer: () => {
-        if (!activeProfile || refreshingTables) return false;
+        if (!$activeProfile || refreshingTables) return false;
         void handleRefreshTables();
         return true;
       },
@@ -384,67 +554,65 @@
     cleanupShellControls?.();
     cleanupKeybindings?.();
     cleanupNumpadFix?.();
+    cleanupScrollbars?.();
     cleanupFocusZones?.();
     setSidebarRevealer(null);
 
     window.removeEventListener("contextmenu", blockNativeContextMenu);
   });
+
+  const identity = $derived($connection.connected && $activeProfile?.color ? connectionTone($activeProfile.color, $effectiveScheme).ink : undefined);
 </script>
 
-<div class="shell" class:with-sidebar={$connection.connected} class:resizing-sidebar={dragWidth !== null}>
+<WindowResizeEdges />
+
+<div
+  class="shell"
+  class:with-sidebar={$connection.connected}
+  class:tinted={!!identity}
+  class:resizing-sidebar={dragWidth !== null}
+  style:--identity={identity}
+>
   <!-- El color de la conexion activa tiñe la barra con un degradado que
-       nace a la izquierda y se desvanece, como la fila de la vista de lista
-       en la pantalla de conexiones. -->
-  <header
-    class="topbar"
-    class:tinted={$connection.connected ? !!activeProfile?.color : true}
-    style:--identity={$connection.connected ? activeProfile?.color : "var(--accent)"}
-  >
-    <!-- En la pantalla de conexiones, el logo y el degradado toman el acento
+       nace a la izquierda y se desvanece. Sin conexion no hay color. -->
+  <header class="topbar">
+    <!-- En la pantalla de conexiones, el logo toma el acento
          del tema elegido; con una conexion abierta, el color de la
          conexion. -->
+    {#if $connection.connected}
+      <button
+        class="topbar-brand home"
+        type="button"
+        use:tooltip={$t("shell.home")}
+        aria-label={$t("shell.home")}
+        onclick={() => runCommand("close-connection", null)}
+      >
+        <RowlyMark size="1.5rem" mono />
+      </button>
+      <SpaceSwitcher />
+      <AppMenu bind:open={menuOpen} />
+    {/if}
     {#if !$connection.connected}
       <span class="topbar-brand">
         <RowlyMark size="1.5rem" mono />
         <span class="wordmark">Rowly<span class="wordmark-db">DB</span></span>
       </span>
     {/if}
-    {#if $connection.connected}
-      <!-- Con el panel visible, ocultarlo vive en su propia barra
-           (SchemaTree); aca solo queda la forma de volver a abrirlo. -->
-      {#if $sidebarCollapsed}
-        <button
-          class="icon-button"
-          type="button"
-          use:tooltip={toggleSidebarKeys
-            ? $t("shell.showTablesPanelWithKeys", { keys: toggleSidebarKeys })
-            : $t("shell.showTablesPanel")}
-          aria-label={$t("shell.showTablesPanel")}
-          onclick={() => ($sidebarCollapsed = false)}
-          in:fade={{ duration: 120 }}
-        >
-          <PanelLeftOpen size={16} aria-hidden="true" />
-        </button>
-      {/if}
-      <div class="connection-nav">
-        <button
-          class="icon-button"
-          type="button"
-          use:tooltip={$t("shell.backToConnections")}
-          aria-label={$t("shell.backToConnections")}
-          disabled={$connection.connecting}
-          onclick={reset}
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-        </button>
-        <ConnectionSwitcher
-          profiles={$connectionProfiles}
-          activeProfileId={$connection.profileId}
-          disabled={$connection.connecting}
-        />
-      </div>
-    {/if}
     <div class="drag-region" data-tauri-drag-region></div>
+    {#if $connection.connected}
+      <button
+        class="icon-button agent-button"
+        class:active={$agentPanelOpen}
+        type="button"
+        use:tooltip={{ label: $t("agent.open"), shortcut: $shortcuts.find((item) => item.id === "open-agent")?.keys ?? "" }}
+        aria-label={$agentActivity.working && $agentActivity.agent ? $t("agent.working", { agent: AGENT_NAMES[$agentActivity.agent] }) : $agentActivity.review ? $t("agent.review") : $t("agent.open")}
+        aria-pressed={$agentPanelOpen}
+        onclick={() => ($agentPanelOpen ? agentPanelOpen.set(false) : runCommand("open-agent", null))}
+      >
+        {#if $agentActivity.agent}<AgentLogo agent={$agentActivity.agent} size={16} />{:else}<Bot size={17} aria-hidden="true" />{/if}
+        {#if $agentActivity.working || $agentActivity.review}<span class="agent-dot" class:working={$agentActivity.working} aria-hidden="true"></span>{/if}
+      </button>
+    {/if}
     <button
       class="icon-button"
       type="button"
@@ -466,7 +634,7 @@
         aria-label={$t("shell.minimize")}
         onclick={() => appWindow.minimize()}
       >
-        <Minus size={15} aria-hidden="true" />
+        <Minus size={16} aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -481,9 +649,9 @@
         type="button"
         use:tooltip={$t("common.close")}
         aria-label={$t("common.close")}
-        onclick={closeWindow}
+        onclick={() => appWindow.close()}
       >
-        <X size={15} aria-hidden="true" />
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   </header>
@@ -504,31 +672,47 @@
         class="sidebar-content"
         class:resizing-files={dragFilePanelHeight !== null}
         bind:this={sidebarContent}
-        style:width={`${Math.max(liveSidebarWidth, MIN_SIDEBAR_WIDTH)}px`}
+        style:width={`calc(${Math.max(liveSidebarWidth, MIN_SIDEBAR_WIDTH)}px - var(--frame-gap))`}
       >
         <div class="schema-pane" use:focusZoneAction={{ zone: "explorer", focusDefault: focusFirstTable }}>
         <SchemaTree
-          explorer={$databaseExplorer}
-          {connectionLabel}
-          {profileId}
+          {roots}
+          home={homeId}
+          fixed={spaceId}
+          target={shownProfileId}
           refreshing={refreshingTables}
-          loadingSchemas={$explorerLoading}
           hideShortcut={toggleSidebarKeys}
           onrefresh={handleRefreshTables}
           onhide={() => ($sidebarCollapsed = true)}
-          onopenfile={() => void openSqlFileWithDialog(profileId).catch(notifyError)}
+          onopenfile={() => void openSqlFileWithDialog(spaceId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
-          onopentable={(schema, name) => openTableConsole(profileId, schema, name)}
-          onschemaschange={(schemas) => void setVisibleSchemas(schemas).catch(() => {})}
-          ondatabasechange={activeProfile && !activeProfile.database.trim() ? handleDatabaseChange : undefined}
+          onopentable={(target, schema, name) => openTableConsole(spaceId, schema, name, target)}
+          onedittable={(target, schema, table) => (designing = { target, schema, table })}
+          onnewtable={(target, schema) => (designing = { target, schema })}
+          onask={(about) => agentQuestion.set(about)}
+          onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
+          ondatabasechange={(id, database) => void askDatabase(id, database)}
+          onconnect={(id) => void openRoot(id)}
+          ondisconnect={(id) => void askLeave(id, false)}
+          onremove={(id) => void askLeave(id, true)}
+          onedit={(id) => {
+            const profile = profileOf(id);
+            if (profile) pendingEdit.set({ profile, error: null, intent: "edit" });
+          }}
+          onopenwindow={(id) => {
+            const profile = profileOf(id);
+            if (profile) void openSpaceWindow(profile).catch(notifyError);
+          }}
+          onadd={(place) => addMenu.set(place)}
+          adding={$addMenu !== null && !$addMenu.console}
         />
-        <SavedReports {profileId} />
+        <SavedReports connections={$spaceConnections.map((item) => item.profileId)} {spaceId} />
         </div>
         {#if sqlFolder}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div
-            class="files-resize-handle"
+            class="files-resize-handle panel-divider"
             class:disabled={$sqlFolders.collapsed}
             role="separator"
             aria-orientation="horizontal"
@@ -547,7 +731,7 @@
               ? undefined
               : `${dragFilePanelHeight ?? clampFilePanelHeight($sqlFolders.panelHeight)}px`}
           >
-            <FileTree {profileId} folder={sqlFolder} />
+            <FileTree profileId={spaceId} folder={sqlFolder} />
           </div>
         {/if}
       </div>
@@ -555,7 +739,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div
-          class="sidebar-resize-handle"
+          class="sidebar-resize-handle panel-divider"
           role="separator"
           aria-orientation="vertical"
           aria-label={$t("shell.resizeTablesPanel")}
@@ -581,8 +765,61 @@
   {#if sheetOpen}
     <ShortcutSheet onclose={closeShortcutSheet} oncustomize={customizeShortcuts} />
   {/if}
+  <!-- Ajustes (con sus vistas previas) se carga al abrirlo por primera vez. -->
   {#if $settingsPanel.open}
-    <SettingsPanel />
+    {#await import("$lib/components/SettingsPanel.svelte") then { default: SettingsPanel }}
+      <SettingsPanel />
+    {/await}
+  {/if}
+  {#if leaving}
+    {@const prompt = leaving}
+    <ConfirmDialog
+      tone={prompt.pending ? "danger" : "warning"}
+      title={$t(`connections.${prompt.action}.title`, { name: prompt.name })}
+      message={prompt.action === "database"
+        ? $t("connections.database.message")
+        : prompt.rollback
+          ? $t("connections.disconnect.message")
+          : `${$t("connections.remove.message")}${prompt.pending ? ` ${$t("connections.remove.pending")}` : ""}`}
+      confirmLabel={$t(prompt.action === "database" ? "connections.database.confirm" : prompt.rollback ? "connections.disconnect.confirm" : "connections.remove.confirm")}
+      onconfirm={() => {
+        // Se lee antes de cerrar: prompt sigue a leaving y quedaria en null.
+        const { action, id, name } = prompt;
+        leaving = null;
+        if (action === "database") changeDatabase(id, name);
+        else if (action === "remove") removeFromSpace(id);
+        else disconnect(id);
+      }}
+      oncancel={() => (leaving = null)}
+    />
+  {/if}
+  {#if designing}
+    {@const { target, schema, table } = designing}
+    {#await import("$lib/components/tableDesigner/TableDesigner.svelte") then { default: TableDesigner }}
+      <TableDesigner
+        connection={connectionIdOf(target)}
+        profile={profileOf(target)}
+        {schema}
+        {table}
+        onclose={() => (designing = null)}
+        onapplied={(name) => tableApplied(target, name, !!table)}
+        onconsole={(sql) => designToConsole(target, sql)}
+      />
+    {/await}
+  {/if}
+  {#if $exitRequest}
+    <ConfirmDialog
+      title={$t("workspace.discard.title")}
+      message={$t("workspace.discard.message")}
+      confirmLabel={$t("common.discard")}
+      onconfirm={() => {
+        // Se lee antes de vaciarlo: vaciarlo desmonta el dialogo.
+        const leave = $exitRequest;
+        exitRequest.set(null);
+        leave?.();
+      }}
+      oncancel={() => exitRequest.set(null)}
+    />
   {/if}
 </div>
 
@@ -591,7 +828,7 @@
     margin: 0;
     height: 100%;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--frame);
     color: var(--text-primary);
     font-family: var(--font-family);
     font-size: var(--font-size-base);
@@ -609,7 +846,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--surface);
+    background: var(--frame);
   }
 
   .shell.with-sidebar {
@@ -623,19 +860,11 @@
     align-items: center;
     min-height: 2.625rem;
     box-sizing: border-box;
-    gap: var(--space-3);
+    gap: var(--space-1);
     padding: var(--space-1) var(--space-3);
-    border-bottom: 1px solid var(--border);
-    background: var(--topbar-background);
+    border-bottom: 1px solid transparent;
   }
 
-  /* Degradado en un pseudo-elemento para que aparezca con un fundido al
-     conectar (los gradientes no se interpolan con transition).
-     - bottom: -1px lo extiende sobre el borde inferior de la barra: con
-       inset 0 el borde quedaba gris debajo del color y se leia como un
-       margen sin cubrir.
-     - Muchos puntos de paso con una caida tipo ease-out: con solo dos o
-       tres se nota donde termina el degradado. */
   /* Marca en el topbar de inicio: el pajaro y "Rowly" con peso, "DB" en
      tono secundario, mas chico y espaciado, como una etiqueta. */
   .topbar-brand {
@@ -648,12 +877,30 @@
     user-select: none;
   }
 
+  .home {
+    margin-left: 0;
+    padding: var(--space-1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .home:hover {
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
+
+  .home:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
   .wordmark {
     display: inline-flex;
     align-items: baseline;
     gap: 5px;
     font-size: 0.9375rem;
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.015em;
   }
 
@@ -664,17 +911,28 @@
     letter-spacing: 0.14em;
   }
 
-  .topbar::before {
+  /* El color de la conexion pinta el marco, no la barra: sigue sin corte por
+     los huecos entre las tarjetas y se apaga hacia abajo. */
+  .shell::before {
     content: "";
     position: absolute;
-    inset: 0 0 -1px;
+    inset: 0 0 auto;
+    height: 24rem;
+    mask-image: linear-gradient(
+      to bottom,
+      #000 2.625rem,
+      rgb(0 0 0 / 0.72) 5.5rem,
+      rgb(0 0 0 / 0.42) 10rem,
+      rgb(0 0 0 / 0.16) 16rem,
+      transparent
+    );
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--identity, transparent) 22%, transparent) 0%,
-      color-mix(in srgb, var(--identity, transparent) 19%, transparent) 8%,
-      color-mix(in srgb, var(--identity, transparent) 15%, transparent) 17%,
-      color-mix(in srgb, var(--identity, transparent) 11%, transparent) 27%,
-      color-mix(in srgb, var(--identity, transparent) 7%, transparent) 38%,
+      color-mix(in srgb, var(--identity, transparent) 15%, transparent) 0%,
+      color-mix(in srgb, var(--identity, transparent) 13%, transparent) 8%,
+      color-mix(in srgb, var(--identity, transparent) 10.5%, transparent) 17%,
+      color-mix(in srgb, var(--identity, transparent) 7.5%, transparent) 27%,
+      color-mix(in srgb, var(--identity, transparent) 5%, transparent) 38%,
       color-mix(in srgb, var(--identity, transparent) 4%, transparent) 50%,
       color-mix(in srgb, var(--identity, transparent) 1.5%, transparent) 63%,
       transparent 78%
@@ -684,13 +942,19 @@
     transition: opacity 300ms ease;
   }
 
-  .topbar.tinted::before {
+  .shell.tinted::before {
     opacity: 1;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .shell::before {
+      transition: none;
+    }
+  }
+
   /* Sobre la barra clara el mismo porcentaje de color satura mucho mas que
-     sobre la oscura: en claro el degradado va a ~60% de intensidad. */
-  :global(:root[data-scheme="light"]) .topbar::before {
+     sobre la oscura: en claro el degradado va mas suave. */
+  :global(:root[data-scheme="light"]) .shell::before {
     background: linear-gradient(
       90deg,
       color-mix(in srgb, var(--identity, transparent) 13%, transparent) 0%,
@@ -704,18 +968,12 @@
     );
   }
 
-  :global(:root[data-scheme="light"]) .topbar.tinted .icon-button:hover:not(:disabled) {
+  :global(:root[data-scheme="light"]) .tinted .topbar .icon-button:hover:not(:disabled) {
     background: color-mix(in srgb, var(--identity) 7%, transparent);
   }
 
   .topbar > :global(*) {
     position: relative;
-  }
-
-  .connection-nav {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
   }
 
   .drag-region {
@@ -728,7 +986,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 5px;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -740,6 +1000,10 @@
       border-color var(--duration-fast);
   }
 
+  .icon-button:active:not(:disabled) {
+    scale: 0.92;
+  }
+
   .icon-button:hover {
     color: var(--text-primary);
     background: var(--surface-hover);
@@ -749,7 +1013,7 @@
   /* Sobre la barra teñida con el color de la conexion, el realce gris se
      lee como un hueco: los botones toman un acento sutil del mismo color,
      igual que el selector de conexion (ConnectionSwitcher). */
-  .topbar.tinted .icon-button:hover:not(:disabled) {
+  .tinted .topbar .icon-button:hover:not(:disabled) {
     border-color: transparent;
     background: color-mix(in srgb, var(--identity) 10%, transparent);
   }
@@ -793,8 +1057,8 @@
   }
 
   .window-controls .close-window:hover {
-    background: var(--danger);
-    color: var(--text-on-accent);
+    background: var(--danger-solid);
+    color: #fff;
   }
 
   .window-controls button:focus-visible {
@@ -809,10 +1073,7 @@
     overflow: hidden;
     min-width: 0;
     min-height: 0;
-    border-right: 1px solid transparent;
-    transition:
-      width var(--sidebar-duration) cubic-bezier(0.22, 1, 0.36, 1),
-      border-color var(--sidebar-duration) ease;
+    transition: width var(--sidebar-duration) cubic-bezier(0.22, 1, 0.36, 1);
     --sidebar-duration: calc(var(--duration-fast) * 1.6);
   }
 
@@ -822,18 +1083,28 @@
 
   .shell.with-sidebar .sidebar {
     width: var(--sidebar-width);
-    border-right-color: var(--border);
   }
 
   .shell.with-sidebar .sidebar.collapsed {
     width: 0;
-    border-right-color: transparent;
   }
 
   .sidebar-content {
     display: flex;
-    height: 100%;
+    height: calc(100% - var(--frame-gap));
+    margin-left: var(--frame-gap);
+    overflow: hidden;
     flex-direction: column;
+    --surface-content: var(--surface-side);
+    border-radius: var(--card-radius);
+  }
+
+  /* La base y los archivos, cada uno en su tarjeta. */
+  .schema-pane,
+  .files-pane {
+    overflow: hidden;
+    border-radius: var(--card-radius);
+    background: var(--surface-content);
   }
 
   .schema-pane {
@@ -848,15 +1119,14 @@
     --files-duration: calc(var(--duration-fast) * 1.6);
     flex-shrink: 0;
     min-height: 0;
-    overflow: hidden;
-    padding-top: var(--space-1);
+    padding-block: var(--space-1);
     box-sizing: border-box;
     transition: height var(--files-duration) cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .files-pane.collapsed {
-    /* padding-top + alto de la cabecera de FileTree (.files-header). */
-    height: calc(var(--space-1) + 2rem);
+    /* Los margenes + alto de la cabecera de FileTree (.files-header). */
+    height: calc(var(--space-2) + 2rem);
   }
 
   .sidebar-content.resizing-files .files-pane {
@@ -867,40 +1137,22 @@
     pointer-events: none;
   }
 
-  /* Divisor entre el arbol de la base y el de archivos: sin linea en
-     reposo (la separacion la da el espacio); la linea de acento aparece
-     al pasar el mouse o arrastrar, como en el borde del sidebar. */
+  /* Divisor entre el arbol de la base y el de archivos: el marco que se ve
+     entre las dos tarjetas, como en el resto del area de trabajo. */
   .files-resize-handle {
     position: relative;
+    z-index: 2;
     flex-shrink: 0;
-    height: 6px;
-    margin: var(--space-1) 0 -3px;
+    height: var(--frame-gap);
     cursor: row-resize;
     touch-action: none;
   }
 
-  .files-resize-handle::after {
-    content: "";
+  /* Se toma tambien 5 px a cada lado, sobre el borde de las tarjetas. */
+  .files-resize-handle::before {
     position: absolute;
-    right: 0;
-    left: 0;
-    top: 2px;
-    height: 2px;
-    background: transparent;
-    transition: background-color var(--duration-fast) ease;
-  }
-
-  .files-resize-handle:hover::after,
-  .sidebar-content.resizing-files .files-resize-handle::after {
-    background: var(--accent);
-  }
-
-  .files-resize-handle:focus-visible {
-    outline: none;
-  }
-
-  .files-resize-handle:focus-visible::after {
-    background: var(--focus-ring);
+    inset: -5px 0;
+    content: "";
   }
 
   .sidebar-content.resizing-files {
@@ -921,37 +1173,13 @@
     touch-action: none;
   }
 
-  .sidebar-resize-handle::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 2px;
-    background: transparent;
-    transition: background-color var(--duration-fast) ease;
-  }
-
-  .sidebar-resize-handle:hover::after,
-  .sidebar.resizing .sidebar-resize-handle::after {
-    background: var(--accent);
-  }
-
-  .sidebar-resize-handle:focus-visible {
-    outline: none;
-  }
-
-  .sidebar-resize-handle:focus-visible::after {
-    background: var(--focus-ring);
-  }
-
   .shell.resizing-sidebar {
     cursor: col-resize;
     user-select: none;
   }
 
-  /* Posicionada y con fondo opaco: va despues del sidebar en el DOM, asi
-     que se pinta por encima de el. Si WebKitGTK recorta el contenido del
+  /* Posicionada: va despues del sidebar en el DOM, asi que se pinta por
+     encima de el. Si WebKitGTK recorta el contenido del
      sidebar un cuadro tarde al animar su ancho (el arbol tiene su propia
      capa por el scroll), lo que asoma queda debajo de la consola. */
   .main {
@@ -960,7 +1188,11 @@
     overflow: hidden;
     min-width: 0;
     min-height: 0;
-    background: var(--surface);
+  }
+
+  /* Las tarjetas van sobre el marco (y su color): sin fondo. */
+  .main {
+    padding: 0 var(--frame-gap) var(--frame-gap);
   }
 
   .route-content {
@@ -969,6 +1201,38 @@
   }
 
   /* Hay una versión nueva: un punto sobre el engranaje, sin interrumpir. */
+  .agent-button.active {
+    background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    color: var(--text-primary);
+  }
+
+  /* Trabajando (late) o con cambios por revisar, tambien con el panel oculto. */
+  .agent-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .agent-dot.working {
+    animation: agent-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes agent-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .agent-dot.working {
+      animation: none;
+    }
+  }
+
   .update-dot {
     position: absolute;
     top: 4px;

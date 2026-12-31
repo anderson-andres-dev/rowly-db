@@ -12,10 +12,13 @@ import { shellControls } from "$lib/shellControls";
 import { openSettings } from "$lib/stores/settingsPanel";
 import { checkForUpdates } from "$lib/stores/updates";
 import { backendText } from "$lib/backend";
-import { activeProfile, databaseExplorer } from "$lib/stores/connection";
+import { openConnection, spaceConnections } from "$lib/stores/connection";
+import { connectionProfiles } from "$lib/stores/connectionProfiles";
 import { notifyError } from "$lib/stores/notifications";
 import { addResultTab, consoleOfKey, pinnedResults, resultKey, unpinnedTabs } from "$lib/stores/pinnedResults";
 import {
+  isQueryConsoleDirty,
+  openSqlFileConsole,
   activateQueryConsole,
   consoleDisplayTitle,
   createQueryConsole,
@@ -24,8 +27,10 @@ import {
   isSqlConsole,
   openTableConsole,
   queryConsoles,
+  targetOf,
   updateQueryConsoleSql,
 } from "$lib/stores/queryConsoles";
+import { openSqlFileAtPath } from "$lib/sqlFiles";
 import type { QueryExecutionResult } from "$lib/types";
 import type { ExecutionFlow } from "$lib/workspace/executionSession";
 
@@ -38,7 +43,9 @@ type ViewPort = Pick<
 >;
 
 export function createAgentWorkspace(options: {
+  // El espacio de la ventana y su conexion principal, con la que trabaja.
   profileId: () => string;
+  homeId: () => string;
   // El editor montado de una consola: su texto manda sobre el del store.
   // `replaceText` dice si pudo.
   editor: (id: string) => { replaceText: (text: string) => boolean } | undefined;
@@ -48,25 +55,29 @@ export function createAgentWorkspace(options: {
   pendingChanges: (key: string) => number;
   prompts: AgentPrompts;
   data?: AgentWorkspace["data"];
+  // La pestaña o el resultado son de la conexion de la ventana.
+  visible?: (key: string) => boolean;
   view?: ViewPort;
+  // Dura mas que la vista de una accion.
+  resultTab?: Map<string, string>;
 }): AgentWorkspace {
-  const { profileId } = options;
+  const { profileId, homeId } = options;
   const tabs = () => get(queryConsoles).consoles.filter((item) => item.profileId === profileId());
   const activeTab = () => get(queryConsoles).activeByProfile[profileId()] ?? null;
-  // La pestaña de resultado que el agente viene usando.
-  let resultTab: string | null = null;
+  // La pestaña de resultado que el agente viene usando en cada conexion.
+  const last = options.resultTab ?? new Map<string, string>();
 
-  // La consola a la vista o, si hay una tabla, la ultima que se abrio.
+  // La consola de esta conexion a la vista o, si no lo es, la ultima abierta.
   function resultConsole(): string {
-    const consoles = tabs().filter(isSqlConsole);
+    const consoles = tabs().filter((item) => isSqlConsole(item) && targetOf(item) === homeId());
     const active = activeTab();
-    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId());
+    return (consoles.find((item) => item.id === active) ?? consoles.at(-1))?.id ?? createQueryConsole(profileId(), homeId());
   }
 
   // Una sola que se va reemplazando, sin tocar las del usuario. Otra si fijo
   // la anterior, la cerro, la edita o la esta recorriendo.
   function resultTabOf(consoleId: string): string {
-    const key = resultTab;
+    const key = last.get(homeId()) ?? null;
     const reusable =
       key !== null &&
       consoleOfKey(key) === consoleId &&
@@ -74,8 +85,9 @@ export function createAgentWorkspace(options: {
       options.pendingChanges(key) === 0 &&
       // Paginando u ordenando: lo que llegue es de la consulta anterior.
       !executionForConsole(get(queryConsoles), key).isExecuting;
-    resultTab = reusable ? key : resultKey(consoleId, addResultTab(consoleId, false));
-    return resultTab;
+    const next = reusable ? key : resultKey(consoleId, addResultTab(consoleId, false));
+    last.set(homeId(), next);
+    return next;
   }
 
   // Una consola que no esta a la vista no tiene editor, y escribir en el
@@ -100,7 +112,8 @@ export function createAgentWorkspace(options: {
       };
     },
     async savedReports() {
-      await refreshSaved(profileId());
+      const open = get(spaceConnections).map((item) => item.profileId);
+      await refreshSaved(open.length > 0 ? open : homeId());
       return get(savedReports).items;
     },
     // Se abre con su loader; leerlo puede tardar mas que la respuesta.
@@ -123,15 +136,22 @@ export function createAgentWorkspace(options: {
 
   return {
     app,
-    explorer: () => get(databaseExplorer),
-    profile: () => get(activeProfile),
+    connection: homeId,
+    connections: () =>
+      get(spaceConnections).flatMap((item) => {
+        const profile = get(connectionProfiles).find((candidate) => candidate.id === item.profileId);
+        return profile ? [{ id: profile.id, name: profile.name, environment: profile.environment ?? null, open: item.explorer !== null }] : [];
+      }),
+    targetOf,
+    explorer: () => openConnection(homeId())?.explorer ?? null,
+    profile: () => get(connectionProfiles).find((candidate) => candidate.id === homeId()) ?? null,
     tabs,
     activeTab,
     title: (tab) => consoleDisplayTitle(tab.title),
     sql: (id) => currentQueryConsole(id)?.sql ?? "",
-    openTable: (schema, table) => openTableConsole(profileId(), schema, table),
+    openTable: (schema, table) => openTableConsole(profileId(), schema, table, homeId()),
     createConsole(sql) {
-      const id = createQueryConsole(profileId());
+      const id = createQueryConsole(profileId(), homeId());
       if (sql) updateQueryConsoleSql(id, sql);
       return id;
     },
@@ -153,8 +173,20 @@ export function createAgentWorkspace(options: {
     },
     confirmWrite: options.prompts.confirmWrite,
     shareRows: options.prompts.shareRows,
+    shareFiles: options.prompts.shareFiles,
+    async proposeFile(path, contents, exists) {
+      const open = tabs().find((item) => item.filePath === path);
+      // Lo que el usuario escribio y no guardo no se pisa.
+      if (open && isQueryConsoleDirty(open)) {
+        throw new AgentActionError("unsaved_changes", "That file has unsaved changes. Ask the user to save or discard them first.", true);
+      }
+      if (!open && exists) await openSqlFileAtPath(profileId(), path);
+      const id = tabs().find((item) => item.filePath === path)?.id ?? openSqlFileConsole(profileId(), path, "");
+      await setSql(id, contents);
+    },
     surfaces,
     data: options.data,
+    visible: options.visible,
     loadCharts: () => import("$lib/report/chart"),
   };
 }

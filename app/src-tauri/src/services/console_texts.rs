@@ -9,6 +9,7 @@
 use khipu_driver_core::Message;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tauri::Manager;
 
 fn valid_key(key: &str) -> bool {
@@ -68,8 +69,12 @@ pub async fn read(app: &tauri::AppHandle, key: &str) -> Result<Option<String>, M
     }
 }
 
+/// Lo escrito hace menos que esto no se borra: puede ser de una consola que otra
+/// ventana acaba de crear, o un temporal a punto de renombrarse.
+const RECENT: Duration = Duration::from_secs(3600);
+
 /// Borra los textos de consolas que ya no existen (todo lo que no esté en
-/// `keep`).
+/// `keep` y no sea reciente).
 pub async fn prune(app: &tauri::AppHandle, keep: Vec<String>) -> Result<(), Message> {
     let dir = texts_dir(app)?;
     let keep: HashSet<String> = keep.into_iter().map(|key| format!("{key}.sql")).collect();
@@ -80,7 +85,14 @@ pub async fn prune(app: &tauri::AppHandle, keep: Vec<String>) -> Result<(), Mess
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !keep.contains(&name) {
+        if keep.contains(&name) {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .await
+            .and_then(|metadata| metadata.modified());
+        if modified.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > RECENT)) {
             let _ = tokio::fs::remove_file(entry.path()).await;
         }
     }

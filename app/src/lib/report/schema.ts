@@ -45,6 +45,8 @@ export type NodeWidth = "third" | "half" | "twoThirds" | "full";
 interface Base {
   id: string;
   label: string;
+  // Bajo el titulo de la pieza, si hace falta para leerla.
+  caption?: string;
   // Sin el, el de su tipo.
   width?: NodeWidth;
 }
@@ -135,7 +137,9 @@ export interface ReportDefinition {
   schemaVersion: typeof SCHEMA_VERSION;
   kind: "report";
   title: string;
-  // La respuesta en una frase y lo que hay que saber para no leerla mal.
+  // De que trata, en una frase que vale para cualquier periodo.
+  subtitle?: string;
+  // La respuesta en una frase, y al pie lo que hay que saber para no leerla mal.
   finding?: string;
   notes?: string;
   // Cuando y con que valores se escribio la conclusion (surfaces.ts): con otros

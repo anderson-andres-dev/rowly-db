@@ -302,7 +302,8 @@ async function idleFor(page, app, seconds = IDLE_SECONDS) {
 // --- Conexiones -------------------------------------------------------------
 
 const card = (name) =>
-  `[...document.querySelectorAll(".card-main")].find((card) => card.textContent.includes(${JSON.stringify(name)}))`;
+  `[...document.querySelectorAll("[data-start-item]")].find((card) => card.textContent.includes(${JSON.stringify(name)}))`;
+const connectionList = `!!document.querySelector("[data-start-item]")`;
 const shown = `(document.querySelector(".server-version")?.textContent.trim() ?? "")`;
 
 async function seedProfiles(page, profiles) {
@@ -310,7 +311,7 @@ async function seedProfiles(page, profiles) {
     `localStorage.setItem("khipu:connection-profiles", ${JSON.stringify(JSON.stringify(profiles))}), location.reload(), true`,
   );
   await sleep(1000);
-  await waitFor(page, "la lista de conexiones", "!!document.querySelector('.card-main')");
+  await waitFor(page, "la lista de conexiones", connectionList);
 }
 
 // Abre un perfil y espera a ver su servidor. La primera vez escribe la
@@ -359,8 +360,8 @@ function press(page, { key, code, ctrl = false, shift = false, alt = false }, ta
 }
 
 async function backToConnections(page) {
-  await page.evaluate(`document.querySelector(".connection-nav .icon-button").click(), true`);
-  await waitFor(page, "la lista de conexiones", "!!document.querySelector('.card-main')");
+  await page.evaluate(`document.querySelector(".topbar .home").click(), true`);
+  await waitFor(page, "la lista de conexiones", connectionList);
 }
 
 function profile(id, name, extra = {}) {
@@ -451,8 +452,8 @@ cycle("consoles", `${CONSOLE_CYCLES} ciclos de consola: abrir, ejecutar, cambiar
     await page.evaluate(`${settingsButton}.click(), true`);
     await waitFor(page, "Ajustes abierto", `!!document.querySelector('[data-section="appearance"]')`);
     await page.evaluate(`document.querySelector('[data-section="appearance"]').click(), true`);
-    await waitFor(page, "los temas", `document.querySelectorAll(".theme-list .theme-row").length > 1`);
-    await page.evaluate(`document.querySelectorAll(".theme-list .theme-row")[${index % 2}].click(), true`);
+    await waitFor(page, "los temas", `document.querySelectorAll(".themes .theme").length > 1`);
+    await page.evaluate(`document.querySelectorAll(".themes .theme")[${index % 2}].click(), true`);
     await page.evaluate(`${settingsButton}.click(), true`);
     await waitFor(page, "Ajustes cerrado", `${settingsButton}.getAttribute("aria-expanded") === "false"`);
     // Cerrar: si pregunta por el texto, se descarta.
@@ -492,7 +493,6 @@ const terminalShown = `!!document.querySelector(".terminal-view:not(.hidden)")`;
 // no como una pestaña dentro de ResultPane.  Los selectores se anclan al
 // dock para no confundir las pestañas de las consolas con las sesiones.
 const sessionCount = `document.querySelectorAll(".terminal-dock .session").length`;
-const terminalTab = `document.querySelector(".terminal-dock .terminal-strip")`;
 
 // Ctrl+T, como lo recibe el despachador de atajos.
 const toggleTerminal = (page) => press(page, { key: "t", code: "KeyT", ctrl: true }, "body");
@@ -554,7 +554,10 @@ async function openTerminal(page) {
 }
 
 async function addSession(page, count) {
-  await page.evaluate(`document.querySelector(".terminal-dock .terminal-strip .strip-button:not(.back)").click(), true`);
+  await page.evaluate(`document.querySelector(".terminal-dock .terminal-strip button.add").click(), true`);
+  await waitFor(page, "el menu de terminal nueva", `!!document.querySelector(".context-menu button")`);
+  // La primera opcion es el cliente de la base; la segunda, el shell.
+  await page.evaluate(`document.querySelectorAll(".context-menu button")[1].click(), true`);
   await waitFor(page, `la sesion ${count}`, `${sessionCount} === ${count}`);
   await shellReady(page, `el shell de la sesion ${count}`);
 }
@@ -641,11 +644,11 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   if (!alive(second)) throw new Error("cerrar la primera sesion cerro la segunda");
   if (!(await page.evaluate(`${terminalText}.includes("RWB${second}")`))) throw new Error("no quedo a la vista la sesion que sigue");
 
-  // La ultima: la pestaña Terminal queda; + abre otra.
+  // La ultima: vuelven los datos; abrirla de nuevo trae otra sesion.
   await closeSession(page, 0, 0);
   await reaped([second]);
-  if (!(await page.evaluate(`!!${terminalTab}`))) throw new Error("cerrar la ultima sesion quito la pestaña Terminal");
-  await addSession(page, 1);
+  await waitFor(page, "los datos tras cerrar la ultima", `!${terminalShown} && ${gridText}.includes("tres")`);
+  await openTerminal(page);
   console.log(`        sin consola, cambio de consola, Ctrl+T ida y vuelta, + y x por sesion; panel ${region}, terminal ${view}`);
 });
 

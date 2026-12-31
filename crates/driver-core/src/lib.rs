@@ -3,16 +3,22 @@ mod connection_error;
 mod console;
 mod message;
 mod query_cancel;
+mod statement;
+mod transaction_batch;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
 
-pub use connection_error::{ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind};
-pub use console::{ConsoleConnection, ConsoleGuard, session_lost};
+pub use connection_error::{
+    ConnectionErrorKind, io_error_kind, probe_tcp, tls_failure_kind, unless_refused,
+};
+pub use console::{ConsoleConnection, ConsoleGuard, ConsoleSessions, SpareSession, session_lost};
 pub use message::Message;
-pub use query_cancel::QueryCancel;
+pub use query_cancel::{QueryCancel, StreamStop};
+pub use statement::{StatementShape, statement_shape};
+pub use transaction_batch::{TransactionBatch, transaction_batches};
 
 /// How a connection negotiates TLS. Chosen per connection profile.
 ///
@@ -123,6 +129,19 @@ pub struct ColumnInfo {
     /// serial, or a generated (computed) column. An insert leaves it out.
     #[serde(default)]
     pub generated: bool,
+    /// Why SQL refuses to write the column, if it does. A plain
+    /// auto_increment or serial accepts explicit values: not locked.
+    #[serde(default)]
+    pub locked: Option<ColumnLock>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColumnLock {
+    /// GENERATED ALWAYS AS (expression).
+    Computed,
+    /// GENERATED ALWAYS AS IDENTITY.
+    Identity,
 }
 
 /// One column of a foreign key. A multi-column constraint yields one entry
@@ -335,6 +354,16 @@ pub struct QueryExecutionOptions {
     /// Bytes of cell text that fit: a row that would cross it is not kept,
     /// even the first one (same `truncated: true`).
     pub max_bytes: usize,
+    /// La sesion de consola donde corre (`execute_query`). `execute_isolated`
+    /// no la usa.
+    pub session: u64,
+    /// The SQL is a read the application already limited to `max_rows + 1`
+    /// rows: the driver runs it straight away, without asking first what it
+    /// returns or capping it on the server. Each of those is a round trip.
+    pub limited_read: bool,
+    /// A read the user did not type (a count): neither its failure nor its
+    /// cancellation may abort the transaction the session has open.
+    pub keeps_transaction: bool,
 }
 
 impl QueryExecutionOptions {
@@ -342,7 +371,25 @@ impl QueryExecutionOptions {
         Self {
             max_rows,
             max_bytes: usize::MAX,
+            session: 0,
+            limited_read: false,
+            keeps_transaction: false,
         }
+    }
+
+    pub const fn keeping_transaction(mut self) -> Self {
+        self.keeps_transaction = true;
+        self
+    }
+
+    pub const fn limited_read(mut self, limited: bool) -> Self {
+        self.limited_read = limited;
+        self
+    }
+
+    pub const fn in_session(mut self, session: u64) -> Self {
+        self.session = session;
+        self
     }
 
     /// Whether a row of `row` bytes fits after `rows` rows of `bytes`.
@@ -542,11 +589,55 @@ pub trait DbConnector: Send + Sync {
         cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = QueryExecutionResult> + Send + 'a>>;
 
-    /// Rises each time the console connection (`ConsoleConnection`) opens or
-    /// closes: `execute_query`, `stream_query` and what they leave in the
-    /// session run on it. A driver without one stays at 0.
-    fn console_epoch(&self) -> u64 {
+    /// First cell of a read of the server's own state (a variable) as a new
+    /// session sees it. A driver with a pool answers from it in a single
+    /// trip; the default opens a connection of its own.
+    async fn read_setting(&self, sql: &str) -> Result<Option<String>, DriverError> {
+        let result = self
+            .execute_isolated(
+                sql,
+                IsolatedAccess::ReadOnly,
+                QueryExecutionOptions::rows(1),
+                &QueryCancel::default(),
+            )
+            .await;
+        match result {
+            QueryExecutionResult::ResultSet { rows, .. } => Ok(rows
+                .into_iter()
+                .next()
+                .and_then(|row| row.into_iter().next())
+                .flatten()),
+            QueryExecutionResult::Error { message, .. } => {
+                Err(DriverError::Query(message.to_string()))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Rises each time the connection of console session `session`
+    /// (`ConsoleSessions`) opens or closes: `execute_query`, `stream_query` and
+    /// what they leave in the session run on it. A driver without one stays
+    /// at 0.
+    fn console_epoch(&self, _session: u64) -> u64 {
         0
+    }
+
+    /// Opens ahead of time, in the background, the session the next console
+    /// will use, so its first statement does not wait for it.
+    fn warm_session(&self) {}
+
+    /// Closes console session `session`; the server rolls back what it had
+    /// open. The next statement with that number starts clean.
+    fn close_console(&self, _session: u64) {}
+
+    /// Whether console session `session` is inside a transaction. Asked to
+    /// the server on that session, so it waits for what is running there. A
+    /// session never opened is not.
+    fn in_transaction<'a>(
+        &'a self,
+        _session: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, DriverError>> + Send + 'a>> {
+        Box::pin(async { Ok(false) })
     }
 
     /// Asks the server to interrupt the query `cancel` tracks, from another
@@ -571,13 +662,18 @@ pub trait DbConnector: Send + Sync {
     /// Returns the number of rows streamed. Errors (SQL, or the sink failing
     /// to write) come back as a readable message.
     ///
-    /// `isolated`: on a connection of its own and read-only, like
-    /// `execute_isolated`, instead of the console session.
+    /// `session`: the console session it runs on; `None`, on a connection of
+    /// its own and read-only, like `execute_isolated`.
+    ///
+    /// `cancel` interrupts it (see `cancel_query`), and then `sink` is never
+    /// finished. A failure or a cancellation leaves the session and its open
+    /// transaction as they were, unless the server does not stop sending.
     fn stream_query<'a>(
         &'a self,
         sql: &'a str,
-        isolated: bool,
+        session: Option<u64>,
         sink: &'a mut dyn RowSink,
+        cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>>;
 }
 

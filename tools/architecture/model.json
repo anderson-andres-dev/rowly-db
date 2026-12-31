@@ -563,11 +563,16 @@
         "entry": [
           "app/src/lib/components/ConnectionForm.svelte",
           "app/src/lib/components/ConnectionLanding.svelte",
-          "app/src/lib/components/ConnectionSwitcher.svelte",
-          "app/src/lib/components/ConnectionAvatar.svelte",
-          "app/src/lib/components/DriverPicker.svelte",
+          "app/src/lib/components/AllConnections.svelte",
+          "app/src/lib/components/ConnectionFinder.svelte",
+          "app/src/lib/components/Drawing.svelte",
+          "app/src/lib/components/drawings/",
+          "app/src/lib/stores/connectionFlow.ts",
+          "app/src/lib/styles/start.css",
+          "app/src/lib/components/TargetSelect.svelte",
+          "app/src/lib/workspace/consoleTarget.ts",
+          "app/src/lib/components/EnginePicker.svelte",
           "app/src/lib/components/DriverLogo.svelte",
-          "app/src/lib/components/GroupPicker.svelte",
           "app/src/lib/components/EnvironmentBadge.svelte",
           "app/src/lib/connections/",
           "app/src/lib/stores/connectionProfiles.ts",
@@ -588,8 +593,39 @@
         ]
       },
       {
+        "id": "spaces",
+        "summary": "Workspaces: several connections opened together, their page, logos and the switcher.",
+        "domain": "frontend",
+        "terms": {
+          "es": [
+            "espacio de trabajo",
+            "espacios",
+            "varias conexiones",
+            "cambiar de espacio"
+          ],
+          "en": [
+            "workspace",
+            "spaces",
+            "several connections",
+            "switch workspace"
+          ]
+        },
+        "entry": [
+          "app/src/lib/stores/spaces.ts",
+          "app/src/lib/components/SpaceSwitcher.svelte",
+          "app/src/lib/components/SpaceEditor.svelte",
+          "app/src/lib/components/SpaceLogos.svelte",
+          "app/src-tauri/src/commands/spaces.rs",
+          "app/src-tauri/src/services/spaces.rs"
+        ],
+        "related": [
+          "connection-profiles",
+          "workspace-tiles"
+        ]
+      },
+      {
         "id": "explorer-tree",
-        "summary": "The database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.",
+        "summary": "Database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.",
         "domain": "frontend",
         "terms": {
           "es": [
@@ -616,9 +652,14 @@
         },
         "entry": [
           "app/src/lib/components/SchemaTree.svelte",
+          "app/src/lib/components/TableCard.svelte",
+          "app/src/lib/components/ConnectionCard.svelte",
+          "app/src/lib/components/HoverCard.svelte",
           "app/src/lib/components/TableDefinitionModal.svelte",
           "app/src/lib/tableDefinition.ts",
+          "app/src/lib/components/TreeChunks.svelte",
           "app/src/lib/treeKeys.ts",
+          "app/src/lib/treeWindow.ts",
           "app/src/lib/stores/pinnedTables.ts",
           "app/src/lib/stores/sidebarLayout.ts",
           "app/src-tauri/src/commands/catalog.rs",
@@ -632,8 +673,43 @@
         ]
       },
       {
+        "id": "table-design",
+        "summary": "Table design: columns, foreign keys, indexes and options per engine, with live SQL and checks before applying.",
+        "domain": "frontend",
+        "terms": {
+          "es": [
+            "nueva tabla",
+            "crear tabla",
+            "diseñador de tablas",
+            "agregar columnas",
+            "foreign key",
+            "index"
+          ],
+          "en": [
+            "new table",
+            "create table",
+            "table designer",
+            "add columns",
+            "foreign key",
+            "index"
+          ]
+        },
+        "entry": [
+          "app/src/lib/components/tableDesigner/",
+          "app/src/lib/tableDesign/",
+          "app/src-tauri/src/commands/table.rs",
+          "app/src-tauri/src/services/table_design.rs",
+          "crates/engine/src/table_design.rs", "crates/engine/src/table_design/"
+        ],
+        "related": [
+          "explorer-tree",
+          "engine-core",
+          "results-editing"
+        ]
+      },
+      {
         "id": "sql-editor",
-        "summary": "The SQL editor itself: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.",
+        "summary": "The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.",
         "domain": "frontend",
         "terms": {
           "es": [
@@ -665,6 +741,7 @@
           "app/src/lib/editor/commentStyle.ts",
           "app/src/lib/editor/configuration.ts",
           "app/src/lib/editor/context.ts",
+          "app/src/lib/editor/dialogFocus.ts",
           "app/src/lib/editor/highlight.ts",
           "app/src/lib/editor/indentation.ts",
           "app/src/lib/editor/paste.ts",
@@ -708,6 +785,7 @@
           "app/src/lib/editor/catalogCompletions.ts",
           "app/src/lib/editor/completionPolicy.ts",
           "app/src/lib/editor/completionSource.ts",
+          "app/src/lib/editor/schemaSource.ts",
           "app/src/lib/editor/callHints.ts",
           "app/src/lib/editor/relations.ts",
           "app/src/lib/editor/createdTables.ts",
@@ -856,6 +934,7 @@
           "app/src/lib/editor/statementIndex.ts",
           "app/src/lib/stores/executionLog.ts",
           "app/src-tauri/src/commands/query.rs",
+          "app/src-tauri/src/commands/console.rs",
           "app/src-tauri/src/services/query_execution.rs",
           "crates/driver-core/src/query_cancel.rs"
         ],
@@ -972,6 +1051,13 @@
         },
         "entry": [
           "app/src/lib/components/results/DataGrid.svelte",
+          "app/src/lib/components/results/ResultActions.svelte",
+          "app/src/lib/components/results/WatchButton.svelte",
+          "app/src/lib/results/resultWatch.ts",
+          "app/src/lib/results/toolbarFit.ts",
+          "app/src/lib/results/columnIcon.ts",
+          "app/src/lib/results/columnKind.ts",
+          "app/src/lib/results/columnOrder.ts",
           "app/src/lib/components/results/FindBar.svelte",
           "app/src/lib/components/results/ToolbarButton.svelte",
           "app/src/lib/results/cellTypes.ts",
@@ -981,6 +1067,8 @@
           "app/src/lib/results/gridSelectionSummary.ts",
           "app/src/lib/results/gridStage.ts",
           "app/src/lib/results/gridWindow.ts",
+          "app/src/lib/results/warmGrid.ts",
+          "app/src/lib/results/widestTexts.ts",
           "app/src/lib/results/jsonHighlight.ts",
           "app/src/lib/stores/gridSettings.ts"
         ],
@@ -1020,6 +1108,7 @@
           "app/src/lib/results/localFormats.ts",
           "app/src/lib/results/constraintErrors.ts",
           "app/src/lib/components/results/ChangesPreview.svelte",
+          "app/src/lib/components/results/SqlStatements.svelte",
           "app/src/lib/results/resultEditing.ts",
           "app/src/lib/workspace/resultChanges.ts",
           "app/src/lib/stores/resultEdits.ts",
@@ -1057,6 +1146,8 @@
           "app/src/lib/components/results/TableFilters.svelte",
           "app/src/lib/components/results/ColumnFilterPopover.svelte",
           "app/src/lib/results/filterBuilder.ts",
+          "app/src/lib/editor/statementRewrite.ts",
+          "crates/engine/src/rewrite.rs",
           "app/src/lib/results/columnFilters.ts",
           "app/src/lib/results/gridSort.ts",
           "app/src/lib/workspace/tableQueries.ts"
@@ -1199,7 +1290,6 @@
           "app/src/lib/components/Workspace.svelte",
           "app/src/lib/components/MosaicArea.svelte",
           "app/src/lib/components/TilePicker.svelte",
-          "app/src/lib/components/TabOutline.svelte",
           "app/src/lib/workspace/mosaic.ts",
           "app/src/lib/workspace/tabGroups.ts",
           "app/src/lib/workspace/tabCommands.ts",
@@ -1312,6 +1402,8 @@
         "entry": [
           "app/src/lib/components/Terminal.svelte",
           "app/src/lib/components/TerminalSession.svelte",
+          "app/src/lib/components/NewTerminalButton.svelte",
+          "app/src/lib/components/StripTab.svelte",
           "app/src/lib/terminal.ts",
           "app/src-tauri/src/terminal.rs"
         ],
@@ -1399,19 +1491,25 @@
         "entry": [
           "app/src-tauri/src/services/agent_bridge.rs",
           "app/src-tauri/src/services/agent_launch.rs",
+          "app/src-tauri/src/services/agent_usage.rs",
           "app/src-tauri/src/services/agent_tools.rs",
           "app/src-tauri/src/services/agent_query.rs",
           "app/src-tauri/src/services/agent_privacy.rs",
+          "app/src-tauri/src/services/agent_files.rs",
           "app/src-tauri/src/services/agent_audit.rs",
           "app/src-tauri/src/commands/agent.rs",
           "app/src/lib/agent/",
           "app/src/lib/data/",
           "app/src/lib/shellControls.ts",
           "app/src/lib/components/results/DataTrail.svelte",
-          "app/src/lib/components/AgentPicker.svelte",
+          "app/src/lib/components/AgentPanel.svelte",
+          "app/src/lib/components/AgentUsage.svelte",
+          "app/src/lib/components/AgentChooser.svelte",
+          "app/src/lib/stores/agentPanel.ts",
           "app/src/lib/components/AgentLogo.svelte",
           "app/src/lib/components/AgentWriteDialog.svelte",
           "app/src/lib/components/AgentRowsDialog.svelte",
+          "app/src/lib/components/AgentFilesDialog.svelte",
           "app/src/lib/components/Loader.svelte"
         ],
         "docs": [
@@ -1443,6 +1541,8 @@
             "focus",
             "focus zones",
             "shortcut sheet",
+            "menu bar",
+            "app menu",
             "keys"
           ]
         },
@@ -1453,6 +1553,8 @@
           "app/src/lib/focusZones.ts",
           "app/src/lib/numpadKeys.ts",
           "app/src/lib/workspace/commands.ts",
+          "app/src/lib/workspace/appMenu.ts",
+          "app/src/lib/components/AppMenu.svelte",
           "app/src/lib/dialogKeys.ts"
         ],
         "docs": [
@@ -1491,11 +1593,16 @@
         },
         "entry": [
           "app/src/lib/components/SettingsPanel.svelte",
+          "app/src/lib/components/FormatPreview.svelte",
+          "app/src/lib/components/GridPreview.svelte",
           "app/src/lib/stores/settingsPanel.ts",
           "app/src/lib/theming/",
           "app/src/lib/iconOptics.ts",
+          "app/src/lib/iconStroke.ts",
           "app/src/lib/motion.ts",
           "app/src/lib/onePerFrame.ts",
+          "app/src/lib/scrollbars.ts",
+          "app/src/lib/scrollFade.ts",
           "app/src/lib/styles/"
         ],
         "related": [
@@ -1555,6 +1662,9 @@
         },
         "entry": [
           "app/src/lib/components/UpdatePrompt.svelte",
+          "app/src/lib/components/HighlightPoints.svelte",
+          "app/src/lib/components/ReleaseArt.svelte",
+          "app/src/lib/releaseArt.ts",
           "app/src/lib/components/UpdatesSection.svelte",
           "app/src/lib/stores/updates.ts",
           "app/src-tauri/src/updates.rs",
@@ -1625,6 +1735,9 @@
           ]
         },
         "entry": [
+          "app/src/lib/components/AllTabsButton.svelte",
+          "app/src/lib/components/Segmented.svelte",
+          "app/src/lib/components/icons/",
           "app/src/lib/components/Button.svelte",
           "app/src/lib/components/Checkbox.svelte",
           "app/src/lib/components/ColorPicker.svelte",
@@ -1634,10 +1747,13 @@
           "app/src/lib/components/NumberStepper.svelte",
           "app/src/lib/components/RowlyMark.svelte",
           "app/src/lib/components/Select.svelte",
+          "app/src/lib/closeWithoutDrag.ts",
           "app/src/lib/contextMenu.ts",
+          "app/src/lib/menuKeys.ts",
           "app/src/lib/dialogMotion.ts",
           "app/src/lib/tooltip.ts",
-          "app/src/lib/stores/notifications.ts"
+          "app/src/lib/stores/notifications.ts",
+          "app/src/lib/pointerAway.ts"
         ],
         "related": [
           "settings-theming",
@@ -1646,7 +1762,7 @@
       },
       {
         "id": "app-shell",
-        "summary": "The app shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.",
+        "summary": "App shell: Tauri startup and state, the IPC between frontend and backend (one owner module per command), shared types.",
         "domain": "backend",
         "terms": {
           "es": [
@@ -1675,14 +1791,14 @@
           "app/src-tauri/src/state.rs",
           "app/src-tauri/src/desktop_portal.rs",
           "app/src-tauri/src/webkit_env.rs",
+          "app/src-tauri/src/window_background.rs",
           "app/src-tauri/src/engine_context.rs",
           "app/src-tauri/src/commands/mod.rs",
           "app/src-tauri/src/services/mod.rs",
           "app/src/lib/backend.ts",
           "app/src/lib/types.ts",
           "app/src/routes/",
-          "app/src/app.html"
-        ],
+          "app/src/app.html", "app/src/lib/windowEdges.ts", "app/src/lib/components/WindowResizeEdges.svelte"],
         "docs": [
           "docs/ARCHITECTURE.md#rules-for-the-app"
         ],

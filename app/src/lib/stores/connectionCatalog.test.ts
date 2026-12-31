@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { get } from "svelte/store";
-import type { CatalogTable, ConnectionEngineContext, DatabaseExplorer } from "$lib/types";
+import type { ConnectionProfile } from "./connectionProfiles";
+import type { CatalogTable, ConnectionEngineContext, DatabaseExplorer, ExplorerTable } from "$lib/types";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("$lib/backend", () => ({ invoke, backendText: (value: unknown) => String(value) }));
@@ -12,12 +13,21 @@ import {
   catalogTables,
   connection,
   databaseExplorer,
+  disconnect,
+  engineOf,
+  explorerFor,
   explorerLoading,
+  homeExplorer,
+  openConnection,
   refreshCatalog,
+  reloadExplorer,
   reset,
+  spaceConnections,
+  targetProfileId,
 } from "./connection";
 
 const CONTEXT: ConnectionEngineContext = {
+  connection: 1,
   generation: 1,
   engineId: "mysql",
   server: { engine: "mysql", version: [8, 4, 0], label: "MySQL 8.4.0" },
@@ -29,86 +39,154 @@ const CONTEXT: ConnectionEngineContext = {
   verification: "unverified",
 };
 
-function explorer(schema: string): DatabaseExplorer {
+function explorer(schema: string, tables: string[] = []): DatabaseExplorer {
   return {
     context: CONTEXT, tls: { encrypted: false, detail: null, fellBack: false },
     defaultSchema: schema, availableSchemas: [schema], database: null, availableDatabases: [],
-    schemas: [{ schema, tables: [], routines: [], sequences: [], events: [], warnings: [] }],
+    schemas: [{ schema, tables: tables.map((name) => ({ schema, name }) as ExplorerTable), routines: [], sequences: [], events: [], warnings: [] }],
   };
 }
 
-const oldExplorer = explorer("old");
-const newExplorer = explorer("new");
+const oldExplorer = explorer("old", ["t"]);
+const newExplorer = explorer("new", ["t"]);
 const oldTables = [{ schema: "old", name: "t" }] as CatalogTable[];
 const newTables = [{ schema: "new", name: "t" }] as CatalogTable[];
+
+const open = (profileId: string, explorerOf: DatabaseExplorer | null, tables: CatalogTable[] = []) => ({
+  profileId, explorer: explorerOf, tables, connecting: false, error: null, loading: false, sessions: {},
+});
+const second = { ...explorer("billing"), context: { ...CONTEXT, connection: 2, generation: 2, engineId: "postgres" as const } };
 
 beforeEach(() => {
   invoke.mockReset();
   reset();
+  invoke.mockReset();
   connection.set({ connected: true, connecting: false, tableCount: 1, profileId: "old", error: null });
-  databaseExplorer.set(oldExplorer);
-  catalogTables.set(oldTables);
+  spaceConnections.set([open("old", oldExplorer, oldTables)]);
 });
 
-it("conserva ambas vistas del catalogo si falla list_tables", async () => {
-  invoke.mockResolvedValueOnce(newExplorer).mockRejectedValueOnce(new Error("fallo"));
+it("conserva ambas vistas del catalogo si falla la recarga", async () => {
+  invoke.mockRejectedValueOnce(new Error("fallo"));
   await expect(refreshCatalog()).rejects.toThrow("fallo");
   expect(get(databaseExplorer)).toBe(oldExplorer);
   expect(get(catalogTables)).toBe(oldTables);
   expect(get(explorerLoading)).toBe(false);
 });
 
-it("descarta los resultados si cambia la conexion durante el refresh", async () => {
-  let finish!: (tables: CatalogTable[]) => void;
-  invoke.mockResolvedValueOnce(newExplorer).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+it("descarta los resultados si la conexion se cierra durante el refresh", async () => {
+  let finish!: (explorer: DatabaseExplorer) => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  invoke.mockResolvedValue(undefined);
   const pending = refreshCatalog();
-  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-  connection.set({ connected: true, connecting: false, tableCount: 1, profileId: "other", error: null });
-  databaseExplorer.set(oldExplorer);
-  catalogTables.set(oldTables);
-  finish(newTables);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+  disconnect("old");
+  finish(newExplorer);
   await pending;
-  expect(get(databaseExplorer)).toBe(oldExplorer);
-  expect(get(catalogTables)).toBe(oldTables);
+  expect(get(databaseExplorer)).toBeNull();
+  expect(get(catalogTables)).toEqual([]);
   expect(get(explorerLoading)).toBe(false);
 });
 
-it("publica juntos el explorador y las tablas si ambos pedidos terminan", async () => {
-  invoke.mockResolvedValueOnce(newExplorer).mockResolvedValueOnce(newTables);
+it("dos refrescos seguidos van de a uno: el que leyo antes no repone lo viejo", async () => {
+  const answers: ((value: unknown) => void)[] = [];
+  invoke.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  const first = refreshCatalog();
+  const later = refreshCatalog();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  answers[0](oldExplorer);
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1](newExplorer);
+  await first;
+  await later;
+  expect(get(catalogTables)).toEqual(newTables);
+  expect(get(explorerLoading)).toBe(false);
+});
+
+it("las tablas para completar son las del explorador, sin otro pedido ni copia", async () => {
+  invoke.mockResolvedValueOnce(newExplorer);
   await refreshCatalog();
   expect(get(databaseExplorer)?.defaultSchema).toBe("new");
-  expect(get(catalogTables)).toBe(newTables);
+  expect(get(catalogTables)).toEqual(newTables);
+  expect(get(catalogTables)[0]).toBe(get(databaseExplorer)?.schemas[0].tables[0]);
+  expect(invoke).toHaveBeenCalledTimes(1);
   expect(get(explorerLoading)).toBe(false);
 });
 
-it("going back to the connection list releases the backend's connection", async () => {
-  invoke.mockReset();
+it("going back to the connection list releases every backend connection", async () => {
+  spaceConnections.update((items) => [...items, open("billing", second)]);
+  invoke.mockResolvedValue(undefined);
   reset();
   await Promise.resolve();
-  expect(invoke).toHaveBeenCalledWith("disconnect");
+  expect(invoke.mock.calls).toEqual([["disconnect", { connection: 1 }], ["disconnect", { connection: 2 }]]);
   expect(get(connection).connected).toBe(false);
+  expect(get(spaceConnections)).toEqual([]);
+});
+
+it("lo que se pide lleva la conexion de la que salio, y soltar solo suelta esa", async () => {
+  spaceConnections.update((items) => [...items, open("billing", second)]);
+  invoke.mockResolvedValueOnce(newExplorer);
+  await refreshCatalog("old");
+  expect(invoke.mock.calls.map(([command, args]) => [command, args.connection])).toEqual([
+    ["set_visible_schemas", 1],
+  ]);
+  invoke.mockResolvedValue(undefined);
+  disconnect("billing");
+  expect(invoke).toHaveBeenLastCalledWith("disconnect", { connection: 2 });
+  expect(get(databaseExplorer)?.context.connection).toBe(1);
+});
+
+it("lo que se ve es la conexion de la consola; el agente sigue en la de la ventana", () => {
+  spaceConnections.update((items) => [...items, open("billing", second, newTables)]);
+  targetProfileId.set("billing");
+  expect(get(databaseExplorer)).toBe(second);
+  expect(get(catalogTables)).toBe(newTables);
+  expect(get(activeEngine)).toBe(ENGINES.postgres);
+  expect(get(homeExplorer)).toBe(oldExplorer);
 });
 
 it("the active engine is the one the backend reports, with its session mode", () => {
   expect(get(activeEngine)).toBe(ENGINES.mysql);
-  databaseExplorer.set({ ...oldExplorer, context: { ...CONTEXT, sessionMode: { noBackslashEscapes: true } } });
+  const mode = { noBackslashEscapes: true };
+  spaceConnections.set([open("old", { ...oldExplorer, context: { ...CONTEXT, sessionMode: mode } })]);
   expect(get(activeEngine)?.lexical.backslashEscapes).toBe(false);
-  databaseExplorer.set({ ...oldExplorer, context: { ...CONTEXT, engineId: "postgres" } });
+  spaceConnections.set([open("old", { ...oldExplorer, context: { ...CONTEXT, engineId: "postgres" } })]);
   expect(get(activeEngine)).toBe(ENGINES.postgres);
   reset();
   expect(get(activeEngine)).toBeNull();
 });
 
-it("a SET sql_mode in the console moves the editor to the new session mode, never back", () => {
+it("a SET sql_mode moves only its console to the new session mode, never back", () => {
+  const view = (consoleId: string) => explorerFor(openConnection("old"), consoleId);
   const changed = { ...CONTEXT, generation: 2, sessionMode: { noBackslashEscapes: true } };
-  applySessionContext(changed);
-  expect(get(databaseExplorer)?.context).toBe(changed);
-  expect(get(databaseExplorer)?.defaultSchema).toBe("old");
-  expect(get(activeEngine)?.lexical.backslashEscapes).toBe(false);
+  applySessionContext("a", changed);
+  expect(view("a")?.context).toBe(changed);
+  expect(view("a")?.defaultSchema).toBe("old");
+  expect(view("a")).toBe(view("a"));
+  expect(view("b")).toBe(oldExplorer);
+  expect(engineOf(view("a"))?.lexical.backslashEscapes).toBe(false);
+  expect(engineOf(view("b"))?.lexical.backslashEscapes).toBe(true);
   // Una respuesta atrasada (de antes de reconectar) no pisa la mas nueva.
-  applySessionContext({ ...CONTEXT, generation: 1 });
-  expect(get(databaseExplorer)?.context).toBe(changed);
+  applySessionContext("a", { ...CONTEXT, generation: 1 });
+  expect(view("a")?.context).toBe(changed);
+  // El de otra conexion, aunque sea mas nuevo, tampoco.
+  applySessionContext("a", { ...changed, connection: 2, generation: 9 });
+  expect(view("a")?.context).toBe(changed);
   reset();
-  applySessionContext(changed);
-  expect(get(databaseExplorer)).toBeNull();
+  applySessionContext("a", changed);
+  expect(view("a")).toBeNull();
+});
+
+it("recargar con la conexion abierta no reconecta: las consolas conservan su sesion y su transaccion", async () => {
+  invoke.mockResolvedValueOnce(newExplorer);
+  await expect(reloadExplorer({ id: "old" } as ConnectionProfile)).resolves.toEqual({ ok: true });
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual(["set_visible_schemas"]);
+  expect(invoke.mock.calls[0][1]).toMatchObject({ connection: 1, refresh: true });
+  expect(get(catalogTables)).toEqual(newTables);
+});
+
+it("tras recargar, una consola con su propio modo analiza con el catalogo nuevo", () => {
+  const session = { ...CONTEXT, generation: 5, sessionMode: { noBackslashEscapes: true } };
+  const reloaded = { ...newExplorer, context: { ...CONTEXT, schemaEpoch: 3 } };
+  const view = explorerFor({ ...open("old", reloaded), sessions: { a: session } }, "a");
+  expect(view?.context).toMatchObject({ generation: 5, schemaEpoch: 3, sessionMode: { noBackslashEscapes: true } });
 });

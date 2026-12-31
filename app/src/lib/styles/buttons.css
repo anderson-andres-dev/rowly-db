@@ -28,7 +28,7 @@
   transition:
     background-color var(--duration-fast),
     color var(--duration-fast),
-    transform var(--duration-fast);
+    transform var(--duration-fast) var(--ease-out);
 }
 
 /* El foco inicial programado en un modal tambien debe verse. */
@@ -49,21 +49,21 @@ dialog [data-dialog-actions] button:focus {
 }
 
 .action-button.primary {
-  background: var(--accent);
+  background: var(--accent-solid);
   color: var(--text-on-accent);
 }
 
 .action-button.primary:not(:disabled):hover {
-  background: var(--accent-hover);
+  background: var(--accent-solid-hover);
 }
 
 .action-button.secondary {
-  background: color-mix(in srgb, var(--text-primary) 9%, var(--surface-elevated));
+  background: color-mix(in srgb, var(--text-primary) 9%, var(--surface-modal));
   color: var(--text-primary);
 }
 
 .action-button.secondary:not(:disabled):hover {
-  background: color-mix(in srgb, var(--text-primary) 14%, var(--surface-elevated));
+  background: color-mix(in srgb, var(--text-primary) 14%, var(--surface-modal));
 }
 
 .action-button.danger {
@@ -77,12 +77,12 @@ dialog [data-dialog-actions] button:focus {
 
 /* Destructiva pero no la principal (p. ej. "Descartar" junto a "Guardar"). */
 .action-button.danger-soft {
-  background: color-mix(in srgb, var(--danger) 13%, var(--surface-elevated));
+  background: color-mix(in srgb, var(--danger) 13%, var(--surface-modal));
   color: var(--danger);
 }
 
 .action-button.danger-soft:not(:disabled):hover {
-  background: color-mix(in srgb, var(--danger) 20%, var(--surface-elevated));
+  background: color-mix(in srgb, var(--danger) 20%, var(--surface-modal));
 }
 
 /* Compacto, para filas de tablas y listas. */

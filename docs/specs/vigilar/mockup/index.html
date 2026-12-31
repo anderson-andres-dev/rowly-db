@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Rowly DB · vigilar (mockup)</title>
+<style>
+  :root { --frame:#1d1e22; --surface:#131418; --surface-modal:#26272d; --text-primary:#e6e7ea; --text-secondary:#9a9da5; --border:#34353d; --line:#2a2b31; --accent:#2dd4bf; --surface-hover:#2c2d34; --focus-ring:#2dd4bf; --shadow-elevated:0 10px 28px rgb(0 0 0 / .45); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 16px; background:var(--frame); color:var(--text-primary); font:13px Inter, system-ui, sans-serif; }
+  main { max-width:640px; margin:0 auto; }
+  p { color:var(--text-secondary); line-height:1.5; margin:0 0 16px; }
+  .card { background:var(--surface); border-radius:10px; }
+  .row { display:flex; align-items:center; gap:8px; padding:6px 8px; }
+  .tab { padding:5px 12px; border-radius:8px; border:1px solid #303239; background:#1f2126; font-size:12px; }
+  .grow { flex:1; }
+  .group { display:flex; border-radius:6px; background:rgb(255 255 255 / .06); }
+  .toolbar-button { position:relative; width:28px; height:28px; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:none; color:var(--text-secondary); cursor:pointer; user-select:none; touch-action:none; }
+  .toolbar-button:hover { background:var(--surface-hover); }
+  .toolbar-button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
+  .icon { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  table { width:calc(100% - 16px); margin:0 8px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { padding:5px 10px; border:1px solid var(--line); text-align:left; font-size:12px; }
+  footer { padding:8px 12px; color:var(--text-secondary); font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <p>Mantén presionado recargar (o clic derecho) y elige cada cuánto. Vigilando, un clic lo apaga.</p>
+  <p>Ampliado: <span class="zoomed view-actions" style="display:inline-block;zoom:4;vertical-align:middle"><button class="toolbar-button" aria-label="Volver a ejecutar"><svg class="icon lucide-rotate-cw" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button></span></p>
+  <div class="card">
+    <div class="row">
+      <span class="tab">pedidos</span><span class="grow"></span>
+      <span class="group view-actions"><button class="toolbar-button" aria-label="Volver a ejecutar"><svg class="icon lucide-rotate-cw" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button></span>
+    </div>
+    <table>
+      <tr><th>codigo</th><th>tecnico</th><th>estado</th></tr>
+      <tr><td>101</td><td>Cuadrilla 1</td><td>Asignado</td></tr>
+      <tr><td>102</td><td>Cuadrilla 4</td><td>Pendiente</td></tr>
+    </table>
+    <footer>2 filas</footer>
+  </div>
+</main>
+<script>
+const HOLD_MS = 450;
+const INTERVALS = [1, 2, 5, 10, 30, 60];
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const label = (seconds) => seconds === 60 ? "1 min" : `${seconds} s`;
+const watches = /* @__PURE__ */ new Map();
+let holding = null;
+let swallow = null;
+let menu = null;
+const reloadButton = (target) => {
+  const button = target?.closest?.(".view-actions button");
+  return button?.querySelector("svg.lucide-rotate-cw, svg.lucide-rotate-cw-icon") ? button : null;
+};
+const ARC = "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8";
+function tail() {
+  const point = (degrees) => {
+    const angle = degrees * Math.PI / 180;
+    return `${(12 + 9 * Math.cos(angle)).toFixed(2)} ${(12 + 9 * Math.sin(angle)).toFixed(2)}`;
+  };
+  let segments = "";
+  for (let from = 0; from < 330; from += 6) {
+    const level = Math.round(255 * Math.min(1, 0.04 + (from / 230) ** 1.4));
+    segments += `<path d="M${point(from)}A9 9 0 0 1 ${point(from + 8)}" stroke="rgb(${level},${level},${level})"/>`;
+  }
+  return segments;
+}
+let arrows = 0;
+function createArrow(button) {
+  const id = `watch-tail-${++arrows}`;
+  const holder = document.createElement("div");
+  holder.innerHTML = `<svg viewBox="0 0 24 24" class="watch-arrow" aria-hidden="true">
+    <mask id="${id}" maskUnits="userSpaceOnUse" x="-4" y="-4" width="32" height="32"><g fill="none" stroke-width="6">${tail()}</g></mask>
+    <g mask="url(#${id})"><path class="base" d="${ARC}"/><path class="draw" pathLength="1" d="${ARC}"/></g><path d="M21 3v5h-5"/></svg>`;
+  const arrow = holder.firstElementChild;
+  button.append(arrow);
+  return arrow;
+}
+async function loop(button, watch) {
+  const run = ++watch.run;
+  const draw = watch.orb.querySelector(".draw");
+  while (watch.run === run && button.isConnected) {
+    if (still()) return void (draw.style.strokeDashoffset = "0");
+    await draw.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: watch.seconds * 1e3, easing: "linear", fill: "forwards" }).finished.catch(() => {
+    });
+    if (watch.run !== run) return;
+    await watch.orb.animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 560, easing: "cubic-bezier(0.6, 0, 0.2, 1)" }).finished.catch(() => {
+    });
+    if (watch.run !== run) return;
+    await draw.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-out", fill: "forwards" }).finished.catch(() => {
+    });
+    for (const animation of draw.getAnimations()) animation.cancel();
+  }
+}
+function start(button, seconds) {
+  let watch = watches.get(button);
+  if (!watch) {
+    watch = { seconds, orb: createArrow(button), run: 0 };
+    watches.set(button, watch);
+    button.classList.add("watching");
+  }
+  watch.seconds = seconds;
+  button.title = `Vigilando cada ${label(seconds)}`;
+  for (const animation of watch.orb.getAnimations({ subtree: true })) animation.cancel();
+  void loop(button, watch);
+}
+function stop(button) {
+  const watch = watches.get(button);
+  if (!watch) return;
+  watch.run++;
+  watches.delete(button);
+  button.classList.remove("watching");
+  button.removeAttribute("title");
+  watch.orb.remove();
+}
+const closeMenu = () => {
+  menu?.remove();
+  menu = null;
+};
+function openMenu(button) {
+  closeMenu();
+  menu = document.createElement("div");
+  menu.className = "watch-menu";
+  menu.setAttribute("role", "menu");
+  const current = watches.get(button)?.seconds;
+  for (const seconds of INTERVALS) {
+    const entry = document.createElement("button");
+    entry.type = "button";
+    entry.setAttribute("role", "menuitemradio");
+    entry.setAttribute("aria-checked", String(seconds === current));
+    entry.textContent = label(seconds);
+    entry.addEventListener("click", () => {
+      closeMenu();
+      start(button, seconds);
+      button.focus();
+    });
+    menu.append(entry);
+  }
+  document.body.append(menu);
+  const rect = button.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(rect.left + rect.width / 2 - menu.offsetWidth / 2, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${rect.bottom + 6}px`;
+  menu.querySelector(`[aria-checked="true"]`)?.focus();
+  if (!current) menu.querySelectorAll("button")[2]?.focus();
+}
+const release = () => {
+  if (holding) clearTimeout(holding.timer);
+  holding = null;
+};
+const listeners = [
+  ["pointerdown", (event) => {
+    if (menu && !menu.contains(event.target)) closeMenu();
+    const button = reloadButton(event.target);
+    swallow = null;
+    if (!button || button.disabled || event.button !== 0) return;
+    const timer = window.setTimeout(() => {
+      holding = null;
+      swallow = button;
+      openMenu(button);
+    }, HOLD_MS);
+    holding = { timer, button };
+  }],
+  ["pointerup", release],
+  ["pointercancel", release],
+  ["pointerout", (event) => {
+    if (holding && !holding.button.contains(event.relatedTarget)) release();
+  }],
+  ["click", (event) => {
+    const button = reloadButton(event.target);
+    if (!button) return;
+    if (swallow === button) swallow = null;
+    else if (watches.has(button)) stop(button);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }],
+  ["contextmenu", (event) => {
+    const button = reloadButton(event.target);
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    release();
+    openMenu(button);
+  }],
+  ["keydown", (event) => {
+    if (menu && event.key === "Escape") closeMenu();
+  }]
+];
+const style = document.createElement("style");
+style.textContent = `
+  .toolbar-button.watching { color: var(--accent) !important; }
+  .toolbar-button.watching > svg:not(.watch-arrow) { visibility: hidden; }
+  .watch-arrow { position: absolute; top: calc(50% - 8px); left: calc(50% - 8px); width: 16px !important; height: 16px !important; overflow: visible; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .watch-arrow .base { opacity: 0.3; }
+  .watch-arrow .draw { stroke-dasharray: 1; }
+  .watch-menu { position: fixed; z-index: 1000; display: flex; flex-direction: column; min-width: 4.25rem; gap: 1px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-modal); box-shadow: var(--shadow-elevated); }
+  .watch-menu button { padding: 3px 10px; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.6875rem; line-height: 1.6; white-space: nowrap; cursor: pointer; }
+  .watch-menu button:hover { background: var(--surface-hover); color: var(--text-primary); }
+  .watch-menu button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+  .watch-menu [aria-checked="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+`;
+document.head.append(style);
+for (const [name, listener] of listeners) window.addEventListener(name, listener, true);
+// La muestra ampliada empieza ya vigilando.
+start(document.querySelector(".zoomed button"), 2);
+</script>
+</body>
+</html>

@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  NO_FILTER,
   NULL_KEY,
+  allBut,
   canFilterOnServer,
   columnValueCounts,
   confirmSearch,
-  excludedExcept,
+  describeFilter,
   filterRequests,
   headState,
+  onlyThese,
+  passes,
   rowsHiddenByFilters,
   toggleHead,
+  toggleValue,
   valueKey,
   withColumnFilter,
+  type ColumnFilter,
 } from "./columnFilters";
 
 const ROWS = [
@@ -25,26 +31,53 @@ const ROWS = [
 
 describe("rowsHiddenByFilters", () => {
   it("oculta las filas con un valor desmarcado en su columna", () => {
-    const filters = new Map([[1, new Set(["Biometrico_Data", NULL_KEY])]]);
+    const filters = new Map([[1, allBut(["Biometrico_Data", NULL_KEY])]]);
     expect([...rowsHiddenByFilters(ROWS, filters)]).toEqual([0, 2, 3]);
   });
 
   it("varias columnas se combinan (se oculta si falla cualquiera)", () => {
     const filters = new Map([
-      [0, new Set(["Ana"])],
-      [1, new Set([""])],
+      [0, allBut(["Ana"])],
+      [1, allBut([""])],
     ]);
     expect([...rowsHiddenByFilters(ROWS, filters)]).toEqual([0, 1, 4]);
   });
 
   it("NULL y texto vacio son valores distintos", () => {
-    expect([...rowsHiddenByFilters(ROWS, new Map([[1, new Set([valueKey(null)])]]))]).toEqual([3]);
-    expect([...rowsHiddenByFilters(ROWS, new Map([[1, new Set([valueKey("")])]]))]).toEqual([4]);
+    expect([...rowsHiddenByFilters(ROWS, new Map([[1, allBut([valueKey(null)])]]))]).toEqual([3]);
+    expect([...rowsHiddenByFilters(ROWS, new Map([[1, allBut([valueKey("")])]]))]).toEqual([4]);
   });
 
   it("sin filtros no oculta nada", () => {
     expect(rowsHiddenByFilters(ROWS, new Map()).size).toBe(0);
-    expect(rowsHiddenByFilters(ROWS, new Map([[1, new Set<string>()]])).size).toBe(0);
+    expect(rowsHiddenByFilters(ROWS, new Map([[1, NO_FILTER]])).size).toBe(0);
+  });
+});
+
+describe("solo estos valores", () => {
+  it("deja fuera los que no se nombraron, aunque no se conozcan", () => {
+    expect([...rowsHiddenByFilters(ROWS, new Map([[0, onlyThese(["Eva"])]]))]).toEqual([0, 1, 2, 3]);
+    expect([...rowsHiddenByFilters(ROWS, new Map([[1, onlyThese([NULL_KEY])]]))]).toEqual([0, 1, 2, 4, 5, 6]);
+    expect(rowsHiddenByFilters(ROWS, new Map([[0, onlyThese([])]])).size).toBe(ROWS.length);
+  });
+
+  it("se pide a la base como los unicos que pasan", () => {
+    expect(filterRequests([{ name: "Estado", type: "VARCHAR" }], new Map([[0, onlyThese(["alta", NULL_KEY])]]))).toEqual([
+      { name: "Estado", dataType: "VARCHAR", excluded: [], included: ["alta", null] },
+    ]);
+  });
+
+  it("marcar todos deja de filtrar solo si no hay mas valores", () => {
+    const values = columnValueCounts([["a"], ["b"]], 0, new Map());
+    expect(toggleValue(onlyThese(["a"]), "b", values, true)).toBe(NO_FILTER);
+    expect(toggleValue(onlyThese(["a"]), "b", values, false)).toEqual(onlyThese(["a", "b"]));
+    expect(toggleValue(NO_FILTER, "a", values, true)).toEqual(allBut(["a"]));
+  });
+
+  it("se describe como en SQL", () => {
+    expect(describeFilter("ciudad", onlyThese(["Cuenca"]))).toBe("ciudad = 'Cuenca'");
+    expect(describeFilter("ciudad", allBut([NULL_KEY]))).toBe("ciudad IS NOT NULL");
+    expect(describeFilter("ciudad", allBut(["a", "b", "c", "d", "e"]))).toBe("ciudad NOT IN ('a', 'b', 'c', 'd', …)");
   });
 });
 
@@ -62,8 +95,8 @@ describe("columnValueCounts", () => {
 
   it("cuenta con los filtros de las otras columnas, no con el propio", () => {
     const filters = new Map([
-      [0, new Set(["Luis", "Eva"])],
-      [1, new Set(["Biometrico_Manta"])],
+      [0, allBut(["Luis", "Eva"])],
+      [1, allBut(["Biometrico_Manta"])],
     ]);
     const counts = Object.fromEntries(columnValueCounts(ROWS, 1, filters).map((item) => [item.key, item.count]));
     // Solo quedan las filas de Ana (0 y 1); el filtro propio no cuenta.
@@ -86,7 +119,7 @@ describe("columnValueCounts", () => {
   it("aguanta muchas filas en una pasada", () => {
     const many = Array.from({ length: 100_000 }, (_, index) => [String(index % 50)]);
     const started = performance.now();
-    const counts = columnValueCounts(many, 0, new Map([[0, new Set(["1"])]]));
+    const counts = columnValueCounts(many, 0, new Map([[0, allBut(["1"])]]));
     expect(counts).toHaveLength(50);
     expect(counts.every((item) => item.count === 2000)).toBe(true);
     expect(performance.now() - started).toBeLessThan(500);
@@ -95,9 +128,9 @@ describe("columnValueCounts", () => {
 
 describe("withColumnFilter", () => {
   it("quitar todos los desmarcados borra el filtro de la columna", () => {
-    const filters = withColumnFilter(new Map(), 2, new Set(["a"]));
-    expect(filters.get(2)).toEqual(new Set(["a"]));
-    expect(withColumnFilter(filters, 2, new Set()).has(2)).toBe(false);
+    const filters = withColumnFilter(new Map(), 2, allBut(["a"]));
+    expect(filters.get(2)).toEqual(allBut(["a"]));
+    expect(withColumnFilter(filters, 2, NO_FILTER).has(2)).toBe(false);
   });
 });
 
@@ -117,46 +150,41 @@ describe("filtrar en la base", () => {
 
   it("cada filtro por el nombre y el tipo de su columna, con el NULL como null", () => {
     const filters = new Map([
-      [1, new Set(["baja", NULL_KEY])],
-      [0, new Set<string>()],
-      [7, new Set(["x"])],
+      [1, allBut(["baja", NULL_KEY])],
+      [0, NO_FILTER],
+      [7, allBut(["x"])],
     ]);
     expect(filterRequests(columns, filters)).toEqual([{ name: "Estado", dataType: "VARCHAR", excluded: ["baja", null] }]);
   });
 });
 
-describe("buscar en el embudo", () => {
+describe("buscar en el menu de la columna", () => {
   const VALUES = columnValueCounts([["Loor Ana"], ["Loor Luis"], ["Vera"], [null]], 0, new Map());
   const found = VALUES.filter((item) => item.value?.includes("Loor"));
-  const none = new Set<string>();
-  const kept = (excluded: ReadonlySet<string>) => VALUES.filter((item) => !excluded.has(item.key)).map((item) => item.value);
+  const kept = (filter: ColumnFilter) => VALUES.filter((item) => passes(filter, item.key)).map((item) => item.value);
 
   it("Enter deja solo lo encontrado, aunque hubiera otro filtro", () => {
-    expect(kept(confirmSearch(VALUES, none, found, false))).toEqual(["Loor Ana", "Loor Luis"]);
-    expect(kept(confirmSearch(VALUES, new Set(["Loor Ana", "Loor Luis"]), found, false))).toEqual(["Loor Ana", "Loor Luis"]);
+    expect(kept(confirmSearch(NO_FILTER, found, false))).toEqual(["Loor Ana", "Loor Luis"]);
+    expect(kept(confirmSearch(allBut(["Loor Ana", "Loor Luis"]), found, false))).toEqual(["Loor Ana", "Loor Luis"]);
   });
 
   it("Enter respeta lo que se desmarco a mano en esa busqueda", () => {
-    expect(kept(confirmSearch(VALUES, new Set(["Loor Ana"]), found, true))).toEqual(["Loor Luis"]);
+    expect(kept(confirmSearch(allBut(["Loor Ana"]), found, true))).toEqual(["Loor Luis"]);
   });
 
   it("la casilla de arriba deja solo lo encontrado y otra vez muestra todo", () => {
-    expect(headState(VALUES, none, found, true)).toBe("mixed");
-    const only = toggleHead(VALUES, none, found, true);
+    expect(headState(VALUES, NO_FILTER, found, true)).toBe("mixed");
+    const only = toggleHead(VALUES, NO_FILTER, found, true);
     expect(kept(only)).toEqual(["Loor Ana", "Loor Luis"]);
     expect(headState(VALUES, only, found, true)).toBe("true");
-    expect(toggleHead(VALUES, only, found, true).size).toBe(0);
+    expect(toggleHead(VALUES, only, found, true)).toBe(NO_FILTER);
   });
 
   it("sin buscar marca o desmarca todo", () => {
-    expect(headState(VALUES, none, VALUES, false)).toBe("true");
-    const all = toggleHead(VALUES, none, VALUES, false);
-    expect(kept(all)).toEqual([]);
-    expect(headState(VALUES, all, VALUES, false)).toBe("false");
-    expect(toggleHead(VALUES, new Set(["Vera"]), VALUES, false).size).toBe(0);
-  });
-
-  it("conserva lo desmarcado que no esta en la lista", () => {
-    expect(excludedExcept(VALUES, new Set(["Zambrano"]), found).has("Zambrano")).toBe(true);
+    expect(headState(VALUES, NO_FILTER, VALUES, false)).toBe("true");
+    const none = toggleHead(VALUES, NO_FILTER, VALUES, false);
+    expect(kept(none)).toEqual([]);
+    expect(headState(VALUES, none, VALUES, false)).toBe("false");
+    expect(toggleHead(VALUES, allBut(["Vera"]), VALUES, false)).toBe(NO_FILTER);
   });
 });

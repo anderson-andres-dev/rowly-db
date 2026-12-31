@@ -1,9 +1,8 @@
 import { translate, type Translate } from "$lib/i18n";
 import type { ConnectionErrorKind, ConnectionFailure } from "$lib/types";
 
-// Un fallo de conexion explicado: que paso y que revisar, en el idioma de
-// la app. El detalle tecnico (el texto crudo del driver) no se muestra, pero
-// queda para copiar. Lo usan el aviso del formulario y el popover de
+// Un fallo de conexion: un titulo corto en el idioma de la app y el texto
+// del servidor como detalle. Sin consejos ni explicaciones. Lo usan el aviso del formulario y el popover de
 // "Probar conexión" (connections/connectionTest.ts).
 
 export interface ConnectionTarget {
@@ -15,7 +14,6 @@ export interface ConnectionTarget {
 export interface ExplainedFailure {
   // null cuando no se reconocio la causa: se muestra el detalle tal cual.
   title: string | null;
-  hint: string | null;
   detail: string;
 }
 
@@ -50,13 +48,12 @@ export function explainConnectionFailure(
   target: ConnectionTarget,
   t: Translate = translate,
 ): ExplainedFailure {
-  if (failure.kind === "other") return { title: null, hint: null, detail: failure.detail };
+  if (failure.kind === "other") return { title: null, detail: failure.detail };
   // Un perfil sin base (#105) no tiene nombre que mostrar: se dice cual es.
   const database = target.database || t("connections.form.databaseAll");
   const params = { host: target.host, port: target.port, database };
   return {
     title: t(`connections.failure.${failure.kind}.title`, params),
-    hint: t(`connections.failure.${failure.kind}.hint`, params),
     detail: failure.detail,
   };
 }

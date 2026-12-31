@@ -25,7 +25,6 @@ function context(engine = standardSql): LanguageContext {
     dialect: dialectFor(engine),
     schema: buildSqlSchema([], { engine }),
     catalogCompletions: buildCatalogCompletions([], engine),
-    defaultTable: undefined,
     routines: buildRoutineIndex([]),
   };
 }

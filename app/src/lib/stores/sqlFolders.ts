@@ -1,5 +1,5 @@
 import { browser } from "$app/environment";
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 
 // Carpeta de scripts .sql abierta en el sidebar, una por conexion (p.ej.
 // prod -> ~/sql/prod), mas el alto del panel de archivos y si esta
@@ -64,6 +64,14 @@ function load(): SqlFolderState {
 export const sqlFolders = writable<SqlFolderState>(load());
 
 if (browser) {
+  // Otra ventana asigno carpetas: sin tomarlas, al guardar las borraria.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    const { folderByProfile } = load();
+    if (JSON.stringify(folderByProfile) !== JSON.stringify(get(sqlFolders).folderByProfile)) {
+      sqlFolders.update((state) => ({ ...state, folderByProfile }));
+    }
+  });
   sqlFolders.subscribe((state) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -87,6 +95,19 @@ export function closeSqlFolder(profileId: string): void {
     const { [profileId]: _folder, ...folderByProfile } = state.folderByProfile;
     const { [profileId]: _expanded, ...expandedByProfile } = state.expandedByProfile;
     return { ...state, folderByProfile, expandedByProfile };
+  });
+}
+
+export function moveSqlFolder(from: string, to: string): void {
+  sqlFolders.update((state) => {
+    const { [from]: folder, ...folderByProfile } = state.folderByProfile;
+    const { [from]: expanded, ...expandedByProfile } = state.expandedByProfile;
+    if (!folder) return state;
+    return {
+      ...state,
+      folderByProfile: { ...folderByProfile, [to]: folder },
+      expandedByProfile: { ...expandedByProfile, [to]: expanded ?? [] },
+    };
   });
 }
 

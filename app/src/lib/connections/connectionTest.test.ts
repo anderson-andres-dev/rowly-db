@@ -15,7 +15,7 @@ describe("summarizeReport", () => {
     expect(summary).toMatchObject({ outcome: "success", title: "Conexión correcta", badge: "MySQL 8.4.9" });
     expect(summary.lines).toEqual([
       { label: "Servidor", value: "MySQL 8.4.9" },
-      { label: "Schema", value: "core" },
+      { label: "Esquema", value: "core" },
       { label: "Latencia", value: "20 ms" },
       { label: "SSL", value: "sí (TLSv1.3 · TLS_AES_256_GCM_SHA384)" },
     ]);
@@ -28,7 +28,7 @@ describe("summarizeReport", () => {
     });
     expect(fellBack).toMatchObject({ outcome: "success", title: "Conexión correcta" });
     expect(fellBack.lines.at(-1)).toMatchObject({ label: "SSL", warning: true });
-    expect(fellBack.lines.at(-1)?.value).toContain("MySQL 5.7");
+    expect(fellBack.lines.at(-1)?.value).toContain("no compatible");
     // Solo esa linea.
     expect(fellBack.lines.filter((line) => line.warning)).toHaveLength(1);
 
@@ -37,7 +37,7 @@ describe("summarizeReport", () => {
       tls: { encrypted: false, detail: null, fellBack: false },
     });
     expect(noTls.outcome).toBe("success");
-    expect(noTls.lines.at(-1)).toEqual({ label: "SSL", value: "no: el servidor no tiene TLS habilitado", warning: true });
+    expect(noTls.lines.at(-1)).toEqual({ label: "SSL", value: "Sin cifrado. TLS no habilitado en el servidor.", warning: true });
   });
 
   it("cifrada: ninguna linea con aviso", () => {
@@ -59,8 +59,7 @@ describe("summaryText", () => {
       "No se pudo conectar\nDestino: db:3306\nError: boom",
     );
     expect(summaryText(summarizeError({ kind: "unknownDatabase", detail: "Unknown database 'core'" }, target))).toBe(
-      "La base «core» no existe\nDestino: db:3306\n" +
-        "Qué revisar: Revisa el nombre; en algunos servidores importan las mayúsculas.\n" +
+      "Base de datos «core» no encontrada\nDestino: db:3306\n" +
         "Detalle: Unknown database 'core'",
     );
   });

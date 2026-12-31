@@ -573,13 +573,13 @@
           "files": [
             "app/src/routes/+layout.svelte",
             "app/src/lib/stores/connection.ts",
-            "app/src/lib/components/ConnectionSwitcher.svelte",
+            "app/src/lib/components/TargetSelect.svelte",
             "app/src/lib/components/EnvironmentBadge.svelte",
             "app/src/lib/connectionColors.ts"
           ],
           "tests": [
             "app/tests/e2e/run.mjs",
-            "app/src/lib/connections/connectionIdentity.test.ts",
+            "app/src/lib/connections/connectionTone.test.ts",
             "app/src/lib/stores/connectionProfiles.test.ts"
           ]
         },
@@ -602,10 +602,10 @@
             "app/src/lib/components/EnvironmentBadge.svelte",
             "app/src/lib/stores/connection.ts",
             "app/src/lib/stores/connectionProfiles.ts",
-            "app/src/lib/components/ConnectionSwitcher.svelte"
+            "app/src/lib/components/TargetSelect.svelte"
           ],
           "tests": [
-            "app/src/lib/connections/connectionIdentity.test.ts",
+            "app/src/lib/connections/connectionTone.test.ts",
             "app/src/lib/stores/connectionProfiles.test.ts"
           ]
         },

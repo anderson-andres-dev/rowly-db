@@ -10,7 +10,7 @@
 // y, al salir del arbol, la ultima queda marcada en tono suave
 // (data-selected; el estilo es de cada arbol).
 
-const ROW = '[role="treeitem"] > .row, [role="treeitem"] > .row-wrap > .row';
+const ROW = '[role="treeitem"] > .row, [role="treeitem"] > :is(.row-wrap, .connection-row) > .row';
 
 // Las carpetas cerradas no pintan a sus hijos: lo que hay en el arbol es lo
 // que se ve.
@@ -22,7 +22,7 @@ function itemOf(row: HTMLElement): HTMLElement | null {
   return row.closest<HTMLElement>('[role="treeitem"]');
 }
 
-function focusRow(row: HTMLElement | undefined, scroll = true) {
+export function focusRow(row: HTMLElement | undefined, scroll = true) {
   if (!row) return;
   // Las hojas (columnas, indices...) no son botones: se enfocan sin entrar
   // al orden del Tab.
@@ -53,7 +53,8 @@ export function treeKeys(tree: HTMLElement) {
         event.preventDefault();
         return;
       }
-      if (expanded === "true") next = all[index + 1];
+      // Abierta puede no mostrar hijos (el filtro): la siguiente es de otra.
+      if (expanded === "true" && item?.contains(all[index + 1] ?? null)) next = all[index + 1];
     } else if (event.key === "ArrowLeft") {
       if (expanded === "true") {
         row.click();

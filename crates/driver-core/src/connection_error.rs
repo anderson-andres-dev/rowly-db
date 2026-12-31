@@ -114,6 +114,47 @@ pub async fn probe_tcp(host: &str, port: u16, timeout: Duration) -> Result<(), D
     }
 }
 
+/// How long a wait goes on before asking whether the server is still there,
+/// and between the two answers it takes to give up.
+const REFUSED_AFTER: Duration = Duration::from_millis(300);
+
+/// Waits for `work` (a connection from the pool), but stops as soon as the
+/// server's port is closed: the pool would keep retrying for its whole timeout
+/// (see `probe_tcp`). Two refusals in a row, so a server that is restarting
+/// gets a second chance. Any other answer leaves `work` alone, however long it
+/// takes.
+///
+/// `refusal` connects outside the pool and returns the error if the port
+/// refused. It must log in, and runs to its end even if `work` is done first:
+/// MySQL blocks a host that leaves too many handshakes halfway.
+///
+/// Only for getting a connection, never for a statement: one already sent may
+/// still finish.
+pub async fn unless_refused<T, P>(
+    refusal: impl Fn() -> P,
+    work: impl Future<Output = T>,
+) -> Result<T, std::io::Error>
+where
+    P: Future<Output = Option<std::io::Error>> + Send + 'static,
+{
+    let refused = async {
+        for last in [false, true] {
+            tokio::time::sleep(REFUSED_AFTER).await;
+            match tokio::spawn(refusal()).await {
+                Ok(Some(error)) if last => return error,
+                Ok(Some(_)) => {}
+                _ => break,
+            }
+        }
+        std::future::pending().await
+    };
+    tokio::select! {
+        biased;
+        done = work => Ok(done),
+        error = refused => Err(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,6 +227,27 @@ mod tests {
                 .await
                 .is_ok()
         );
+    }
+
+    #[tokio::test]
+    async fn a_wait_ends_when_the_port_refuses_twice() {
+        let refused = || async { Some(ErrorKind::ConnectionRefused.into()) };
+        let error = unless_refused(refused, std::future::pending::<()>())
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::ConnectionRefused);
+
+        // Con el servidor ahi se espera lo que haga falta.
+        let slow = async {
+            tokio::time::sleep(REFUSED_AFTER * 4).await;
+            "done"
+        };
+        assert_eq!(
+            unless_refused(|| async { None }, slow).await.unwrap(),
+            "done"
+        );
+        // Lo que ya esta listo no espera a nadie.
+        assert_eq!(unless_refused(refused, async { 1 }).await.unwrap(), 1);
     }
 
     #[test]

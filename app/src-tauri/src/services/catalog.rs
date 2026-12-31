@@ -52,6 +52,7 @@ mod tests {
             comment: Some("Identificador unico".to_string()),
             default_value: None,
             generated: false,
+            locked: None,
         });
         let tables = vec![table];
 

@@ -1,6 +1,6 @@
 // Los redondos: partes de un total, avance, perfiles y ejes paralelos.
 import { column, numeric } from "../data";
-import { alpha, amount, base, colorOf, compact, cut, gap, label, legend, number, percent, ramp, tip, tooltip, truncate } from "./base";
+import { alpha, amount, base, colorOf, compact, cut, gap, label, legend, number, percent, ramp, shortNames, tip, tooltip, truncate } from "./base";
 import { cutTable, niceStep, partList, records, roleName, tableOf } from "./shape";
 import type { Builder, ChartView } from "./view";
 
@@ -11,17 +11,20 @@ function pie(view: ChartView, rose: boolean) {
   // Angosto: los nombres van a la leyenda y los sectores solo dicen cuanto.
   const narrow = view.width < 420;
   // La leyenda entera, en las filas que pida: sin paginas.
-  const footer = narrow ? 18 * Math.ceil(parts.reduce((sum, part) => sum + Math.min(22, part.name.length) * 6.5 + 36, 0) / view.width) + 12 : 0;
+  const footer = narrow ? 18 * Math.ceil(parts.reduce((sum, part) => sum + Math.min(28, part.name.length) * 6.5 + 36, 0) / view.width) + 12 : 0;
   const radius = Math.min(view.width * (narrow ? 0.4 : 0.22), (view.height - footer - (narrow ? 12 : 48)) / 2);
   const middle = (view.height - footer) / 2;
   const center = ["50%", middle];
+  // Dos lineas de nombre, la segunda con su porcentaje.
+  const names = shortNames(parts.map((part) => part.name), narrow ? 14 : Math.max(8, Math.min(20, Math.floor((view.width / 2 - radius - 36) / 6) - 5)));
+  const keyed = new Map(parts.map((part, index) => [part.name, names[index].replace("\n", " ").replace(" …", "…")]));
   return {
     option: {
       ...base(view),
       tooltip: tooltip(view, (item: { dataIndex: number }) =>
         tip(parts[item.dataIndex].name, [{ label: "", value: `${amount(view, parts[item.dataIndex].value)} (${percent(view, parts[item.dataIndex].value / total, 1)})` }]),
       ),
-      legend: narrow ? { ...legend(view, parts.map((part) => part.name)), type: "plain", top: "bottom", left: "center", right: undefined, width: view.width, itemGap: 12 } : undefined,
+      legend: narrow ? { ...legend(view, parts.map((part) => part.name)), type: "plain", top: "bottom", left: "center", right: undefined, width: view.width, itemGap: 12, formatter: (name: string) => keyed.get(name) ?? name } : undefined,
       ...(rose
         ? {}
         : {
@@ -52,7 +55,9 @@ function pie(view: ChartView, rose: boolean) {
             : label(view, {
                 position: "outside",
                 color: view.palette.textSecondary,
-                formatter: (item: { dataIndex: number }) => `${truncate(parts[item.dataIndex].name, 18)}  ${percent(view, parts[item.dataIndex].value / total)}`,
+                lineHeight: 14,
+                overflow: "none",
+                formatter: (item: { dataIndex: number }) => `${names[item.dataIndex]}  ${percent(view, parts[item.dataIndex].value / total)}`,
               }),
           labelLine: narrow ? { show: false } : { length: 8, length2: 10, lineStyle: { color: view.palette.controlBorder } },
           data: parts.map((part, index) => ({ name: part.name, value: part.value, itemStyle: { color: colorOf(view, index, part.rest) } })),

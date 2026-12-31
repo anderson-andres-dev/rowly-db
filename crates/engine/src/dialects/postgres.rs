@@ -1,6 +1,7 @@
 //! PostgreSQL.
 
 use super::{CliClient, DoBlocks, EngineDefinition, ExactText, InsertDefaults, RoutineBodies};
+use crate::table_design::{AutoNumber, Catalog, TableRules};
 
 pub const DEFINITION: EngineDefinition = EngineDefinition {
     id: "postgres",
@@ -32,6 +33,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         template: "CAST({} AS TEXT) COLLATE \"C\"",
         as_is: &["bool", "boolean"],
     },
+    tables: TABLES,
     lines: include_str!("../../../../support/postgres.json"),
     cli_client: CliClient {
         programs: &["psql"],
@@ -42,6 +44,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
             &["-d", "{database}"],
         ],
         password_env: "PGPASSWORD",
+        ask_password: &[],
     },
 };
 
@@ -213,3 +216,66 @@ const UNPARSED: &[&[&str]] = &[
     &["FOR", "KEY", "SHARE"],
     &["BETWEEN", "SYMMETRIC"],
 ];
+
+/// Comprobado contra PostgreSQL 18 (`crates/server-tests`, `table_design`).
+const TABLES: TableRules = TableRules {
+    types: &[
+        "integer",
+        "bigint",
+        "smallint",
+        "boolean",
+        "varchar(100)",
+        "char(10)",
+        "text",
+        "numeric(12,2)",
+        "double precision",
+        "date",
+        "timestamp",
+        "timestamptz",
+        "time",
+        "jsonb",
+        "uuid",
+        "bytea",
+    ],
+    // Como los devuelve format_type, sin tamaño.
+    synonyms: &[
+        ("int", "integer"),
+        ("int4", "integer"),
+        ("int8", "bigint"),
+        ("int2", "smallint"),
+        ("bool", "boolean"),
+        ("decimal", "numeric"),
+        ("float8", "double precision"),
+        ("varchar", "character varying"),
+        ("char", "character"),
+        ("timestamp", "timestamp without time zone"),
+        ("timestamptz", "timestamp with time zone"),
+        ("time", "time without time zone"),
+    ],
+    auto_number: AutoNumber::Identity,
+    unsigned: false,
+    on_update_timestamp: false,
+    actions: &[
+        "NO ACTION",
+        "RESTRICT",
+        "CASCADE",
+        "SET NULL",
+        "SET DEFAULT",
+    ],
+    collations: &["C", "POSIX"],
+    collatable: &["character", "character varying", "text"],
+    storage_engines: &[],
+    ignore_foreign_keys: &[],
+    no_key: &["json"],
+    no_index: &["json"],
+    literal_default_as_expression: &[],
+    parenthesize_expressions: false,
+    strict_foreign_keys: false,
+    foreign_key_names_per_schema: false,
+    inline_definitions: false,
+    columns_ignore_case: false,
+    catalog: Catalog::PgCatalog,
+    redefines_columns: false,
+    transactional_ddl: true,
+    uuid_expression: "gen_random_uuid()",
+};

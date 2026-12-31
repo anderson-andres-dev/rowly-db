@@ -312,7 +312,6 @@
 
 .sql-editor .cm-tooltip-autocomplete ul li[aria-selected] {
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-elevated)) !important;
-  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
   color: var(--text-primary) !important;
 }
 
@@ -387,18 +386,26 @@
  * Lucide enmascarado, con el color puesto por el tema de CodeMirror
  * (codemirrorTheme.ts) segun el estado. "running" gira el "loader-circle".
  */
+/* Comparte columna con el pliegue (10px): solo se pliegan los comentarios de
+   bloque, que no llevan estado. El hueco vacio deja pasar el clic a la flecha. */
+.sql-editor .cm-executionGutter {
+  margin-left: -10px;
+  pointer-events: none;
+}
+
 .sql-editor .cm-executionGutter .cm-gutterElement {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 15px;
-  padding: 0 6px;
+  min-width: 14px;
+  padding: 0 4px 0 2px;
 }
 
 .sql-editor .cm-executionStatus {
   display: inline-block;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
+  pointer-events: auto;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
   -webkit-mask-size: contain;

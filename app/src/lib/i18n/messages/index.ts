@@ -14,6 +14,7 @@ import results from "./results";
 import settings from "./settings";
 import shell from "./shell";
 import shortcuts from "./shortcuts";
+import tableDesign from "./tableDesign";
 import updates from "./updates";
 import workspace from "./workspace";
 
@@ -35,6 +36,7 @@ export const messages = {
   settings,
   shell,
   shortcuts,
+  tableDesign,
   updates,
   workspace,
 };
