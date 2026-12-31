@@ -120,7 +120,8 @@ export class Session {
       const deadline = Date.now() + 1000;
       while (Date.now() < deadline) {
         const seen = await this.script(
-          "return window.__e2eSeen.slice(arguments[0]).includes(arguments[1])",
+          // Sin distinguir mayusculas: con Shift, al soltar se ve la minuscula.
+          "return window.__e2eSeen.slice(arguments[0]).some((k) => k.toLowerCase() === arguments[1].toLowerCase())",
           before,
           key,
         );
