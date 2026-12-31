@@ -2985,6 +2985,20 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/middleClick.dom.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/middleClick.ts",
+      "property": "El boton central no llega a pegar, que en WebKitGTK cierra la app; los demas botones siguen igual",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "external": []
+    },
+    {
       "path": "app/src/lib/scrollbars.dom.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/scrollbars.ts",

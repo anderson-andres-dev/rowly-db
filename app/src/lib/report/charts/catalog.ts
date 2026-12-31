@@ -130,9 +130,3 @@ export function chartHeight(kind: ChartKind, data: Dataset, node: Pick<ChartNode
       return CATALOG[kind].height;
   }
 }
-
-// Un mes puede elegirse solo si `x` lo son.
-export function monthsOnX(data: Dataset, name: string): boolean {
-  const at = column(data, name);
-  return at !== -1 && data.rows.length > 0 && data.rows.every((row) => row[at] === null || monthOf(row[at]) !== null);
-}

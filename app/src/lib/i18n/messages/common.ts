@@ -7,7 +7,6 @@ export default defineMessages({
     close: "Cerrar",
     save: "Guardar",
     discard: "Descartar",
-    apply: "Aplicar",
     loading: "Cargando…",
   },
   en: {
@@ -15,7 +14,6 @@ export default defineMessages({
     close: "Close",
     save: "Save",
     discard: "Discard",
-    apply: "Apply",
     loading: "Loading…",
   },
   "pt-BR": {
@@ -23,7 +21,6 @@ export default defineMessages({
     close: "Fechar",
     save: "Salvar",
     discard: "Descartar",
-    apply: "Aplicar",
     loading: "Carregando…",
   },
   fr: {
@@ -31,7 +28,6 @@ export default defineMessages({
     close: "Fermer",
     save: "Enregistrer",
     discard: "Ignorer",
-    apply: "Appliquer",
     loading: "Chargement…",
   },
   de: {
@@ -39,7 +35,6 @@ export default defineMessages({
     close: "Schließen",
     save: "Speichern",
     discard: "Verwerfen",
-    apply: "Anwenden",
     loading: "Wird geladen…",
   },
 });

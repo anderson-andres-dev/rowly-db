@@ -190,9 +190,6 @@ function profileOf(source: Readable<OpenConnection | undefined>): Readable<Conne
 
 // --- La conexion de la consola a la vista ----------------------------------
 export const activeProfile = profileOf(target);
-// Produccion: el backend ya pide confirmar cada escritura; la interfaz lo hace
-// visible y confirma tambien los cambios del grid antes de aplicarlos.
-export const isProduction = derived(activeProfile, ($profile) => $profile?.environment === "production");
 export const databaseExplorer = distinct(derived(target, ($item) => $item?.explorer ?? null));
 // Tablas del catalogo: el autocompletado y el arbol usan el mismo.
 export const catalogTables = distinct(derived(target, ($item) => $item?.tables ?? NO_TABLES));
@@ -209,7 +206,6 @@ export const activeEngine = distinct(
 // --- La del agente y los reportes ------------------------------------------
 export const homeProfile = profileOf(home);
 export const homeExplorer = distinct(derived(home, ($item) => $item?.explorer ?? null));
-export const homeTables = distinct(derived(home, ($item) => $item?.tables ?? NO_TABLES));
 export const homeConnectionId = distinct(derived(homeExplorer, ($explorer) => $explorer?.context.connection ?? null));
 export const homeEngine = distinct(derived(homeExplorer, ($explorer) => engineOf($explorer)));
 
