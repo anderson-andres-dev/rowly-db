@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Database, KeyRound, Link, Pencil, Plus, Redo2, Table, Trash2, TriangleAlert, Undo2 } from "@lucide/svelte";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
   import { writeClipboard } from "$lib/clipboard";
@@ -237,12 +238,10 @@
   }
 
   function resizeSql(event: PointerEvent) {
-    const handle = event.currentTarget as HTMLElement;
     const from = { y: event.clientY, height: sqlHeight };
-    handle.setPointerCapture(event.pointerId);
-    const move = (next: PointerEvent) => (sqlHeight = Math.min(20, Math.max(4, from.height + (from.y - next.clientY) / 16)));
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", () => handle.removeEventListener("pointermove", move), { once: true });
+    pointerDrag(event, {
+      move: (next) => (sqlHeight = Math.min(20, Math.max(4, from.height + (from.y - next.clientY) / 16))),
+    });
   }
 
   const tabs = $derived<{ id: Tab; label: string; count: number }[]>([
