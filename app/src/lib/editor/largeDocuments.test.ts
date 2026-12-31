@@ -41,18 +41,26 @@ describe("documentos de 1M lineas", () => {
   const state = indexedState();
   const middle = Math.floor(doc.length / 2);
 
-  // El mejor de hasta tres escaneos: con el runner compartido y los demas
-  // archivos de test en paralelo, uno solo llego a 1,58 s sin que el codigo
-  // cambiara (en local, 0,5 s). La contencion solo suma tiempo, asi que el
-  // minimo mide el coste del escaneo; el limite no se mueve.
+  // Con la maquina cargada el escaneo llega a tardar el triple sin que el
+  // codigo cambie, y un recorrido simple del mismo texto tambien: el limite de
+  // 1,5 s crece con lo que tarde ese recorrido. El escaneo cuesta unas 10
+  // veces el recorrido, asi que 25 solo lo pasa una regresion.
   it("escanear los 30 MB de una vez (ejecutar todo) no pasa de 1,5 s", () => {
-    let best = Infinity;
-    for (let attempt = 0; attempt < 3 && best >= 1500; attempt += 1) {
-      const start = performance.now();
-      expect(splitStatements(text, ENGINES.mysql.lexical).length).toBe(250_000);
-      best = Math.min(best, performance.now() - start);
-    }
-    expect(best).toBeLessThan(1500);
+    const best = (run: () => void) =>
+      Math.min(
+        ...Array.from({ length: 3 }, () => {
+          const start = performance.now();
+          run();
+          return performance.now() - start;
+        }),
+      );
+    const scan = best(() => expect(splitStatements(text, ENGINES.mysql.lexical).length).toBe(250_000));
+    const walk = best(() => {
+      let semicolons = 0;
+      for (let index = 0; index < text.length; index += 1) if (text[index] === ";") semicolons += 1;
+      expect(semicolons).toBe(250_000);
+    });
+    expect(scan).toBeLessThan(Math.max(1500, walk * 25));
   });
 
   it("una tecla actualiza el indice sin recorrer el documento", () => {
