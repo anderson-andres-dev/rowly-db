@@ -59,8 +59,8 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `@lezer/common` | `^1.5.7` | **1.5.7** | normal | [npm](https://www.npmjs.com/package/@lezer/common/v/1.5.7) |
 | `@lezer/highlight` | `^1.2.3` | **1.2.3** | normal | [npm](https://www.npmjs.com/package/@lezer/highlight/v/1.2.3) |
 | `@lucide/svelte` | `^1.47.0` | **1.47.0** | normal | [npm](https://www.npmjs.com/package/@lucide/svelte/v/1.47.0) |
-| `@sveltejs/adapter-static` | `^3.0.10` | **3.0.10** | dev | [npm](https://www.npmjs.com/package/@sveltejs/adapter-static/v/3.0.10) |
-| `@sveltejs/kit` | `^2.65.1` | **2.70.3** | dev | [npm](https://www.npmjs.com/package/@sveltejs/kit/v/2.70.3) · [SvelteKit guide](https://svelte.dev/docs/kit) |
+| `@sveltejs/adapter-static` | `^3.0.10` | **3.0.11** | dev | [npm](https://www.npmjs.com/package/@sveltejs/adapter-static/v/3.0.11) |
+| `@sveltejs/kit` | `^2.65.1` | **2.70.4** | dev | [npm](https://www.npmjs.com/package/@sveltejs/kit/v/2.70.4) · [SvelteKit guide](https://svelte.dev/docs/kit) |
 | `@sveltejs/vite-plugin-svelte` | `^7.1.2` | **7.3.0** | dev | [npm](https://www.npmjs.com/package/@sveltejs/vite-plugin-svelte/v/7.3.0) |
 | `@tauri-apps/api` | `^2` | **2.11.1** | normal | [npm](https://www.npmjs.com/package/@tauri-apps/api/v/2.11.1) · [Tauri guide](https://v2.tauri.app/reference/javascript/api/) |
 | `@tauri-apps/cli` | `^2` | **2.11.5** | dev | [npm](https://www.npmjs.com/package/@tauri-apps/cli/v/2.11.5) |
@@ -72,12 +72,12 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `codemirror` | `^6.0.2` | **6.0.2** | normal | [npm](https://www.npmjs.com/package/codemirror/v/6.0.2) · [CodeMirror guide](https://codemirror.net/docs/) |
 | `devicon` | `^2.17.0` | **2.17.0** | normal | [npm](https://www.npmjs.com/package/devicon/v/2.17.0) |
 | `echarts` | `6.1.0` | **6.1.0** | normal | [npm](https://www.npmjs.com/package/echarts/v/6.1.0) |
-| `happy-dom` | `^20.14.5` | **20.14.5** | dev | [npm](https://www.npmjs.com/package/happy-dom/v/20.14.5) |
+| `happy-dom` | `^20.14.5` | **20.14.6** | dev | [npm](https://www.npmjs.com/package/happy-dom/v/20.14.6) |
 | `sql-formatter` | `^15.8.2` | **15.8.2** | normal | [npm](https://www.npmjs.com/package/sql-formatter/v/15.8.2) |
 | `svelte` | `^5.56.3` | **5.57.1** | dev | [npm](https://www.npmjs.com/package/svelte/v/5.57.1) · [Svelte guide](https://svelte.dev/docs/svelte/overview) |
 | `svelte-check` | `^4.6.0` | **4.7.6** | dev | [npm](https://www.npmjs.com/package/svelte-check/v/4.7.6) |
 | `typescript` | `~6.0.3` | **6.0.3** | dev | [npm](https://www.npmjs.com/package/typescript/v/6.0.3) |
-| `vite` | `^8.0.16` | **8.3.0** | dev | [npm](https://www.npmjs.com/package/vite/v/8.3.0) · [Vite guide](https://vite.dev/guide/) |
-| `vitest` | `^5.0.1` | **5.0.1** | dev | [npm](https://www.npmjs.com/package/vitest/v/5.0.1) · [Vitest guide](https://vitest.dev/guide/) |
+| `vite` | `^8.0.16` | **8.4.6** | dev | [npm](https://www.npmjs.com/package/vite/v/8.4.6) · [Vite guide](https://vite.dev/guide/) |
+| `vitest` | `^5.0.1` | **5.1.2** | dev | [npm](https://www.npmjs.com/package/vitest/v/5.1.2) · [Vitest guide](https://vitest.dev/guide/) |
 
 <!-- /generated -->
