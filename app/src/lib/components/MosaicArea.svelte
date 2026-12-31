@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { fade } from "svelte/transition";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
   import { swallowNextClick } from "$lib/reorder";
   import { liftGhost, type Ghost, type Point } from "$lib/dragGhost";
@@ -140,30 +141,23 @@
     // Si el usuario toma un divisor justo despues de partir o mover grupos,
     // cortar el deslizamiento de las hojas: desde aqui el borde sigue al mouse.
     stopShapeAnimation();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     const box = area?.getBoundingClientRect();
     const live = onePerFrame((ratio: number) => {
       if (tree) onresize(setRatio(tree, divider.path, ratio));
     });
 
-    function onMove(moveEvent: PointerEvent) {
-      if (!box) return;
-      const { area: part, axis } = divider;
-      const ratio =
-        axis === "row"
-          ? ((moveEvent.clientX - box.left) / box.width - part.x) / part.width
-          : ((moveEvent.clientY - box.top) / box.height - part.y) / part.height;
-      live.set(clampRatio(divider, ratio));
-    }
-
-    function onUp() {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      live.flush();
-    }
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => {
+        if (!box) return;
+        const { area: part, axis } = divider;
+        const ratio =
+          axis === "row"
+            ? ((moveEvent.clientX - box.left) / box.width - part.x) / part.width
+            : ((moveEvent.clientY - box.top) / box.height - part.y) / part.height;
+        live.set(clampRatio(divider, ratio));
+      },
+      end: () => live.flush(),
+    });
   }
 
   function onDividerKeydown(event: KeyboardEvent, divider: Divider) {

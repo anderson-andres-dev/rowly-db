@@ -9,6 +9,8 @@
 // Un solo juego de oyentes para toda la ventana, y elementos solo en el panel
 // que se usa (y en el anterior mientras se desvanece).
 
+import { pointerDrag } from "./pointerDrag";
+
 const SHOW_DELAY = 90;
 const HIDE_DELAY = 280;
 const WIDEN_DELAY = 110;
@@ -170,30 +172,27 @@ class Rail {
     const from = vertical ? el.scrollTop : el.scrollLeft;
     const content = vertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
     const range = this.tracks[axis] - (vertical ? thumb.offsetHeight : thumb.offsetWidth);
-    thumb.setPointerCapture(event.pointerId);
     thumb.classList.add("wide", "held");
     this.dragging = true;
 
-    const onMove = (move: PointerEvent) => {
-      if (range <= 0) return;
-      const to = from + (((vertical ? move.clientY : move.clientX) - start) / range) * content;
-      if (vertical) el.scrollTop = to;
-      else el.scrollLeft = to;
-    };
-    const onEnd = (up: PointerEvent) => {
-      thumb.removeEventListener("pointermove", onMove);
-      thumb.removeEventListener("pointerup", onEnd);
-      thumb.removeEventListener("pointercancel", onEnd);
-      thumb.classList.remove("held");
-      this.dragging = false;
-      thumb.dataset.next = "true";
-      this.approach(up.clientX, up.clientY);
-      const box = el.getBoundingClientRect();
-      if (up.clientX < box.left || up.clientX > box.right || up.clientY < box.top || up.clientY > box.bottom) this.hide();
-    };
-    thumb.addEventListener("pointermove", onMove);
-    thumb.addEventListener("pointerup", onEnd);
-    thumb.addEventListener("pointercancel", onEnd);
+    let last = event;
+    pointerDrag(event, {
+      move: (move) => {
+        last = move;
+        if (range <= 0) return;
+        const to = from + (((vertical ? move.clientY : move.clientX) - start) / range) * content;
+        if (vertical) el.scrollTop = to;
+        else el.scrollLeft = to;
+      },
+      end: () => {
+        thumb.classList.remove("held");
+        this.dragging = false;
+        thumb.dataset.next = "true";
+        this.approach(last.clientX, last.clientY);
+        const box = el.getBoundingClientRect();
+        if (last.clientX < box.left || last.clientX > box.right || last.clientY < box.top || last.clientY > box.bottom) this.hide();
+      },
+    });
   }
 
   remove() {
