@@ -1,3 +1,5 @@
+import { pointerDrag } from "./pointerDrag";
+
 // Una franja de pestañas que se desplaza por debajo de lo que queda fijo a
 // sus lados (como la barra de las consolas): scroll nativo sin barra, un
 // desvanecido (clases fade-start / fade-end) en el borde que tiene mas, la
@@ -60,16 +62,7 @@ export function tabScroll(node: HTMLElement, _changed: unknown) {
     event.preventDefault();
     stopGlide();
     const from = node.scrollLeft + event.clientX;
-    strip.setPointerCapture(event.pointerId);
-    const onMove = (move: PointerEvent) => (node.scrollLeft = from - move.clientX);
-    const onEnd = () => {
-      strip.removeEventListener("pointermove", onMove);
-      strip.removeEventListener("pointerup", onEnd);
-      strip.removeEventListener("pointercancel", onEnd);
-    };
-    strip.addEventListener("pointermove", onMove);
-    strip.addEventListener("pointerup", onEnd);
-    strip.addEventListener("pointercancel", onEnd);
+    pointerDrag(event, { move: (move) => (node.scrollLeft = from - move.clientX) });
   }
 
   let frame = 0;
