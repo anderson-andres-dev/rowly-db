@@ -1799,7 +1799,7 @@
           "app/src/lib/backend.ts",
           "app/src/lib/types.ts",
           "app/src/routes/",
-          "app/src/app.html", "app/src/lib/windowEdges.ts", "app/src/lib/components/WindowResizeEdges.svelte"],
+          "app/src/app.html", "app/src/lib/windowEdges.ts", "app/src/lib/middleClick.ts", "app/src/lib/components/WindowResizeEdges.svelte"],
         "docs": [
           "docs/ARCHITECTURE.md#rules-for-the-app"
         ],

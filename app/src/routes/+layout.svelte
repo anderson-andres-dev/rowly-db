@@ -36,6 +36,7 @@
   import "$lib/styles/tooltip.css";
   import "$lib/styles/scrollbars.css";
   import { installScrollbars } from "$lib/scrollbars";
+  import { installMiddleClickGuard } from "$lib/middleClick";
   import {
     activeProfile,
     connection,
@@ -464,6 +465,7 @@
   let cleanupKeybindings: (() => void) | undefined;
   let cleanupNumpadFix: (() => void) | undefined;
   let cleanupScrollbars: (() => void) | undefined;
+  let cleanupMiddleClick: (() => void) | undefined;
   let cleanupCommands: (() => void) | undefined;
   let cleanupShellControls: (() => void) | undefined;
 
@@ -479,6 +481,7 @@
   onMount(() => {
     installDialogMotion();
     cleanupScrollbars = installScrollbars();
+    cleanupMiddleClick = installMiddleClickGuard();
     window.addEventListener("contextmenu", blockNativeContextMenu);
     cleanupThemeEffects = initThemeEffects();
     cleanupLocaleEffects = initLocaleEffects();
@@ -536,6 +539,7 @@
     cleanupKeybindings?.();
     cleanupNumpadFix?.();
     cleanupScrollbars?.();
+    cleanupMiddleClick?.();
     cleanupFocusZones?.();
     setSidebarRevealer(null);
 

@@ -84,8 +84,8 @@ App shell: Tauri startup and state, the IPC between frontend and backend (one ow
 - Domain: `backend`
 - Terms (es): IPC, comando, Tauri, estado de la app, arranque, portal, ventana principal, backend
 - Terms (en): IPC, Tauri command, app state, startup, portal, main window, backend
-- Files: `app/src-tauri/src/lib.rs`, `app/src-tauri/src/main.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/window_background.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/commands/mod.rs`, `app/src-tauri/src/services/mod.rs`, `app/src/lib/backend.ts`, `app/src/lib/types.ts`, `app/src/routes/`, `app/src/app.html`, `app/src/lib/windowEdges.ts`, `app/src/lib/components/WindowResizeEdges.svelte`
-- Tests: `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/window_background.rs`, `app/src/lib/backend.test.ts`, `app/src/lib/windowEdges.test.ts`
+- Files: `app/src-tauri/src/lib.rs`, `app/src-tauri/src/main.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/window_background.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/commands/mod.rs`, `app/src-tauri/src/services/mod.rs`, `app/src/lib/backend.ts`, `app/src/lib/types.ts`, `app/src/routes/`, `app/src/app.html`, `app/src/lib/windowEdges.ts`, `app/src/lib/middleClick.ts`, `app/src/lib/components/WindowResizeEdges.svelte`
+- Tests: `app/src-tauri/src/desktop_portal.rs`, `app/src-tauri/src/engine_context.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/state.rs`, `app/src-tauri/src/webkit_env.rs`, `app/src-tauri/src/window_background.rs`, `app/src/lib/backend.test.ts`, `app/src/lib/middleClick.dom.test.ts`, `app/src/lib/windowEdges.test.ts`
 - Related: [`engine-registration`](#engine-registration), [`connection-profiles`](#connection-profiles)
 - Docs: [docs/ARCHITECTURE.md#rules-for-the-app](../../docs/ARCHITECTURE.md#rules-for-the-app)
 
