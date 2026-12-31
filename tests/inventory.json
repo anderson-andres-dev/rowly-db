@@ -2206,6 +2206,26 @@
       "durationMs": 5
     },
     {
+      "path": "app/src/lib/pointerDrag.dom.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/pointerDrag.ts",
+      "property": "Un arrastre termina aunque se pierda el soltar: lo arrastrado no sigue al puntero sin boton",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "pointerDrag"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 5
+    },
+    {
       "path": "app/src/lib/pointerAway.dom.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/pointerAway.ts",

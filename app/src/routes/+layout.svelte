@@ -12,6 +12,7 @@
   import AgentLogo from "$lib/components/AgentLogo.svelte";
   import { tooltip } from "$lib/tooltip";
   import { onMount, onDestroy, tick, untrack } from "svelte";
+  import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
   import { focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
   import { registerCommands, runCommand } from "$lib/workspace/commands";
@@ -177,29 +178,19 @@
   function startFilePanelResize(event: PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
-    const handle = event.currentTarget as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
     const startY = event.clientY;
     const startHeight = clampFilePanelHeight($sqlFolders.panelHeight);
     dragFilePanelHeight = startHeight;
     const live = onePerFrame((height: number) => (dragFilePanelHeight = height));
 
-    function onMove(moveEvent: PointerEvent) {
-      live.set(clampFilePanelHeight(startHeight - (moveEvent.clientY - startY)));
-    }
-
-    function onUp() {
-      handle.removeEventListener("pointermove", onMove);
-      handle.removeEventListener("pointerup", onUp);
-      handle.removeEventListener("pointercancel", onUp);
-      live.flush();
-      if (dragFilePanelHeight !== null) setFilePanelHeight(dragFilePanelHeight);
-      dragFilePanelHeight = null;
-    }
-
-    handle.addEventListener("pointermove", onMove);
-    handle.addEventListener("pointerup", onUp);
-    handle.addEventListener("pointercancel", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => live.set(clampFilePanelHeight(startHeight - (moveEvent.clientY - startY))),
+      end: () => {
+        live.flush();
+        if (dragFilePanelHeight !== null) setFilePanelHeight(dragFilePanelHeight);
+        dragFilePanelHeight = null;
+      },
+    });
   }
 
   function onFilePanelHandleKeydown(event: KeyboardEvent) {
@@ -429,30 +420,20 @@
   function startSidebarResize(event: PointerEvent) {
     if (event.button !== 0 || !sidebar) return;
     event.preventDefault();
-    const handle = event.currentTarget as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
     const left = sidebar.getBoundingClientRect().left;
     dragWidth = $sidebarWidth;
     const live = onePerFrame((width: number) => (dragWidth = width));
 
-    function onMove(moveEvent: PointerEvent) {
-      live.set(Math.min(MAX_SIDEBAR_WIDTH, Math.max(0, moveEvent.clientX - left)));
-    }
-
-    function onUp() {
-      handle.removeEventListener("pointermove", onMove);
-      handle.removeEventListener("pointerup", onUp);
-      handle.removeEventListener("pointercancel", onUp);
-      live.flush();
-      const release = releaseSidebarDrag(dragWidth ?? $sidebarWidth);
-      if (release.collapse) $sidebarCollapsed = true;
-      else sidebarWidth.set(release.width);
-      dragWidth = null;
-    }
-
-    handle.addEventListener("pointermove", onMove);
-    handle.addEventListener("pointerup", onUp);
-    handle.addEventListener("pointercancel", onUp);
+    pointerDrag(event, {
+      move: (moveEvent) => live.set(Math.min(MAX_SIDEBAR_WIDTH, Math.max(0, moveEvent.clientX - left))),
+      end: () => {
+        live.flush();
+        const release = releaseSidebarDrag(dragWidth ?? $sidebarWidth);
+        if (release.collapse) $sidebarCollapsed = true;
+        else sidebarWidth.set(release.width);
+        dragWidth = null;
+      },
+    });
   }
 
   function onSidebarHandleKeydown(event: KeyboardEvent) {

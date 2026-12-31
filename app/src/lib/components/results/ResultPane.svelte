@@ -840,7 +840,9 @@
         disabled: isExecuting,
         run: onreload,
         forced: watching !== null,
-        watch: onwatch ? { watching, production, canWatch: !isExecuting, onwatch, onstop: onstopwatch } : undefined,
+        // `production` se lee solo al abrir el menu: leida aqui, cada consola
+        // cerrada dejaba vivo su panel colgado de los perfiles de conexion.
+        watch: onwatch ? { watching, get production() { return production; }, canWatch: !isExecuting, onwatch, onstop: onstopwatch } : undefined,
       },
       { id: "add", icon: Plus, label: $t("results.addRow"), shortcut: shortcutKeys("add-result-row"), disabled: !editable, disabledReason: readOnlyReason, run: addNewRow },
       {
