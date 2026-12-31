@@ -3578,10 +3578,11 @@
     color: var(--accent);
   }
 
+  /* Entero dentro de su columna: lo que sobresalga lo tapa la siguiente. */
   .col-resize-handle {
     position: absolute;
     top: 0;
-    right: -3px;
+    right: 0;
     width: 6px;
     height: 100%;
     z-index: 1;
