@@ -64,6 +64,7 @@
     onfillcells: fillData = () => {},
     oneditblocked = () => {},
     ondeleterows = () => {},
+    onrowstep,
     onselectionchange: selectionData = () => {},
     onselectionsummary = () => {},
     copyFormat = "tsv",
@@ -104,6 +105,8 @@
     oneditblocked?: (reason: string) => void;
     // Supr con filas enteras elegidas.
     ondeleterows?: () => void;
+    // Con la vista de registro abierta, Alt+flechas cambian de fila.
+    onrowstep?: (step: 1 | -1) => void;
     onselectionchange?: (range: RowRange | null) => void;
     // Filas, celdas y suma de la seleccion (results/gridSelectionSummary.ts), para
     // la barra del resultado. null sin seleccion.
@@ -1460,6 +1463,11 @@
       event.preventDefault();
       const box = cellElement(row, col)?.getBoundingClientRect();
       if (box) openCellMenu(row, col, { x: box.left + 8, y: box.bottom });
+      return;
+    }
+    if (onrowstep && (event.key === "ArrowDown" || event.key === "ArrowUp") && event.altKey && !mod && !event.shiftKey) {
+      event.preventDefault();
+      onrowstep(event.key === "ArrowDown" ? 1 : -1);
       return;
     }
     // Alt+Abajo abre el menu de la columna, como en una planilla.

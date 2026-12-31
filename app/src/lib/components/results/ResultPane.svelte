@@ -353,6 +353,12 @@
     void grid?.reveal(range);
   }
 
+  // Desde la rejilla el foco sigue en la celda de la fila a la que se llega.
+  function stepRecordFromGrid(step: 1 | -1) {
+    recordView?.stepRecord(step);
+    void tick().then(() => grid?.focusCell());
+  }
+
   const rows = $derived(result?.type === "resultSet" ? result.rows : []);
   const pending = $derived(pendingCount(edits));
   const editable = $derived(editInfo !== null && !isExecuting);
@@ -1198,6 +1204,7 @@
             onfillcells={fillSelectedCells}
             oneditblocked={onnotice}
             ondeleterows={deleteSelectedRows}
+            onrowstep={recordOpen ? stepRecordFromGrid : undefined}
             onselectionchange={(range) => (gridSelection = range)}
             onselectionsummary={(summary) => (selectionSummary = summary)}
             copyFormat={$copySettings.format}

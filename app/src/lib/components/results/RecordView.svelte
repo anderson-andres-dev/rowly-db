@@ -118,7 +118,7 @@
     if (current !== null && next !== column) onmove(current, next);
   }
 
-  function stepRecord(step: 1 | -1) {
+  export function stepRecord(step: 1 | -1) {
     if (current === null) return;
     let next = current + step;
     while (next >= 0 && next < total && hidden?.has(next)) next += step;
