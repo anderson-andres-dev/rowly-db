@@ -75,7 +75,9 @@
   // se esta tecleando en el panel, la rejilla no le mueve el campo.
   $effect(() => {
     const target = Math.min(Math.max(column, 0), Math.max(fields.length - 1, 0));
-    if (!root?.contains(document.activeElement)) active = target;
+    if (root?.contains(document.activeElement)) return;
+    active = target;
+    void tick().then(() => list?.querySelector(`.field[data-col="${target}"]`)?.scrollIntoView({ block: "nearest" }));
   });
 
   // Otra fila u otro resultado: lo que se estaba escribiendo ya no es de esta.
