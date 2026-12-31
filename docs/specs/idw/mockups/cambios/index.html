@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rowly DB: aplicar cambios y marcas de fila</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --surface:#1C1E24;--elevated:#292B33;--hover:#25272D;--content:#121319;--border:#373941;--line:#282A31;
+    --text:#E7E8EB;--muted:#A7A9B1;--accent:#46D8C4;--accent-solid:#088178;--danger:#F78C8A;--danger-solid:#C13B3D;
+    --success:#75D291;--warning:#EDBB64;
+    --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;background:#0b0c10;color:var(--text);font:14px/1.5 "Inter Variable",Inter,system-ui,sans-serif}
+  h1{font-size:18px;margin:0 0 4px}
+  h3{font-size:14px;margin:32px 0 10px}
+  p.note{margin:0;color:var(--muted);font-size:13px}
+  .bar{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:16px 0}
+  .seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:8px}
+  .seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;padding:4px 12px;border-radius:6px;cursor:pointer}
+  .seg button.on{background:var(--elevated);color:var(--text)}
+  .stage{background:var(--content);border:1px solid var(--line);border-radius:12px;padding:32px;display:flex;justify-content:center}
+
+  .modal{width:46rem;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden}
+  .head{padding:20px 20px 16px;display:flex;gap:16px;align-items:flex-start}
+  .head h2{margin:0;font-size:17px;letter-spacing:-.01em}
+  .head .grow{flex:1;min-width:0}
+  .place{display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--muted);font-size:13px}
+  .mono{font-family:var(--mono)}
+  .table{color:var(--text)}
+  .envicon{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--elevated);color:var(--muted)}
+  .ins{--c:var(--success)}.upd{--c:var(--accent)}.del{--c:var(--danger)}
+
+  .panel{margin:0 20px 12px;border:1px solid var(--line);border-radius:8px;background:var(--content);overflow:hidden;display:flex;flex-direction:column}
+  .panel>header{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .panel>header button{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+  .scroll{overflow:auto;max-height:190px;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+  /* Como en la app: oculta, fina al estar encima y ancha al agarrarla. */
+  .pane{position:relative}
+  .thumb{position:absolute;z-index:5;opacity:0;pointer-events:none;transition:opacity .2s}
+  .thumb.v{right:0;width:14px}
+  .thumb.h{bottom:0;height:14px}
+  .thumb::after{content:"";position:absolute;border-radius:4px;background:rgba(156,158,167,.3);transition:width .16s,height .16s,background-color .16s}
+  .thumb.v::after{inset:0 1px 0 auto;width:3px}
+  .thumb.h::after{inset:auto 0 1px;height:3px}
+  .pane:hover .thumb{opacity:1;pointer-events:auto}
+  .thumb.v:hover::after,.thumb.v.held::after{width:7px;background:rgba(156,158,167,.55)}
+  .thumb.h:hover::after,.thumb.h.held::after{height:7px;background:rgba(156,158,167,.55)}
+  table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+  th,td{height:30px;padding:0 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{position:sticky;top:0;background:var(--surface);font:600 12px/1 inherit}
+  td.k,th.k{width:36px;min-width:36px;padding:0;text-align:center;position:sticky;left:0;border-right:1px solid var(--line);background:var(--content)}
+  td.k{color:var(--c)}
+  th.k{z-index:1;background:var(--surface)}
+  td.undo,th.undo{position:sticky;right:0;background:var(--content)}
+  th.undo{background:var(--surface)}
+  tr.ins td.k{background:color-mix(in srgb,var(--success) 10%,var(--content))}
+  tr.del td.k{background:color-mix(in srgb,var(--danger-solid) 12%,var(--content))}
+  tr.ins td:not(.k):not(.undo){background:color-mix(in srgb,var(--success) 10%,transparent)}
+  tr.ins td.undo{background:color-mix(in srgb,var(--success) 10%,var(--content))}
+  tr.del td.undo{background:color-mix(in srgb,var(--danger-solid) 12%,var(--content))}
+  tr.del td:not(.k){color:var(--muted);text-decoration:line-through}
+  tr.del td:not(.k):not(.undo){background:color-mix(in srgb,var(--danger-solid) 12%,transparent)}
+  td.ed{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+  td del{color:var(--muted);margin-left:10px}
+  .null{color:var(--muted);font-style:italic}
+  .undo{width:36px;text-align:center;color:var(--muted);cursor:pointer}
+
+  .sql{font:12px/1.7 var(--mono);padding:8px 0;counter-reset:n}
+  .sql div{display:flex;white-space:pre}
+  .sql div::before{counter-increment:n;content:counter(n);width:40px;flex:none;text-align:right;padding-right:14px;color:#5d606a}
+  .sql div.first{box-shadow:inset 3px 0 0 var(--c)}
+  .kw{color:#7fb4ff}.str{color:#9ad58a}.num{color:var(--warning)}
+
+  footer{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:14px 20px;border-top:1px solid var(--line)}
+  footer .left{margin-right:auto}
+  .btn{font:inherit;font-size:13px;border-radius:6px;padding:7px 14px;border:1px solid var(--border);background:var(--elevated);color:var(--text);cursor:pointer}
+  .btn.go{background:var(--accent-solid);border-color:var(--accent-solid);color:#fff}
+  .btn.stop{background:var(--danger-solid);border-color:var(--danger-solid);color:#fff}
+  .btn.ghost{background:none;border-color:transparent;color:var(--danger)}
+
+  .gutters{display:flex;gap:24px;flex-wrap:wrap}
+  .g{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--content);width:250px}
+  .g>b{display:block;padding:8px 12px;font-size:12px;border-bottom:1px solid var(--line)}
+  .row{display:flex;height:30px;border-bottom:1px solid var(--line);font:12px/29px var(--mono)}
+  .row>span:last-child{padding:0 12px;flex:1;border-left:1px solid var(--line)}
+  .row.ins,.row.del,.row.upd{background:color-mix(in srgb,var(--c) 10%,transparent)}
+  .num-col{width:44px;text-align:center;color:#6d707a;flex:none}
+  svg{width:13px;height:13px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .gA .mark{width:28px;flex:none;text-align:center;color:var(--c);border-right:1px solid var(--line)}
+  .gB .num-col{position:relative;color:var(--c,#6d707a);font-weight:600}
+  .gB .row.ins .num-col,.gB .row.del .num-col,.gB .row.upd .num-col{box-shadow:inset 3px 0 0 var(--c)}
+  .gC .num-col{color:var(--c,#6d707a)}
+  .thumb[hidden]{display:none}
+  /* Titulos fuera del recuadro y un solo fondo dentro: sin franjas. */
+  .panel{border:0;border-radius:0;background:none;overflow:visible;margin-bottom:14px}
+  .panel>header{border:0;padding:0 2px 6px}
+  .panel>.pane{border:1px solid var(--border);border-radius:8px;background:var(--content);overflow:hidden}
+  th,th.k,th.undo{background:var(--content);color:var(--muted);border-bottom:1px solid var(--border)}
+  th,td{border-right:1px solid var(--line)}
+  th:last-child,td:last-child{border-right:0}
+  tbody tr:last-child td{border-bottom:0}
+</style>
+</head>
+<body>
+<h1>Aplicar cambios</h1>
+
+<div class="bar">
+  <span class="seg" id="amount">
+    <button data-n="4" class="on">4 cambios</button>
+    <button data-n="40">40 cambios</button>
+  </span>
+  <span class="seg" id="length">
+    <button data-l="0" class="on">Fila corta</button>
+    <button data-l="1">Fila larga</button>
+  </span>
+</div>
+
+<div class="stage">
+  <div class="modal">
+    <div id="head"></div>
+    <section class="panel">
+      <header><span><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg> Cambios</span></header>
+      <div class="pane"><div class="scroll"><table id="rows"></table></div></div>
+    </section>
+    <section class="panel">
+      <header><span><svg viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></svg> SQL</span><button title="Copiar"><svg viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg></button></header>
+      <div class="pane"><div class="scroll sql" id="sql"></div></div>
+    </section>
+    <footer id="foot"></footer>
+  </div>
+</div>
+
+<h3>Marcas en el margen de la cuadrícula</h3>
+<div class="gutters" id="gutters"></div>
+
+<script>
+const icon = {
+  ins: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  upd: '<svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>'
+};
+const name = { upd: "Editada", ins: "Nueva", del: "Eliminada" };
+const base = [
+  { k: "upd", id: "1", camp: "crear", edit: "alta", nivel: null },
+  { k: "ins", id: "DEFAULT", camp: "tipos", nivel: 32 },
+  { k: "ins", id: "DEFAULT", camp: "nivel", nivel: 128 },
+  { k: "del", id: "2", camp: "tipos", nivel: null }
+];
+let amount = 4, long = false;
+const data = () => Array.from({ length: amount }, (_, i) => base[i % 4]);
+const count = k => data().filter(r => r.k === k).length;
+const cell = v => v === null ? '<span class="null">NULL</span>' : v;
+
+const env = '<span class="envicon" title="Test"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></span>';
+const head = () => `<div class="head"><div class="grow"><h2>Aplicar cambios</h2><div class="place"><span class="mono table">pedidos</span><span>TIENDA PRUEBAS</span>${env}</div></div></div>`;
+
+function statement(k) {
+  const t = '<span class="kw">tienda</span>.pedidos';
+  const kw = w => `<span class="kw">${w}</span>`, s = v => `<span class="str">'${v}'</span>`, n = v => `<span class="num">${v}</span>`;
+  if (k === "upd") return [`${kw("UPDATE")} ${t}`, `${kw("SET")}`, `    estado = ${s("alta")}`, `${kw("WHERE")}`, `    id = ${n(1)};`];
+  if (k === "ins") return [`${kw("INSERT INTO")} ${t} (estado, nivel)`, `${kw("VALUES")}`, `    (${s("tipos")}, ${n(32)});`];
+  return [`${kw("DELETE FROM")} ${t}`, `${kw("WHERE")}`, `    id = ${n(2)};`];
+}
+
+function render() {
+  const rows = data();
+  document.getElementById("head").innerHTML = head();
+  document.getElementById("rows").innerHTML = '<tr><th class="k"></th><th>id</th><th>estado</th><th>nivel</th>' + (long ? '<th>detalle</th><th>usuario_id</th><th>creado_en</th>' : "") + '<th class="undo"></th></tr>' +
+    rows.map(r => `<tr class="${r.k}"><td class="k" title="${name[r.k]}">${icon[r.k]}</td><td>${r.id}</td><td class="${r.edit ? "ed" : ""}">${r.edit ? `${r.edit}<del>${r.camp}</del>` : r.camp}</td><td>${cell(r.nivel)}</td>${long ? "<td>Se reprogramó la visita técnica porque el cliente no estaba en el domicilio a la hora acordada</td><td>1042</td><td>2026-12-30 08:15:00</td>" : ""}<td class="undo" title="Deshacer este cambio">↺</td></tr>`).join("");
+  document.getElementById("sql").innerHTML = rows.map(r => statement(r.k).map((l, i) => `<div class="${i ? "" : "first " + r.k}"><span>${l}</span></div>`).join("")).join("<div> </div>");
+  document.getElementById("foot").innerHTML = `<button class="btn ghost left">Descartar todo</button><button class="btn">Cancelar</button><button class="btn ${count("del") ? "stop" : "go"}">Aplicar cambios</button>`;
+}
+
+const gutterRows = [["upd", "1"], ["ins", ""], ["ins", ""], ["del", "2"], ["", "3"]];
+const gutters = [
+  ["gA", "Columna propia para el icono", (k, n) => `<span class="mark">${k ? icon[k] : ""}</span><span class="num-col">${n}</span>`]
+];
+document.getElementById("gutters").innerHTML = gutters.map(([cls, title, cells]) =>
+  `<div class="g ${cls}"><b>${title}</b>${gutterRows.map(([k, n]) => `<div class="row ${k}">${cells(k, n)}<span>estado</span></div>`).join("")}</div>`).join("");
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.n) amount = +b.dataset.n;
+  else if (b.dataset.l) long = b.dataset.l === "1";
+  else return;
+  if (b.closest(".seg")) b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  render();
+});
+render();
+
+const bars = [...document.querySelectorAll(".pane")].map(pane => {
+  const box = pane.firstElementChild;
+  const axes = [["v", "Height", "Top", "height", "top", "clientY"], ["h", "Width", "Left", "width", "left", "clientX"]].map(([cls, Size, Pos, size, pos, client]) => {
+    const thumb = pane.appendChild(Object.assign(document.createElement("div"), { className: "thumb " + cls }));
+    thumb.onpointerdown = e => {
+      e.preventDefault();
+      thumb.setPointerCapture(e.pointerId);
+      thumb.classList.add("held");
+      const from = e[client], start = box["scroll" + Pos], ratio = box["scroll" + Size] / box["client" + Size];
+      thumb.onpointermove = m => box["scroll" + Pos] = start + (m[client] - from) * ratio;
+      thumb.onlostpointercapture = () => { thumb.onpointermove = null; thumb.classList.remove("held"); };
+    };
+    return () => {
+      const view = box["client" + Size], all = box["scroll" + Size], length = Math.max(28, view * view / all);
+      thumb.hidden = all <= view + 1;
+      thumb.style[size] = length + "px";
+      thumb.style[pos] = (view - length) * box["scroll" + Pos] / Math.max(1, all - view) + "px";
+    };
+  });
+  const update = () => axes.forEach(run => run());
+  box.addEventListener("scroll", update);
+  pane.addEventListener("pointerenter", update);
+  return update;
+});
+const refresh = () => bars.forEach(update => update());
+document.addEventListener("click", () => requestAnimationFrame(refresh));
+refresh();
+</script>
+</body>
+</html>
