@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 232,
-    "tests": 2149,
+    "files": 234,
+    "tests": 2171,
     "ignored": 56,
     "byDecision": {
-      "keep": 232,
+      "keep": 234,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 223,
+      "pr": 225,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -1774,6 +1774,60 @@
       "durationMs": 2416
     },
     {
+      "path": "app/src/lib/editor/joinCompletions.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/joinConditions.ts",
+      "property": "Sugerencias de JOIN: claves foráneas completas, alias, USING, otros schemas y subconsultas",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G5"
+      ],
+      "kind": "ts",
+      "tests": 19,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "completionSource",
+        "engines",
+        "joinConditions",
+        "types"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/editor/joinOrder.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/completionSource.ts",
+      "property": "Orden visible de los JOIN: ON antes que USING, sin depender del largo",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "completionDisplay",
+        "completionSource",
+        "engines",
+        "types"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/editor/largeDocuments.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/statementIndex.ts",
@@ -2061,7 +2115,6 @@
       "environment": "node",
       "dependencies": [
         "../engines",
-        "../stores/editorSettings",
         "../types",
         "completionSource",
         "statementIndex"

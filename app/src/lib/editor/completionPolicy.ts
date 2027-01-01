@@ -20,18 +20,18 @@ export interface CompletionPolicy {
 
 const RELATION_TAIL_BASE = ["where", "group", "order", "having", "join", "inner", "left", "right", "full", "outer", "cross", "union", "limit"];
 
-function relationTailKeywords(clause: ClauseContext["clause"]): ReadonlySet<string> {
-  return new Set(clause === "join" ? [...RELATION_TAIL_BASE, "on"] : RELATION_TAIL_BASE);
+function relationTailKeywords(clause: ClauseContext["clause"], joinUsing: boolean): ReadonlySet<string> {
+  return new Set(clause === "join" ? [...RELATION_TAIL_BASE, "on", ...(joinUsing ? ["using"] : [])] : RELATION_TAIL_BASE);
 }
 
-const RELATION_TAIL_BOOST: Record<string, number> = { where: 30, group: 18, order: 18, join: 15, on: 20 };
+const RELATION_TAIL_BOOST: Record<string, number> = { where: 30, group: 18, order: 18, join: 15, on: 20, using: 15 };
 
 const NO_BOOST = () => 0;
 
 // `engine`: lo que puede abrir una sentencia depende del motor (su perfil).
 export function completionPolicy(
   context: ClauseContext,
-  engine: Pick<SqlProfile, "statementStarters">,
+  engine: Pick<SqlProfile, "statementStarters" | "joinUsing">,
 ): CompletionPolicy {
   const allowFkJoin =
     context.position === "unknown" ||
@@ -62,7 +62,7 @@ export function completionPolicy(
     case "relation-tail":
       return {
         schemaMode: "none",
-        allowedKeywords: relationTailKeywords(context.clause),
+        allowedKeywords: relationTailKeywords(context.clause, engine.joinUsing),
         keywordBoost: (label) => RELATION_TAIL_BOOST[label.toLowerCase()] ?? 0,
         allowFkJoin,
       };

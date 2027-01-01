@@ -29,6 +29,7 @@ export const standardSql: SqlProfile = {
   formatterDialect: "sql",
   statementStarters: COMMON_STARTERS,
   builtinFunctions: [],
+  joinUsing: true,
   reservedWords: RESERVED,
   errorHelp: {},
   locateError: firstLocated(byServerPosition, byAnalyzerLocation),

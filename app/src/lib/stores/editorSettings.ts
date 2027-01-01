@@ -7,15 +7,8 @@ export const DEFAULT_FORMATTER_LINE_WIDTH = 80;
 export const MIN_FORMATTER_LINE_WIDTH = 20;
 export const MAX_FORMATTER_LINE_WIDTH = 240;
 
-// Alias al elegir una tabla en el autocompletado: siempre, solo cuando la
-// consulta ya tiene otra tabla, o nunca.
-export type TableAliasMode = "always" | "multiple" | "never";
-const TABLE_ALIAS_MODES: readonly TableAliasMode[] = ["always", "multiple", "never"];
-
-const DEFAULT_TABLE_ALIASES: TableAliasMode = "never";
-// Desde la 2, el alias de fabrica es "nunca". Lo guardado antes con "siempre"
-// era el valor de fabrica: pasa al nuevo. Desde la 3, el ancho de fabrica es
-// 80 y no 60, por lo mismo.
+// Desde la 3, el ancho de fabrica es 80 y no 60: lo guardado antes con 60 era
+// el valor de fabrica y pasa al nuevo.
 const SETTINGS_VERSION = 3;
 const OLD_LINE_WIDTH = 60;
 
@@ -28,16 +21,11 @@ export interface EditorSettings {
   tabNavigatesCompletion: boolean;
   indentStyle: IndentStyle;
   indentSize: IndentSize;
-  tableAliases: TableAliasMode;
 }
 
 function normalizeLineWidth(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_FORMATTER_LINE_WIDTH;
   return Math.min(MAX_FORMATTER_LINE_WIDTH, Math.max(MIN_FORMATTER_LINE_WIDTH, Math.round(value)));
-}
-
-function normalizeTableAliases(value: unknown): TableAliasMode {
-  return TABLE_ALIAS_MODES.includes(value as TableAliasMode) ? (value as TableAliasMode) : DEFAULT_TABLE_ALIASES;
 }
 
 function normalizeIndentStyle(value: unknown): IndentStyle {
@@ -56,7 +44,6 @@ function defaultEditorSettings(): EditorSettings {
     tabNavigatesCompletion: true,
     indentStyle: "spaces",
     indentSize: DEFAULT_INDENT_SIZE,
-    tableAliases: DEFAULT_TABLE_ALIASES,
   };
 }
 
@@ -67,7 +54,6 @@ function loadEditorSettings(): EditorSettings {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return defaultEditorSettings();
     const parsed = JSON.parse(stored) as Partial<EditorSettings> & { version?: number };
-    const factoryAliases = parsed.version === undefined && parsed.tableAliases === "always";
     const factoryWidth = (parsed.version ?? 1) < 3 && parsed.formatterLineWidth === OLD_LINE_WIDTH;
     return {
       formatterLineWidth: factoryWidth ? DEFAULT_FORMATTER_LINE_WIDTH : normalizeLineWidth(parsed.formatterLineWidth),
@@ -76,7 +62,6 @@ function loadEditorSettings(): EditorSettings {
       tabNavigatesCompletion: parsed.tabNavigatesCompletion !== false,
       indentStyle: normalizeIndentStyle(parsed.indentStyle),
       indentSize: normalizeIndentSize(parsed.indentSize),
-      tableAliases: factoryAliases ? DEFAULT_TABLE_ALIASES : normalizeTableAliases(parsed.tableAliases),
     };
   } catch {
     return defaultEditorSettings();
@@ -98,7 +83,6 @@ if (browser) {
           tabNavigatesCompletion: settings.tabNavigatesCompletion,
           indentStyle: normalizeIndentStyle(settings.indentStyle),
           indentSize: normalizeIndentSize(settings.indentSize),
-          tableAliases: settings.tableAliases,
         }),
       );
     } catch {
@@ -132,8 +116,4 @@ export function setIndentStyle(style: IndentStyle): void {
 
 export function setIndentSize(size: IndentSize): void {
   editorSettings.update((settings) => ({ ...settings, indentSize: normalizeIndentSize(size) }));
-}
-
-export function setTableAliases(mode: TableAliasMode): void {
-  editorSettings.update((settings) => ({ ...settings, tableAliases: normalizeTableAliases(mode) }));
 }

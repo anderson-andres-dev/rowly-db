@@ -48,6 +48,13 @@ const FIXTURES: Record<ConnectionDriver, Fixture> = {
   },
 };
 
+// Nombres que alguien pondria a una tabla o una columna.
+const RESERVED_NAMES: Record<ConnectionDriver, string[]> = {
+  mysql: ["lines", "rows", "system", "schema", "release", "double"],
+  mariadb: ["lines", "rows", "release", "double", "offset", "returning"],
+  postgres: ["natural", "binary", "verbose", "authorization"],
+};
+
 const PROFILES: [string, SqlProfile][] = [...Object.entries(ENGINES), ["standard", standardSql]];
 
 const USERS: CatalogTable = {
@@ -69,7 +76,7 @@ const ORDERS: CatalogTable = {
   foreignKeys: [{ column: "user_id", referencedTable: "users", referencedColumn: "id" }],
 };
 
-describe.each(PROFILES)("perfil %s", (_name, engine) => {
+describe.each(PROFILES)("perfil %s", (id, engine) => {
   const split = (text: string) =>
     splitStatements(text, engine.lexical).map((range) => text.slice(range.from, range.to));
   const tricky = "a;b 'c' \"d\" `e` [f] \\ g";
@@ -160,6 +167,10 @@ describe.each(PROFILES)("perfil %s", (_name, engine) => {
     expect(token.text.split(close + close).join(close)).toBe(name);
   });
 
+  it("un nombre reservado en el servidor se escribe entre comillas", () => {
+    for (const name of RESERVED_NAMES[id as ConnectionDriver] ?? []) expect(engine.identifier(name), name).toBe(engine.quoteIdentifier(name));
+  });
+
   it("ningun alias automatico es una palabra reservada", () => {
     const reserved = new Set([...engine.reservedWords, ...(engine.editorDialect.spec.keywords ?? "").split(" ")]);
     for (const table of ["tec_onts", "order_numbers", "as_items", "in_nodes", "on_hold", "users"]) {
@@ -198,7 +209,7 @@ describe.each(PROFILES)("perfil %s", (_name, engine) => {
       const doc = withCursor.replace("|", "");
       const state = EditorState.create({ doc, selection: { anchor: pos }, extensions: [dialect.language] });
       const result = await source(new CompletionContext(state, pos, true));
-      return (result?.options ?? []).map((option) => option.label);
+      return (result?.options ?? []).map((option) => option.displayLabel ?? option.label);
     };
     expect(await complete("SELECT * FROM users jo|")).toContain("JOIN order_items oi ON users.id = oi.user_id");
     expect(await complete("SELECT * FROM users u JOIN order_items oi ON |")).toContain("u.id = oi.user_id");
@@ -299,17 +310,17 @@ describe("lineas de version", () => {
     });
     // Lo que la app ya cita no crea otro perfil.
     expect(engineForContext(context(["rank"]))).toBe(ENGINES.mysql);
-    const withPack = engineForContext(context(["rank", "qualify"]));
-    expect(withPack.identifier("qualify")).toBe("`qualify`");
-    expect(withPack.identifier("Qualify")).toBe("`Qualify`");
+    const withPack = engineForContext(context(["rank", "futureword"]));
+    expect(withPack.identifier("futureword")).toBe("`futureword`");
+    expect(withPack.identifier("Futureword")).toBe("`Futureword`");
     expect(withPack.identifier("users")).toBe("users");
-    expect(withPack.reservedWords.has("qualify")).toBe(true);
-    expect(ENGINES.mysql.identifier("qualify")).toBe("qualify");
+    expect(withPack.reservedWords.has("futureword")).toBe(true);
+    expect(ENGINES.mysql.identifier("futureword")).toBe("futureword");
     // La misma revision es el mismo perfil (clave de las caches), y se suma
     // al modo de la sesion.
-    expect(engineForContext(context(["qualify", "rank"]))).toBe(withPack);
-    const both = engineForContext(context(["qualify"], true));
-    expect(both.identifier("qualify")).toBe("`qualify`");
+    expect(engineForContext(context(["futureword", "rank"]))).toBe(withPack);
+    const both = engineForContext(context(["futureword"], true));
+    expect(both.identifier("futureword")).toBe("`futureword`");
     expect(both.lexical.backslashEscapes).toBe(false);
   });
 

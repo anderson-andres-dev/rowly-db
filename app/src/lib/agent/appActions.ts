@@ -19,9 +19,7 @@ import {
   setIndentSize,
   setIndentStyle,
   setTabNavigatesCompletion,
-  setTableAliases,
   type EditorSettings,
-  type TableAliasMode,
 } from "$lib/stores/editorSettings";
 import { GRID_ROW_STYLES, gridSettings, setGridRowStyle, type GridRowStyle } from "$lib/stores/gridSettings";
 import { executionForConsole, isSqlConsole, queryConsoles, type QueryConsole } from "$lib/stores/queryConsoles";
@@ -305,12 +303,6 @@ export const SETTINGS: Record<string, Setting> = {
   "uppercase-keywords": boolean("editor", editor("autoUppercaseKeywords"), setAutoUppercaseKeywords),
   "align-columns": boolean("editor", editor("formatterAlignColumns"), setFormatterAlignColumns),
   "tab-completion": boolean("editor", editor("tabNavigatesCompletion"), setTabNavigatesCompletion),
-  "table-aliases": {
-    section: "editor",
-    value: editor("tableAliases"),
-    options: ["always", "multiple", "never"],
-    set: (value: TableAliasMode) => setTableAliases(value),
-  },
   // El "predeterminado" del paginador: vale para las consultas siguientes.
   "default-page-size": {
     section: "general",

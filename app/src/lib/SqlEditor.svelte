@@ -28,7 +28,7 @@
   import { standardSql, type SqlProfile } from "$lib/engines";
   import { notifySuccess } from "$lib/stores/notifications";
   import DiagnosticPopup from "$lib/components/DiagnosticPopup.svelte";
-  import { onMount, onDestroy, untrack, type Snippet } from "svelte";
+  import { onMount, onDestroy, type Snippet } from "svelte";
   import { get } from "svelte/store";
   import { basicSetup, EditorView } from "codemirror";
   import { redo, selectAll, undo } from "@codemirror/commands";
@@ -550,11 +550,6 @@
     const autoUppercase = $editorSettings.autoUppercaseKeywords;
     if (!view) return;
     view.dispatch({ effects: configuration.behavior(autoUppercase) });
-  });
-
-  $effect(() => {
-    $editorSettings.tableAliases;
-    untrack(reconfigureCompletion);
   });
 
   $effect(() => {
