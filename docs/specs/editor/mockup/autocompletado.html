@@ -1,0 +1,67 @@
+<!doctype html><html lang="es" data-s="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Autocompletado: propuesta</title>
+<style>
+:root{--bg:#1C1E24;--ed:#121319;--up:#2A2C34;--line:#3A3D47;--fg:#F0F1F4;--dim:#A3A7B3;--sel:#2E5B5D;--kw:#52DEC7;--tab:#BFC3CF;--mark:#F0F1F424}
+[data-s=light]{--bg:#E4E6EC;--ed:#F9FAFC;--up:#FFF;--line:#CDD0D9;--fg:#14161E;--dim:#525561;--sel:#CFE9E8;--kw:#006A62;--tab:#4A4D5A;--mark:#14161E20}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1180px;padding:28px;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,sans-serif}
+header,.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}h1{font-size:20px;margin:0;flex:1}h2{font-size:16px;margin:36px 0 2px}p{margin:0 0 12px;color:var(--dim);max-width:75ch}
+button{font:inherit;color:inherit;background:var(--up);border:1px solid var(--line);border-radius:6px;padding:4px 12px;cursor:pointer}button[aria-pressed=true]{background:var(--sel)}:focus-visible{outline:2px solid var(--kw);outline-offset:1px}
+.win{position:relative;height:430px;margin-top:12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;overflow:hidden}
+.back{position:absolute;inset:8px;border-radius:8px;display:grid;grid-template-columns:repeat(6,1fr);align-content:start;font-size:12px;color:var(--dim);background:var(--ed)}.back span{padding:5px 10px;border-bottom:1px solid var(--line)}
+.con{position:absolute;left:8px;top:8px;background:var(--ed);border:1px solid var(--kw);border-radius:8px;resize:both;overflow:hidden;min-width:170px;min-height:44px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);z-index:1}
+.code{font:13px/20px "JetBrains Mono","JetBrainsMono NF",ui-monospace,monospace;white-space:pre}.con .code{padding:10px 12px}.cur{border-left:2px solid var(--kw);margin-left:1px}
+.pop{background:var(--up);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 24px #0005;transition:opacity .15s}.win .pop{position:absolute;z-index:2}.ghost{opacity:.12}
+.row{display:flex;gap:10px;align-items:center;min-height:25px;padding:1px 8px;border-radius:6px;white-space:pre}.row>*{overflow:hidden;text-overflow:ellipsis}.row[aria-selected=true]{background:var(--sel)}.end{margin-left:auto;flex:none}
+.foot{border-top:1px solid var(--line);margin:4px -4px -4px;padding:6px 12px;display:flex;flex-wrap:wrap;column-gap:1ch}.foot span{white-space:normal;overflow-wrap:anywhere}
+.k{color:var(--kw);font-weight:600}.t{color:var(--tab)}.a,.p,.d{color:var(--dim)}.d{font-size:12px}u{text-decoration:none;background:var(--mark);border-radius:3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:12px 28px}.sc{background:var(--ed);border-radius:8px;padding:12px;outline-offset:2px}.sc .pop{margin:6px 0 0;width:max-content;max-width:100%;min-width:260px;box-shadow:none}.ok{width:14px;color:var(--kw)}
+kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--fg)}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<header><h1>Autocompletado que no estorba</h1><button id="theme">Claro / oscuro</button></header>
+<h2>1. La consola decide el tamaño</h2>
+<p>La lista nunca es más ancha que la consola. Hacia abajo sí puede salir y quedar encima de lo demás. Arrastra la esquina de la consola o usa los botones; las flechas cambian la opción.</p>
+<div class="bar" id="sizes"></div>
+<div class="win" tabindex="0" aria-label="Ventana de ejemplo"><div class="back"></div><div class="con"><div class="code"><span class="k">SELECT</span> <span class="p">*</span> <span class="k">FROM</span> <span class="t">ventas</span>
+jo<span class="cur"></span></div></div><div class="pop code" role="listbox"></div></div>
+<p style="margin-top:8px">Mantén <kbd>Ctrl</kbd> para ver lo que queda detrás. <span id="mode"></span></p>
+<div class="grid">
+<section><h2>2. La columna trae su tabla</h2><p>Escribes <b>SELECT</b> sin <b>FROM</b> y eliges la columna: el FROM se escribe solo. Pulsa <kbd>Enter</kbd> en el recuadro.</p><div class="sc code" id="from" tabindex="0"></div></section>
+<section><h2>3. Varias columnas de una vez</h2><p><kbd>Shift</kbd>+<kbd>Enter</kbd> marca sin cerrar la lista; <kbd>Enter</kbd> inserta todas en el orden en que las marcaste.</p><div class="sc code" id="multi" tabindex="0"></div></section>
+<section><h2>4. Enter no te roba el salto de línea</h2><p>Si la palabra ya está completa, la lista se cierra sola y <kbd>Enter</kbd> baja de línea. Escribe o borra en el recuadro.</p><div class="sc code" id="enter" tabindex="0"></div></section>
+<section><h2>5. Solo lo que sirve ahí</h2><p>Una palabra clave aparece si empieza por lo que escribes y es válida en ese sitio. Si no hay nada útil, no hay lista.</p><div class="sc code" id="noise"></div></section>
+</div>
+<script>
+const $=q=>document.querySelector(q),K=t=>`<span class="k">${t}</span>`,T=t=>`<span class="t">${t}</span>`,A=t=>`<span class="a">${t}</span>`,CUR='<span class="cur"></span>';
+$('#theme').onclick=()=>{const d=document.documentElement.dataset;d.s=d.s=='dark'?'light':'dark'};
+// 1. tamaño
+const J=[['clientes','c','cliente_id'],['productos','p','producto_id'],['sucursales','s','sucursal_id'],['vendedores','v','vendedor_id'],['monedas','m','moneda_id']];
+const rows=[{l:K('<u>JO</u>IN')},...J.map(([t,a,c])=>({l:K('<u>JO</u>IN ')+T(t)+' '+A(a),r:K('ON ')+c,f:[K('JOIN ')+T(t)+' '+A(a),K('ON ')+A(a+'.')+c+A(' = ventas.')+c]}))];
+const win=$('.win'),con=$('.con'),pop=$('.win .pop');let at=1;
+$('.back').innerHTML=Array.from({length:84},(_,i)=>`<span>${i<6?['venta_id','fecha','cliente_id','total','moneda','estado'][i]:['10'+(i/6|0),'2026-12-'+(10+(i/6|0)),40+i,(i*17.5).toFixed(2),'USD','pagada'][i%6]}</span>`).join('');
+function draw(){const w=con.offsetWidth,h=con.offsetHeight,mode=w<300||h<64?'línea':w<520||h<130?'compacta':'completa';
+ const top=con.offsetTop+52,left=con.offsetLeft+10,width=Math.min(mode=='completa'?560:mode=='compacta'?380:300,w-20);
+ pop.style.cssText=`top:${top}px;left:${left}px;width:${width}px`;
+ const r=rows[at];
+ if(mode=='línea')pop.innerHTML=`<div class="row" aria-selected="true"><span>${r.l}</span><span class="end d">${at+1}/${rows.length}</span></div>`;
+ else{const n=mode=='compacta'?4:6,from=Math.max(0,Math.min(at-n+1,rows.length-n));
+  pop.innerHTML=rows.slice(from,from+n).map((x,i)=>`<div class="row" aria-selected="${from+i==at}"><span>${x.l}</span>${x.r&&mode=='completa'?`<span class="end">${x.r}</span>`:''}</div>`).join('')+(r.f?`<div class="foot">${r.f.map(s=>`<span>${s}</span>`).join('')}</div>`:'')}
+ $('#mode').textContent=`Ahora: lista ${mode==='línea'?'de una línea':mode}.`}
+const S={Grande:[900,200],Mediana:[420,150],Baja:[820,62],Mínima:[230,58]};
+for(const [n,[w,h]] of Object.entries(S)){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{con.style.width=w+'px';con.style.height=h+'px';document.querySelectorAll('#sizes button').forEach(x=>x.setAttribute('aria-pressed',x==b))};$('#sizes').append(b)}
+new ResizeObserver(draw).observe(con);$('#sizes button:nth-child('+({g:1,m:2,b:3,x:4}[location.hash[1]]||2)+')').click();
+win.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();at=(at+d+rows.length)%rows.length;draw()}};
+addEventListener('keydown',e=>e.key=='Control'&&pop.classList.add('ghost'));addEventListener('keyup',e=>e.key=='Control'&&pop.classList.remove('ghost'));addEventListener('blur',()=>pop.classList.remove('ghost'));
+// lista genérica
+const list=(items,sel,f)=>`<div class="pop">${items.map((x,i)=>`<div class="row" aria-selected="${i==sel}">${f(x,i)}</div>`).join('')}</div>`;
+const keys=(el,n,get,set,more)=>el.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();set((get()+d+n)%n)}else more(e)};
+// 2
+{const el=$('#from'),C=[['correo','clientes'],['correo','vendedores'],['correo_alterno','clientes']];let s=0,done=0;const r=()=>el.innerHTML=done?`${K('SELECT')} ${C[s][0]}${CUR} ${K('FROM')} ${T(C[s][1])}`:`${K('SELECT')} corr${CUR}`+list(C,s,([c,t])=>`<span><u>corr</u>${c.slice(4)}</span><span class="end">${K('FROM')} ${T(t)}</span>`);
+keys(el,3,()=>s,v=>{s=v;r()},e=>{if(e.key=='Enter'){done=!done;r()}});r()}
+// 3
+{const el=$('#multi'),C=[['cliente_id','int'],['nombre','varchar(80)'],['correo','varchar(120)'],['creado_en','datetime']];let s=2,m=[0,1],done=0;const r=()=>el.innerHTML=done?`${K('SELECT')} ${(m.length?m:[s]).map(i=>C[i][0]).join(', ')}${CUR} ${K('FROM')} ${T('clientes')}`:`${K('SELECT')} ${CUR} ${K('FROM')} ${T('clientes')}`+list(C,s,([c,t],i)=>`<span class="ok">${m.includes(i)?m.indexOf(i)+1:''}</span><span>${c}</span><span class="end d">${t}</span>`);
+keys(el,4,()=>s,v=>{s=v;r()},e=>{if(e.key!='Enter')return;e.preventDefault();if(done){done=0;m=[]}else if(e.shiftKey)m=m.includes(s)?m.filter(i=>i!=s):[...m,s];else done=1;r()});r()}
+// 4
+{const el=$('#enter'),W=['clientes','clientes_baja'];let v='client',nl=0;const r=()=>{const o=v&&!W.includes(v)?W.filter(x=>x.startsWith(v)):[];el.innerHTML=`${K('SELECT')} <span class="p">*</span> ${K('FROM')} ${T(v)}${nl?'\n':''}${CUR}`+(o.length&&!nl?list(o,0,x=>`<span class="t"><u>${v}</u>${x.slice(v.length)}</span>`):'\n\n')};
+el.onkeydown=e=>{const o=W.filter(x=>x.startsWith(v));if(e.key=='Backspace'){nl?nl=0:v=v.slice(0,-1)}else if(e.key=='Enter'){if(W.includes(v)||!o.length)nl=1;else v=o[0]}else if(/^[a-z_]$/.test(e.key)&&!nl&&!e.ctrlKey)v+=e.key;else return;e.preventDefault();r()};r()}
+// 5
+$('#noise').innerHTML=`<div class="d">Hoy</div>${K('SELECT')} ven${CUR}`+list([['ven','dedor_id'],['E','VEN'],['E','VENTS'],['SA','VEPOINT']],0,([a,b],i)=>i?K(a+b):`<span><u>ven</u>dedor_id</span>`)+`\n<div class="d">Propuesta</div>${K('SELECT')} ven${CUR}`+list([1],0,()=>`<span><u>ven</u>dedor_id</span><span class="end d">int</span>`);
+</script></html>
