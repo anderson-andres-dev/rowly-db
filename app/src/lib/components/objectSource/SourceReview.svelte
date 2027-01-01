@@ -10,11 +10,10 @@
   import "$lib/styles/review-dialog.css";
 
   // El SQL exacto que cambia el objeto, antes de ejecutarlo.
-  let { source, statements, profile = null, database = null, oncancel, onconfirm }: {
+  let { source, statements, profile = null, oncancel, onconfirm }: {
     source: ObjectSource;
     statements: string[];
     profile?: ConnectionProfile | null;
-    database?: string | null;
     oncancel: () => void;
     onconfirm: () => void;
   } = $props();
@@ -63,21 +62,16 @@
     else oncancel();
   }}
 >
-  <h2 id="source-review-title">{$t("source.applyIn", { name: `${source.object.schema}.${source.object.name}` })}</h2>
+  <h2 id="source-review-title">{source.object.schema}.{source.object.name}</h2>
   {#if profile}
     <p class="review-place">
       <span>{profile.name}</span>
-      <span>{`${database ? `${database} @ ` : ""}${profile.host}:${profile.port}`}</span>
       {#if profile.environment}<EnvironmentBadge environment={profile.environment} />{/if}
     </p>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(sql)}</pre>
-  {#if source.recreated}
-    <p class="effect">
-      {$t(source.object.kind === "trigger" ? "source.recreated.trigger" : source.grantsUnknown ? "source.grantsUnknown" : "source.recreated.routine")}
-    </p>
-  {/if}
+  {#if source.recreated && source.grantsUnknown}<p class="effect">{$t("source.grantsUnknown")}</p>{/if}
   <footer data-dialog-actions>
     <button type="button" class="action-button secondary" bind:this={cancelButton} onclick={() => respond(false)}>{$t("common.cancel")}</button>
     <button type="button" class="action-button {production || source.recreated ? 'danger' : 'primary'}" onclick={() => respond(true)}>
