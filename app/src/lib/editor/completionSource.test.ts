@@ -116,11 +116,9 @@ describe("buildCompletionSource - columnas sin calificar antes del FROM y con JO
   });
 
   it("SELECT co| FROM users JOIN orders sugiere columnas de ambas tablas sin calificar", async () => {
-    // Palabra no vacia ("co"): igual que en el test de JOIN de arriba, la
-    // palabra vacia solo dispara con invocacion explicita.
-    const result = await complete("SELECT co| FROM users JOIN orders ON users.id = orders.user_id");
-    expect(labels(result)).toContain("name");
-    expect(labels(result)).toContain("user_id");
+    expect(labels(await complete("SELECT na| FROM users JOIN orders ON users.id = orders.user_id"))).toContain("name");
+    expect(labels(await complete("SELECT us| FROM users JOIN orders ON users.id = orders.user_id"))).toContain("user_id");
+    const result = await complete("SELECT i| FROM users JOIN orders ON users.id = orders.user_id");
     // "id" esta en las dos: calificado, para que la consulta no quede ambigua.
     expect(labels(result)).toContain("users.id");
     expect(labels(result)).toContain("orders.id");

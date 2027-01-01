@@ -43,6 +43,7 @@
     sharedCatalog,
   } from "$lib/editor/completionSource";
   import { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
+  import { completionSpace, cursorMargin } from "$lib/editor/completionSpace";
   import { commentEditing } from "$lib/editor/commentEditing";
   import { commentStyle } from "$lib/editor/commentStyle";
   import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
@@ -403,8 +404,6 @@
   const TEXT_FLUSH_DELAY_MS = 300;
   const LARGE_TEXT_FLUSH_DELAY_MS = 1500;
   const LARGE_DOCUMENT = 1024 * 1024;
-  // Px libres que se dejan bajo el cursor al desplazar: lo que ocupa el popup.
-  const CURSOR_BOTTOM_MARGIN = 200;
   let textFlushTimer: ReturnType<typeof setTimeout> | null = null;
   let textDirty = false;
 
@@ -455,7 +454,8 @@
         // el cursor no se queda pegado al borde, asi el popup de sugerencias
         // cabe debajo de lo que se escribe.
         scrollPastEnd(),
-        EditorView.scrollMargins.of(() => ({ bottom: CURSOR_BOTTOM_MARGIN, right: EDGE_FADE })),
+        EditorView.scrollMargins.of((current) => ({ bottom: cursorMargin(current.scrollDOM.clientHeight), right: EDGE_FADE })),
+        completionSpace,
         statementIndex,
         configured.hints,
         parameterHints,
@@ -722,6 +722,12 @@
     position: relative;
     isolation: isolate;
     height: 100%;
+  }
+
+  /* Con una lista o una ayuda abierta, por encima de los resultados y del
+     separador (z-index 2), que si no la tapan. */
+  .editor-frame:has(:global(.cm-tooltip)) {
+    z-index: 3;
   }
 
   .sql-editor {

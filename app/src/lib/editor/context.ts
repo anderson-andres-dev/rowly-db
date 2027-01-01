@@ -21,6 +21,8 @@ export type ClauseKind =
   | "select"
   | "from"
   | "join"
+  | "update"
+  | "set"
   | "on"
   | "where"
   | "having"
@@ -222,6 +224,14 @@ function lex(doc: string, end: number, rules: SqlLexical): { tokens: Token[]; le
 }
 
 const CLAUSE_KEYWORDS = new Set(["select", "from", "join", "on", "where", "having"]);
+// Despues de estas palabras sigue una expresion; despues de cualquier otra, la
+// expresion ya esta escrita.
+const EXPECTS_EXPRESSION = new Set([
+  "select", "distinct", "all", "and", "or", "not", "in", "is", "like", "ilike", "rlike", "regexp", "between", "case", "when", "then", "else",
+  "interval", "div", "mod", "xor", "any", "some", "exists", "escape", "collate", "over", "filter", "by",
+]);
+// El tipo de CAST(x AS tipo) no es un nombre nuevo.
+const CASTS = new Set(["cast", "try_cast", "convert", "xmlserialize"]);
 const JOIN_MODIFIERS = new Set(["left", "right", "inner", "full", "outer", "cross"]);
 
 interface FrameState {
@@ -236,6 +246,8 @@ interface FrameState {
   // MISMA relacion en vez de tratarla como una relacion nueva), "await-alias"
   // ya tiene tabla y podria venir un alias (implicito o con AS), "as" vio
   // "AS" y el siguiente word es el alias seguro.
+  // La palabra antes del parentesis que lo abrio (`SUM(`).
+  opener?: string;
   relationCapture: "none" | "await-table" | "await-qualified-table" | "await-alias" | "as";
 }
 
@@ -301,11 +313,11 @@ export function classifyContext(doc: string, pos: number, lexical: SqlLexical): 
   const frames: FrameState[] = [newFrame()];
   let primaryRelation: FrameState["primaryRelation"];
 
-  for (const token of statementTokens) {
+  for (const [index, token] of statementTokens.entries()) {
     const frame = frames[frames.length - 1];
 
     if (token.kind === "lparen") {
-      frames.push(newFrame());
+      frames.push({ ...newFrame(), opener: statementTokens[index - 1]?.text });
       continue;
     }
     if (token.kind === "rparen") {
@@ -375,7 +387,13 @@ export function classifyContext(doc: string, pos: number, lexical: SqlLexical): 
 
     if (token.kind !== "word") continue;
 
-    if (token.text === "select") {
+    if (token.text === "update" && index === 0) {
+      frame.clause = "update";
+    } else if (token.text === "set" && statementTokens[0].text === "update" && frames.length === 1) {
+      frame.clause = "set";
+      frame.pendingKeyword = undefined;
+      frame.relationCapture = "none";
+    } else if (token.text === "select") {
       frame.clause = "select";
       frame.pendingKeyword = undefined;
       frame.relationCapture = "none";
@@ -425,7 +443,16 @@ export function classifyContext(doc: string, pos: number, lexical: SqlLexical): 
     // o subquery a medio escribir). Es una sentencia valida a medio
     // terminar, no un error: se reporta con confianza reducida en vez de
     // "unknown" para no perder toda ayuda de golpe.
-    return classifyFrame(frame, committed, lastCommitted, activeWord, qualified, "tentative");
+    // En los argumentos de una funcion o en un IN ( se escribe lo mismo que
+    // en la expresion de fuera.
+    if (frame.clause === "none" && !frame.pendingKeyword) {
+      const outer = frames.findLast((item) => item.clause !== "none")?.clause;
+      if (outer && EXPRESSION_CLAUSES.has(outer) && frame.opener !== "using") {
+        const position = lastCommitted?.text === "as" && CASTS.has(frame.opener ?? "") ? "unknown" : "expression";
+        return { position, clause: outer, confidence: "tentative", lexical: "code", activeWord, qualified };
+      }
+    }
+    return classifyFrame(frame, committed, lastCommitted, activeWord, qualified, "tentative", undefined, doc);
   }
 
   if (committed.length === 0) {
@@ -440,7 +467,16 @@ export function classifyContext(doc: string, pos: number, lexical: SqlLexical): 
     };
   }
 
-  return classifyFrame(frame, committed, lastCommitted, activeWord, qualified, "confident", primaryRelation);
+  return classifyFrame(frame, committed, lastCommitted, activeWord, qualified, "confident", primaryRelation, doc);
+}
+
+const EXPRESSION_CLAUSES: ReadonlySet<ClauseKind> = new Set(["select", "where", "on", "having", "group-by", "order-by", "set"]);
+
+// Si lo anterior al cursor ya es un valor entero: un nombre o un parentesis que
+// cierra, con solo espacio en medio. Los operadores no son tokens.
+function afterOperand(doc: string, last: Token, activeWord: ClauseContext["activeWord"]): boolean {
+  if (!/^\s+$/.test(doc.slice(last.to, activeWord.from))) return false;
+  return last.kind === "quoted" || last.kind === "rparen" || (last.kind === "word" && !EXPECTS_EXPRESSION.has(last.text));
 }
 
 function classifyFrame(
@@ -451,6 +487,7 @@ function classifyFrame(
   qualified: boolean,
   confidence: ClauseContext["confidence"],
   primaryRelation?: FrameState["primaryRelation"],
+  doc = "",
 ): ClauseContext {
   const base = { activeWord, qualified, lexical: "code" as const, primaryRelation };
 
@@ -478,20 +515,28 @@ function classifyFrame(
     return { ...base, position: "relation-tail", clause: frame.clause, confidence };
   }
 
+  if (frame.clause === "update") {
+    const position = last.text === "update" || last.text === "only" || last.kind === "comma" || last.kind === "dot" ? "relation-target" : "relation-tail";
+    return { ...base, position, clause: "update", confidence };
+  }
+
+  // `total AS |`: un nombre que inventa quien escribe.
+  if (last.kind === "word" && last.text === "as" && EXPRESSION_CLAUSES.has(frame.clause)) {
+    return { ...base, position: "alias", clause: frame.clause, confidence };
+  }
+
   if (frame.clause === "select") {
-    if (last.kind === "star") {
+    // `*` es todas las columnas tras SELECT, una coma o un punto; si no,
+    // multiplica.
+    const before = committed[committed.length - 2];
+    const wildcard = last.kind === "star" && (!before || before.kind === "comma" || before.kind === "dot" || ["select", "distinct", "all"].includes(before.text));
+    if (wildcard || afterOperand(doc, last, activeWord)) {
       return { ...base, position: "select-tail", clause: "select", confidence };
     }
     return { ...base, position: "expression", clause: "select", confidence: confidence === "confident" ? "tentative" : confidence };
   }
 
-  if (
-    frame.clause === "where" ||
-    frame.clause === "on" ||
-    frame.clause === "having" ||
-    frame.clause === "group-by" ||
-    frame.clause === "order-by"
-  ) {
+  if (EXPRESSION_CLAUSES.has(frame.clause)) {
     return { ...base, position: "expression", clause: frame.clause, confidence };
   }
 

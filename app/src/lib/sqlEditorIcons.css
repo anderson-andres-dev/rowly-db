@@ -100,6 +100,11 @@
   content: "" !important;
 }
 
+/* Sin ningun objeto en la lista no hay columna que alinear. */
+.sql-editor .cm-tooltip-autocomplete > ul:not(:has(.cm-completionIcon:not(.cm-completionIcon-keyword, .cm-completionIcon-type))) .cm-completionIcon {
+  display: none;
+}
+
 /* El tono de cada objeto es el que tiene en el editor. */
 .sql-editor .cm-completionIcon-table,
 .sql-editor .cm-completionIcon-view,
@@ -198,10 +203,13 @@
      solo "FROM") no debe quedar flotando en un cuadro ancho con un hueco
      vacio a la derecha del detail. El contenido real empuja el ancho hacia
      arriba hasta max-width cuando hace falta. */
-  min-width: min(11rem, calc(100vw - 2rem));
-  max-width: min(30rem, calc(100vw - 2rem));
+  min-width: min(11rem, calc(var(--editor-width, 100vw) - 2px));
+  /* Nunca mas ancha que la consola (editor/completionSpace.ts). */
+  max-width: min(30rem, calc(var(--editor-width, 100vw) - 2px));
+  box-sizing: border-box;
   /* Ocho filas. */
   max-height: 13.25rem;
+  scrollbar-width: thin;
   padding: var(--space-1);
   color: var(--text-primary);
 }
@@ -303,8 +311,28 @@
   margin-left: auto;
 }
 
-.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul:has(.cm-completionIcon-join) {
-  max-width: min(46rem, calc(100vw - 2rem));
+.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul:has(.cm-completionRow > span + span) {
+  max-width: min(46rem, calc(var(--editor-width, 100vw) - 2px));
+}
+
+/* En una consola baja, cuatro filas. */
+.sql-editor [data-short] .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 6.7rem;
+}
+
+/* En una estrecha, el nombre entero antes que el tipo o las columnas. */
+.sql-editor [data-narrow] .cm-completionRow > span + span,
+.sql-editor [data-narrow] .cm-completionDetail {
+  display: none;
+}
+
+/* Ctrl sostenido: lo que hay detras. */
+.sql-editor .cm-tooltip-autocomplete {
+  transition: opacity 150ms ease-out;
+}
+
+.sql-editor [data-peek] .cm-tooltip-autocomplete {
+  opacity: 0.12;
 }
 
 /* El SQL que se va a insertar, debajo de la lista y no al costado. Solo si no
@@ -438,5 +466,9 @@
 @media (prefers-reduced-motion: reduce) {
   .sql-editor .cm-executionStatus-running {
     animation: none;
+  }
+
+  .sql-editor .cm-tooltip-autocomplete {
+    transition: none;
   }
 }

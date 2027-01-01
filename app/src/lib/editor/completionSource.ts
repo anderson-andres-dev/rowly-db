@@ -27,6 +27,7 @@ import {
   type Piece,
 } from "$lib/editor/joinConditions";
 import { translate, type MessageKey } from "$lib/i18n";
+import { isColumn, refineOptions, type RefineContext } from "$lib/editor/completionRefine";
 import { completionPolicy, type CompletionPolicy } from "$lib/editor/completionPolicy";
 import { standardSql, type SqlProfile } from "$lib/engines";
 import type { SqlLexical } from "$lib/sqlStatements";
@@ -156,11 +157,14 @@ export function buildSqlSchema(
     };
     schema[table.schema][table.name] = {
       self,
-      children: table.columns.map((column): SqlCompletion => ({
+      children: table.columns.map((column, index): SqlCompletion => ({
         label: column.name,
         type: column.isPrimaryKey ? "column-pk" : fkColumns.has(column.name.toLowerCase()) ? "column-fk" : "column",
         origin: table.name,
-        detail: column.dataType,
+        // Los valores de un ENUM se ofrecen al compararlo, no caben aqui.
+        detail: column.dataType.replace(/^(enum|set)\s*\(.*$/is, "$1"),
+        // A igual prioridad, en el orden de la tabla.
+        sortText: String(index).padStart(4, "0"),
         boost: boostFor(`column:${table.name}.${column.name}`),
         apply: applyAndRecord(`column:${table.name}.${column.name}`, engine.identifier(column.name)),
       })),
@@ -638,7 +642,7 @@ function onOptions(env: SmartEnv, info: StatementInfo, word: string): Completion
 }
 
 // Tras la tabla de un JOIN (`JOIN orders o|`): su alias, el ON o el USING ya
-// resueltos. Solo por clave; un nombre en comun es muy poco para ofrecerlo sin
+// resueltos, antes que el ON solo y que ORDER. Solo por clave; un nombre en comun es muy poco para ofrecerlo sin
 // que se pida.
 function joinTailOptions(env: SmartEnv, info: StatementInfo, word: string): Completion[] {
   const join = currentJoin(env, info);
@@ -654,10 +658,10 @@ function joinTailOptions(env: SmartEnv, info: StatementInfo, word: string): Comp
   for (const condition of join.conditions) {
     if (condition.source === "name") continue;
     const using = info.known ? usingPieces(env, join.earlier, condition) : undefined;
-    const less = condition.source === "fk" ? 0 : 4;
-    if ("on".startsWith(typed)) push([[ON, SPACE, ...conditionPieces(env, condition, join.target.ref)]], 12 - less);
-    if (using && "using".startsWith(typed)) push([using], 10 - less);
-    if (alias?.startsWith(typed)) push([[{ text: alias, role: "qualifier" }], [ON, SPACE, ...conditionPieces(env, condition, alias)]], 11 - less);
+    const less = condition.source === "fk" ? 0 : 2;
+    if ("on".startsWith(typed)) push([[ON, SPACE, ...conditionPieces(env, condition, join.target.ref)]], 26 - less);
+    if (using && "using".startsWith(typed)) push([using], 22 - less);
+    if (alias?.startsWith(typed)) push([[{ text: alias, role: "qualifier" }], [ON, SPACE, ...conditionPieces(env, condition, alias)]], 24 - less);
   }
   return [...options.values()];
 }
@@ -708,7 +712,7 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
   }
   const options: SqlCompletion[] = [];
   const seen = new Set<string>();
-  for (const { relation, columns } of tables) {
+  for (const [index, { relation, columns }] of tables.entries()) {
     for (const column of columns) {
       const ambiguous = (count.get(nameKey(column.label)) ?? 0) > 1;
       const label = ambiguous ? `${relationRef(relation)}.${column.label}` : column.label;
@@ -718,6 +722,7 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
         ...column,
         label,
         boost: (column.boost ?? 0) + 2,
+        sortText: `${String(index).padStart(3, "0")}.${column.sortText ?? ""}`,
         // Calificada: la referencia como se escribio y la columna como la lee
         // el motor.
         ...(ambiguous
@@ -729,9 +734,7 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
   return options;
 }
 
-const COLUMN_TYPES = new Set(["column", "column-pk", "column-fk"]);
-
-function insertAs(text: string): NonNullable<Completion["apply"]> {
+function insertAs(text: string): Exclude<NonNullable<Completion["apply"]>, string> {
   return (view, _completion, from, to) => {
     view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.complete" });
   };
@@ -837,7 +840,8 @@ function buildKeywordCompletion(label: string, type: string): Completion {
   const detailKey = KEYWORD_DETAILS[label] ?? (type === "type" ? "editor.completion.sqlType" : undefined);
   return {
     label,
-    type,
+    // NULL, TRUE y similares: lang-sql los llama "variable".
+    type: type === "type" ? type : "keyword",
     detail: detailKey ? translate(detailKey) : undefined,
     boost: -1,
   };
@@ -863,6 +867,20 @@ function mergeCompatibleResults(
   // comilla de cierre extra): no se puede combinar sin romper el reemplazo
   // de texto de alguno de los dos, asi que se prioriza el de catalogo.
   return schemaResult.options.length > 0 ? schemaResult : keywordResult;
+}
+
+// Elegir una opcion cambia la palabra entera, tambien lo que queda tras el
+// cursor (`nom|xx`).
+function replaceWord(option: Completion, rest: number): Completion {
+  const write = typeof option.apply === "function" ? option.apply : insertAs(option.apply ?? option.label);
+  return { ...option, apply: (view, completion, from, to) => write(view, completion, from, to + rest) };
+}
+
+function refineResult(result: CompletionResult | null, refine: RefineContext, rest: number): CompletionResult | null {
+  const options = result && refineOptions(result.options, refine);
+  if (!options) return null;
+  // Sin validFor: cada tecla vuelve a preguntar que cabe.
+  return { from: result.from, to: result.to, getMatch: result.getMatch, options: rest > 0 && result.to === undefined ? options.map((option) => replaceWord(option, rest)) : options };
 }
 
 // Une schemaCompletionSource (tablas/columnas, con alias.columna resuelto),
@@ -914,12 +932,13 @@ export function buildCompletionSource(options: {
     const current = statementTextAt(context.state, context.pos);
     const schemaSource = (at: CompletionContext) =>
       completeFromCatalog(at, { dialect, schema, defaultSchema, defaultTable: defaultTable(current.text, current.offset) });
-    const clauseContext = classifyContext(current.text, current.offset, engine.lexical);
-    const policy = completionPolicy(clauseContext, engine);
     const word = context.matchBefore(/\w*/);
     const catalogStart = catalog.prefixStart(current.text, current.offset);
     const baseWordFrom = current.offset - (context.pos - (word?.from ?? context.pos));
     const wordFrom = Math.min(baseWordFrom, catalogStart, tablePrefixStart(current.text, current.offset));
+    // Un nombre de varias palabras (`My Func`) se clasifica desde su principio.
+    const clauseContext = classifyContext(current.text, wordFrom < baseWordFrom ? wordFrom : current.offset, engine.lexical);
+    const policy = completionPolicy(clauseContext, engine);
     const absoluteWordFrom = context.pos - (current.offset - wordFrom);
     const typing = !!word && (absoluteWordFrom < context.pos || context.explicit);
     // El parentesis de un USING no es una clausula: el clasificador no lo ubica.
@@ -939,6 +958,15 @@ export function buildCompletionSource(options: {
     const catalogResult = word && (typing || routineAfterDot) && current.text.length <= MAX_SMART_STATEMENT && clauseContext.lexical === "code" && clauseContext.position !== "statement-start" && clauseContext.position !== "alias" && clauseContext.position !== "select-tail" && clauseContext.position !== "relation-tail" && clauseContext.position !== "keyword-continuation"
       ? catalog.complete(target.position, absoluteWordFrom, schemaQualified ? target.schema : undefined, target.schemaQuoted)
       : null;
+
+    const typed = current.text.slice(start, current.offset);
+    // Lo que sigue de la palabra bajo el cursor. Sin nada escrito, solo tras un
+    // punto: `SELECT |FROM` no es cambiar el FROM.
+    const rest = typed || clauseContext.qualified ? /^\w*/.exec(current.text.slice(current.offset, current.offset + 200))![0].length : 0;
+    // La keyword JOIN sola, por encima de los JOIN completos.
+    let joinFirst = false;
+    const refined = (result: CompletionResult | null) =>
+      refineResult(result, { typed, position: clauseContext.position, place: target.position, explicit: context.explicit, joining: joinFirst }, rest);
 
     if (info) {
       const columns = inUsing ? usingOptions(env, info) : undefined;
@@ -960,7 +988,8 @@ export function buildCompletionSource(options: {
     // "alias.columna"/"schema.tabla" ya escritos: la libreria resuelve esto
     // mejor de lo que nosotros podriamos, no hay que filtrarlo.
     if (clauseContext.qualified && !schemaQualified) {
-      return schemaSource(context);
+      const result = schemaSource(context);
+      return refined(result && { ...result, from: Math.min(result.from, absoluteWordFrom) });
     }
 
     const [rawSchema, keywordResultRaw] = await Promise.all([schemaSource(context), keywordSource(context)]);
@@ -975,9 +1004,12 @@ export function buildCompletionSource(options: {
     }
     if (schemaQualified && target.position === "unknown") schemaResult = filterSchemaResult(schemaResultRaw, { ...policy, schemaMode: "relations" });
     if (schemaQualified && target.position === "relation") schemaResult = filterSchemaResult(schemaResultRaw, { ...policy, schemaMode: "relations" });
+    // La libreria toma por alias la palabra que se escribe (`... o.id jo|`).
+    if (info && schemaResult) {
+      const result: CompletionResult = schemaResult;
+      schemaResult = { ...result, options: result.options.filter((option) => option.type !== "constant" || info.taken.has(option.label.replace(/^\W|\W$/g, "").toLowerCase())) };
+    }
     const extra: Completion[] = [];
-    // La keyword JOIN sola, por encima de los JOIN completos.
-    let joinFirst = false;
 
     if (info && word && typing) {
       const { position, clause } = clauseContext;
@@ -1012,7 +1044,6 @@ export function buildCompletionSource(options: {
 
       if (position === "expression") {
         if (clause === "on") {
-          const typed = current.text.slice(start, current.offset);
           const conditions = onOptions(env, info, typed);
           extra.push(...conditions);
           // El alias ya escrito entero no aporta nada y taparia la condicion.
@@ -1023,10 +1054,10 @@ export function buildCompletionSource(options: {
         }
         // Varias tablas: sus columnas (calificadas si son ambiguas) en vez de
         // solo las de la primera.
-        if (info.relations.length > 1) {
+        if (info.relations.length > 1 || /^\s*update\b/i.test(current.text)) {
           if (schemaResult) {
             const result: CompletionResult = schemaResult;
-            schemaResult = { ...result, options: result.options.filter((option) => !COLUMN_TYPES.has(option.type ?? "")) };
+            schemaResult = { ...result, options: result.options.filter((option) => !isColumn(option)) };
           }
           extra.push(...relationColumnOptions(env, info.relations));
         }
@@ -1057,6 +1088,6 @@ export function buildCompletionSource(options: {
         ),
       };
     }
-    return mergeCompatibleResults(withExtra, keywordResult);
+    return refined(mergeCompatibleResults(withExtra, keywordResult));
   };
 }

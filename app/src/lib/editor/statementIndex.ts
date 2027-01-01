@@ -396,18 +396,21 @@ export function statementTextAt(state: EditorState, pos: number): { text: string
     from = inside.from;
     to = inside.to;
   } else {
-    from = near.findLast((item) => item.to <= pos)?.to ?? previousEnd(state, pos);
+    const previous = near.findLast((item) => item.to <= pos) ?? previousStatement(state, pos);
+    // Sin su ";" la sentencia sigue abierta: lo de despues es suyo, espacios
+    // incluidos ("... JOIN |").
+    from = previous ? (previous.terminated ? previous.to : previous.from) : 0;
     to = near.find((item) => item.from > pos)?.from ?? nextStart(state, pos);
   }
   return { text: state.sliceDoc(from, to), offset: pos - from };
 }
 
-function previousEnd(state: EditorState, pos: number): number {
+function previousStatement(state: EditorState, pos: number): ScannedStatement | null {
   for (let window = 4096; ; window *= 4) {
     const low = Math.max(0, pos - window);
     const before = statementsIn(state, low, pos).findLast((item) => item.to <= pos);
-    if (before) return before.to;
-    if (low === 0) return 0;
+    if (before) return before;
+    if (low === 0) return null;
   }
 }
 

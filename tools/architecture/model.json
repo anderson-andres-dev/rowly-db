@@ -789,6 +789,8 @@
           "app/src/lib/editor/completionSource.ts",
           "app/src/lib/editor/joinConditions.ts",
           "app/src/lib/editor/completionDisplay.ts",
+          "app/src/lib/editor/completionRefine.ts",
+          "app/src/lib/editor/completionSpace.ts",
           "app/src/lib/editor/schemaSource.ts",
           "app/src/lib/editor/callHints.ts",
           "app/src/lib/editor/relations.ts",
