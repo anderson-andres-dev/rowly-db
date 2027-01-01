@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { Key } from "@lucide/svelte";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { t } from "$lib/i18n";
   import { highlightJson } from "$lib/results/jsonHighlight";
   import {
@@ -321,7 +321,7 @@
           <div class="meta">
             <span class="name">
               <span class="label">{field.name}</span>
-              {#if field.primaryKey}<Key size={12} class="record-pk" aria-label="PRIMARY KEY" />{/if}
+              {#if field.primaryKey}<ObjectIcon kind="key" size={12} class="record-pk" label="PRIMARY KEY" />{/if}
             </span>
             <span class="type">
               <span>{field.type}</span>

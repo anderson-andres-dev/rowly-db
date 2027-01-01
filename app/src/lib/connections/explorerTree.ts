@@ -1,4 +1,4 @@
-import type { DatabaseExplorer, ExplorerTable, SchemaObjects } from "$lib/types";
+import type { DatabaseExplorer, ExplorerRoutine, ExplorerTable, SchemaObjects } from "$lib/types";
 
 // Arbol del explorador de base de datos (SchemaTree.svelte), armado de forma
 // pura a partir de lo que devuelve el backend para que el componente solo
@@ -40,7 +40,7 @@ export interface ExplorerNode {
   // Texto secundario en gris (tipo de columna, firma de rutina...).
   detail?: string;
   count?: number;
-  // Tooltip: comentario del objeto, o el texto completo si se recorta.
+  // Comentario del objeto, para el tooltip.
   title?: string;
   // Solo en schemas: avisos de categorias que no se pudieron leer.
   warnings?: string[];
@@ -51,6 +51,8 @@ export interface ExplorerNode {
   openOnFilter?: boolean;
   // Solo en tablas y vistas: cual es (doble clic la abre en una pestaña).
   relation?: { schema: string; name: string };
+  // Solo en rutinas: lo que muestra su ficha.
+  routine?: ExplorerRoutine;
   // Tabla o vista fijada (se marca con un alfiler, y en la carpeta de
   // fijadas el mismo boton la quita).
   pinned?: boolean;
@@ -147,7 +149,6 @@ function buildTableNode(table: ExplorerTable, parentKey: string): ExplorerNode {
       label: check.name,
       icon: "check",
       detail: check.expression,
-      title: check.expression,
     }),
   );
 
@@ -198,7 +199,7 @@ function schemaNode(objects: SchemaObjects, isDefault: boolean, query: string, p
         label: routine.name,
         icon: routine.kind,
         detail: signature,
-        title: `${routine.name}${signature}`,
+        routine,
       };
     });
 

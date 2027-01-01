@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Columns2, Key } from "@lucide/svelte";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import HoverCard from "$lib/components/HoverCard.svelte";
   import { numberFormat, t } from "$lib/i18n";
   import type { TableReference, TableReferences } from "$lib/connections/tableReferences";
@@ -43,9 +43,9 @@
   <ul>
     {#each shown as column (column.name)}
       <li>
-        {#if column.isPrimaryKey}<Key size={14} class="primary" aria-hidden="true" />
-        {:else if foreign.has(column.name)}<Key size={14} class="foreign" aria-hidden="true" />
-        {:else}<Columns2 size={14} aria-hidden="true" />{/if}
+        {#if column.isPrimaryKey}<ObjectIcon kind="key" class="primary" />
+        {:else if foreign.has(column.name)}<ObjectIcon kind="foreignKey" class="foreign" />
+        {:else}<ObjectIcon kind="column" />{/if}
         <span>{column.name}</span>
         <code>{column.dataType}</code>
       </li>

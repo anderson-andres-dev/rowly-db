@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Type, Key } from "@lucide/svelte";
+  import { Type } from "@lucide/svelte";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { highlightSql } from "$lib/editor/highlight";
   import { serializeSelection } from "$lib/results/gridClipboard";
   import { copySettings } from "$lib/stores/copyFormat";
@@ -38,7 +39,7 @@
 <div class="samples" aria-hidden="true">
   <div class="ui-panel table" class:striped={$gridSettings.rowStyle === "striped"}>
     <div class="row head">
-      <span class="num">id <Key size={12} class="key" /></span>
+      <span class="num">id <ObjectIcon kind="key" size={12} class="key" /></span>
       <span><Type size={12} /> name</span>
       <span><Type size={12} /> city</span>
     </div>

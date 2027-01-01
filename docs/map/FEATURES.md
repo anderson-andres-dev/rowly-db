@@ -258,7 +258,7 @@ Database explorer: schemas, tables and views, the visible-schemas picker, pinned
 - Domain: `frontend`
 - Terms (es): explorador, schemas, esquema, tablas, vistas, objetos, fijar, filtrar objetos, definición de tabla, selector de base
 - Terms (en): explorer, schema picker, tables, views, pin, filter objects, table definition
-- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/ConnectionCard.svelte`, `app/src/lib/components/HoverCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
+- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/RoutineCard.svelte`, `app/src/lib/components/ConnectionCard.svelte`, `app/src/lib/components/HoverCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
 - Tests: `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `app/src/lib/stores/pinnedTables.test.ts`, `app/src/lib/stores/sidebarLayout.test.ts`, `app/src/lib/treeKeys.dom.test.ts`, `app/src/lib/treeWindow.test.ts`, `crates/engine/src/catalog.rs`
 - Related: [`connection-profiles`](#connection-profiles), [`editor-completion`](#editor-completion), [`driver-core`](#driver-core)
 
@@ -510,7 +510,7 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
 - Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/menuKeys.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`, `app/src/lib/pointerAway.ts`
-- Tests: `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
+- Tests: `app/src/lib/components/icons/objectShapes.test.ts`, `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 
 ## updates
