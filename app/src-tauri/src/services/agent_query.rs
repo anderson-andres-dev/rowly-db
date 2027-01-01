@@ -977,6 +977,13 @@ pub(crate) mod tests {
         ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>> {
             unimplemented!()
         }
+        fn execute_script<'a>(
+            &'a self,
+            _: &'a [String],
+        ) -> Pin<Box<dyn Future<Output = Result<(), khipu_driver_core::ScriptError>> + Send + 'a>>
+        {
+            unimplemented!()
+        }
         fn stream_query<'a>(
             &'a self,
             _: &'a str,
