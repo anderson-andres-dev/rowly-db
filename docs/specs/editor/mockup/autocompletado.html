@@ -1,4 +1,4 @@
-<!doctype html><html lang="es" data-s="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Autocompletado: propuesta</title>
+<!doctype html><html lang="es" data-s="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Autocompletado: definición</title>
 <style>
 :root{--bg:#1C1E24;--ed:#121319;--up:#2A2C34;--line:#3A3D47;--fg:#F0F1F4;--dim:#A3A7B3;--sel:#2E5B5D;--kw:#52DEC7;--tab:#BFC3CF;--mark:#F0F1F424}
 [data-s=light]{--bg:#E4E6EC;--ed:#F9FAFC;--up:#FFF;--line:#CDD0D9;--fg:#14161E;--dim:#525561;--sel:#CFE9E8;--kw:#006A62;--tab:#4A4D5A;--mark:#14161E20}
@@ -13,24 +13,24 @@ button{font:inherit;color:inherit;background:var(--up);border:1px solid var(--li
 .row{display:flex;gap:10px;align-items:center;min-height:25px;padding:1px 8px;border-radius:6px;white-space:pre}.row>*{overflow:hidden;text-overflow:ellipsis}.row[aria-selected=true]{background:var(--sel)}.end{margin-left:auto;flex:none}
 .foot{border-top:1px solid var(--line);margin:4px -4px -4px;padding:6px 12px;display:flex;flex-wrap:wrap;column-gap:1ch}.foot span{white-space:normal;overflow-wrap:anywhere}
 .k{color:var(--kw);font-weight:600}.t{color:var(--tab)}.a,.p,.d{color:var(--dim)}.d{font-size:12px}u{text-decoration:none;background:var(--mark);border-radius:3px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:12px 28px}.sc{background:var(--ed);border-radius:8px;padding:12px;outline-offset:2px}.sc .pop{margin:6px 0 0;width:max-content;max-width:100%;min-width:260px;box-shadow:none}.ok{width:14px;color:var(--kw)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:12px 28px}.sc{background:var(--ed);border-radius:8px;padding:12px;outline-offset:2px}.sc .pop{margin:6px 0 0;width:max-content;max-width:100%;min-width:260px;box-shadow:none}h3{font-size:14px;margin:0}.case{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.35fr);gap:8px 28px;padding:18px 0}.case dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:8px 0 0}.case dt{color:var(--dim)}.case dd{margin:0}.new{color:var(--kw);font-size:12px;margin-left:8px}.had{color:var(--dim);font-size:12px;margin-left:8px}.sc{min-height:84px}.note{white-space:normal;color:var(--dim)}.bad{text-decoration:underline wavy #F78C8A;text-underline-offset:4px}table{border-collapse:collapse}td{padding:5px 24px 5px 0;vertical-align:top}ol{margin:0;padding-left:20px}@media(max-width:800px){.case{grid-template-columns:1fr}}.ok{width:14px;color:var(--kw)}
 kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--fg)}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<header><h1>Autocompletado que no estorba</h1><button id="theme">Claro / oscuro</button></header>
-<h2>1. La consola decide el tamaño</h2>
-<p>La lista nunca es más ancha que la consola. Hacia abajo sí puede salir y quedar encima de lo demás. Arrastra la esquina de la consola o usa los botones; las flechas cambian la opción.</p>
+<header><h1>Autocompletado: qué hace en cada caso</h1><button id="theme">Claro / oscuro</button></header>
+<h2>Cuatro reglas</h2>
+<ol><li>Solo aparece lo que es válido donde está el cursor.</li><li>Nunca cambia nada que no hayas elegido.</li><li>El color dice qué es cada cosa; el fondo suave, lo que escribiste.</li><li>Si falta algo para ayudarte, lo dice en una línea.</li></ol>
+<h2>Casos</h2><p>Haz clic en una opción, o usa <kbd>↑</kbd> <kbd>↓</kbd> y <kbd>Enter</kbd>, para ver cómo queda. Otro <kbd>Enter</kbd> lo repite.</p>
+<div id="cases"></div>
+<h2>Tamaño</h2><p>La consola decide. La lista nunca es más ancha que ella; hacia abajo sí puede quedar encima de lo demás. Arrastra la esquina o usa los botones.</p>
 <div class="bar" id="sizes"></div>
 <div class="win" tabindex="0" aria-label="Ventana de ejemplo"><div class="back"></div><div class="con"><div class="code"><span class="k">SELECT</span> <span class="p">*</span> <span class="k">FROM</span> <span class="t">ventas</span>
 jo<span class="cur"></span></div></div><div class="pop code" role="listbox"></div></div>
 <p style="margin-top:8px">Mantén <kbd>Ctrl</kbd> para ver lo que queda detrás. <span id="mode"></span></p>
-<div class="grid">
-<section><h2>2. La columna trae su tabla</h2><p>Escribes <b>SELECT</b> sin <b>FROM</b> y eliges la columna: el FROM se escribe solo. Pulsa <kbd>Enter</kbd> en el recuadro.</p><div class="sc code" id="from" tabindex="0"></div></section>
-<section><h2>3. Varias columnas de una vez</h2><p><kbd>Shift</kbd>+<kbd>Enter</kbd> marca sin cerrar la lista; <kbd>Enter</kbd> inserta todas en el orden en que las marcaste.</p><div class="sc code" id="multi" tabindex="0"></div></section>
-<section><h2>4. Enter no te roba el salto de línea</h2><p>Si la palabra ya está completa, la lista se cierra sola y <kbd>Enter</kbd> baja de línea. Escribe o borra en el recuadro.</p><div class="sc code" id="enter" tabindex="0"></div></section>
-<section><h2>5. Solo lo que sirve ahí</h2><p>Una palabra clave aparece si empieza por lo que escribes y es válida en ese sitio. Si no hay nada útil, no hay lista.</p><div class="sc code" id="noise"></div></section>
-</div>
+<table><tr><td><b>Completa</b></td><td>Desde 520 px de ancho y 130 de alto. Hasta ocho filas, la columna por la que une y el SQL entero abajo.</td></tr><tr><td><b>Compacta</b></td><td>Cuatro filas, sin la parte derecha. El SQL entero sigue abajo.</td></tr><tr><td><b>Una línea</b></td><td>Menos de 300 px de ancho o de tres líneas de alto. La opción elegida y cuántas hay.</td></tr></table>
+<h2>Teclas</h2>
+<table><tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Tab</kbd></td><td>Cambian de opción. Tab conserva el ajuste que ya existe.</td></tr><tr><td><kbd>Enter</kbd></td><td>Inserta la opción. Si la palabra ya está completa, baja de línea.</td></tr><tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Marca una columna y deja la lista abierta.</td></tr><tr><td><kbd>Esc</kbd></td><td>Cierra la lista. No vuelve hasta la siguiente palabra.</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>Espacio</kbd></td><td>La abre cuando quieras, aunque no hayas escrito nada.</td></tr><tr><td><kbd>Ctrl</kbd> sostenido</td><td>La vuelve transparente para ver lo de atrás.</td></tr></table>
 <script>
-const $=q=>document.querySelector(q),K=t=>`<span class="k">${t}</span>`,T=t=>`<span class="t">${t}</span>`,A=t=>`<span class="a">${t}</span>`,CUR='<span class="cur"></span>';
+const $=q=>document.querySelector(q),K=t=>`<span class="k">${t}</span>`,T=t=>`<span class="t">${t}</span>`,A=t=>`<span class="a">${t}</span>`,CUR='<span class="cur"></span>',U=(t,n)=>`<u>${t.slice(0,n)}</u>${t.slice(n)}`;
 $('#theme').onclick=()=>{const d=document.documentElement.dataset;d.s=d.s=='dark'?'light':'dark'};
 // 1. tamaño
 const J=[['clientes','c','cliente_id'],['productos','p','producto_id'],['sucursales','s','sucursal_id'],['vendedores','v','vendedor_id'],['monedas','m','moneda_id']];
@@ -47,21 +47,30 @@ function draw(){const w=con.offsetWidth,h=con.offsetHeight,mode=w<300||h<64?'lí
  $('#mode').textContent=`Ahora: lista ${mode==='línea'?'de una línea':mode}.`}
 const S={Grande:[900,200],Mediana:[420,150],Baja:[820,62],Mínima:[230,58]};
 for(const [n,[w,h]] of Object.entries(S)){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{con.style.width=w+'px';con.style.height=h+'px';document.querySelectorAll('#sizes button').forEach(x=>x.setAttribute('aria-pressed',x==b))};$('#sizes').append(b)}
-new ResizeObserver(draw).observe(con);$('#sizes button:nth-child('+({g:1,m:2,b:3,x:4}[location.hash[1]]||2)+')').click();
+new ResizeObserver(draw).observe(con);$('#sizes button:nth-child(2)').click();
 win.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();at=(at+d+rows.length)%rows.length;draw()}};
 addEventListener('keydown',e=>e.key=='Control'&&pop.classList.add('ghost'));addEventListener('keyup',e=>e.key=='Control'&&pop.classList.remove('ghost'));addEventListener('blur',()=>pop.classList.remove('ghost'));
-// lista genérica
-const list=(items,sel,f)=>`<div class="pop">${items.map((x,i)=>`<div class="row" aria-selected="${i==sel}">${f(x,i)}</div>`).join('')}</div>`;
-const keys=(el,n,get,set,more)=>el.onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();set((get()+d+n)%n)}else more(e)};
-// 2
-{const el=$('#from'),C=[['correo','clientes'],['correo','vendedores'],['correo_alterno','clientes']];let s=0,done=0;const r=()=>el.innerHTML=done?`${K('SELECT')} ${C[s][0]}${CUR} ${K('FROM')} ${T(C[s][1])}`:`${K('SELECT')} corr${CUR}`+list(C,s,([c,t])=>`<span><u>corr</u>${c.slice(4)}</span><span class="end">${K('FROM')} ${T(t)}</span>`);
-keys(el,3,()=>s,v=>{s=v;r()},e=>{if(e.key=='Enter'){done=!done;r()}});r()}
-// 3
-{const el=$('#multi'),C=[['cliente_id','int'],['nombre','varchar(80)'],['correo','varchar(120)'],['creado_en','datetime']];let s=2,m=[0,1],done=0;const r=()=>el.innerHTML=done?`${K('SELECT')} ${(m.length?m:[s]).map(i=>C[i][0]).join(', ')}${CUR} ${K('FROM')} ${T('clientes')}`:`${K('SELECT')} ${CUR} ${K('FROM')} ${T('clientes')}`+list(C,s,([c,t],i)=>`<span class="ok">${m.includes(i)?m.indexOf(i)+1:''}</span><span>${c}</span><span class="end d">${t}</span>`);
-keys(el,4,()=>s,v=>{s=v;r()},e=>{if(e.key!='Enter')return;e.preventDefault();if(done){done=0;m=[]}else if(e.shiftKey)m=m.includes(s)?m.filter(i=>i!=s):[...m,s];else done=1;r()});r()}
-// 4
-{const el=$('#enter'),W=['clientes','clientes_baja'];let v='client',nl=0;const r=()=>{const o=v&&!W.includes(v)?W.filter(x=>x.startsWith(v)):[];el.innerHTML=`${K('SELECT')} <span class="p">*</span> ${K('FROM')} ${T(v)}${nl?'\n':''}${CUR}`+(o.length&&!nl?list(o,0,x=>`<span class="t"><u>${v}</u>${x.slice(v.length)}</span>`):'\n\n')};
-el.onkeydown=e=>{const o=W.filter(x=>x.startsWith(v));if(e.key=='Backspace'){nl?nl=0:v=v.slice(0,-1)}else if(e.key=='Enter'){if(W.includes(v)||!o.length)nl=1;else v=o[0]}else if(/^[a-z_]$/.test(e.key)&&!nl&&!e.ctrlKey)v+=e.key;else return;e.preventDefault();r()};r()}
-// 5
-$('#noise').innerHTML=`<div class="d">Hoy</div>${K('SELECT')} ven${CUR}`+list([['ven','dedor_id'],['E','VEN'],['E','VENTS'],['SA','VEPOINT']],0,([a,b],i)=>i?K(a+b):`<span><u>ven</u>dedor_id</span>`)+`\n<div class="d">Propuesta</div>${K('SELECT')} ven${CUR}`+list([1],0,()=>`<span><u>ven</u>dedor_id</span><span class="end d">int</span>`);
+
+const S_=K('SELECT')+' ',F=t=>' '+K('FROM')+' '+T(t),ALL=S_+A('*'),J1=(t,a,c)=>K('JOIN ')+T(t)+' '+A(a)+' '+K('ON ')+A(a+'.')+c+A(' = v.')+c;
+// t título, n nuevo, c cuándo, v qué ves, q consulta, o opciones [izquierda, derecha, resultado, abajo], m varias
+const C=[
+{t:'Columna, sin FROM todavía',n:1,c:'Escribes en el SELECT y aún no hay tabla.',v:'Columnas de toda la base, con su tabla.',a:'Inserta la columna y escribe el FROM.',q:S_+'corr'+CUR,o:[[U('correo',4),K('FROM ')+T('clientes'),S_+'correo'+CUR+F('clientes')],[U('correo',4),K('FROM ')+T('vendedores'),S_+'correo'+CUR+F('vendedores')]]},
+{t:'Columna, con una tabla',c:'El FROM ya tiene una tabla.',v:'Solo sus columnas y las funciones que empiecen igual.',a:'Inserta la columna, sin alias delante.',q:S_+'no'+CUR+F('clientes'),o:[[U('nombre',2),A('varchar(80)'),S_+'nombre'+CUR+F('clientes')],[U('notas',2),A('text'),S_+'notas'+CUR+F('clientes')]]},
+{t:'Varias columnas de una vez',n:1,c:'Quieres más de una columna.',v:'Un número en cada columna marcada con Shift+Enter.',a:'Enter inserta todas, en el orden en que las marcaste.',m:1,q:S_+CUR+F('clientes'),o:['cliente_id','nombre','correo','creado_en'].map(x=>[x,''])},
+{t:'Columna repetida en dos tablas',c:'La misma columna existe en las dos tablas.',v:'La columna con el alias de cada tabla.',a:'Inserta la columna calificada. Las que no se repiten van solas.',q:S_+'cli'+CUR+F('ventas')+' '+A('v ')+K('JOIN ')+T('clientes')+A(' c')+' …',o:[[A('v.')+U('cliente_id',3),A('ventas'),S_+A('v.')+'cliente_id'+CUR+' …'],[A('c.')+U('cliente_id',3),A('clientes'),S_+A('c.')+'cliente_id'+CUR+' …']]},
+{t:'Tabla en el FROM',c:'Después de FROM.',v:'Tablas y vistas.',a:'Inserta solo el nombre. El alias lo pones tú.',q:ALL+F('<span style="color:var(--fg)">cli</span>')+CUR,o:[[T(U('clientes',3)),A('tabla'),ALL+F('clientes')+CUR],[T(U('clientes_activos',3)),A('vista'),ALL+F('clientes_activos')+CUR]]},
+{t:'JOIN',c:'Escribes JOIN después de una tabla.',v:'Las tablas relacionadas por foreign key. Abajo, el SQL que se inserta.',a:'Inserta tabla, alias y condición.',q:ALL+F('ventas')+A(' v')+' jo'+CUR,o:[[K(U('JOIN',2)),A('Relacionar tablas'),ALL+F('ventas')+A(' v ')+K('JOIN ')+CUR],...[['clientes','c','cliente_id'],['productos','p','producto_id']].map(([t,a,c])=>[K(U('JOIN',2)+' ')+T(t)+' '+A(a),K('ON ')+c,ALL+F('ventas')+A(' v')+'\n'+J1(t,a,c)+CUR,J1(t,a,c)]),[K(U('JOIN',2)+' ')+T('clientes')+' '+A('c'),K('USING ')+'cliente_id',ALL+F('ventas')+A(' v')+'\n'+K('JOIN ')+T('clientes')+A(' c ')+K('USING ')+A('(')+'cliente_id'+A(')')+CUR,K('JOIN ')+T('clientes')+A(' c ')+K('USING ')+A('(')+'cliente_id'+A(')')]]},
+{t:'Tabla mal escrita',n:1,c:'El nombre no existe, pero se parece a uno que sí.',v:'La corrección arriba y los JOIN de la tabla correcta debajo.',a:'Corrige el nombre y deja lo demás como estaba. Hoy la lista queda casi vacía y no explica por qué.',q:ALL+' '+K('FROM')+' <span class="bad">ventass</span> jo'+CUR,o:[['Corregir a '+T('ventas'),A('ventass no existe'),ALL+F('ventas')+' jo'+CUR],[K(U('JOIN',2)+' ')+T('clientes')+' '+A('c'),'corrige y une',ALL+F('ventas')+'\n'+J1('clientes','c','cliente_id').replace('v.','ventas.')+CUR,J1('clientes','c','cliente_id').replace('v.','ventas.')]]},
+{t:'Tabla sin relaciones',n:1,c:'La tabla existe, pero no tiene foreign keys.',v:'JOIN y una línea que lo explica.',a:'Inserta JOIN y sigue con la lista de tablas.',q:ALL+F('monedas')+' jo'+CUR,o:[[K(U('JOIN',2)),A('Relacionar tablas'),ALL+F('monedas')+' '+K('JOIN ')+CUR]],x:'monedas no tiene foreign keys'},
+{t:'Condición del ON',c:'Después de ON.',v:'La condición de la foreign key. Sin ella, la que sugieren los nombres.',a:'Inserta la condición completa, también con claves de varias columnas.',q:K('JOIN ')+T('clientes')+A(' c ')+K('ON ')+CUR,o:[[A('c.')+'cliente_id'+A(' = v.')+'cliente_id','',K('JOIN ')+T('clientes')+A(' c ')+K('ON ')+A('c.')+'cliente_id'+A(' = v.')+'cliente_id'+CUR]]},
+{t:'GROUP BY',n:1,c:'El SELECT mezcla columnas y funciones de agregación.',v:'Primero, todas las columnas que faltan agrupar.',a:'Las inserta juntas, en el orden del SELECT.',q:S_+'pais, ciudad, <i style="color:#79C2F2">COUNT</i>'+A('(*)')+F('clientes')+'\n'+K('GROUP BY ')+CUR,o:[['pais, ciudad',A('todas las del SELECT'),K('GROUP BY ')+'pais, ciudad'+CUR],['pais','',K('GROUP BY ')+'pais'+CUR],['ciudad','',K('GROUP BY ')+'ciudad'+CUR]]},
+{t:'Palabra ya completa',n:1,c:'Lo escrito es exactamente la única opción.',v:'Nada: la lista se cierra.',a:'Enter baja de línea.',q:ALL+F('ventas')+CUR,o:[]},
+{t:'Nada útil',n:1,c:'Nada válido empieza por lo que escribes.',v:'Nada. Ya no salen EVEN o SAVEPOINT al escribir ven.',a:'Enter baja de línea.',q:S_+'xyz'+CUR+F('clientes'),o:[]},
+{t:'Base todavía cargando',n:1,c:'Aún se están leyendo las tablas.',v:'Una línea que lo dice. Las palabras clave ya funcionan.',a:'La lista se completa sola al terminar.',q:ALL+F('<span style="color:var(--fg)">cli</span>')+CUR,o:[],x:'Cargando tablas…'}];
+C.forEach((c,i)=>{const e=document.createElement('div');e.className='case';e.innerHTML=`<div><h3>${i+1}. ${c.t}<span class="${c.n?'new':'had'}">${c.n?'Nuevo':'Ya está'}</span></h3><dl><dt>Cuándo</dt><dd>${c.c}</dd><dt>Qué ves</dt><dd>${c.v}</dd><dt>${c.o.length?'Al elegir':'Después'}</dt><dd>${c.a}</dd></dl></div><div class="sc code" tabindex="0"></div>`;
+ const el=e.lastChild;let s=c.m?2:/^(JOIN|Tabla mal)$/.test(c.t)?1:0,done='',m=c.m?[0,1]:[];if(c.t=='Tabla mal escrita')s=0;
+ const r=()=>{const f=c.o[s]&&c.o[s][3];el.innerHTML=done||c.q+(c.o.length||c.x?`<div class="pop">${c.o.map(([l,d],n)=>`<div class="row" aria-selected="${n==s}">${c.m?`<span class="ok">${m.includes(n)?m.indexOf(n)+1:''}</span>`:''}<span>${l}</span><span class="end d">${d}</span></div>`).join('')}${f?`<div class="foot"><span>${f}</span></div>`:c.x?`<div class="${c.o.length?'foot':'row'} note"><span class="d">${c.x}</span></div>`:''}</div>`:'')};
+ const go=()=>{done=done?'':c.m?S_+(m.length?m:[s]).map(n=>c.o[n][0]).join(', ')+CUR+F('clientes'):c.o[s]?c.o[s][2]:c.q+'\n'+CUR;r()};
+ el.onkeydown=k=>{const d={ArrowDown:1,ArrowUp:-1}[k.key];if(d&&c.o.length&&!done){k.preventDefault();s=(s+d+c.o.length)%c.o.length;r()}else if(k.key=='Enter'){k.preventDefault();if(c.m&&k.shiftKey&&!done){m=m.includes(s)?m.filter(n=>n!=s):[...m,s];r()}else go()}};
+ el.onclick=k=>{const w=k.target.closest('.row[aria-selected]');if(done)return go();if(w){s=[...el.querySelectorAll('.row')].indexOf(w);go()}};r();$('#cases').append(e)});
 </script></html>
