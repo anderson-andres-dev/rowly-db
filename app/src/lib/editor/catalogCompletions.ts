@@ -63,7 +63,8 @@ function option(entry: Entry, engine: SqlProfile, defaultSchema: string | undefi
     label: prefix + entry.name,
     type: entry.kind,
     detail: entry.detail ?? entry.schema,
-    boost: boostFor(key) + (entry.schema === defaultSchema ? 3 : 0),
+    // Una funcion, por debajo de las columnas mientras no se use mas que ellas.
+    boost: boostFor(key) + (entry.schema === defaultSchema ? 3 : 0) - (entry.kind === "function" ? 8 : 0),
     apply: (view, completion, from, to) => {
       recordUsage(key);
       const name = (prefix ? `${engine.identifier(entry.schema)}.` : "") + engine.identifier(entry.name);
@@ -106,7 +107,7 @@ export function buildCatalogCompletions(schemas: readonly SchemaObjects[], engin
   const builtin = [...COMMON_FUNCTIONS, ...engine.builtinFunctions].map((name): Completion => ({
     label: name,
     type: "function",
-    boost: -2,
+    boost: -8,
     apply: (view, _completion, from, to) => {
       const noArgs = name === "NOW" || name === "CURDATE" || name === "UUID";
       const text = `${name}()`;

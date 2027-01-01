@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { THEME_FAMILIES, chartPalettes, palettes, resolveScheme, type ColorScheme, type ThemeFamily } from "$lib/theming/palettes";
+import { syntaxStyles } from "$lib/theming/syntaxStyles";
 // ?raw de Vite: el archivo como texto, sin depender de node:fs.
 import appHtml from "../../app.html?raw";
 import tokensCss from "../styles/tokens.css?raw";
@@ -209,6 +210,25 @@ describe("contraste de Rowly en los textos pequeños", () => {
     expect(contrast(shell.accentHover, shell.surfaceHover)).toBeGreaterThanOrEqual(4.5);
     // Los pasos del recorrido de los datos.
     expect(contrast(shell.textSecondary, shell.surfaceContent)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("contraste del SQL de Rowly", () => {
+  it.each(["dark", "light"] as const)("%s: todo se lee sobre el fondo y sobre la seleccion", (scheme) => {
+    const { editor } = palettes.rowly[scheme]!;
+    for (const [role, { color }] of Object.entries(syntaxStyles(editor))) {
+      expect(color, role).toBeDefined();
+      for (const background of [editor.background, editor.selection]) {
+        expect(contrast(color!, background), `${role} sobre ${background}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrast(editor.lineNumber, editor.background)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("negrita solo en las palabras clave; cursiva solo en funciones y comentarios", () => {
+    const styles = Object.entries(syntaxStyles(palettes.rowly.dark.editor));
+    expect(styles.filter(([, style]) => style.bold).map(([role]) => role)).toEqual(["keyword"]);
+    expect(styles.filter(([, style]) => style.italic).map(([role]) => role)).toEqual(["function", "builtin", "comment"]);
   });
 });
 

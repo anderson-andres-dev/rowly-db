@@ -189,8 +189,8 @@ Autocompletion in the editor: catalog tables and columns, call hints, relations,
 - Domain: `frontend`
 - Terms (es): autocompletar, sugerencias, completado, columnas, tablas, pista de llamada, definición
 - Terms (en): autocomplete, completion, suggestions, columns, call hints, go to definition
-- Files: `app/src/lib/editor/catalogCompletions.ts`, `app/src/lib/editor/completionPolicy.ts`, `app/src/lib/editor/completionSource.ts`, `app/src/lib/editor/schemaSource.ts`, `app/src/lib/editor/callHints.ts`, `app/src/lib/editor/relations.ts`, `app/src/lib/editor/createdTables.ts`, `app/src/lib/sqlDefinitionLink.ts`, `app/src/lib/usageStats.ts`
-- Tests: `app/src/lib/editor/backslashHighlight.test.ts`, `app/src/lib/editor/callHints.test.ts`, `app/src/lib/editor/catalogCompletions.server.test.ts`, `app/src/lib/editor/catalogCompletions.test.ts`, `app/src/lib/editor/completionPolicy.test.ts`, `app/src/lib/editor/completionSource.test.ts`, `app/src/lib/editor/createdTables.test.ts`, `app/src/lib/editor/relations.test.ts`, `app/src/lib/editor/schemaSource.test.ts`, `app/src/lib/editor/writing.test.ts`, `crates/server-tests/tests/generated.rs`
+- Files: `app/src/lib/editor/catalogCompletions.ts`, `app/src/lib/editor/completionPolicy.ts`, `app/src/lib/editor/completionSource.ts`, `app/src/lib/editor/joinConditions.ts`, `app/src/lib/editor/completionDisplay.ts`, `app/src/lib/editor/completionExtras.ts`, `app/src/lib/editor/completionMarks.ts`, `app/src/lib/editor/completionNotice.ts`, `app/src/lib/editor/selectList.ts`, `app/src/lib/editor/tableIndex.ts`, `app/src/lib/editor/completionRefine.ts`, `app/src/lib/editor/completionSpace.ts`, `app/src/lib/editor/schemaSource.ts`, `app/src/lib/editor/callHints.ts`, `app/src/lib/editor/relations.ts`, `app/src/lib/editor/createdTables.ts`, `app/src/lib/sqlDefinitionLink.ts`, `app/src/lib/usageStats.ts`
+- Tests: `app/src/lib/editor/backslashHighlight.test.ts`, `app/src/lib/editor/callHints.test.ts`, `app/src/lib/editor/catalogCompletions.server.test.ts`, `app/src/lib/editor/catalogCompletions.test.ts`, `app/src/lib/editor/completionCases.dom.test.ts`, `app/src/lib/editor/completionPolicy.test.ts`, `app/src/lib/editor/completionSource.test.ts`, `app/src/lib/editor/completionSpace.dom.test.ts`, `app/src/lib/editor/createdTables.test.ts`, `app/src/lib/editor/joinCompletions.test.ts`, `app/src/lib/editor/joinOrder.dom.test.ts`, `app/src/lib/editor/relations.test.ts`, `app/src/lib/editor/schemaSource.test.ts`, `app/src/lib/editor/selectList.test.ts`, `app/src/lib/editor/writing.test.ts`, `crates/server-tests/tests/generated.rs`
 - Related: [`sql-editor`](#sql-editor), [`explorer-tree`](#explorer-tree)
 
 ## editor-formatting
@@ -200,8 +200,8 @@ Formatting SQL: the formatter, its line layout and the preview of generated SQL.
 - Domain: `frontend`
 - Terms (es): formatear, formato, embellecer, vista previa del SQL, saltos de línea
 - Terms (en): format, formatter, pretty print, SQL preview, line breaks
-- Files: `app/src/lib/editor/formatter.ts`, `app/src/lib/editor/formatLayout.ts`, `app/src/lib/sqlPreviewFormat.ts`
-- Tests: `app/src/lib/editor/formatLayout.test.ts`, `app/src/lib/editor/formatter.test.ts`, `app/src/lib/sqlPreviewFormat.test.ts`
+- Files: `app/src/lib/editor/formatter.ts`, `app/src/lib/editor/formatLayout.ts`, `app/src/lib/editor/sqlLayout.ts`, `app/src/lib/editor/layoutPrinter.ts`, `app/src/lib/sqlPreviewFormat.ts`
+- Tests: `app/src/lib/editor/formatLayout.test.ts`, `app/src/lib/editor/formatter.test.ts`, `app/src/lib/editor/sqlLayout.test.ts`, `app/src/lib/sqlPreviewFormat.test.ts`
 - Related: [`sql-editor`](#sql-editor)
 
 ## editor-search
@@ -258,7 +258,7 @@ Database explorer: schemas, tables and views, the visible-schemas picker, pinned
 - Domain: `frontend`
 - Terms (es): explorador, schemas, esquema, tablas, vistas, objetos, fijar, filtrar objetos, definición de tabla, selector de base
 - Terms (en): explorer, schema picker, tables, views, pin, filter objects, table definition
-- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/ConnectionCard.svelte`, `app/src/lib/components/HoverCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
+- Files: `app/src/lib/components/SchemaTree.svelte`, `app/src/lib/components/TableCard.svelte`, `app/src/lib/components/RoutineCard.svelte`, `app/src/lib/components/ConnectionCard.svelte`, `app/src/lib/components/HoverCard.svelte`, `app/src/lib/components/TableDefinitionModal.svelte`, `app/src/lib/tableDefinition.ts`, `app/src/lib/components/TreeChunks.svelte`, `app/src/lib/treeKeys.ts`, `app/src/lib/treeWindow.ts`, `app/src/lib/stores/pinnedTables.ts`, `app/src/lib/stores/sidebarLayout.ts`, `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `crates/engine/src/catalog.rs`
 - Tests: `app/src-tauri/src/commands/catalog.rs`, `app/src-tauri/src/services/catalog.rs`, `app/src/lib/stores/pinnedTables.test.ts`, `app/src/lib/stores/sidebarLayout.test.ts`, `app/src/lib/treeKeys.dom.test.ts`, `app/src/lib/treeWindow.test.ts`, `crates/engine/src/catalog.rs`
 - Related: [`connection-profiles`](#connection-profiles), [`editor-completion`](#editor-completion), [`driver-core`](#driver-core)
 
@@ -451,8 +451,8 @@ The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and
 - Domain: `frontend`
 - Terms (es): editor, consola SQL, código, comentarios, sangría, resaltado, pegar, configuración del editor
 - Terms (en): editor, SQL console, comments, indentation, syntax highlighting, paste, editor settings
-- Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/dialogFocus.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
-- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
+- Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/dialogFocus.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/sqlRoles.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
+- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/editor/sqlRoles.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
 - Related: [`editor-completion`](#editor-completion), [`sql-diagnostics`](#sql-diagnostics), [`editor-formatting`](#editor-formatting), [`editor-search`](#editor-search), [`statement-execution`](#statement-execution)
 
 ## statement-execution
@@ -510,7 +510,7 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
 - Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/menuKeys.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`, `app/src/lib/pointerAway.ts`
-- Tests: `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
+- Tests: `app/src/lib/components/icons/objectShapes.test.ts`, `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 
 ## updates

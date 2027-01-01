@@ -19,7 +19,11 @@ export interface ColumnCatalogInfo {
 }
 
 export interface ForeignKey {
+  // El del constraint: las filas de una clave de varias columnas lo comparten.
+  name?: string;
   column: string;
+  // Sin el, el de la misma tabla.
+  referencedSchema?: string;
   referencedTable: string;
   referencedColumn: string;
 }

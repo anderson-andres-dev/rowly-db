@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 228,
-    "tests": 2133,
+    "files": 237,
+    "tests": 2192,
     "ignored": 56,
     "byDecision": {
-      "keep": 228,
+      "keep": 237,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 219,
+      "pr": 228,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -821,6 +821,27 @@
       "durationMs": 3
     },
     {
+      "path": "app/src/lib/components/icons/objectShapes.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/components/icons/objectShapes.ts",
+      "property": "El autocompletado dibuja los objetos de la base igual que el explorador",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 10,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "objectShapes"
+      ],
+      "external": [
+        "node:fs",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/connections/connectionErrors.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/connections/connectionErrors.ts",
@@ -1414,6 +1435,36 @@
       "durationMs": 73
     },
     {
+      "path": "app/src/lib/editor/completionCases.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/completionSource.ts",
+      "property": "Casos aprobados del autocompletado: que lista sale sola y que escribe Enter",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 12,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "catalogCompletions",
+        "completionDisplay",
+        "completionMarks",
+        "completionNotice",
+        "completionSource",
+        "engines",
+        "statementIndex",
+        "types"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/editor/completionPolicy.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/completionPolicy.ts",
@@ -1465,6 +1516,28 @@
         "vitest"
       ],
       "durationMs": 137
+    },
+    {
+      "path": "app/src/lib/editor/completionSpace.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/completionSpace.ts",
+      "property": "La lista se ve en consolas bajas y Ctrl sostenido la aparta",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "completionSpace"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/configuration.dom.test.ts",
@@ -1669,7 +1742,7 @@
       "path": "app/src/lib/editor/formatLayout.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/formatLayout.ts",
-      "property": "Formateo conserva textos citados y operadores del motor",
+      "property": "Las columnas de un CREATE TABLE se alinean sin tocar textos ni claves",
       "risk": "P2",
       "gate": "pr",
       "decision": "keep",
@@ -1678,9 +1751,7 @@
       "ignored": 0,
       "environment": "node",
       "dependencies": [
-        "../engines",
-        "formatLayout",
-        "formatter"
+        "formatLayout"
       ],
       "external": [
         "vitest"
@@ -1753,6 +1824,60 @@
         "vitest"
       ],
       "durationMs": 2416
+    },
+    {
+      "path": "app/src/lib/editor/joinCompletions.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/joinConditions.ts",
+      "property": "Sugerencias de JOIN: claves foráneas completas, alias, USING, otros schemas y subconsultas",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G5"
+      ],
+      "kind": "ts",
+      "tests": 19,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "completionSource",
+        "engines",
+        "joinConditions",
+        "types"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/editor/joinOrder.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/completionSource.ts",
+      "property": "Orden visible de los JOIN: ON antes que USING, sin depender del largo",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "completionDisplay",
+        "completionSource",
+        "engines",
+        "types"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/largeDocuments.test.ts",
@@ -1923,6 +2048,78 @@
       "durationMs": 14
     },
     {
+      "path": "app/src/lib/editor/selectList.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/selectList.ts",
+      "property": "Lo que se lee de un SELECT, WITH o INSERT a medio escribir, y que tabla se quiso escribir",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines",
+        "selectList"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/editor/sqlLayout.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/sqlLayout.ts",
+      "property": "El formato en bloque respeta el ancho, no cambia el contenido y repetirlo da lo mismo",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "../engines",
+        "formatter",
+        "sqlLayout",
+        "sqlStatements"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 200
+    },
+    {
+      "path": "app/src/lib/editor/sqlRoles.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/sqlRoles.ts",
+      "property": "El editor y las vistas de solo lectura dan el mismo rol a cada palabra del SQL",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "engines",
+        "highlight",
+        "theming/codemirrorTheme",
+        "theming/palettes",
+        "theming/syntaxStyles"
+      ],
+      "external": [
+        "@codemirror/lang-sql",
+        "@codemirror/language",
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": 200
+    },
+    {
       "path": "app/src/lib/editor/statementIndex.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/statementIndex.ts",
@@ -1991,7 +2188,6 @@
       "environment": "node",
       "dependencies": [
         "../engines",
-        "../stores/editorSettings",
         "../types",
         "completionSource",
         "statementIndex"
@@ -3258,7 +3454,7 @@
       "path": "app/src/lib/stores/editorSettings.dom.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/stores/editorSettings.ts",
-      "property": "El alias de tabla es nunca de fabrica: el siempre guardado antes pasa al nuevo valor y lo elegido se respeta",
+      "property": "El alias de tabla (nunca) y el ancho de linea (80) de fabrica reemplazan a los anteriores guardados sin tocar lo elegido",
       "risk": "P2",
       "gate": "pr",
       "decision": "keep",
@@ -3269,6 +3465,26 @@
       "dependencies": [],
       "external": [
         "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/stores/editorSplit.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/stores/editorSplit.ts",
+      "property": "La altura del panel de abajo se conserva al reiniciar",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "stores/editorSplit"
+      ],
+      "external": [
         "vitest"
       ],
       "durationMs": null
@@ -3436,20 +3652,6 @@
         "vitest"
       ],
       "durationMs": null
-    },
-    {
-      "path": "app/src/lib/stores/editorSplit.test.ts",
-      "domain": "platform",
-      "owner": "app/src/lib/stores/editorSplit.ts",
-      "property": "La altura del panel de abajo se conserva al reiniciar",
-      "risk": "P3",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 3,
-      "imports": [
-        "stores/editorSplit"
-      ]
     },
     {
       "path": "app/src/lib/stores/sidebarLayout.test.ts",
@@ -3664,7 +3866,8 @@
       "dependencies": [
         "../../app.html?raw",
         "../styles/tokens.css?raw",
-        "theming/palettes"
+        "theming/palettes",
+        "theming/syntaxStyles"
       ],
       "external": [
         "vitest"
@@ -4108,7 +4311,7 @@
         "S7"
       ],
       "kind": "e2e",
-      "tests": 6,
+      "tests": 7,
       "ignored": 0,
       "environment": "app+webdriver+mysql",
       "durationMs": null

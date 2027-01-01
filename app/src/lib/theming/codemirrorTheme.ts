@@ -2,18 +2,18 @@ import { RangeSetBuilder, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
+import { sqlRoles, type RoleToken } from '$lib/editor/sqlRoles';
 import type { EditorPalette, ColorScheme } from './palettes';
+import { syntaxStyles, type SyntaxRole } from './syntaxStyles';
 
 /**
  * Builds a CodeMirror theme extension (shell styling + syntax highlighting)
  * from a curated EditorPalette.
  *
- * Note: `palette.function` is intentionally NOT consumed here —
- * `@codemirror/lang-sql`'s grammar does not emit a distinguishable
- * "function name" tag for user functions. Built-in functions (COUNT, NOW…)
- * come as `standard(name)` and use `palette.builtin` when the theme sets it.
- * `palette.error` is only used by the execution status marker (see
- * editor/executionMarker.ts), not for syntax highlighting — there is no linter.
+ * The SQL grammar only tells keywords, types and literals apart. Tables,
+ * columns, aliases and calls come from editor/sqlRoles.ts, and how each one
+ * looks from syntaxStyles.ts. `palette.error` is only used by the execution
+ * status marker (editor/executionMarker.ts).
  */
 // En los temas claros y en los que piden `tokenChrome`: CodeMirror trae
 // defaults pensados para un editor generico (banda azul en el margen de la
@@ -105,48 +105,90 @@ const TOKEN_CHROME: Parameters<typeof EditorView.theme>[0] = {
 	}
 };
 
-// Funciones integradas que el dialecto MySQL de lang-sql marca como palabra
-// clave (COUNT, SUM, CAST…): sin esto, `palette.builtin` casi no se veía.
-// Solo cuentan como función si les sigue un paréntesis, así `IN (` o
-// `VALUES (` no se confunden.
-const BUILTIN_FUNCTIONS = new Set(
-	(
-		'count sum avg min max cast convert coalesce ifnull nullif isnull concat concat_ws substring substr ' +
-		'length char_length lower upper trim ltrim rtrim replace round floor ceil ceiling abs mod power sqrt ' +
-		'now current_date current_time current_timestamp date time year month day hour minute second ' +
-		'date_format date_add date_sub datediff extract to_char to_date to_timestamp group_concat string_agg ' +
-		'array_agg json_extract json_object json_array json_agg jsonb_agg row_number rank dense_rank lag lead ' +
-		'first_value last_value greatest least if left right position'
-	).split(' ')
+// La clase de cada rol en el editor. Las funciones del motor y las propias se
+// distinguen porque algunos temas solo pintan las primeras.
+const ROLE_CLASSES: Partial<Record<SyntaxRole, string>> = {
+	keyword: 'cm-sqlKeyword',
+	wordOperator: 'cm-sqlWordOperator',
+	function: 'cm-sqlFunction',
+	builtin: 'cm-sqlBuiltinCall',
+	constant: 'cm-sqlConstant',
+	parameter: 'cm-sqlParameter',
+	type: 'cm-sqlType',
+	table: 'cm-sqlTable',
+	column: 'cm-sqlColumn',
+	qualifier: 'cm-sqlQualifier',
+	punctuation: 'cm-sqlPunctuation'
+};
+
+const roleMarks = new Map(
+	Object.entries(ROLE_CLASSES).map(([role, name]) => [role as SyntaxRole, Decoration.mark({ class: name })])
 );
 
-// Operadores escritos como palabra: la gramática los marca como palabra
-// clave igual que SELECT o FROM. Con `palette.wordOperator` se pintan aparte.
-const WORD_OPERATORS = new Set(
-	'and or not is like ilike in between exists any all some xor div regexp rlike similar'.split(' ')
-);
+const TOKEN_KINDS: Record<string, RoleToken['kind']> = {
+	Keyword: 'word',
+	Type: 'word',
+	Builtin: 'word',
+	Null: 'word',
+	Bool: 'word',
+	Identifier: 'word',
+	QuotedIdentifier: 'quoted',
+	SpecialVar: 'variable',
+	String: 'string',
+	Bytes: 'string',
+	Number: 'number',
+	Bits: 'number',
+	Operator: 'symbol',
+	Punctuation: 'symbol',
+	Dot: 'symbol',
+	'.': 'symbol',
+	Semi: 'symbol',
+	';': 'symbol',
+	ParenL: 'symbol',
+	'(': 'symbol',
+	ParenR: 'symbol',
+	')': 'symbol'
+};
 
-const builtinCallMark = Decoration.mark({ class: 'cm-sqlBuiltinCall' });
-const wordOperatorMark = Decoration.mark({ class: 'cm-sqlWordOperator' });
+// Cuanto se lee hacia atras para saber donde cae lo visible dentro de una
+// sentencia larga.
+const LOOK_BEHIND = 10_000;
 
 function findWordClasses(view: EditorView): DecorationSet {
 	const builder = new RangeSetBuilder<Decoration>();
-	const tree = syntaxTree(view.state);
+	const { state } = view;
+	const tree = syntaxTree(state);
+	let done = 0;
 	for (const { from, to } of view.visibleRanges) {
+		// Desde el principio de la sentencia: una tabla se reconoce por su FROM.
+		let start = from;
+		for (let node = tree.resolveInner(from, 1); node.parent; node = node.parent) start = Math.min(start, node.from);
+		start = Math.max(start, from - LOOK_BEHIND);
+		const tokens: RoleToken[] = [];
 		tree.iterate({
-			from,
+			from: start,
 			to,
 			enter(node) {
-				if (node.name !== 'Keyword' && node.name !== 'Builtin') return;
-				const word = view.state.doc.sliceString(node.from, node.to).toLowerCase();
-				if (WORD_OPERATORS.has(word)) {
-					builder.add(node.from, node.to, wordOperatorMark);
-					return;
-				}
-				if (!BUILTIN_FUNCTIONS.has(word)) return;
-				const next = view.state.doc.sliceString(node.to, Math.min(node.to + 8, view.state.doc.length));
-				if (/^\s*\(/.test(next)) builder.add(node.from, node.to, builtinCallMark);
+				const kind = TOKEN_KINDS[node.name];
+				if (!kind || node.from < start) return;
+				const text = state.doc.sliceString(node.from, node.to);
+				tokens.push({
+					kind,
+					text: kind === 'word' ? text.toLowerCase() : text,
+					from: node.from,
+					to: node.to,
+					known: node.name === 'Type' ? 'type' : node.name === 'Identifier' ? undefined : 'keyword'
+				});
 			}
+		});
+		const roles = sqlRoles(tokens);
+		tokens.forEach((token, index) => {
+			const role = roles[index];
+			const mark = role && roleMarks.get(role);
+			// De los signos, la gramatica solo deja sin color el punto y el ;.
+			if (!mark || (role === 'punctuation' && token.text !== '.' && token.text !== ';') || token.to <= from || token.from < done) return;
+			builder.add(token.from, token.to, mark);
+			done = token.to;
 		});
 	}
 	return builder.finish();
@@ -270,25 +312,44 @@ function createCmTheme(palette: EditorPalette, scheme: ColorScheme): Extension {
 		{ dark: scheme === 'dark' }
 	);
 
+	const styles = syntaxStyles(palette);
 	const highlightStyle = HighlightStyle.define([
 		{ tag: tags.keyword, color: palette.keyword },
 		{ tag: tags.typeName, color: palette.type ?? palette.keyword },
 		{ tag: tags.string, color: palette.string },
 		{ tag: tags.number, color: palette.number },
-		{ tag: [tags.lineComment, tags.blockComment], color: palette.comment },
+		{
+			tag: [tags.lineComment, tags.blockComment],
+			color: palette.comment,
+			...(styles.comment.italic ? { fontStyle: 'italic' } : {})
+		},
 		{ tag: [tags.bool, tags.null], color: palette.constant },
 		...(palette.builtin ? [{ tag: tags.standard(tags.name), color: palette.builtin }] : []),
-		...(palette.operator ? [{ tag: tags.operator, color: palette.operator }] : [])
+		...(palette.operator ? [{ tag: tags.operator, color: palette.operator }] : []),
+		...(palette.punctuation ? [{ tag: [tags.punctuation, tags.paren], color: palette.punctuation }] : [])
 	]);
 
 	const tokenChrome = scheme === 'light' || palette.tokenChrome ? [EditorView.theme(TOKEN_CHROME)] : [];
 
-	// Sin color propio, la marca no pinta nada y queda el de palabra clave.
+	// Un rol sin estilo en la paleta no pinta nada: queda el color de la
+	// gramatica.
 	const wordClassColors: Parameters<typeof EditorView.theme>[0] = {};
-	if (palette.builtin) wordClassColors['.cm-sqlBuiltinCall, .cm-sqlBuiltinCall *'] = { color: palette.builtin };
-	if (palette.wordOperator) wordClassColors['.cm-sqlWordOperator, .cm-sqlWordOperator *'] = { color: palette.wordOperator };
-	const wordClasses =
-		palette.builtin || palette.wordOperator ? [wordClassHighlight, EditorView.theme(wordClassColors)] : [];
+	for (const [role, name] of Object.entries(ROLE_CLASSES) as [SyntaxRole, string][]) {
+		const { color, bold, italic } = styles[role];
+		if (!color) continue;
+		wordClassColors[`.${name}, .${name} *`] = {
+			color,
+			...(bold ? { fontWeight: '600' } : {}),
+			...(italic ? { fontStyle: 'italic' } : {})
+		};
+	}
+	// Dentro de un comentario en cursiva, lo enfatizado va recto.
+	if (styles.comment.italic) {
+		wordClassColors['.cm-comment-emphasis, .cm-comment-emphasis *'] = { fontStyle: 'normal' };
+	}
+	const wordClasses = palette.builtin || palette.wordOperator || palette.emphasis
+		? [wordClassHighlight, EditorView.theme(wordClassColors)]
+		: [];
 
 	return [themeExtension, ...tokenChrome, syntaxHighlighting(highlightStyle), ...wordClasses];
 }

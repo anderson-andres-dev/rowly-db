@@ -1,0 +1,57 @@
+body { margin: 0; background: var(--surface); color: var(--text-primary); font: 14px/1.5 "Inter Variable", system-ui, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 80px; }
+header { display: flex; align-items: center; gap: 16px; }
+h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; }
+h2 { margin: 40px 0 8px; font-size: 16px; font-weight: 600; }
+h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+main ol { max-width: 80ch; margin: 0; padding-left: 20px; }
+.lead, .hint { max-width: 80ch; margin: 8px 0 0; color: var(--text-secondary); }
+.pair { display: flex; gap: 4px; }
+.pair > *, .reset { padding: 4px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; text-decoration: none; cursor: pointer; }
+.pair > :hover, .reset:hover { background: var(--surface-hover); }
+.pair > [aria-current], .pair > [aria-pressed="true"] { background: var(--surface-elevated); color: var(--text-primary); }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.legend > span { display: inline-flex; align-items: center; }
+.case { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: 8px 32px; padding: 14px 0; scroll-margin-top: 16px; }
+.case dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
+dt { color: var(--text-secondary); }
+dd { margin: 0; }
+.state { margin-left: 8px; color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+.state.nuevo, .state.cambia { color: var(--accent); }
+.side { position: relative; min-width: 0; }
+.reset { position: absolute; top: 6px; right: 6px; z-index: 5; }
+.console { position: relative; min-height: 84px; border-radius: 8px; background: var(--surface-content); }
+.sql-editor .cm-editor { font-size: 14px; background: transparent; }
+.sql-editor .cm-editor.cm-focused { outline: none; }
+.console:focus-within { box-shadow: 0 0 0 1px var(--border); }
+.pair:has(> button) { margin-top: 12px; }
+.window { position: relative; height: 460px; margin-top: 12px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-content); }
+.pane { position: absolute; top: 0; left: 0; z-index: 1; min-width: 180px; min-height: 60px; max-width: 100%; max-height: 100%; overflow: hidden; resize: both; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface-content); }
+.pane .cm-editor { height: 100%; }
+.window .cm-tooltip { z-index: 2; }
+.result { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 1fr); align-content: start; font-size: 13px; }
+.result > * { padding: 4px 12px; border-bottom: 1px solid var(--border); }
+.result b { color: var(--text-secondary); font-weight: 500; }
+.keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; }
+kbd { padding: 1px 6px; border-radius: 4px; background: var(--surface-elevated); color: var(--text-primary); font: 12px "Inter Variable", system-ui, sans-serif; }
+@media (max-width: 860px) { .case { grid-template-columns: 1fr; } }
+
+/* Lo que se suma a sqlEditorIcons.css. */
+.sql-editor .cm-completionRow:has(> span + span) { flex-grow: 1; }
+.sql-editor .mark { flex: 0 0 1.1rem; color: var(--accent); font-size: 0.75rem; font-weight: 600; }
+.sql-editor .cm-tooltip.status { display: flex; align-items: center; gap: 8px; padding: 6px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-elevated); box-shadow: var(--shadow-elevated); color: var(--text-secondary); font: 12px/1.5 "Inter Variable", system-ui, sans-serif; }
+.status kbd { background: var(--surface-hover); }
+.spinner { width: 12px; height: 12px; border: 1.5px solid var(--text-secondary); border-top-color: transparent; border-radius: 50%; animation: cm-execution-spin 0.8s linear infinite; }
+.warn { width: 7px; height: 7px; border-radius: 50%; background: var(--danger, currentColor); }
+.cm-tooltip { transition: opacity 150ms; }
+.peek .cm-tooltip { opacity: 0.12; }
+.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul { box-sizing: border-box; max-width: min(46rem, calc(var(--pane, 46rem) - 2px)) !important; scrollbar-width: thin; }
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow { width: auto !important; }
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow > span + span { max-width: none; }
+.window.short .cm-tooltip.cm-tooltip-autocomplete > ul { max-height: 6.7rem; }
+.window.narrow .cm-completionRow > span + span, .window.narrow .cm-completionDetail { display: none; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } .cm-tooltip { transition: none; } }
+/* El cursor se ve aunque el ejemplo no tenga el foco. */
+.sql-editor .cm-cursorLayer .cm-cursor { display: block; }
+.sql-editor .cm-editor:not(.cm-focused) .cm-cursorLayer { animation: none !important; opacity: 1; }

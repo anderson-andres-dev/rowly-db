@@ -2,6 +2,7 @@ import { PostgreSQL } from "@codemirror/lang-sql";
 import { byAnalyzerLocation, byQuotedName, byServerPosition, firstLocated } from "$lib/editor/diagnostics";
 import postgresLines from "../../../../support/postgres.json";
 import { ansiString, COMMON_RESERVED, COMMON_STARTERS, identifierWith, lineReservedWords, QUOTING_RESERVED, quoteWith, foldedName } from "./common";
+import { POSTGRES_SERVER_RESERVED } from "./reserved";
 import type { EngineProfile, TlsModeName } from "./types";
 
 // Los valores de sslmode de libpq.
@@ -76,6 +77,7 @@ export const postgres: EngineProfile = {
       "trailing",
       "variadic",
       "window",
+      ...POSTGRES_SERVER_RESERVED,
       ...lineReservedWords(postgresLines),
     ]),
     (name) => quoteWith('"', '"', name),
@@ -98,6 +100,7 @@ export const postgres: EngineProfile = {
     "analyze",
   ],
   builtinFunctions: ["NOW", "CONCAT", "GENERATE_SERIES", "STRING_AGG", "ARRAY_AGG", "TO_CHAR", "DATE_TRUNC", "JSONB_BUILD_OBJECT", "JSONB_AGG", "JSONB_ARRAY_ELEMENTS", "JSONB_EXTRACT_PATH", "PG_TYPEOF"],
+  joinUsing: true,
   reservedWords: RESERVED,
   errorHelp: {
     "42P01": "tableMissing",

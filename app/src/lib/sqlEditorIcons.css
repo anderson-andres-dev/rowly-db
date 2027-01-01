@@ -16,13 +16,9 @@
  * mask-image y se colorea via background-color para que siga el tema activo
  * en vez de quedar fijo a un color.
  *
- * La mayoria de los iconos usan el mismo gris (--text-secondary), sin
- * distincion de color por tipo: la forma ya distingue tabla/columna/keyword-
- * por-grupo (ver KEYWORD_ICON_TYPES en editor/completionSource.ts). La excepcion es
- * columna PK/FK ("column-pk"/"column-fk", ver buildSqlSchema): mismo icono
- * (Lucide "key") que el header del grid de resultados, con el mismo color -
- * dorado para PK, accent para FK - para que se reconozcan igual en los dos
- * lugares de la app.
+ * Solo los objetos de la base llevan icono, con el tono que tienen en el
+ * editor; PK y FK, con el de la cabecera del grid. Las palabras clave van en
+ * negrita y sin icono (editor/completionDisplay.ts).
  *
  * @codemirror/autocomplete trae su propio baseTheme para ".cm-completionIcon"
  * (padding-right, opacity, box-sizing: content-box, font-size, text-align)
@@ -44,33 +40,18 @@
 .sql-editor .cm-completionIcon-column,
 .sql-editor .cm-completionIcon-column-pk,
 .sql-editor .cm-completionIcon-column-fk,
-.sql-editor .cm-completionIcon-keyword,
-.sql-editor .cm-completionIcon-type,
 .sql-editor .cm-completionIcon-function,
-.sql-editor .cm-completionIcon-constant,
-.sql-editor .cm-completionIcon-keyword-query,
-.sql-editor .cm-completionIcon-keyword-source,
-.sql-editor .cm-completionIcon-keyword-filter,
-.sql-editor .cm-completionIcon-keyword-join,
-.sql-editor .cm-completionIcon-keyword-group,
-.sql-editor .cm-completionIcon-keyword-sort,
-.sql-editor .cm-completionIcon-keyword-limit,
-.sql-editor .cm-completionIcon-keyword-insert,
-.sql-editor .cm-completionIcon-keyword-update,
-.sql-editor .cm-completionIcon-keyword-remove,
-.sql-editor .cm-completionIcon-keyword-ddl,
-.sql-editor .cm-completionIcon-keyword-branch,
-.sql-editor .cm-completionIcon-keyword-cte,
-.sql-editor .cm-completionIcon-keyword-union {
+.sql-editor .cm-completionIcon-join,
+.sql-editor .cm-completionIcon-constant {
   --completion-icon-color: var(--text-secondary);
   display: inline-flex;
   box-sizing: border-box;
-  width: 0.9rem !important;
-  height: 0.9rem;
-  flex: 0 0 0.9rem;
+  width: 1rem !important;
+  height: 1rem;
+  flex: 0 0 1rem;
   align-items: center;
   justify-content: center;
-  margin-right: 3px;
+  margin-right: 6px;
   padding: 0 !important;
   border: 0;
   background: transparent;
@@ -88,27 +69,12 @@
 .sql-editor .cm-completionIcon-column::after,
 .sql-editor .cm-completionIcon-column-pk::after,
 .sql-editor .cm-completionIcon-column-fk::after,
-.sql-editor .cm-completionIcon-keyword::after,
-.sql-editor .cm-completionIcon-type::after,
 .sql-editor .cm-completionIcon-function::after,
-.sql-editor .cm-completionIcon-constant::after,
-.sql-editor .cm-completionIcon-keyword-query::after,
-.sql-editor .cm-completionIcon-keyword-source::after,
-.sql-editor .cm-completionIcon-keyword-filter::after,
-.sql-editor .cm-completionIcon-keyword-join::after,
-.sql-editor .cm-completionIcon-keyword-group::after,
-.sql-editor .cm-completionIcon-keyword-sort::after,
-.sql-editor .cm-completionIcon-keyword-limit::after,
-.sql-editor .cm-completionIcon-keyword-insert::after,
-.sql-editor .cm-completionIcon-keyword-update::after,
-.sql-editor .cm-completionIcon-keyword-remove::after,
-.sql-editor .cm-completionIcon-keyword-ddl::after,
-.sql-editor .cm-completionIcon-keyword-branch::after,
-.sql-editor .cm-completionIcon-keyword-cte::after,
-.sql-editor .cm-completionIcon-keyword-union::after {
+.sql-editor .cm-completionIcon-join::after,
+.sql-editor .cm-completionIcon-constant::after {
   content: "";
-  width: 0.62rem;
-  height: 0.62rem;
+  width: 0.875rem;
+  height: 0.875rem;
   background: var(--completion-icon-color);
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
@@ -118,157 +84,109 @@
   mask-size: contain;
 }
 
-/* table */
-.sql-editor .cm-completionIcon-table::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v18'/%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M3 9h18'/%3E%3Cpath d='M3 15h18'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v18'/%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M3 9h18'/%3E%3Cpath d='M3 15h18'/%3E%3C/svg%3E");
+/* Lo que no es un objeto (palabras clave y tipos) deja el hueco del icono: los
+   nombres quedan en una columna. */
+.sql-editor .cm-completionIcon-keyword,
+.sql-editor .cm-completionIcon-type {
+  box-sizing: border-box;
+  width: 1rem !important;
+  flex: 0 0 1rem;
+  margin-right: 6px;
+  padding: 0 !important;
 }
 
-/* Mismas formas que el explorador: Eye, Layers, SquarePlay y ListOrdered. */
+.sql-editor .cm-completionIcon-keyword::after,
+.sql-editor .cm-completionIcon-type::after {
+  content: "" !important;
+}
+
+/* Sin ningun objeto en la lista no hay columna que alinear. */
+.sql-editor .cm-tooltip-autocomplete > ul:not(:has(.cm-completionIcon:not(.cm-completionIcon-keyword, .cm-completionIcon-type))) .cm-completionIcon {
+  display: none;
+}
+
+/* El tono de cada objeto es el que tiene en el editor. */
+.sql-editor .cm-completionIcon-table,
+.sql-editor .cm-completionIcon-view,
+.sql-editor .cm-completionIcon-materializedView {
+  --completion-icon-color: var(--syntax-table, var(--text-secondary));
+}
+
+.sql-editor .cm-completionIcon-function,
+.sql-editor .cm-completionIcon-procedure {
+  --completion-icon-color: var(--syntax-builtin, var(--text-secondary));
+}
+
+/* table */
+.sql-editor .cm-completionIcon-table::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M1.75 6.25v-2a1.5 1.5 0 0 1 1.5-1.5h9.5a1.5 1.5 0 0 1 1.5 1.5v2Z'/%3E%3Cpath d='M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5ZM1.75 6.25h12.5M1.75 9.75h12.5M6.25 6.25v7'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M1.75 6.25v-2a1.5 1.5 0 0 1 1.5-1.5h9.5a1.5 1.5 0 0 1 1.5 1.5v2Z'/%3E%3Cpath d='M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5ZM1.75 6.25h12.5M1.75 9.75h12.5M6.25 6.25v7'/%3E%3C/svg%3E");
+}
+
+/* Los objetos de la base: las formas de components/icons/objectShapes.ts. */
 .sql-editor .cm-completionIcon-view::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M6.25 8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z'/%3E%3Cpath d='M1.5 8S4 4 8 4 14.5 8 14.5 8 12 12 8 12 1.5 8 1.5 8Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M6.25 8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z'/%3E%3Cpath d='M1.5 8S4 4 8 4 14.5 8 14.5 8 12 12 8 12 1.5 8 1.5 8Z'/%3E%3C/svg%3E");
 }
 .sql-editor .cm-completionIcon-materializedView::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 2 9 5-9 5-9-5 9-5Z'/%3E%3Cpath d='m3 12 9 5 9-5M3 17l9 5 9-5'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 2 9 5-9 5-9-5 9-5Z'/%3E%3Cpath d='m3 12 9 5 9-5M3 17l9 5 9-5'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M6.25 6.25a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z'/%3E%3Cpath d='M1.5 6.25S4 2.25 8 2.25 14.5 6.25 14.5 6.25 12 10.25 8 10.25 1.5 6.25 1.5 6.25ZM3.5 13.5h9'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M6.25 6.25a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z'/%3E%3Cpath d='M1.5 6.25S4 2.25 8 2.25 14.5 6.25 14.5 6.25 12 10.25 8 10.25 1.5 6.25 1.5 6.25ZM3.5 13.5h9'/%3E%3C/svg%3E");
 }
 .sql-editor .cm-completionIcon-procedure::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M4.5 3.1v9.8a.7.7 0 0 0 1.07.6l7.7-4.9a.7.7 0 0 0 0-1.2l-7.7-4.9a.7.7 0 0 0-1.07.6Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M4.5 3.1v9.8a.7.7 0 0 0 1.07.6l7.7-4.9a.7.7 0 0 0 0-1.2l-7.7-4.9a.7.7 0 0 0-1.07.6Z'/%3E%3C/svg%3E");
 }
 .sql-editor .cm-completionIcon-sequence::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M2 6h1M2 12h2M2 18h3'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M2 6h1M2 12h2M2 18h3'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.75 13.25h4v-3.5h4v-3.5h4.5v-3.5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.75 13.25h4v-3.5h4v-3.5h4.5v-3.5'/%3E%3C/svg%3E");
 }
 .sql-editor .cm-completionIcon-schema::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 3.75a5.5 2 0 1 0 11 0a5.5 2 0 1 0-11 0ZM2.5 3.75v8.5c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2v-8.5M2.5 8c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 3.75a5.5 2 0 1 0 11 0a5.5 2 0 1 0-11 0ZM2.5 3.75v8.5c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2v-8.5M2.5 8c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2'/%3E%3C/svg%3E");
 }
 
 /* column */
 .sql-editor .cm-completionIcon-column::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M9 3v18'/%3E%3Cpath d='M15 3v18'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M9 3v18'/%3E%3Cpath d='M15 3v18'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M6 2.75h4v10.5H6Z'/%3E%3Cpath d='M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M6 2.75h4v10.5H6Z'/%3E%3Cpath d='M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5Z'/%3E%3C/svg%3E");
 }
 
-/* columna PK/FK -> lucide "key" (mismo svg en las dos, el color distingue -
-   ver DataGrid.svelte para el mismo criterio en el header del grid) */
+/* columna PK/FK: mismas formas y colores que en el header del grid */
 .sql-editor .cm-completionIcon-column-pk {
   --completion-icon-color: var(--key-primary);
 }
 
+.sql-editor .cm-completionIcon-join,
 .sql-editor .cm-completionIcon-column-fk {
   --completion-icon-color: var(--accent);
 }
 
-.sql-editor .cm-completionIcon-column-pk::after,
+.sql-editor .cm-completionIcon-column-pk::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M1.9 8a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0-6.2 0Z'/%3E%3Cpath d='M8.1 8h6.15v2.6M11.4 8v2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M1.9 8a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0-6.2 0Z'/%3E%3Cpath d='M8.1 8h6.15v2.6M11.4 8v2'/%3E%3C/svg%3E");
+}
+
+.sql-editor .cm-completionIcon-join::after,
 .sql-editor .cm-completionIcon-column-fk::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 21 9.6-9.6'/%3E%3Cpath d='m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19'/%3E%3Ccircle cx='15.5' cy='7.5' r='5.5'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 21 9.6-9.6'/%3E%3Cpath d='m7.5 15.5 2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19'/%3E%3Ccircle cx='15.5' cy='7.5' r='5.5'/%3E%3C/svg%3E");
-}
-
-/* keyword generico (fallback: AS, AND, OR, NOT, IN, LIKE, IS, NULL, DISTINCT, ASC, DESC, ALL, EXISTS, INTO, SET, BY...) */
-.sql-editor .cm-completionIcon-keyword::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='m7 8 3 3-3 3'/%3E%3Cpath d='M13 14h4'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='m7 8 3 3-3 3'/%3E%3Cpath d='M13 14h4'/%3E%3C/svg%3E");
-}
-
-/* type (INT, VARCHAR, ...) */
-.sql-editor .cm-completionIcon-type::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1'/%3E%3Cpath d='M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1'/%3E%3Cpath d='M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M10 9.25h3.25a1 1 0 0 1 1 1v2.25a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1v-2.25a1 1 0 0 1 1-1Z'/%3E%3Cpath d='M2.75 2.25H6a1 1 0 0 1 1 1V5.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1V3.25a1 1 0 0 1 1-1ZM4.4 6.5v3a1.9 1.9 0 0 0 1.9 1.9H9'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' fill-opacity='.22' d='M10 9.25h3.25a1 1 0 0 1 1 1v2.25a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1v-2.25a1 1 0 0 1 1-1Z'/%3E%3Cpath d='M2.75 2.25H6a1 1 0 0 1 1 1V5.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1V3.25a1 1 0 0 1 1-1ZM4.4 6.5v3a1.9 1.9 0 0 0 1.9 1.9H9'/%3E%3C/svg%3E");
 }
 
 /* function / constant (alias conocido) */
-.sql-editor .cm-completionIcon-function::after,
+.sql-editor .cm-completionIcon-function::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.6 2.9c-2.3-.6-3.3.5-3.6 2.4L7 10.8c-.3 1.8-1.3 2.9-3.4 2.3M5 6.9h5.6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.33' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.6 2.9c-2.3-.6-3.3.5-3.6 2.4L7 10.8c-.3 1.8-1.3 2.9-3.4 2.3M5 6.9h5.6'/%3E%3C/svg%3E");
+}
+
 .sql-editor .cm-completionIcon-constant::after {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 7V4H6l6 8-6 8h12v-3'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 7V4H6l6 8-6 8h12v-3'/%3E%3C/svg%3E");
 }
 
-/* SELECT -> lucide "search" */
-.sql-editor .cm-completionIcon-keyword-query::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.34-4.34'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.34-4.34'/%3E%3C/svg%3E");
-}
-
-/* FROM -> lucide "database" */
-.sql-editor .cm-completionIcon-keyword-source::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5V19A9 3 0 0 0 21 19V5'/%3E%3Cpath d='M3 12A9 3 0 0 0 21 12'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5V19A9 3 0 0 0 21 19V5'/%3E%3Cpath d='M3 12A9 3 0 0 0 21 12'/%3E%3C/svg%3E");
-}
-
-/* WHERE, HAVING -> lucide "funnel" */
-.sql-editor .cm-completionIcon-keyword-filter::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z'/%3E%3C/svg%3E");
-}
-
-/* JOIN, ON -> lucide "git-merge" */
-.sql-editor .cm-completionIcon-keyword-join::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M6 21V9a9 9 0 0 0 9 9'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M6 21V9a9 9 0 0 0 9 9'/%3E%3C/svg%3E");
-}
-
-/* GROUP -> lucide "layers" */
-.sql-editor .cm-completionIcon-keyword-group::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z'/%3E%3Cpath d='M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'/%3E%3Cpath d='M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z'/%3E%3Cpath d='M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'/%3E%3Cpath d='M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'/%3E%3C/svg%3E");
-}
-
-/* ORDER -> lucide "arrow-up-down" */
-.sql-editor .cm-completionIcon-keyword-sort::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 16-4 4-4-4'/%3E%3Cpath d='M17 20V4'/%3E%3Cpath d='m3 8 4-4 4 4'/%3E%3Cpath d='M7 4v16'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 16-4 4-4-4'/%3E%3Cpath d='M17 20V4'/%3E%3Cpath d='m3 8 4-4 4 4'/%3E%3Cpath d='M7 4v16'/%3E%3C/svg%3E");
-}
-
-/* LIMIT -> lucide "scissors" */
-.sql-editor .cm-completionIcon-keyword-limit::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M8.12 8.12 12 12'/%3E%3Cpath d='M20 4 8.12 15.88'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M14.8 14.8 20 20'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M8.12 8.12 12 12'/%3E%3Cpath d='M20 4 8.12 15.88'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M14.8 14.8 20 20'/%3E%3C/svg%3E");
-}
-
-/* INSERT, VALUES -> lucide "square-plus" */
-.sql-editor .cm-completionIcon-keyword-insert::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M8 12h8'/%3E%3Cpath d='M12 8v8'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M8 12h8'/%3E%3Cpath d='M12 8v8'/%3E%3C/svg%3E");
-}
-
-/* UPDATE -> lucide "pencil" */
-.sql-editor .cm-completionIcon-keyword-update::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");
-}
-
-/* DELETE, DROP -> lucide "trash" */
-.sql-editor .cm-completionIcon-keyword-remove::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E");
-}
-
-/* CREATE, ALTER -> lucide "wrench" */
-.sql-editor .cm-completionIcon-keyword-ddl::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z'/%3E%3C/svg%3E");
-}
-
-/* CASE, WHEN -> lucide "git-branch" */
-.sql-editor .cm-completionIcon-keyword-branch::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 6a9 9 0 0 0-9 9V3'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 6a9 9 0 0 0-9 9V3'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3C/svg%3E");
-}
-
-/* WITH -> lucide "list" */
-.sql-editor .cm-completionIcon-keyword-cte::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h.01'/%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 19h.01'/%3E%3Cpath d='M8 5h13'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 19h13'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h.01'/%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 19h.01'/%3E%3Cpath d='M8 5h13'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 19h13'/%3E%3C/svg%3E");
-}
-
-/* UNION -> lucide "merge" (distinto de FROM/database y JOIN/git-merge) */
-.sql-editor .cm-completionIcon-keyword-union::after {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 6 4-4 4 4'/%3E%3Cpath d='M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22'/%3E%3Cpath d='m20 22-5-5'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 6 4-4 4 4'/%3E%3Cpath d='M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22'/%3E%3Cpath d='m20 22-5-5'/%3E%3C/svg%3E");
+/* La capa de las listas y ayudas (editor/completionSpace.ts) hereda la letra
+   del editor, del que es hermana. */
+.sql-editor > .cm-tooltipLayer {
+  font-size: 14px;
 }
 
 /*
@@ -279,6 +197,7 @@
  * popup generico de la libreria.
  */
 .sql-editor .cm-tooltip.cm-tooltip-autocomplete {
+  width: max-content;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -291,8 +210,13 @@
      solo "FROM") no debe quedar flotando en un cuadro ancho con un hueco
      vacio a la derecha del detail. El contenido real empuja el ancho hacia
      arriba hasta max-width cuando hace falta. */
-  min-width: min(11rem, calc(100vw - 2rem));
-  max-width: min(30rem, calc(100vw - 2rem));
+  min-width: min(11rem, calc(var(--editor-width, 100vw) - 2px));
+  /* Nunca mas ancha que la consola (editor/completionSpace.ts). */
+  max-width: min(30rem, calc(var(--editor-width, 100vw) - 2px));
+  box-sizing: border-box;
+  /* Ocho filas. */
+  max-height: 13.25rem;
+  scrollbar-width: thin;
   padding: var(--space-1);
   color: var(--text-primary);
 }
@@ -324,47 +248,233 @@
   text-overflow: ellipsis;
 }
 
+/* En toda la lista, el color dice que es cada cosa (los roles del editor,
+   theming/syntaxStyles.ts) y un fondo neutro marca lo que se escribio. */
 .sql-editor .cm-completionMatchedText {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
   text-decoration: none;
-  font-weight: 600;
-  color: var(--accent);
 }
 
-/* En la fila elegida el fondo ya lleva el acento: se oscurece un poco hacia
-   el texto para no perder contraste. */
+/* Sobre el acento de la fila elegida, el fondo de la lista: mas contraste. */
 .sql-editor .cm-tooltip-autocomplete ul li[aria-selected] .cm-completionMatchedText {
-  color: color-mix(in srgb, var(--accent) 78%, var(--text-primary));
+  background: color-mix(in srgb, var(--surface-elevated) 65%, transparent);
 }
 
-/*
- * Jerarquia tipografica: cm-completionMatchedText (lo ya escrito) en negrita
- * y en el acento del tema es lo unico que resalta - marca lo que coincide
- * con el filtro, tambien en coincidencias salteadas.
- * El resto del label queda en peso normal (ver font-weight de la fila de
- * arriba) y el detail (descripcion de keyword, tipo de columna, "(schema)")
- * va en cursiva: es informacion secundaria, no texto que se vaya a insertar,
- * y la cursiva lo separa del label sin subirle contraste ni peso.
- */
+.sql-editor .cm-completionIcon-table ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-view ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-materializedView ~ .cm-completionLabel {
+  color: var(--syntax-table, inherit);
+}
+
+.sql-editor .cm-completionIcon-column ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-column-pk ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-column-fk ~ .cm-completionLabel {
+  color: var(--syntax-column, inherit);
+}
+
+.sql-editor .cm-completionIcon-constant ~ .cm-completionLabel {
+  color: var(--syntax-qualifier, inherit);
+}
+
+.sql-editor .cm-completionKeyword .cm-completionLabel {
+  color: var(--syntax-keyword, inherit);
+  font-weight: 600;
+}
+
+.sql-editor .cm-completionCall .cm-completionLabel {
+  color: var(--syntax-builtin, inherit);
+  font-style: italic;
+}
+
+/* Un nombre de varias partes: reemplaza al de CodeMirror, de un solo color. */
+.sql-editor .cm-completionPainted .cm-completionLabel,
+.sql-editor .cm-completionIcon-join ~ .cm-completionDetail {
+  display: none;
+}
+
+.sql-editor .cm-completionRow {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 1.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sql-editor .cm-completionIcon-join ~ .cm-completionRow {
+  flex-grow: 1;
+}
+
+.sql-editor .cm-completionRow > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Por que columnas une, a la derecha. */
+.sql-editor .cm-completionRow > span + span {
+  flex: 0 0 auto;
+  max-width: 60%;
+  margin-left: auto;
+}
+
+.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul:has(.cm-completionRow > span + span) {
+  max-width: min(46rem, calc(var(--editor-width, 100vw) - 2px));
+}
+
+/* Una columna con la tabla que se agrega: la fila mide lo que se ve. */
+.sql-editor .cm-completionRow:has(> span + span) {
+  flex-grow: 1;
+}
+
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow {
+  width: auto !important;
+}
+
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow > span + span {
+  max-width: none;
+}
+
+/* Las marcadas con Shift+Enter: su orden y, abajo, lo que se escribira
+   (editor/completionMarks.ts). */
+.sql-editor .cm-completionMark {
+  /* No con flex-basis: WebKit no lo cuenta en el ancho de la lista. */
+  width: 1.1rem;
+  flex: none;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sql-editor .cm-completionMarks {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  padding: 6px 11px 7px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Por que no salen tablas (editor/completionNotice.ts). */
+.sql-editor .cm-tooltip.cm-completionNotice {
+  display: flex;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(var(--editor-width, 100vw) - 2px);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 0.75rem;
+}
+
+.sql-editor .cm-completionNotice kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.sql-editor .cm-completionNotice-loading {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1.5px solid var(--text-secondary);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: cm-execution-spin 0.8s linear infinite;
+}
+
+.sql-editor .cm-completionNotice-failed {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* En una consola baja, cuatro filas. */
+.sql-editor[data-short] .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 6.7rem;
+}
+
+/* En una estrecha, el nombre entero antes que el tipo o las columnas. */
+.sql-editor[data-narrow] .cm-completionRow > span + span,
+.sql-editor[data-narrow] .cm-completionIcon:not(.cm-completionIcon-keyword) ~ .cm-completionDetail {
+  display: none;
+}
+
+/* Ctrl sostenido: lo que hay detras. */
+.sql-editor .cm-tooltip-autocomplete {
+  transition: opacity 150ms ease-out;
+}
+
+.sql-editor[data-peek] .cm-tooltip-autocomplete {
+  opacity: 0.12;
+}
+
+/* El SQL que se va a insertar, debajo de la lista y no al costado. Solo si no
+   cabe se parte, primero antes del ON. */
+.sql-editor .cm-tooltip-autocomplete .cm-tooltip.cm-completionInfo {
+  position: static !important;
+  width: 0;
+  min-width: 100%;
+  max-width: none !important;
+  padding: 6px 11px 7px 35px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.sql-editor .cm-completionPreview {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1ch;
+}
+
+.sql-editor .cm-completionPreview > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* De donde sale (esquema o tabla), junto al nombre. */
+.sql-editor .cm-completionOrigin {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 6px;
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+/* El tipo o la firma, a la derecha. */
 .sql-editor .cm-completionDetail {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: right;
-  padding-left: 6px;
+  margin-left: 0;
+  padding-left: 12px;
   color: var(--text-secondary);
   font-size: 0.6875rem;
-  font-style: italic;
+  font-style: normal;
   font-weight: 400;
   white-space: nowrap;
-}
-
-.sql-editor li:has(.cm-completionIcon-table, .cm-completionIcon-view, .cm-completionIcon-materializedView) .cm-completionDetail::before {
-  content: "(";
-}
-
-.sql-editor li:has(.cm-completionIcon-table, .cm-completionIcon-view, .cm-completionIcon-materializedView) .cm-completionDetail::after {
-  content: ")";
 }
 
 /*
@@ -376,8 +486,12 @@
 .sql-editor .cm-tableDefinitionLink {
   text-decoration: underline;
   text-decoration-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent) !important;
   cursor: pointer;
+}
+
+.sql-editor .cm-tableDefinitionLink * {
+  color: inherit !important;
 }
 
 /*
@@ -436,7 +550,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sql-editor .cm-completionNotice-loading,
   .sql-editor .cm-executionStatus-running {
     animation: none;
+  }
+
+  .sql-editor .cm-tooltip-autocomplete {
+    transition: none;
   }
 }

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rowly DB, editor pulido (maqueta)</title>
+<style>
+:root{--bg:#1C1E24;--ed:#121319;--up:#292B33;--hover:#25272D;--border:#373941;--text:#E7E8EB;--muted:#A7A9B1;--accent:#46D8C4;--pk:#EDBB64;--sel:#12444F;--mono:"JetBrains Mono","JetBrainsMono Nerd Font",ui-monospace,monospace}
+:root.light{--bg:#EAEBF0;--ed:#F9FAFC;--up:#FFF;--hover:#E1E3E9;--border:#D0D2DA;--text:#1F212B;--muted:#595C67;--accent:#07736B;--pk:#A06B01;--sel:#B9E4E6}
+*{box-sizing:border-box}body{margin:0;padding:20px 24px 60px;background:var(--bg);color:var(--text);font:13px/1.5 Inter,system-ui,sans-serif}main{max-width:1320px;margin:auto}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:40px 0 4px}h3{font-size:13px;margin:0 0 8px}p{margin:0 0 14px;color:var(--muted);max-width:820px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;color:var(--muted);margin:10px 0}.bar input[type=range]{width:220px;accent-color:var(--accent)}output{color:var(--text);font-family:var(--mono)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+pre{margin:0;padding:12px 14px;background:var(--ed);border-radius:8px;font:14px/1.5 var(--mono);overflow:auto;tab-size:2}
+.cols pre{font-size:13px}.ratios{margin-top:10px;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--muted)}.ratios b{font-weight:500;color:var(--text)}.low{color:#F78C8A!important}.light .low{color:#B32D32!important}
+.hl{background:var(--sel);display:inline-block;min-width:100%}
+.pop{width:100%;max-width:420px;padding:4px;background:var(--up);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 32px rgb(0 0 0/.35);font:13px/1 var(--mono)}
+.pop div{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;white-space:nowrap}.pop .on{background:color-mix(in srgb,var(--accent) 22%,var(--up))}
+.pop em{font-style:normal;color:var(--accent);font-weight:600}.pop small{font-size:11.5px;color:var(--muted)}.pop .r{margin-left:auto}.pop svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}.pop .solid{fill:color-mix(in srgb,currentColor 22%,transparent)}
+.pop .gap{width:15px;flex:none}.today svg{width:10px;height:10px;margin:0 2px}.today div{gap:3px;height:23px}.today small{font-style:italic}
+.ruler{position:relative}.ruler i{position:absolute;top:0;bottom:0;width:1px;background:var(--border);pointer-events:none}.n{color:var(--muted);font-weight:400}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:1000px){.cols,.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main><h1>Editor de SQL: letra, autocompletado y formato</h1>
+<div class="bar"><label><input type="checkbox" id="light"> tema claro</label><label><input type="checkbox" id="selon"> ver una línea seleccionada</label></div>
+
+<h2>1. Color y letra</h2><p>El número es el contraste sobre el fondo y, tras la barra, sobre la selección. Lo mínimo recomendado para texto es 4,5.</p>
+<div class="cols" id="syntax"></div>
+
+<h2>2. Autocompletado</h2><p>A sigue a DataGrip: las palabras clave van en negrita y sin icono, así el icono solo marca objetos reales. El esquema queda junto al nombre y el tipo a la derecha.</p>
+<div class="cols" id="complete"></div>
+
+<h2>3. Formato en bloque</h2><p>Mueve el ancho: el texto se reparte de verdad. La línea vertical es el límite.</p>
+<div class="bar"><label>Ancho <input type="range" id="w" min="40" max="160" value="80"></label><output id="wv">80</output><label><input type="checkbox" id="al"> alinear los AS y las columnas</label><label>Consulta <select id="q"></select></label></div>
+<div class="cols two" id="fmt"></div></main>
+<script>
+const SHAPES={"schema":{"line":"M2.5 3.75a5.5 2 0 1 0 11 0a5.5 2 0 1 0-11 0ZM2.5 3.75v8.5c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2v-8.5M2.5 8c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2"},"folder":{"line":"M1.75 4.5A1.5 1.5 0 0 1 3.25 3h2.6l1.6 1.75h5.3a1.5 1.5 0 0 1 1.5 1.5v5.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5Z"},"table":{"line":"M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5ZM1.75 6.25h12.5M1.75 9.75h12.5M6.25 6.25v7","solid":"M1.75 6.25v-2a1.5 1.5 0 0 1 1.5-1.5h9.5a1.5 1.5 0 0 1 1.5 1.5v2Z"},"view":{"line":"M1.5 8S4 4 8 4 14.5 8 14.5 8 12 12 8 12 1.5 8 1.5 8Z","solid":"M6.25 8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z"},"materializedView":{"line":"M1.5 6.25S4 2.25 8 2.25 14.5 6.25 14.5 6.25 12 10.25 8 10.25 1.5 6.25 1.5 6.25ZM3.5 13.5h9","solid":"M6.25 6.25a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z"},"column":{"line":"M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5Z","solid":"M6 2.75h4v10.5H6Z"},"key":{"line":"M8.1 8h6.15v2.6M11.4 8v2","solid":"M1.9 8a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0-6.2 0Z"},"foreignKey":{"line":"M2.75 2.25H6a1 1 0 0 1 1 1V5.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1V3.25a1 1 0 0 1 1-1ZM4.4 6.5v3a1.9 1.9 0 0 0 1.9 1.9H9","solid":"M10 9.25h3.25a1 1 0 0 1 1 1v2.25a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1v-2.25a1 1 0 0 1 1-1Z"},"index":{"line":"M1.75 12.5a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0ZM10.75 12.5a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0ZM8 5.25V8M3.5 10.75V9.5A1.5 1.5 0 0 1 5 8h6a1.5 1.5 0 0 1 1.5 1.5v1.25","solid":"M6.25 3.5a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z"},"check":{"line":"M1.75 8a6.25 6.25 0 1 0 12.5 0a6.25 6.25 0 1 0-12.5 0ZM5.25 8.2l1.9 1.9 3.6-4"},"trigger":{"line":"M1.65 8a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0ZM4.85 8H8","solid":"M8 4.7v6.6a.5.5 0 0 0 .77.42l5.1-3.3a.5.5 0 0 0 0-.84l-5.1-3.3A.5.5 0 0 0 8 4.7Z"},"procedure":{"solid":"M4.5 3.1v9.8a.7.7 0 0 0 1.07.6l7.7-4.9a.7.7 0 0 0 0-1.2l-7.7-4.9a.7.7 0 0 0-1.07.6Z"},"function":{"line":"M11.6 2.9c-2.3-.6-3.3.5-3.6 2.4L7 10.8c-.3 1.8-1.3 2.9-3.4 2.3M5 6.9h5.6"},"sequence":{"line":"M1.75 13.25h4v-3.5h4v-3.5h4.5v-3.5"},"event":{"line":"M1.75 8a6.25 6.25 0 1 0 12.5 0a6.25 6.25 0 1 0-12.5 0ZM8 4.5V8l2.4 1.6"}};
+const $=i=>document.getElementById(i);
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+// ---------- color ----------
+const CL="SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT INSERT INTO VALUES UPDATE SET DELETE WITH JOIN LEFT INNER ON AS CREATE TABLE PRIMARY KEY FOREIGN REFERENCES CONSTRAINT DEFAULT CASE WHEN THEN ELSE END PARTITION OVER DESC ASC AUTO_INCREMENT UNION ALL DISTINCT".split(" ");
+const OPS="AND OR NOT IS LIKE IN BETWEEN EXISTS".split(" "),TY="INT DECIMAL DATETIME VARCHAR".split(" "),CO="NULL TRUE FALSE CURRENT_TIMESTAMP".split(" ");
+const TB="clientes pedidos ciudades suscripciones ventas pagos".split(" ");
+const RE=/(--[^\n]*|\/\*[\s\S]*?\*\/)|('[^'\n]*')|(:[a-z_]+)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]+)(?=\s*(\()|(\.)(?!\d)|)|([=<>*+\-\/]+)|([(),;.])/g;
+function paint(sql,T){return sql.replace(RE,(m,com,str,par,num,word,call,dot,op,pun)=>{let r=com?"comment":str?"string":par?"param":num?"number":op?"operator":pun?"punct":null;
+ if(word){const u=word.toUpperCase();r=/^(c|p|ci)$/.test(word)?"alias":CL.includes(u)?"keyword":OPS.includes(u)?"word":TY.includes(u)?"type":CO.includes(u)?"constant":TB.includes(word)?"table":call?"func":dot?"alias":"column"}
+ const s=T[r]||{};return `<span style="color:${s.c||T.fg};${s.b?"font-weight:"+s.b+";":""}${s.i?"font-style:italic;":""}">${esc(m)}</span>`})}
+const D={bg:"#121319",sel:"#12444F"},L={bg:"#F9FAFC",sel:"#B9E4E6"};
+const base=(k,w,f,t,s,n,c,cm,o,fg)=>({fg,keyword:{c:k},word:{c:w},func:{c:f},type:{c:t},string:{c:s},number:{c:n},constant:{c},comment:{c:cm},operator:{c:o},punct:{c:fg},table:{c:fg},column:{c:fg},alias:{c:fg},param:{c:fg}});
+const TD=base("#52DEC7","#B8A5EE","#79C2F2","#E9C175","#B0D187","#F3A188","#EC9DC2","#80838E","#B0B4C1","#E7E8EB");
+const TL=base("#006E66","#6049A3","#1C639C","#815709","#4B6A24","#A34129","#97386B","#686B77","#525561","#1F212B");
+const mk=(t,x)=>{const o={...t};for(const k in x)o[k]={...t[k],...x[k]};return o};
+const TH={dark:[TD,
+ mk(TD,{keyword:{b:600},comment:{c:"#9A9DA8",i:1},func:{i:1},alias:{c:"#B4B7C2"},punct:{c:"#B0B4C1"},param:{c:"#EC9DC2"}}),
+ mk(TD,{keyword:{b:600},word:{c:"#52DEC7"},comment:{c:"#9A9DA8",i:1},func:{i:1},table:{c:"#F0D9A8"},column:{c:"#CDBDF6"},alias:{c:"#B4B7C2"},punct:{c:"#B0B4C1"},param:{c:"#EC9DC2",i:1}})],
+ light:[TL,
+ mk(TL,{keyword:{b:600},comment:{c:"#5F626E",i:1},func:{i:1},alias:{c:"#525561"},punct:{c:"#525561"},param:{c:"#97386B"}}),
+ mk(TL,{keyword:{b:600},word:{c:"#006E66"},comment:{c:"#5F626E",i:1},func:{i:1},table:{c:"#6B4700"},column:{c:"#553C9A"},alias:{c:"#525561"},punct:{c:"#525561"},param:{c:"#97386B",i:1}})]};
+const SAMPLE=`-- Clientes con compras este año
+SELECT
+  c.nombre,
+  COUNT(p.id) AS compras,
+  CASE WHEN SUM(p.total) > 1000 THEN 'preferente'
+       ELSE NULL END AS nivel
+FROM clientes c
+  LEFT JOIN pedidos p ON p.cliente_id = c.id
+WHERE c.correo LIKE '%@example.com'
+  AND p.creado_en >= :desde
+GROUP BY c.nombre
+LIMIT 50;
+
+CREATE TABLE pagos (
+  id INT NOT NULL,
+  monto DECIMAL(10, 2) DEFAULT 0
+);`;
+const lum=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+const cr=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+.05)/(y+.05)};
+const NAMES={keyword:"clave",word:"AND, LIKE",func:"función",table:"tabla",column:"columna",alias:"alias",type:"tipo",string:"texto",number:"número",constant:"NULL",param:"parámetro",comment:"comentario",operator:"operador"};
+function syntax(){const li=$("light").checked,B=li?L:D;$("syntax").innerHTML=["Hoy","A. Jerarquía: mismos colores, con negrita y cursiva","B. Semántica: además, tablas y columnas con color"].map((n,i)=>{const T=TH[li?"light":"dark"][i];
+ const html=paint(SAMPLE,T).split("\n").map((l,k)=>$("selon").checked&&(k===0||k===3||k===8)?`<span class="hl">${l}</span>`:l).join("\n");
+ const f=x=>x.toFixed(1).replace(".",","),one=(c,b)=>`<span class="${cr(c,b)<4.5?"low":""}">${f(cr(c,b))}</span>`;
+ return `<div><h3>${n}</h3><pre>${html}</pre><div class="ratios">${Object.entries(NAMES).map(([k,v])=>`<span><b>${v}</b> ${one(T[k].c,B.bg)}/${one(T[k].c,B.sel)}</span>`).join("")}</div></div>`}).join("")}
+// ---------- autocompletado ----------
+const ic=(k,c)=>{const s=SHAPES[k];return `<svg viewBox="0 0 16 16"${c?` style="color:${c}"`:""}>${s.solid?`<path class="solid" d="${s.solid}"/>`:""}${s.line?`<path d="${s.line}"/>`:""}</svg>`};
+const KW='<svg viewBox="0 0 24 24" style="stroke-width:2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2M11 13h4"/></svg>';
+const IT=[["table","ped","idos","tienda","",1],["view","ped","idos_abiertos","tienda",""],["key","ped","ido_id","pagos","int"],["foreignKey","ped","ido_origen_id","pagos","int"],["column","ped","ido_nota","pagos","varchar(200)"],["function","ped","idos_del_mes","","decimal"],["procedure","ped","ido_cerrar","","(int)"],["kw","P","ARTITION BY","",""],["kw","P","RIMARY KEY","",""]];
+function complete(){const li=$("light").checked,pk="var(--pk)",ac="var(--accent)",C={table:li?"#815709":"#E9C175",view:li?"#815709":"#E9C175",column:li?"#6049A3":"#B8A5EE",function:li?"#1C639C":"#79C2F2",procedure:li?"#1C639C":"#79C2F2"};
+ const row=(m)=>IT.map(([k,a,b,s,ty,on])=>{const col=k==="key"?pk:k==="foreignKey"?ac:m===2?C[k]:"";
+  if(m===0)return `<div class="${on?"on":""}">${k==="kw"?KW:ic(k,col)}<span><em>${a}</em>${b}</span><small class="r">${ty||(s?`(${s})`:"")}</small></div>`;
+  return `<div class="${on?"on":""}">${k==="kw"?`<span class="gap"></span>`:ic(k,col)}<span style="${k==="kw"?"font-weight:600":""}"><em>${a}</em>${b}</span>${s?`<small>${s}</small>`:""}<small class="r">${ty}</small></div>`}).join("");
+ $("complete").innerHTML=["Hoy","A. Iconos al tamaño del texto, en gris","B. Igual que A, con color por tipo de objeto"].map((n,m)=>`<div><h3>${n}</h3><div class="pop ${m?"":"today"}">${row(m)}</div></div>`).join("")}
+// ---------- formato: impresor con anchos reales ----------
+const cat=(...p)=>({t:"c",p}),grp=(...p)=>({t:"g",p:cat(...p)}),ind=(...p)=>({t:"i",p:cat(...p)}),ln={t:"l",f:" "},so={t:"l",f:""},hd={t:"h"};
+const join=(a,s)=>cat(...a.flatMap((x,i)=>i?[s,x]:[x]));
+const forced=d=>typeof d==="string"?false:d.t==="h"?true:d.t==="l"?false:d.t==="c"?d.p.some(forced):forced(d.p);
+const flat=d=>typeof d==="string"?d:d.t==="l"?d.f:d.t==="h"?"\n":d.t==="c"?d.p.map(flat).join(""):flat(d.p);
+function print(doc,w){let out="",col=0;const st=[[0,false,doc]];
+ const fits=(d,rest)=>{let n=w-col;const q=[[true,d]];for(let i=rest.length-1;i>=0;i--)q.unshift([rest[i][1],rest[i][2]]);while(q.length){const[f,x]=q.pop();if(typeof x==="string"){n-=x.length;if(n<0)return false}else if(x.t==="h")return true;else if(x.t==="l"){if(!f)return true;n-=x.f.length;if(n<0)return false}else if(x.t==="c")for(let i=x.p.length-1;i>=0;i--)q.push([f,x.p[i]]);else q.push([x.t==="g"?f&&!forced(x):f,x.p])}return true};
+ while(st.length){const[i,f,d]=st.pop();if(typeof d==="string"){out+=d;col+=d.length}else if(d.t==="c")for(let k=d.p.length-1;k>=0;k--)st.push([i,f,d.p[k]]);else if(d.t==="i")st.push([i+2,f,d.p]);else if(d.t==="g")st.push([i,!forced(d)&&fits(d.p,st),d.p]);else if(d.t==="l"&&f){out+=d.f;col+=d.f.length}else{out=out.trimEnd()+"\n"+" ".repeat(i);col=i}}return out}
+const call=(f,args)=>grp(f+"(",ind(so,join(args,cat(",",ln))),so,")");
+const paren=(a)=>grp("(",ind(so,join(a,ln)),so,")");
+const sub=(q,m)=>cat("(",ind(hd,query(q,m)),hd,")");
+const cs=(w,e)=>cat("CASE",ind(...w.map(x=>cat(hd,grp("WHEN "+x[0],ind(ln,"THEN "+x[1])))),hd,"ELSE "+e),hd,"END");
+// [expresion, alias]
+function items(list,m){const f=list.map(([e,a])=>[e,a]);let pad=0;if(m.al)pad=Math.max(0,...f.filter(([e,a])=>a&&!forced(e)&&flat(e).length<46&&flat(e).length+a.length+6<=m.w).map(([e])=>flat(e).length));
+ return f.map(([e,a])=>a?grp(e,pad&&!forced(e)&&flat(e).length<=pad?" ".repeat(pad-flat(e).length)+" AS "+a:typeof e!=="string"?" AS "+a:ind(ln,"AS "+a)):e)}
+const comma=a=>join(a,cat(",",ln));const cond=a=>join(a.map((c,i)=>i?cat("AND ",c):c),a.length>1?hd:ln);
+function clause(k,body,m,many){return m.A?grp(k,ind(many?hd:ln,body)):many&&/SELECT|VALUES|SET/.test(k)?cat(k,ind(hd,body)):grp(k+" ",ind(body))}
+function query(q,m){const p=[];if(q.with)p.push(cat("WITH "+q.with[0]+" AS ",sub(q.with[1],m)));
+ if(q.insert)p.push(grp("INSERT INTO "+q.insert[0]+" ",paren(q.insert[1].map((c,i,a)=>i<a.length-1?c+",":c))));if(q.values)p.push(clause("VALUES",join(q.values.map(v=>v),cat(",",hd)),m,true));
+ if(q.create)return cat("CREATE TABLE "+q.create[0]+" (",ind(hd,join(q.create[1].map(r=>{if(typeof r!=="string"&&r.length===1)return r[0];const A=Math.max(...q.create[1].filter(x=>x.length===3).map(x=>x[0].length)),B=Math.max(...q.create[1].filter(x=>x.length===3).map(x=>x[1].length));return m.al?(r[0].padEnd(A)+" "+r[1].padEnd(B)+" "+r[2]).trimEnd():r.join(" ").trimEnd()}),cat(",",hd))),hd,")");
+ if(q.select)p.push(clause("SELECT",comma(items(q.select,m)),m,q.select.length>3||q.select.some(([e,a])=>a&&q.select.length>1)));
+ const joins=(q.joins||[]).map(([j,on])=>m.A?grp(j,ind(on.length>1?hd:ln,"ON ",cond(on))):on.length>1?grp(j,ind(hd,"ON ",cond(on))):grp(j,ind(ln,"ON ",on[0])));
+ const src=(k,t)=>m.A?(joins.length?cat(k,ind(hd,join([t,...joins],hd))):grp(k,ind(ln,t))):cat(k+" "+t,ind(...joins.flatMap(j=>[hd,j])));
+ if(q.update)p.push(src("UPDATE",q.update));if(q.set)p.push(clause("SET",join(q.set,cat(",",hd)),m,q.set.length>1));if(q.from)p.push(src("FROM",q.from));
+ if(q.where)p.push(clause("WHERE",cond(q.where),m,m.A&&q.where.length>1));if(q.group)p.push(clause("GROUP BY",comma(q.group),m));if(q.having)p.push(clause("HAVING",cond(q.having),m));if(q.order)p.push(clause("ORDER BY",comma(q.order),m));if(q.limit)p.push("LIMIT "+q.limit);
+ return p.length>1&&q.short?grp(join(p,ln)):join(p,hd)}
+const Q={
+"Informe con JOIN, CASE y subconsulta":m=>({select:[["c.id"],["c.nombre"],[call("COUNT",["p.id"]),"compras"],[call("SUM",["p.total"]),"total_comprado"],[call("COALESCE",["c.telefono","c.celular","c.correo","'sin contacto'"]),"contacto"],[cs([["SUM(p.total) > 1000","'preferente'"],["SUM(p.total) > 200","'habitual'"]],"'nuevo'"),"categoria"]],from:"clientes c",joins:[["LEFT JOIN pedidos p",["p.cliente_id = c.id","p.estado <> 'anulado'"]],["INNER JOIN ciudades ci",["ci.id = c.ciudad_id"]]],where:["c.activo = 1",paren(["c.correo LIKE '%@example.com'","OR c.telefono IS NOT NULL"]),grp("p.creado_en BETWEEN '2026-01-01'",ind(ln,"AND '2026-12-31'")),cat("c.id IN ",sub({select:[["cliente_id"]],from:"suscripciones",where:["vence > NOW()"]},m))],group:["c.id","c.nombre"],having:["COUNT(p.id) > 2"],order:["total_comprado DESC","c.nombre"],limit:50}),
+"WITH y función de ventana":m=>({with:["ventas",{select:[["cliente_id"],["SUM(total)","total"],[cat("ROW_NUMBER() OVER ",grp("(",ind(so,"PARTITION BY cliente_id",ln,"ORDER BY creado_en DESC"),so,")")),"orden"]],from:"pedidos",group:["cliente_id"]}],select:[["*"]],from:"ventas",where:["total > 100","orden = 1"]}),
+"UPDATE con JOIN":m=>({update:"pedidos p",joins:[["JOIN clientes c",["c.id = p.cliente_id"]]],set:["p.estado = 'cerrado'","p.total = ROUND(p.total * 1.12, 2)","p.cerrado_en = NOW()"],where:["c.activo = 0","p.estado = 'nuevo'"]}),
+"INSERT de varias filas":m=>({insert:["pedidos",["cliente_id","estado","total","creado_en"]],values:["(1, 'nuevo', 25.50, NOW())","(2, 'nuevo', 99.90, NOW())"]}),
+"CREATE TABLE":m=>({create:["pagos",[["id","INT","NOT NULL AUTO_INCREMENT PRIMARY KEY"],["pedido_id","INT","NOT NULL"],["monto","DECIMAL(10, 2)","NOT NULL DEFAULT 0"],["creado_en","DATETIME","DEFAULT CURRENT_TIMESTAMP"],[grp("CONSTRAINT fk_pedido FOREIGN KEY (pedido_id)",ind(ln,"REFERENCES pedidos (id)"))]]]}),
+"Consulta corta":m=>({select:[["*"]],from:"clientes",where:["id = 5"],short:1})};
+function fmt(){const w=+$("w").value;$("wv").textContent=w;const li=$("light").checked,T=TH[li?"light":"dark"][1];
+ $("fmt").innerHTML=[["A. Bloque por cláusula",true],["B. Bloque compacto",false]].map(([n,A])=>{const m={A,al:$("al").checked,w};const s=print(query(Q[$("q").value](m),m),w)+";";const ls=s.split("\n");return `<div><h3>${n} <span class="n">${ls.length} líneas, la más larga de ${Math.max(...ls.map(x=>x.length))}</span></h3><pre><div class="ruler" style="width:max-content;min-width:${w}ch"><i style="left:${w}ch"></i>${paint(s,T)}</div></pre></div>`}).join("")}
+$("q").innerHTML=Object.keys(Q).map(k=>`<option>${k}</option>`).join("");
+const all=()=>{document.documentElement.classList.toggle("light",$("light").checked);syntax();complete();fmt()};
+$("light").onchange=$("selon").onchange=all;$("w").oninput=$("al").onchange=$("q").onchange=fmt;all();
+</script></html>

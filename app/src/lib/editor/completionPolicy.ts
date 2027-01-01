@@ -18,20 +18,28 @@ export interface CompletionPolicy {
   allowFkJoin: boolean;
 }
 
-const RELATION_TAIL_BASE = ["where", "group", "order", "having", "join", "inner", "left", "right", "full", "outer", "cross", "union", "limit"];
+const RELATION_TAIL_BASE = ["as", "offset", "except", "intersect", "natural", "for", "window", "where", "group", "order", "having", "join", "inner", "left", "right", "full", "outer", "cross", "union", "limit"];
 
-function relationTailKeywords(clause: ClauseContext["clause"]): ReadonlySet<string> {
-  return new Set(clause === "join" ? [...RELATION_TAIL_BASE, "on"] : RELATION_TAIL_BASE);
+function relationTailKeywords(clause: ClauseContext["clause"], joinUsing: boolean): ReadonlySet<string> {
+  if (clause === "update") return new Set(["set", "join", "inner", "left", "right", "cross", "as"]);
+  return new Set(clause === "join" ? [...RELATION_TAIL_BASE, "on", ...(joinUsing ? ["using"] : [])] : RELATION_TAIL_BASE);
 }
 
-const RELATION_TAIL_BOOST: Record<string, number> = { where: 30, group: 18, order: 18, join: 15, on: 20 };
+const RELATION_TAIL_BOOST: Record<string, number> = { set: 30, where: 30, group: 18, order: 18, join: 15, on: 20, using: 15 };
+
+// Tras un valor ya escrito en el SELECT: seguir la expresion, nombrarla o pasar
+// al FROM.
+const SELECT_TAIL = new Set([
+  "from", "union", "except", "intersect", "into", "as", "and", "or", "in", "is", "not", "like", "between", "over", "when", "then", "else", "end",
+  "div", "mod", "regexp", "rlike", "ilike", "collate", "filter", "at",
+]);
 
 const NO_BOOST = () => 0;
 
 // `engine`: lo que puede abrir una sentencia depende del motor (su perfil).
 export function completionPolicy(
   context: ClauseContext,
-  engine: Pick<SqlProfile, "statementStarters">,
+  engine: Pick<SqlProfile, "statementStarters" | "joinUsing">,
 ): CompletionPolicy {
   const allowFkJoin =
     context.position === "unknown" ||
@@ -39,12 +47,12 @@ export function completionPolicy(
 
   switch (context.position) {
     case "statement-start":
-      return { schemaMode: "none", allowedKeywords: new Set(engine.statementStarters), keywordBoost: NO_BOOST, allowFkJoin };
+      return { schemaMode: "none", allowedKeywords: new Set(engine.statementStarters), keywordBoost: (label) => (label.toLowerCase() === "select" ? 20 : 0), allowFkJoin };
 
     case "select-tail":
       return {
         schemaMode: "none",
-        allowedKeywords: new Set(["from", "union", "into"]),
+        allowedKeywords: SELECT_TAIL,
         keywordBoost: (label) => (label.toLowerCase() === "from" ? 30 : 0),
         allowFkJoin,
       };
@@ -62,7 +70,7 @@ export function completionPolicy(
     case "relation-tail":
       return {
         schemaMode: "none",
-        allowedKeywords: relationTailKeywords(context.clause),
+        allowedKeywords: relationTailKeywords(context.clause, engine.joinUsing),
         keywordBoost: (label) => RELATION_TAIL_BOOST[label.toLowerCase()] ?? 0,
         allowFkJoin,
       };

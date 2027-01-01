@@ -2,6 +2,7 @@ import { MySQL } from "@codemirror/lang-sql";
 import { byAnalyzerLocation, byNearFragment, byQuotedName, byServerPosition, firstLocated } from "$lib/editor/diagnostics";
 import mysqlLines from "../../../../support/mysql.json";
 import { COMMON_RESERVED, COMMON_STARTERS, identifierWith, lineReservedWords, QUOTING_RESERVED, quoteWith, caseInsensitiveName } from "./common";
+import { MYSQL_SERVER_RESERVED } from "./reserved";
 import type { EngineProfile, TlsModeName } from "./types";
 
 const TLS: Record<TlsModeName, string> = {
@@ -72,6 +73,7 @@ export const MYSQL_QUOTING = [
   "usage",
   "condition",
   "lock",
+  ...MYSQL_SERVER_RESERVED,
   ...lineReservedWords(mysqlLines),
 ];
 export const MYSQL_PLAIN = /^[A-Za-z_][A-Za-z0-9_$]*$/;
@@ -108,6 +110,7 @@ export const mysql: EngineProfile = {
     "call",
   ],
   builtinFunctions: ["NOW", "CONCAT", "IFNULL", "IF", "DATE_FORMAT", "JSON_EXTRACT", "JSON_OBJECT", "JSON_ARRAY", "GROUP_CONCAT", "UUID", "CURDATE"],
+  joinUsing: true,
   reservedWords: RESERVED,
   errorHelp: {
     "1146": "tableMissing",

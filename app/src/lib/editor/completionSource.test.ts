@@ -55,7 +55,7 @@ async function complete(withCursor: string, explicit = false) {
 }
 
 function labels(result: Awaited<ReturnType<typeof complete>>): string[] {
-  return (result?.options ?? []).map((option) => option.label);
+  return (result?.options ?? []).map((option) => option.displayLabel ?? option.label);
 }
 
 describe("buildCompletionSource - los tres casos reportados, de punta a punta", () => {
@@ -116,11 +116,9 @@ describe("buildCompletionSource - columnas sin calificar antes del FROM y con JO
   });
 
   it("SELECT co| FROM users JOIN orders sugiere columnas de ambas tablas sin calificar", async () => {
-    // Palabra no vacia ("co"): igual que en el test de JOIN de arriba, la
-    // palabra vacia solo dispara con invocacion explicita.
-    const result = await complete("SELECT co| FROM users JOIN orders ON users.id = orders.user_id");
-    expect(labels(result)).toContain("name");
-    expect(labels(result)).toContain("user_id");
+    expect(labels(await complete("SELECT na| FROM users JOIN orders ON users.id = orders.user_id"))).toContain("name");
+    expect(labels(await complete("SELECT us| FROM users JOIN orders ON users.id = orders.user_id"))).toContain("user_id");
+    const result = await complete("SELECT i| FROM users JOIN orders ON users.id = orders.user_id");
     // "id" esta en las dos: calificado, para que la consulta no quede ambigua.
     expect(labels(result)).toContain("users.id");
     expect(labels(result)).toContain("orders.id");
@@ -134,8 +132,8 @@ describe("buildCompletionSource - JOIN, alias y ON al estilo DataGrip", () => {
     const found = labels(result);
     expect(found).toContain("JOIN");
     expect(found).toContain("JOIN orders o ON users.id = o.user_id");
-    const join = result!.options.find((option) => option.label === "JOIN")!;
-    const full = result!.options.find((option) => option.label.startsWith("JOIN orders"))!;
+    const join = result!.options.find((option) => option.label === "JOIN" && !option.displayLabel)!;
+    const full = result!.options.find((option) => option.displayLabel?.startsWith("JOIN orders"))!;
     expect(join.boost!).toBeGreaterThan(full.boost!);
   });
 
@@ -154,7 +152,7 @@ describe("buildCompletionSource - JOIN, alias y ON al estilo DataGrip", () => {
     const catalog = "SELECT * FROM orders o JOIN users u ON u.id = o.user_id";
     // Nada mas se relaciona en este catalogo: solo la keyword JOIN.
     const afterOn = await complete(`${catalog} jo|`);
-    expect(afterOn!.options.find((option) => option.label === "JOIN")!.boost).toBe(40);
+    expect(afterOn!.options.find((option) => option.label === "JOIN" && !option.displayLabel)!.boost).toBe(40);
     expect(labels(await complete("SELECT * FROM users u JOIN users p ON p.id = u.id jo|"))).toContain(
       "JOIN orders o ON p.id = o.user_id",
     );
@@ -170,7 +168,7 @@ describe("buildCompletionSource - JOIN, alias y ON al estilo DataGrip", () => {
 
   it("despues de ON: la condicion por FK primero", async () => {
     const result = await complete("SELECT * FROM users u JOIN orders o ON |", true);
-    const on = result!.options.filter((option) => option.detail === "ON").map((option) => option.label);
+    const on = result!.options.filter((option) => option.detail === "ON").map((option) => option.displayLabel ?? option.label);
     expect(on[0]).toBe("u.id = o.user_id");
     // Mismo nombre en las dos tablas, como pista.
     expect(on).toContain("u.id = o.id");
@@ -183,7 +181,7 @@ describe("buildCompletionSource - alias al elegir una tabla", () => {
     const pos = withCursor.indexOf("|");
     const doc = withCursor.slice(0, pos) + withCursor.slice(pos + 1);
     const result = await complete(withCursor);
-    const option = result!.options.find((candidate) => candidate.label === label)!;
+    const option = result!.options.find((candidate) => (candidate.displayLabel ?? candidate.label) === label)!;
     let state = EditorState.create({ doc, extensions: [MySQL.language] });
     const view = {
       get state() {
@@ -197,12 +195,19 @@ describe("buildCompletionSource - alias al elegir una tabla", () => {
     return state.doc.toString();
   }
 
-  it("en el FROM agrega el alias", async () => {
-    expect(await accept("SELECT * FROM us|", "users")).toBe("SELECT * FROM users u");
+  it("en el FROM la tabla va sola: el alias lo pone quien escribe", async () => {
+    expect(await accept("SELECT * FROM us|", "users")).toBe("SELECT * FROM users");
+    expect(await accept("SELECT * FROM orders, us|", "users")).toBe("SELECT * FROM orders, users");
+  });
+
+  it("en un JOIN agrega el alias, y se ve antes de elegirla", async () => {
+    expect(await accept("SELECT * FROM users JOIN or|", "orders")).toBe("SELECT * FROM users JOIN orders o");
+    const option = (await complete("SELECT * FROM users JOIN or|"))!.options.find(({ label }) => label === "orders")!;
+    expect(option.detail).toBe("o");
   });
 
   it("si ya tiene alias escrito, no lo repite", async () => {
-    expect(await accept("SELECT * FROM us| x WHERE x.id = 1", "users")).toBe("SELECT * FROM users x WHERE x.id = 1");
+    expect(await accept("SELECT * FROM orders JOIN us| x ON x.id = 1", "users")).toBe("SELECT * FROM orders JOIN users x ON x.id = 1");
   });
 
   it("fuera de una consulta (DELETE, UPDATE) no agrega alias", async () => {

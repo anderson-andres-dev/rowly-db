@@ -3,6 +3,7 @@
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
+  import { ENVIRONMENT_ICONS } from "$lib/connections/environmentIcons";
   import { t } from "$lib/i18n";
   import { spaceConnections } from "$lib/stores/connection";
   import { addMenu } from "$lib/stores/connectionFlow";
@@ -24,6 +25,8 @@
   const target = $derived(targetOf(item));
   const profile = $derived($connectionProfiles.find((candidate) => candidate.id === target));
   const production = $derived(profile?.environment === "production");
+  const EnvironmentIcon = $derived(profile?.environment ? ENVIRONMENT_ICONS[profile.environment] : null);
+  const environment = $derived(profile?.environment ? $t(`connections.environment.${profile.environment}`) : undefined);
   // Se conecta al ejecutar; hasta entonces, que se sepa.
   const offline = $derived(!$spaceConnections.find((item) => item.profileId === target)?.explorer);
   const inSpace = $derived($spaceConnections.some(({ profileId }) => profileId === target));
@@ -96,7 +99,7 @@
       class="target-select"
       aria-haspopup="menu"
       aria-expanded={menu !== null}
-      use:tooltip={{ label: $t("connections.target.label"), shortcut: keys }}
+      use:tooltip={{ label: $t("connections.target.label"), shortcut: keys, note: environment }}
       onclick={(event) => {
         event.stopPropagation();
         if (menu) close();
@@ -106,7 +109,7 @@
       {#if profile}
         <DriverLogo driver={profile.driver} color={profile.color} size={10} tile />
         <span class="target-name">{profile.name}</span>
-        {#if production}<span class="environment">{$t("connections.environment.production")}</span>{/if}
+        {#if EnvironmentIcon}<span class="environment" class:production role="img" aria-label={environment}><EnvironmentIcon size={12} aria-hidden="true" /></span>{/if}
         {#if offline}<span>{$t("connections.target.offline")}</span>{/if}
       {:else}
         <span class="target-name">{$t("connections.target.none")}</span>
@@ -152,6 +155,11 @@
   }
 
   .environment {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .environment.production {
     color: var(--danger);
   }
 

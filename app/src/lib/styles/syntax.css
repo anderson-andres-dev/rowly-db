@@ -1,0 +1,61 @@
+/* El SQL resaltado fuera del editor (editor/highlight.ts). Los valores los
+   pone theme.ts desde theming/syntaxStyles.ts; sin valor, hereda. */
+.s-kw {
+  color: var(--syntax-keyword, inherit);
+  font-weight: var(--syntax-keyword-weight, inherit);
+}
+
+.s-op {
+  color: var(--syntax-word-operator, inherit);
+}
+
+.s-fn {
+  color: var(--syntax-function, inherit);
+  font-style: var(--syntax-function-style, inherit);
+}
+
+.s-bi {
+  color: var(--syntax-builtin, inherit);
+  font-style: var(--syntax-function-style, inherit);
+}
+
+.s-type {
+  color: var(--syntax-type, inherit);
+}
+
+.s-con {
+  color: var(--syntax-constant, inherit);
+}
+
+.s-par {
+  color: var(--syntax-parameter, inherit);
+}
+
+.s-str {
+  color: var(--syntax-string, inherit);
+}
+
+.s-num {
+  color: var(--syntax-number, inherit);
+}
+
+.s-com {
+  color: var(--syntax-comment, var(--text-secondary));
+  font-style: italic;
+}
+
+.s-pun {
+  color: var(--syntax-punctuation, inherit);
+}
+
+.s-tab {
+  color: var(--syntax-table, inherit);
+}
+
+.s-col {
+  color: var(--syntax-column, inherit);
+}
+
+.s-ali {
+  color: var(--syntax-qualifier, inherit);
+}

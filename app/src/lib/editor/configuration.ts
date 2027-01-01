@@ -11,11 +11,13 @@ import { translate, type MessageKey } from "$lib/i18n";
 import type { RoutineIndex } from "$lib/editor/callHints";
 import { buildCompletionSource, resolveCatalogTable, type buildSqlSchema } from "$lib/editor/completionSource";
 import type { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
+import { catalogStatus, type CatalogStatus } from "$lib/editor/completionNotice";
 import { definitionLinkExtension, type CatalogTableRef } from "$lib/sqlDefinitionLink";
 import { autoUppercaseSqlKeywords } from "$lib/editor/behavior";
 import { buildTabCompletionKeymap, indentationExtension } from "$lib/editor/indentation";
 import { parameterHintConfig } from "$lib/sqlParameterHints";
 import { sqlLexical } from "$lib/editor/statementIndex";
+import { completionDisplay } from "$lib/editor/completionDisplay";
 import { buildCmTheme } from "$lib/theming/codemirrorTheme";
 
 // Frases propias de CodeMirror (plegado, anuncios de lector de pantalla, "ir
@@ -52,6 +54,8 @@ export interface LanguageContext {
   schema: ReturnType<typeof buildSqlSchema>;
   catalogCompletions: ReturnType<typeof buildCatalogCompletions>;
   routines: RoutineIndex;
+  // Si el catalogo todavia se lee o no se pudo leer.
+  status?: CatalogStatus;
 }
 
 export interface EditorSettingsSnapshot {
@@ -59,7 +63,6 @@ export interface EditorSettingsSnapshot {
   tabNavigatesCompletion: boolean;
   indentStyle: Parameters<typeof indentationExtension>[0];
   indentSize: Parameters<typeof indentationExtension>[1];
-  tableAliases: Parameters<typeof buildCompletionSource>[0]["tableAliases"];
 }
 
 type Palette = Parameters<typeof buildCmTheme>[0];
@@ -129,7 +132,8 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
     });
   const completionExtension = () => {
     const context = options.language();
-    return autocompletion({
+    return [catalogStatus.of(context.status ?? { state: "ready" }), autocompletion({
+      ...completionDisplay,
       override: [
         buildCompletionSource({
           dialect: context.dialect,
@@ -139,10 +143,9 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
           fkIndex: context.schema.fkIndex,
           tableIndex: context.schema.tableIndex,
           catalogCompletions: context.catalogCompletions,
-          tableAliases: options.settings().tableAliases,
         }),
       ],
-    });
+    })];
   };
   const behaviorExtension = (autoUppercase: boolean) => (autoUppercase ? autoUppercaseSqlKeywords : []);
 

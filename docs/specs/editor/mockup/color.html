@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rowly DB, color del SQL (maqueta)</title>
+<style>
+:root{--bg:#1C1E24;--ed:#121319;--text:#E7E8EB;--muted:#A7A9B1;--accent:#46D8C4;--bad:#F78C8A;--mono:"JetBrains Mono","JetBrainsMono Nerd Font",ui-monospace,monospace}
+:root.light{--bg:#EAEBF0;--ed:#F9FAFC;--text:#1F212B;--muted:#595C67;--accent:#07736B;--bad:#B32D32}
+*{box-sizing:border-box}body{margin:0;padding:20px 24px 48px;background:var(--bg);color:var(--text);font:13px/1.5 Inter,system-ui,sans-serif}main{max-width:1320px;margin:auto}
+h1{font-size:18px;margin:0}h2{font-size:14px;margin:0}p{margin:0 0 8px;color:var(--muted)}.bar{display:flex;flex-wrap:wrap;gap:20px;margin:10px 0 20px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px}pre{margin:0;padding:14px 16px;background:var(--ed);border-radius:8px;font:14px/1.5 var(--mono);overflow:auto}
+.hl{display:inline-block;min-width:100%}.r{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:10px;color:var(--muted);font-size:12px}.r i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}.low{color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style><main><h1>Color del SQL: cuatro versiones más calmadas</h1>
+<div class="bar"><label><input type="checkbox" id="light"> tema claro</label><label><input type="checkbox" id="sel"> ver líneas seleccionadas</label><span>Contraste sobre el fondo y sobre la selección. Mínimo recomendado: 4,5.</span></div><div class="grid" id="g"></div></main>
+<script>
+const $=i=>document.getElementById(i),esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const CL="SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT JOIN LEFT INNER ON AS CREATE TABLE DEFAULT CASE WHEN THEN ELSE END DESC AUTO_INCREMENT PRIMARY KEY".split(" "),OPS="AND OR NOT IS LIKE IN BETWEEN".split(" "),TY="INT DECIMAL DATETIME".split(" "),CO="NULL CURRENT_TIMESTAMP".split(" "),TB="clientes pedidos pagos".split(" ");
+const RE=/(--[^\n]*)|('[^'\n]*')|(:[a-z_]+)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]+)(?=\s*(\()|)|([=<>*+\-\/]+)|([(),;.])/g;
+function paint(q,T){return q.replace(RE,(m,com,str,par,num,w,call,op,pun)=>{let r=com?"comment":str?"string":par?"param":num?"number":op||pun?"punct":"";
+ if(w){const u=w.toUpperCase();r=/^[cp]$/.test(w)?"alias":CL.includes(u)?"keyword":OPS.includes(u)?"word":TY.includes(u)?"type":CO.includes(u)?"constant":TB.includes(w)?"table":call?"func":"column"}
+ return `<span style="color:${T[r]}${r==="keyword"?";font-weight:600":r==="comment"||r==="func"?";font-style:italic":""}">${esc(m)}</span>`})}
+const SQL=`-- Clientes con compras este año
+SELECT
+  c.id,
+  c.nombre,
+  COUNT(p.id)  AS compras,
+  SUM(p.total) AS total_comprado,
+  CASE
+    WHEN SUM(p.total) > 1000 THEN 'preferente'
+    ELSE NULL
+  END          AS nivel
+FROM
+  clientes c
+  LEFT JOIN pedidos p
+    ON p.cliente_id = c.id
+    AND p.estado <> 'anulado'
+WHERE
+  c.correo LIKE '%@example.com'
+  AND p.creado_en >= :desde
+GROUP BY c.id, c.nombre
+ORDER BY total_comprado DESC
+LIMIT 50;
+
+CREATE TABLE pagos (
+  id    INT            NOT NULL AUTO_INCREMENT,
+  monto DECIMAL(10, 2) NOT NULL DEFAULT 0
+);`;
+const d=(table,column,type,x={})=>({keyword:"#52DEC7",word:"#52DEC7",func:"#79C2F2",string:"#B0D187",number:"#F3A188",constant:"#F3A188",param:"#F3A188",comment:"#9DA0AB",punct:"#9DA1AE",alias:"#A3A7B3",table,column,type,...x});
+const l=(table,column,type,x={})=>({keyword:"#006A62",word:"#006A62",func:"#1C639C",string:"#4B6A24",number:"#A03D26",constant:"#A03D26",param:"#A03D26",comment:"#5C5F6B",punct:"#525561",alias:"#525561",table,column,type,...x});
+const O=[["1. Tabla gris claro, columna blanca","Solo el código lleva color; los nombres son neutros.",d("#BFC3CF","#F0F1F4","#BFC3CF"),l("#4A4D5A","#14161E","#4A4D5A")],
+["2. Tabla blanca, columna gris azulado","La tabla destaca y las columnas acompañan.",d("#F4F5F7","#B7C3D9","#A3A7B3"),l("#14161E","#3F4F6B","#525561")],
+["3. Tabla gris claro, columna lavanda tenue","La B que te gustó, con las tablas neutras y la lavanda rebajada.",d("#D3D6DE","#C6BEE0","#A3A7B3"),l("#343743","#51467A","#525561")],
+["4. Tabla arena, columna blanca","Un punto cálido muy apagado solo en las tablas.",d("#D9CDB2","#ECEDF0","#BCB6A6"),l("#63512A","#1A1C25","#5F594A")]];
+const NM={keyword:"clave",func:"función",table:"tabla",column:"columna",alias:"alias y signos",type:"tipo",string:"texto",number:"número, NULL, parámetro",comment:"comentario"};
+const SEL={dark:["#121319","#103C46"],light:["#F9FAFC","#BFE6E8"]};
+const lum=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]},cr=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return(x+.05)/(y+.05)};
+function draw(){const li=$("light").checked,[b,s]=SEL[li?"light":"dark"];document.documentElement.classList.toggle("light",li);
+ const n=(c,k)=>`<span class="${cr(c,k)<4.5?"low":""}">${cr(c,k).toFixed(1).replace(".",",")}</span>`;
+ $("g").innerHTML=O.map(([t,e,D,L])=>{const T=li?L:D;return `<div><h2>${t}</h2><p>${e}</p><pre>${paint(SQL,T).split("\n").map((x,i)=>$("sel").checked&&[0,4,11,13,16].includes(i)?`<span class="hl" style="background:${s}">${x}</span>`:x).join("\n")}</pre><div class="r">${Object.entries(NM).map(([k,v])=>`<span><i style="background:${T[k]}"></i>${v} ${n(T[k],b)}/${n(T[k],s)}</span>`).join("")}</div></div>`}).join("")}
+$("light").onchange=$("sel").onchange=draw;draw();
+</script></html>

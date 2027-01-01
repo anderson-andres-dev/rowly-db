@@ -361,23 +361,6 @@
     color: var(--text-secondary);
   }
 
-  .sql :global(.s-kw) {
-    color: var(--syntax-keyword, var(--text-primary));
-  }
-
-  .sql :global(.s-str) {
-    color: var(--syntax-string, var(--text-primary));
-  }
-
-  .sql :global(.s-num) {
-    color: var(--syntax-number, var(--text-primary));
-  }
-
-  .sql :global(.s-com) {
-    color: var(--syntax-comment, var(--text-secondary));
-    font-style: italic;
-  }
-
   .running {
     display: inline-flex;
     align-items: center;

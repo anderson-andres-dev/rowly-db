@@ -44,6 +44,8 @@ export interface SqlProfile {
   // Funciones del motor que sugiere el autocompletado, ademas de las comunes
   // a todos (editor/catalogCompletions.ts).
   builtinFunctions: readonly string[];
+  // Si entiende `JOIN t USING (columna)`.
+  joinUsing: boolean;
   // Palabras que no pueden ser un alias sin comillas (editor/relations.ts; se
   // suman a las keywords del dialecto del editor).
   reservedWords: ReadonlySet<string>;
