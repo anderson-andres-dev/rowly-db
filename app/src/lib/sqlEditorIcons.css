@@ -315,6 +315,83 @@
   max-width: min(46rem, calc(var(--editor-width, 100vw) - 2px));
 }
 
+/* Una columna con la tabla que se agrega: la fila mide lo que se ve. */
+.sql-editor .cm-completionRow:has(> span + span) {
+  flex-grow: 1;
+}
+
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow {
+  width: auto !important;
+}
+
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow > span + span {
+  max-width: none;
+}
+
+/* Las marcadas con Shift+Enter: su orden y, abajo, lo que se escribira
+   (editor/completionMarks.ts). */
+.sql-editor .cm-tooltip-autocomplete > ul:has(> li[data-mark]) > li::before {
+  content: attr(data-mark);
+  flex: 0 0 1.1rem;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sql-editor .cm-completionMarks {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  padding: 6px 11px 7px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Por que no salen tablas (editor/completionNotice.ts). */
+.sql-editor .cm-tooltip.cm-completionNotice {
+  display: flex;
+  box-sizing: border-box;
+  max-width: calc(var(--editor-width, 100vw) - 2px);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 0.75rem;
+}
+
+.sql-editor .cm-completionNotice kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.sql-editor .cm-completionNotice-loading {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1.5px solid var(--text-secondary);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: cm-execution-spin 0.8s linear infinite;
+}
+
+.sql-editor .cm-completionNotice-failed {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
 /* En una consola baja, cuatro filas. */
 .sql-editor [data-short] .cm-tooltip.cm-tooltip-autocomplete > ul {
   max-height: 6.7rem;
@@ -464,6 +541,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sql-editor .cm-completionNotice-loading,
   .sql-editor .cm-executionStatus-running {
     animation: none;
   }

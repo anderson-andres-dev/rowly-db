@@ -14,6 +14,8 @@ const EXPRESSION_WORDS = new Set(
     "order outer over overlaps partition preceding range regexp right rlike rollup row rows select separator sets similar some symmetric then time timestamp trailing " +
     "true unbounded union unknown using values when where window with within without xor zone").split(" "),
 );
+// Lo que va despues del FROM: sin el, no cabe.
+const AFTER_FROM = new Set(["where", "group", "order", "having", "limit"]);
 // Lo que puede ir entre TABLE, VIEW... y el nombre del objeto.
 const BEFORE_NAME = new Set(["if", "not", "exists", "only"]);
 const OBJECTS = new Set(["table", "view", "materializedView", "schema", "constant", "join"]);
@@ -30,6 +32,8 @@ export interface RefineContext {
   explicit: boolean;
   // Tras una condicion entera, lo escrito empieza el siguiente JOIN.
   joining?: boolean;
+  // Todavia no hay ninguna tabla en la consulta.
+  alone?: boolean;
 }
 
 const isWord = (option: Completion) => option.type === "keyword" || option.type === "type";
@@ -40,7 +44,7 @@ const initials = (name: string) => name.split(/[_\s.-]+|(?<=[a-z0-9])(?=[A-Z])/)
 function fits(option: Completion, context: RefineContext, typed: string): boolean {
   const label = option.label.toLowerCase();
   if (isWord(option)) {
-    if (!label.startsWith(typed)) return false;
+    if (!label.startsWith(typed) || (context.alone && context.position === "expression" && AFTER_FROM.has(label))) return false;
     if (context.place === "relation") return BEFORE_NAME.has(label);
     return context.position !== "expression" || EXPRESSION_WORDS.has(label) || (!!context.joining && label === "join");
   }

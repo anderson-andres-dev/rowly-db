@@ -43,6 +43,8 @@
     sharedCatalog,
   } from "$lib/editor/completionSource";
   import { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
+  import { completionMarks } from "$lib/editor/completionMarks";
+  import { completionNotice, type CatalogStatus } from "$lib/editor/completionNotice";
   import { completionSpace, cursorMargin } from "$lib/editor/completionSpace";
   import { commentEditing } from "$lib/editor/commentEditing";
   import { commentStyle } from "$lib/editor/commentStyle";
@@ -85,6 +87,8 @@
     target,
     explorer = null,
     tables: catalog = [],
+    catalogState = "ready",
+    onretrycatalog,
   }: {
     value?: string;
     onchange?: (sql: string) => void;
@@ -102,6 +106,9 @@
     // La conexion de ESTA consola: su catalogo, motor y modo de sesion.
     explorer?: DatabaseExplorer | null;
     tables?: CatalogTable[];
+    // Mientras se abre la conexion o si fallo, el autocompletado lo dice.
+    catalogState?: CatalogStatus["state"];
+    onretrycatalog?: () => void;
   } = $props();
 
   let container: HTMLDivElement;
@@ -112,6 +119,7 @@
   // Sin conexion, el SQL estandar: nunca el de otro motor.
   let engine: SqlProfile = standardSql;
   let routineIndex: RoutineIndex = buildRoutineIndex([]);
+  let status: CatalogStatus = { state: "ready" };
 
   let sqlDialect = dialectFor(engine);
   // Ejecucion lanzada desde este editor cuyo resultado todavia no llego:
@@ -233,6 +241,7 @@
       schema: sqlSchema,
       catalogCompletions,
       routines: routineIndex,
+      status,
     }),
     settings: () => get(editorSettings),
     onOpenTable: (ref) => onopentabledefinition?.(ref),
@@ -438,6 +447,9 @@
         // por defecto de basicSetup.
         editorSearch(),
         configured.language,
+        // Antes que la lista: su Enter tambien es lo primero.
+        completionMarks,
+        completionNotice,
         configured.completion,
         configured.definitionLink,
         configured.tabCompletion,
@@ -568,6 +580,7 @@
   // activa.
   $effect(() => {
     const tables = catalog;
+    status = { state: catalogState, retry: () => onretrycatalog?.() };
     // El schema de la conexion (search_path en Postgres, la base elegida en
     // MySQL): sus tablas van sin prefijo.
     const defaultSchema = explorer?.defaultSchema;

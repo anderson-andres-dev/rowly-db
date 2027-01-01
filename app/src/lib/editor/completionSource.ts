@@ -4,6 +4,8 @@ import { completeFromCatalog, type CatalogSchema } from "$lib/editor/schemaSourc
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
 import { keywordCompletionSource, SQLDialect } from "@codemirror/lang-sql";
 import { foldNodeProp } from "@codemirror/language";
+import { catalogTable, EMPTY_TABLE_INDEX, resolveTable, type TableEntry, type TableIndex } from "$lib/editor/tableIndex";
+import { columnsWithFrom, cteTables, enumValues, fixedTable, groupByOptions, insertOptions, orderByOptions, starOption, valueOptions } from "$lib/editor/completionExtras";
 import type { CatalogTable, DatabaseExplorer, RelationKind, SchemaObjects } from "$lib/types";
 import { boostFor, recordUsage, usageRevision } from "$lib/usageStats";
 import { classifyContext, sqlTokens } from "$lib/editor/context";
@@ -163,6 +165,8 @@ export function buildSqlSchema(
         origin: table.name,
         // Los valores de un ENUM se ofrecen al compararlo, no caben aqui.
         detail: column.dataType.replace(/^(enum|set)\s*\(.*$/is, "$1"),
+        insert: engine.identifier(column.name),
+        values: enumValues(column.dataType),
         // A igual prioridad, en el orden de la tabla.
         sortText: String(index).padStart(4, "0"),
         boost: boostFor(`column:${table.name}.${column.name}`),
@@ -203,51 +207,6 @@ export function sharedCatalog(explorer: DatabaseExplorer | null, tables: Catalog
 
 type SharedCatalog = { schema: ReturnType<typeof buildSqlSchema>; completions: ReturnType<typeof buildCatalogCompletions> };
 const shared = new WeakMap<CatalogTable[], { explorer: DatabaseExplorer | null; engine: SqlProfile; revision: number; value: SharedCatalog }>();
-
-interface TableEntry {
-  schema: string;
-  name: string;
-  kind: RelationKind;
-  columns: Completion[];
-}
-
-// Las tablas del catalogo por schema y nombre exactos (en Postgres `users` y
-// `"Users"` son dos tablas) y, para buscar lo escrito, por nombre en
-// minusculas (todas las que se llaman igual sin mirar mayusculas).
-export interface TableIndex {
-  byKey: Map<string, TableEntry>;
-  byName: Map<string, TableEntry[]>;
-  defaultSchema?: string;
-}
-
-export const EMPTY_TABLE_INDEX: TableIndex = { byKey: new Map(), byName: new Map() };
-
-// De varias con el nombre pedido: la del schema por defecto o la unica.
-function preferDefault(index: TableIndex, candidates: TableEntry[]): TableEntry | undefined {
-  return candidates.find((entry) => entry.schema === index.defaultSchema) ?? (candidates.length === 1 ? candidates[0] : undefined);
-}
-
-// Una tabla por su nombre del catalogo (el de una FK, exacto).
-export function catalogTable(index: TableIndex, name: string, schema?: string): TableEntry | undefined {
-  if (schema) return index.byKey.get(tableKey(schema, name));
-  return preferDefault(index, (index.byName.get(name.toLowerCase()) ?? []).filter((entry) => entry.name === name));
-}
-
-// La tabla que nombra lo escrito en la sentencia, como la resuelve el motor
-// (`matches`: nameMatches del perfil): con schema, en ese; sin el, la del
-// schema por defecto o la unica.
-export function resolveTable(
-  index: TableIndex,
-  relation: Pick<StatementRelation, "table" | "quoted" | "schema" | "schemaQuoted">,
-  matches: SqlProfile["nameMatches"],
-): TableEntry | undefined {
-  const candidates = (index.byName.get(relation.table.toLowerCase()) ?? []).filter(
-    (entry) =>
-      matches(relation.table, relation.quoted, entry.name) &&
-      (relation.schema === undefined || matches(relation.schema, !!relation.schemaQuoted, entry.schema)),
-  );
-  return preferDefault(index, candidates);
-}
 
 // Mismo patron de "nombre de tabla (con schema opcional) + alias opcional"
 // en ambas — duplicado en vez de compartido via un string armado a mano
@@ -386,14 +345,14 @@ export function resolveCatalogTable(
 // relaciones en cada tecla.
 const MAX_SMART_STATEMENT = 128 * 1024;
 
-interface SmartEnv extends JoinRules {
+export interface SmartEnv extends JoinRules {
   lexical: SqlLexical;
   tableIndex: TableIndex;
   defaultSchema?: string;
   reserved: ReadonlySet<string>;
 }
 
-interface StatementInfo {
+export interface StatementInfo {
   // Las que se pueden nombrar desde el cursor.
   relations: StatementRelation[];
   // Las del SELECT del cursor escritas antes de el: con las que se une una
@@ -442,7 +401,7 @@ function statementInfo(env: SmartEnv, text: string, word: { from: number; to: nu
 
 // El nombre para escribir una tabla: con su schema solo si no es el de la
 // conexion, y cada parte con comillas si el motor las necesita.
-function writtenName(env: SmartEnv, table: string, schema?: string): string {
+export function writtenName(env: SmartEnv, table: string, schema?: string): string {
   const entry = catalogTable(env.tableIndex, table, schema);
   if (!entry) return schema && env.defaultSchema && schema !== env.defaultSchema ? `${env.identifier(schema)}.${env.identifier(table)}` : env.identifier(table);
   const name = env.identifier(entry.name);
@@ -558,6 +517,13 @@ function joinOptions(env: SmartEnv, info: StatementInfo, withKeyword: boolean): 
     }
   });
   return [...options.values()];
+}
+
+// La ultima tabla de la sentencia, si no hay ninguna foreign key desde ella ni
+// hacia ella: por eso no salen los JOIN completos.
+function unrelated(env: SmartEnv, info: StatementInfo): string | undefined {
+  const entry = resolveTable(env.tableIndex, info.before[info.before.length - 1], env.nameMatches);
+  return entry && !env.fkIndex.has(tableKey(entry.schema, entry.name)) ? entry.name : undefined;
 }
 
 // Palabras que, justo despues de la tabla, dicen que ya tiene alias.
@@ -726,7 +692,11 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
         // Calificada: la referencia como se escribio y la columna como la lee
         // el motor.
         ...(ambiguous
-          ? { row: { left: qualified(relationRef(relation), column.label, "column") }, apply: insertAs(`${relationRef(relation)}.${env.identifier(column.label)}`) }
+          ? {
+              row: { left: qualified(relationRef(relation), column.label, "column") },
+              insert: `${relationRef(relation)}.${env.identifier(column.label)}`,
+              apply: insertAs(`${relationRef(relation)}.${env.identifier(column.label)}`),
+            }
           : {}),
       });
     }
@@ -734,7 +704,7 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
   return options;
 }
 
-function insertAs(text: string): Exclude<NonNullable<Completion["apply"]>, string> {
+export function insertAs(text: string): Exclude<NonNullable<Completion["apply"]>, string> {
   return (view, _completion, from, to) => {
     view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.complete" });
   };
@@ -908,7 +878,7 @@ export function buildCompletionSource(options: {
   const keywordSource = keywordCompletionSource(dialect, true, buildKeywordCompletion);
   const catalog = options.catalogCompletions ?? buildCatalogCompletions([], engine, defaultSchema);
   const tablePrefixStart = prefixStartForNames([...(options.tableIndex?.byKey.values() ?? [])].map((entry) => entry.name));
-  const env: SmartEnv = {
+  const baseEnv: SmartEnv = {
     lexical: engine.lexical,
     nameMatches: engine.nameMatches,
     identifier: engine.identifier,
@@ -926,7 +896,7 @@ export function buildCompletionSource(options: {
     (text.length <= MAX_SMART_STATEMENT ? extractDefaultTable(visibleScope(text, offset, engine.lexical, true), offset) : undefined) ??
     extractDefaultTable(text, offset);
 
-  return async (context) => {
+  const complete = async (context: CompletionContext): Promise<CompletionResult | null> => {
     // Solo la sentencia actual: con documentos enormes, nunca el texto
     // entero (ni el limite de classifyContext contado desde el inicio).
     const current = statementTextAt(context.state, context.pos);
@@ -945,6 +915,15 @@ export function buildCompletionSource(options: {
     const inUsing = clauseContext.lexical === "code" && /\busing\s*\([^()]*$/i.test(current.text.slice(Math.max(0, current.offset - 2000), current.offset));
     const smart = current.text.length <= MAX_SMART_STATEMENT && (clauseContext.confidence !== "unknown" || inUsing);
     const start = wordFrom;
+    const small = current.text.length <= MAX_SMART_STATEMENT;
+    const ctes = small ? cteTables(baseEnv, current.text, current.offset) : undefined;
+    const env: SmartEnv = ctes ? { ...baseEnv, tableIndex: { ...baseEnv.tableIndex, ctes } } : baseEnv;
+    if (small) {
+      const whole =
+        valueOptions(env, current, clauseContext.lexical, context) ??
+        (clauseContext.lexical === "code" ? (starOption(env, current, context) ?? insertOptions(env, current, context.pos)) : undefined);
+      if (whole !== undefined) return whole;
+    }
     const info = smart && word ? statementInfo(env, current.text, { from: start, to: current.offset }) : null;
     const target = current.text.length <= MAX_SMART_STATEMENT
       ? catalogPosition(current.text, start, engine, clauseContext.position)
@@ -965,8 +944,10 @@ export function buildCompletionSource(options: {
     const rest = typed || clauseContext.qualified ? /^\w*/.exec(current.text.slice(current.offset, current.offset + 200))![0].length : 0;
     // La keyword JOIN sola, por encima de los JOIN completos.
     let joinFirst = false;
+    // La tabla que no se relaciona con ninguna.
+    let lonely: string | undefined;
     const refined = (result: CompletionResult | null) =>
-      refineResult(result, { typed, position: clauseContext.position, place: target.position, explicit: context.explicit, joining: joinFirst }, rest);
+      refineResult(result, { typed, position: clauseContext.position, place: target.position, explicit: context.explicit, joining: joinFirst, alone: !!info && info.relations.length === 0 }, rest);
 
     if (info) {
       const columns = inUsing ? usingOptions(env, info) : undefined;
@@ -980,7 +961,9 @@ export function buildCompletionSource(options: {
             ? joinOptions(env, info, false)
             : position === "expression" && clause === "on"
               ? onOptions(env, info, "").filter((option) => option.boost === CONDITION_BOOST.fk && /\bon\s+$/i.test(current.text.slice(0, start)))
-              : [];
+              : clause === "group-by" && /\bby\s+$/i.test(current.text.slice(0, start))
+                ? groupByOptions(env, info, "")
+                : [];
         return ready.length > 0 ? { from: context.pos, options: ready, getMatch: sameMatch } : null;
       }
     }
@@ -988,6 +971,9 @@ export function buildCompletionSource(options: {
     // "alias.columna"/"schema.tabla" ya escritos: la libreria resuelve esto
     // mejor de lo que nosotros podriamos, no hay que filtrarlo.
     if (clauseContext.qualified && !schemaQualified) {
+      const named = target.schema && ctes && info?.relations.find((relation) => engine.nameMatches(target.schema!, !!target.schemaQuoted, relation.alias ?? relation.table));
+      const cte = named && resolveTable(env.tableIndex, named, env.nameMatches);
+      if (cte && ctes.has(cte.name.toLowerCase())) return refined({ from: absoluteWordFrom, options: cte.columns });
       const result = schemaSource(context);
       return refined(result && { ...result, from: Math.min(result.from, absoluteWordFrom) });
     }
@@ -1022,6 +1008,7 @@ export function buildCompletionSource(options: {
       if (writingJoin && info.before.length > 0) {
         extra.push(...joinOptions(env, info, true));
         joinFirst = true;
+        lonely = extra.length === 0 ? unrelated(env, info) : undefined;
       }
       if (position === "relation-tail" && clause === "join") {
         extra.push(...joinTailOptions(env, info, current.text.slice(start, current.offset)));
@@ -1030,6 +1017,9 @@ export function buildCompletionSource(options: {
       if (position === "relation-target") {
         const aliased = clause === "join" && info.isQuery;
         if (clause === "join") extra.push(...joinOptions(env, info, false));
+        for (const cte of ctes?.values() ?? []) {
+          extra.push({ label: cte.name, type: "table", detail: "WITH", boost: 30, apply: insertAs(env.identifier(cte.name)) });
+        }
         // Las de otros schemas, calificadas.
         extra.push(...otherSchemaTables(env, info, aliased));
         // La tabla elegida en un JOIN, con su alias.
@@ -1054,13 +1044,16 @@ export function buildCompletionSource(options: {
         }
         // Varias tablas: sus columnas (calificadas si son ambiguas) en vez de
         // solo las de la primera.
-        if (info.relations.length > 1 || /^\s*update\b/i.test(current.text)) {
+        if (info.relations.length > 1 || ctes || /^\s*update\b/i.test(current.text)) {
           if (schemaResult) {
             const result: CompletionResult = schemaResult;
             schemaResult = { ...result, options: result.options.filter((option) => !isColumn(option)) };
           }
           extra.push(...relationColumnOptions(env, info.relations));
         }
+        if (clause === "select" && typed && info.relations.length === 0) extra.push(...columnsWithFrom(env, current, info, typed));
+        if (clause === "group-by") extra.push(...groupByOptions(env, info, typed));
+        if (clause === "order-by") extra.push(...orderByOptions(env, info));
       }
     }
 
@@ -1084,10 +1077,16 @@ export function buildCompletionSource(options: {
       keywordResult = {
         ...result,
         options: result.options.map((option) =>
-          option.label === "JOIN" ? { ...option, boost: Math.max(option.boost ?? 0, 40) } : option,
+          option.label === "JOIN" ? { ...option, boost: Math.max(option.boost ?? 0, 40), ...(lonely ? { detail: translate("editor.completion.noForeignKeys", { table: lonely }) } : {}) } : option,
         ),
       };
     }
     return refined(mergeCompatibleResults(withExtra, keywordResult));
+  };
+  return async (context) => {
+    const result = await complete(context);
+    const current = statementTextAt(context.state, context.pos);
+    if (current.text.length > MAX_SMART_STATEMENT) return result;
+    return fixedTable({ env: baseEnv, dialect, current, context, result, complete });
   };
 }

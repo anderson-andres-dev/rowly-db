@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 236,
-    "tests": 2185,
+    "files": 237,
+    "tests": 2192,
     "ignored": 56,
     "byDecision": {
-      "keep": 236,
+      "keep": 237,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 227,
+      "pr": 228,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -1449,6 +1449,8 @@
       "dependencies": [
         "catalogCompletions",
         "completionDisplay",
+        "completionMarks",
+        "completionNotice",
         "completionSource",
         "engines",
         "statementIndex",
@@ -2044,6 +2046,27 @@
         "vitest"
       ],
       "durationMs": 14
+    },
+    {
+      "path": "app/src/lib/editor/selectList.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/selectList.ts",
+      "property": "Lo que se lee de un SELECT, WITH o INSERT a medio escribir, y que tabla se quiso escribir",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines",
+        "selectList"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/sqlLayout.test.ts",

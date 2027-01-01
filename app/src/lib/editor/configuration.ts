@@ -11,6 +11,7 @@ import { translate, type MessageKey } from "$lib/i18n";
 import type { RoutineIndex } from "$lib/editor/callHints";
 import { buildCompletionSource, resolveCatalogTable, type buildSqlSchema } from "$lib/editor/completionSource";
 import type { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
+import { catalogStatus, type CatalogStatus } from "$lib/editor/completionNotice";
 import { definitionLinkExtension, type CatalogTableRef } from "$lib/sqlDefinitionLink";
 import { autoUppercaseSqlKeywords } from "$lib/editor/behavior";
 import { buildTabCompletionKeymap, indentationExtension } from "$lib/editor/indentation";
@@ -53,6 +54,8 @@ export interface LanguageContext {
   schema: ReturnType<typeof buildSqlSchema>;
   catalogCompletions: ReturnType<typeof buildCatalogCompletions>;
   routines: RoutineIndex;
+  // Si el catalogo todavia se lee o no se pudo leer.
+  status?: CatalogStatus;
 }
 
 export interface EditorSettingsSnapshot {
@@ -129,7 +132,7 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
     });
   const completionExtension = () => {
     const context = options.language();
-    return autocompletion({
+    return [catalogStatus.of(context.status ?? { state: "ready" }), autocompletion({
       ...completionDisplay,
       override: [
         buildCompletionSource({
@@ -142,7 +145,7 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
           catalogCompletions: context.catalogCompletions,
         }),
       ],
-    });
+    })];
   };
   const behaviorExtension = (autoUppercase: boolean) => (autoUppercase ? autoUppercaseSqlKeywords : []);
 
