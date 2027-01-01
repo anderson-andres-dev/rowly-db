@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Database, Link, Pencil, Plus, Redo2, Table, Trash2, TriangleAlert, Undo2, Key } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Link, Pencil, Plus, Redo2, Trash2, TriangleAlert, Undo2 } from "@lucide/svelte";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { pointerDrag } from "$lib/pointerDrag";
   import { t } from "$lib/i18n";
@@ -293,9 +294,9 @@
   }}
 >
   <header>
-    <span class="db" use:tooltip={profile?.name ?? ""}><Database size={18} aria-hidden="true" /><span>{schema}</span></span>
+    <span class="db" use:tooltip={profile?.name ?? ""}><ObjectIcon kind="schema" size={18} /><span>{schema}</span></span>
     <ChevronRight size={14} aria-hidden="true" />
-    <Table size={18} aria-hidden="true" />
+    <ObjectIcon kind="table" size={18} />
     <input
       class="name"
       bind:this={nameInput}
@@ -407,7 +408,7 @@
                       <td class:modified={differs(item, "name", "primaryKey")}>
                         <div class="named">
                           <button type="button" class="pk" aria-pressed={item.primaryKey} aria-label="PRIMARY KEY" use:tooltip={"PRIMARY KEY"} disabled={item.locked || (!item.primaryKey && design?.columns[position]?.primaryKey === false)} onclick={() => setPrimaryKey(item, !item.primaryKey)}>
-                            <Key size={13} aria-hidden="true" />
+                            <ObjectIcon kind="key" />
                           </button>
                           <input class="cell" data-column={item.id} data-field="name" aria-label={$t("tableDesign.name")} placeholder={$t("tableDesign.column").toLowerCase()} spellcheck="false" autocomplete="off" readonly={item.locked} bind:value={item.name} onkeydown={(event) => rowKeys(event, item.id, "name")} />
                         </div>

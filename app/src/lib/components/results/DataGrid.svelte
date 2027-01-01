@@ -3007,7 +3007,7 @@
                     {#if freshColumns?.has(columnIndex)}
                       <Plus size={12} class="column-type-icon" aria-label={$t("data.newColumn")} />
                     {:else}
-                      {@const Icon = columnIcon(kinds[columnIndex], !!info?.isPrimaryKey || !!info?.isForeignKey)}
+                      {@const Icon = columnIcon(kinds[columnIndex], info)}
                       <Icon size={12} class={`column-type-icon ${info?.isPrimaryKey ? "pk" : info?.isForeignKey ? "fk" : ""}`} aria-hidden="true" />
                     {/if}
                     <!-- El nombre ordena; el resto del encabezado elige la columna. -->
@@ -3604,10 +3604,8 @@
     color: var(--text-secondary);
   }
 
-  /* Mismo icono (Key) para PK y FK a proposito - la diferencia es solo el
-     color, no la forma. Dorado para PK (la convencion mas reconocible del
-     metaforo "llave"); el accent de la app para FK, para que se lea como
-     "tambien es una clave, pero de otro tipo" sin confundirse con la PK. */
+  /* La PK es una llave dorada; la FK, dos piezas enlazadas en el accent: se
+     distinguen por la forma y por el color. */
   .column-header :global(.column-type-icon.pk) {
     color: var(--key-primary);
   }

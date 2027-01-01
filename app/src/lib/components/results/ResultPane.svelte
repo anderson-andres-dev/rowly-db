@@ -756,7 +756,7 @@
   const iconOf = (column: number) => {
     const { name, type } = resultColumns[column];
     const info = catalogOf(name);
-    return columnIcon(columnKind(type), !!info?.isPrimaryKey || !!info?.isForeignKey);
+    return columnIcon(columnKind(type), info);
   };
   const typeOf = (column: number) => {
     const { name, type } = resultColumns[column];

@@ -13,18 +13,9 @@
     ChevronRight,
     ChevronsDownUp,
     ChevronsUpDown,
-    CircleCheck,
-    Columns2,
     Copy,
-    Eye,
-    Folder,
     FileCode,
     FolderOpen,
-    Grid2x2,
-    Key,
-    Layers,
-    ListOrdered,
-    ListTree,
     LoaderCircle,
     Pin,
     Plus,
@@ -39,18 +30,16 @@
     PanelLeftClose,
     RefreshCw,
     Search,
-    SquarePlay,
-    SquareFunction,
-    Table,
     Grid2x2Plus,
     TriangleAlert,
     RotateCw,
     X,
-    Zap,
     Ellipsis,
-    AlarmClock,
   } from "@lucide/svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
+  import TableIcon from "$lib/components/icons/TableIcon.svelte";
+  import type { ObjectKind } from "$lib/components/icons/objectShapes";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
@@ -147,7 +136,6 @@
   const canSwitchDatabase = (root: Root) =>
     !root.profile.database.trim() && !!root.explorer?.database && root.explorer.availableDatabases.length > 1;
 
-  type IconComponent = typeof Table;
 
   // Menu del boton de carpeta, anclado debajo del boton.
   let openMenuAt = $state<{ x: number; y: number } | null>(null);
@@ -166,28 +154,9 @@
     return { x: rect.left, y: rect.bottom + 4 };
   }
 
-  const ICONS: Record<ExplorerIcon, IconComponent> = {
-    pinned: Pin,
-    schema: Grid2x2,
-    folder: Folder,
-    table: Table,
-    view: Eye,
-    materializedView: Layers,
-    column: Columns2,
-    // Misma forma (Key) para PK, unique y FK, como en el header del grid de
-    // resultados: la diferencia es el color (ver estilos .icon-*).
-    columnPrimaryKey: Key,
-    key: Key,
-    primaryKey: Key,
-    foreignKey: Key,
-    index: ListTree,
-    trigger: Zap,
-    check: CircleCheck,
-    procedure: SquarePlay,
-    function: SquareFunction,
-    sequence: ListOrdered,
-    event: AlarmClock,
-  };
+  // Las claves comparten dibujo: el color dice cual es la primaria.
+  const objectKind = (icon: Exclude<ExplorerIcon, "pinned">): ObjectKind =>
+    icon === "columnPrimaryKey" || icon === "primaryKey" ? "key" : icon;
 
   const rootKey = (profileId: string) => `${profileId}/connection`;
   const nodeKey = (profileId: string, node: ExplorerNode) => `${profileId}/${node.key}`;
@@ -303,7 +272,7 @@
     const { node, profileId } = tableMenu;
     const { schema, name } = node.relation!;
     return [
-      { label: $t("explorer.menu.open"), icon: Table, shortcut: "Ctrl+Enter", action: () => onopentable(profileId, schema, name) },
+      { label: $t("explorer.menu.open"), icon: TableIcon, shortcut: "Ctrl+Enter", action: () => onopentable(profileId, schema, name) },
       ...(node.icon === "table" ? [{ label: $t("tableDesign.editTitle"), icon: PencilRuler, action: () => onedittable(profileId, schema, name) }] : []),
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
       { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(profileId, node) },
@@ -582,7 +551,6 @@
 
 <!-- place: su lugar en una lista larga, que no esta entera en el DOM. -->
 {#snippet treeNode(profileId: string, node: ExplorerNode, depth: number, place?: { index: number; size: number })}
-  {@const Icon = ICONS[node.icon]}
   {@const hasChildren = !!node.children && node.children.length > 0}
   {@const open = hasChildren && isOpen(profileId, node)}
   <li role="treeitem" aria-expanded={hasChildren ? open : undefined} aria-selected="false" aria-posinset={place && place.index + 1} aria-setsize={place?.size}>
@@ -613,7 +581,7 @@
         }}
       >
         {@render chevron(open)}
-        {@render nodeContent(node, Icon)}
+        {@render nodeContent(node)}
       </button>
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -623,7 +591,7 @@
         use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false, whenCut: !node.title }}
         ondblclick={() => node.relation && onopentable(profileId, node.relation.schema, node.relation.name)}
       >
-        {@render nodeContent(node, Icon)}
+        {@render nodeContent(node)}
       </div>
     {/if}
     {#if node.relation}
@@ -663,8 +631,12 @@
   </li>
 {/snippet}
 
-{#snippet nodeContent(node: ExplorerNode, Icon: IconComponent)}
-  <Icon size={node.icon === "folder" ? 14 : 13} class={`node-icon icon-${node.icon}`} aria-hidden="true" />
+{#snippet nodeContent(node: ExplorerNode)}
+  {#if node.icon === "pinned"}
+    <Pin size={13} class="node-icon icon-pinned" aria-hidden="true" />
+  {:else}
+    <ObjectIcon kind={objectKind(node.icon)} class={`node-icon icon-${node.icon}`} />
+  {/if}
   <span class="label">{labelOf(node)}</span>
   {#if node.count !== undefined}
     <span class="count">{node.count}</span>

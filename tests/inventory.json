@@ -821,6 +821,27 @@
       "durationMs": 3
     },
     {
+      "path": "app/src/lib/components/icons/objectShapes.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/components/icons/objectShapes.ts",
+      "property": "El autocompletado dibuja los objetos de la base igual que el explorador",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 10,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "objectShapes"
+      ],
+      "external": [
+        "node:fs",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/connections/connectionErrors.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/connections/connectionErrors.ts",
