@@ -25,7 +25,7 @@ The version-specific link is `docs.rs/<crate>/<version>` for crates and the pack
 | `rmcp` | `3.17` | **3.17.0** | `khipu-desktop` | [docs.rs](https://docs.rs/rmcp/3.17.0) |
 | `rustls` | `0.23` | **0.23.45** | `khipu-desktop` | [docs.rs](https://docs.rs/rustls/0.23.45) |
 | `semver` | `1` | **1.0.28** | `khipu-desktop` | [docs.rs](https://docs.rs/semver/1.0.28) |
-| `serde` | `1` | **1.0.229** | `khipu-desktop`, `khipu-driver-core`, `khipu-engine` | [docs.rs](https://docs.rs/serde/1.0.229) |
+| `serde` | `1` | **1.0.229** | `khipu-desktop`, `khipu-driver-core`, `khipu-engine`, `rowly-server-tests` | [docs.rs](https://docs.rs/serde/1.0.229) |
 | `serde_json` | `1` | **1.0.151** | `khipu-desktop`, `khipu-driver-core`, `khipu-engine`, `khipu-lsp`, `rowly-server-tests` | [docs.rs](https://docs.rs/serde_json/1.0.151) |
 | `sha2` | `0.10.9` | **0.10.9** | `khipu-desktop` | [docs.rs](https://docs.rs/sha2/0.10.9) |
 | `sqlparser` | `0.56` | **0.56.0** | `khipu-engine` | [docs.rs](https://docs.rs/sqlparser/0.56.0) |

@@ -2,12 +2,12 @@
 
 Rowly DB: a desktop SQL client (Tauri 2, Svelte, a Rust workspace) for MySQL, MariaDB and PostgreSQL. Khipu is the internal name of its engine; crates, identifiers and settings keys start with `khipu`, and everything the user sees says Rowly DB.
 
-This file is the entry point for any coding agent. It is a map of where the context is, not the context: **read it before exploring anything**. It points to the documents that own each fact. [docs/AI.md](docs/AI.md) explains how the pieces fit.
+This file is the entry point for any coding agent. It is a map of where the context is, not the context: **read it before exploring anything**. [docs/AI.md](docs/AI.md) explains how the pieces fit.
 
 ## How this repo works with you
 
 1. **Playbooks**: every kind of change has a procedure (what to read, steps, rules, checks). **Start every change with one call:** the MCP tool `start` if your client lists it, otherwise `orient --playbook "<the request>"`.
-2. **Map**: every feature and its entry file, below. Do not list directories.
+2. **Map**: every feature and its entry file, below.
 3. **Rules**: persistent decisions, each with its why and its check.
 4. **Tools**: the MCP server `rowly-orient` (`.mcp.json`: `start`, `ui_text`, `ipc`, `stack`, `impact`, `expand`) or the same from the command line, `node tools/orient/orient.mjs` (written `orient` below).
 5. **Versions**: [docs/map/STACK.md](docs/map/STACK.md) has the real version of each dependency and its docs.
@@ -44,7 +44,7 @@ Do not start by scanning. First `start` (or `orient --playbook "<the request>"`)
 
 | You are asked | Do this | Do not |
 |---|---|---|
-| "Analyze / explain the repo" | Answer from this file; add [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) sections "The idea", "Layers and dependencies" and "How SQL flows" if depth is needed. | List directories, read every crate, grep the repository. |
+| "Analyze / explain the repo" | Answer from this file; add [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) sections "The idea", "Layers and dependencies" and "How SQL flows". | List directories, read every crate, grep the repository. |
 | "How could I make this change / implement X" | `start` / `orient --playbook "<the request>"`, read the line ranges it names, then `impact` / `--impact <file>`. Answer with: files to touch, what to reuse, tests to run. | Read many files first and plan afterwards. |
 | "Fix this bug" | `start` / `orient --playbook "<the symptom>"`, read the ranges, run the tests it lists. | Run the whole suite or read whole files. |
 | "Where is X / what does X do" | Find X in the map below, then `orient --expand <feature>`. | `find`, `ls -R`, broad greps. |
@@ -61,6 +61,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `spaces` — Workspaces → `app/src/lib/stores/spaces.ts`
 - `explorer-tree` — Database explorer → `app/src/lib/components/SchemaTree.svelte`
 - `table-design` — Table design → `app/src/lib/components/tableDesigner/`
+- `object-source` — Code of routines and triggers → `app/src/lib/components/objectSource/`
 - `sql-editor` — The SQL editor → `app/src/lib/SqlEditor.svelte`
 - `editor-completion` — Autocompletion in the editor → `app/src/lib/editor/catalogCompletions.ts`
 - `sql-diagnostics` — Static analysis of SQL while typing → `app/src/lib/editor/analysisRunner.ts`

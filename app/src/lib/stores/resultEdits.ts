@@ -1,4 +1,5 @@
 import { get, writable } from "svelte/store";
+import { flushConsoleTexts, hasUnappliedSource } from "$lib/stores/queryConsoles";
 import { EMPTY_EDITS, pendingCount, type PendingEdits, type ResultEditInfo, type RowRange } from "$lib/results/resultEditing";
 
 // Un paso deshacible: como estaban los cambios ANTES, y donde ocurrio el
@@ -121,7 +122,8 @@ export function moveResultEdits(fromKey: string, toKey: string) {
 export const exitRequest = writable<(() => void) | null>(null);
 
 export function requestExit(leave: () => void) {
-  const unapplied = Object.values(get(resultEdits)).some((state) => pendingCount(state.edits) > 0);
+  flushConsoleTexts();
+  const unapplied = hasUnappliedSource() || Object.values(get(resultEdits)).some((state) => pendingCount(state.edits) > 0);
   if (unapplied) exitRequest.set(leave);
   else leave();
 }

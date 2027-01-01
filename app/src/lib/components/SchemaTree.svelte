@@ -44,7 +44,7 @@
   import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
   import { menuKeys } from "$lib/menuKeys";
-  import type { DatabaseExplorer } from "$lib/types";
+  import type { DatabaseExplorer, ObjectRef } from "$lib/types";
   import { writeClipboard } from "$lib/clipboard";
   import { tableReferences } from "$lib/connections/tableReferences";
   import TableCard from "$lib/components/TableCard.svelte";
@@ -81,6 +81,7 @@
     onopenfolder,
     onopentable = () => {},
     onedittable = () => {},
+    onviewsource = () => {},
     onnewtable = () => {},
     onask,
     onschemaschange,
@@ -113,6 +114,8 @@
     onopentable?: (profileId: string, schema: string, name: string) => void;
     // Modificar su definicion.
     onedittable?: (profileId: string, schema: string, name: string) => void;
+    // El codigo de una rutina o un trigger, en una pestaña.
+    onviewsource?: (profileId: string, object: ObjectRef) => void;
     // Diseñar una tabla nueva en un schema.
     onnewtable?: (profileId: string, schema: string) => void;
     // Deja escrito al agente de que tabla se habla.
@@ -253,8 +256,13 @@
 
   // Con la fila de una tabla o vista enfocada: P la fija y Ctrl+Enter abre
   // sus datos (el SELECT, como el doble clic). Enter es el de la fila: abre
-  // o cierra su estructura en el arbol.
+  // o cierra su estructura en el arbol. En una rutina o un trigger, abre su codigo.
   function onRowKeydown(event: KeyboardEvent, profileId: string, node: ExplorerNode) {
+    if (node.source && event.key === "Enter" && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      onviewsource(profileId, node.source);
+      return;
+    }
     if (!node.relation || event.altKey || event.shiftKey) return;
     const mod = event.ctrlKey || event.metaKey;
     if (mod && event.key === "Enter") {
@@ -269,8 +277,15 @@
   // --- Menu y ficha de una tabla --------------------------------------------
   let tableMenu = $state<{ x: number; y: number; profileId: string; node: ExplorerNode; row: HTMLElement } | null>(null);
   const tableItems = $derived.by((): ContextMenuItem[] => {
-    if (!tableMenu?.node.relation) return [];
+    if (!tableMenu) return [];
     const { node, profileId } = tableMenu;
+    const { source } = node;
+    if (source)
+      return [
+        { label: $t("source.view"), icon: FileCode, shortcut: "Enter", action: () => onviewsource(profileId, source) },
+        { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(source.name) },
+      ];
+    if (!node.relation) return [];
     const { schema, name } = node.relation!;
     return [
       { label: $t("explorer.menu.open"), icon: TableIcon, shortcut: "Ctrl+Enter", action: () => onopentable(profileId, schema, name) },
@@ -282,7 +297,7 @@
   });
 
   function openTableMenu(event: MouseEvent, profileId: string, node: ExplorerNode) {
-    if (!node.relation) return;
+    if (!node.relation && !node.source) return;
     event.preventDefault();
     event.stopPropagation();
     window.dispatchEvent(new Event("khipu:context-menu"));
@@ -529,12 +544,12 @@
   <ContextMenu {x} {y} head={{ title: schema }} items={[newTable(profileId, schema)]} onclose={closeSchemaMenu} />
 {/if}
 
-{#if tableMenu?.node.relation}
+{#if tableMenu}
   {@const { x, y, node } = tableMenu}
   <ContextMenu
     {x}
     {y}
-    head={{ title: node.label, detail: node.relation?.schema }}
+    head={{ title: node.label, detail: node.relation?.schema ?? node.source?.schema }}
     items={tableItems}
     onclose={closeTableMenu}
   />
@@ -600,7 +615,16 @@
         use:tooltip={hintOf(node)}
         onpointerenter={(event) => cardFor(event, profileId, node)}
         onpointerleave={leaveCard}
-        ondblclick={() => node.relation && onopentable(profileId, node.relation.schema, node.relation.name)}
+        oncontextmenu={(event) => openNodeMenu(event, profileId, node)}
+        onkeydown={(event) => {
+          hideCard();
+          onRowKeydown(event, profileId, node);
+        }}
+        ondblclick={() => {
+          hideCard();
+          if (node.source) onviewsource(profileId, node.source);
+          else if (node.relation) onopentable(profileId, node.relation.schema, node.relation.name);
+        }}
       >
         {@render nodeContent(node)}
       </div>

@@ -1057,7 +1057,10 @@ mod tests {
         assert_eq!(original.object.arguments, "p_id integer DEFAULT 5");
         let source = original.source.clone().unwrap();
         let plan = |draft: &str| source_plan(Dialect::Postgres, &original, draft);
-        assert_eq!(plan(&source).unwrap().statements, [source.clone()]);
+        assert_eq!(
+            plan(&source).unwrap().statements,
+            std::slice::from_ref(&source)
+        );
         assert!(plan(&source.replace("DEFAULT 5", "DEFAULT 6")).is_ok());
         assert!(plan(&source.replace("tienda.total", "Tienda.TOTAL")).is_ok());
         for draft in [
@@ -1072,7 +1075,7 @@ mod tests {
         // Sin OR REPLACE se agrega, y el error del servidor se ubica igual.
         let draft = format!("\n{}", source.replace(" OR REPLACE", ""));
         let without = plan(&draft).unwrap();
-        assert_eq!(without.statements, [source.clone()]);
+        assert_eq!(without.statements, std::slice::from_ref(&source));
         let at = |text: &str| text.find("select").unwrap() as u64 + 1;
         assert_eq!(position_in_draft(&without, &draft, at(&source)), at(&draft));
         assert_eq!(position_in_draft(&without, &draft, 1), 2);
@@ -1102,7 +1105,7 @@ mod tests {
         assert_eq!(original.source.as_deref(), Some(source));
         assert_eq!(original.function.as_ref().unwrap().name, "f");
         let plan = source_plan(Dialect::Postgres, &original, source).unwrap();
-        assert_eq!(plan.statements, [replaced.clone()]);
+        assert_eq!(plan.statements, std::slice::from_ref(&replaced));
 
         let plan = source_plan(Dialect::Postgres, &pg_trigger("D", "", "180000"), source).unwrap();
         assert_eq!(

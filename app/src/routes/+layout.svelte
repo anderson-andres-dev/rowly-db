@@ -94,7 +94,7 @@
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
+  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, hasUnappliedSource, openSourceConsole, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
   import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
@@ -344,7 +344,8 @@
   async function askLeave(id: string, remove: boolean) {
     const consoles = consolesOn(id);
     const rollback = await rollsBack(consoles);
-    const pending = remove && resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0);
+    if (remove) flushConsoleTexts();
+    const pending = remove && (hasUnappliedSource(id) || resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0));
     if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
     leaving = { action: remove ? "remove" : "disconnect", id, name: profileOf(id)?.name ?? "", rollback, pending };
   }
@@ -674,6 +675,7 @@
           onopenfolder={() => void handleOpenFolder()}
           onopentable={(target, schema, name) => openTableConsole(spaceId, schema, name, target)}
           onedittable={(target, schema, table) => (designing = { target, schema, table })}
+          onviewsource={(target, object) => openSourceConsole(spaceId, object, target)}
           onnewtable={(target, schema) => (designing = { target, schema })}
           onask={(about) => agentQuestion.set(about)}
           onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}

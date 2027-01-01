@@ -6,8 +6,8 @@ import { ENGINES } from "../engines";
 import { dialectFor } from "./completionSource";
 
 // Lo que pinta el editor, trozo a trozo: "texto:clase".
-function painted(doc: string, driver: "mysql" | "mariadb" | "postgres"): string[] {
-  const state = EditorState.create({ doc, extensions: [dialectFor(ENGINES[driver]).language] });
+function painted(doc: string, driver: "mysql" | "mariadb" | "postgres", openBodies = false): string[] {
+  const state = EditorState.create({ doc, extensions: [dialectFor(ENGINES[driver], openBodies).language] });
   const tree = ensureSyntaxTree(state, doc.length, 5000)!;
   const out: string[] = [];
   highlightTree(tree, classHighlighter, (from, to, classes) => out.push(`${doc.slice(from, to)}:${classes.replace("tok-", "")}`));
@@ -47,5 +47,16 @@ describe("el resaltado lee los comentarios como el motor", () => {
     for (const driver of ["mysql", "mariadb", "postgres"] as const) {
       expect(painted("SELECT 1 /* nota */", driver), driver).toContain("/* nota */:comment");
     }
+  });
+});
+
+describe("el cuerpo de una rutina entre $$", () => {
+  const doc = "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $fn$ SELECT 'x' $fn$";
+
+  it("es un texto en una consola y SQL en la pestaña de la rutina", () => {
+    expect(painted(doc, "postgres")).toContain("$fn$ SELECT 'x' $fn$:string");
+    const open = painted(doc, "postgres", true);
+    expect(open).toContain("SELECT:keyword");
+    expect(open).toContain("'x':string");
   });
 });

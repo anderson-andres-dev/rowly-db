@@ -753,6 +753,45 @@
           ]
         },
         {
+          "file": "crates/server-tests/tests/object_source.rs",
+          "name": "every_object_is_read_and_saved_again_without_losing_anything",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_source.rs",
+          "name": "a_change_is_applied_and_a_wrong_one_leaves_the_object_as_it_was",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_source.rs",
+          "name": "without_permission_to_create_nothing_is_dropped",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_source.rs",
+          "name": "what_cannot_be_seen_or_is_gone_says_so",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
           "file": "crates/engine/src/editing.rs",
           "name": "fn ",
           "scope": "unit",

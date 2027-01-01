@@ -45,22 +45,27 @@ import { buildCatalogCompletions, catalogPosition, prefixStartForNames } from "$
 // se preserva), sin tocar basicSetup ni foldGutter/foldKeymap.
 const NO_STATEMENT_FOLD = foldNodeProp.add({ Statement: () => null });
 const dialectCache = new WeakMap<SqlProfile, SQLDialect>();
+const bodyDialectCache = new WeakMap<SqlProfile, SQLDialect>();
 
 // El dialecto del editor para el SQL de un motor (o el estandar), con lo de
 // la app encima: los comentarios como los lee el motor (editor/commentHighlight.ts)
 // y la barra invertida como su `lexical`, que sigue el modo de la sesion
 // (engineForContext): lang-sql no la lee como escape en MySQL/MariaDB.
-export function dialectFor(engine: SqlProfile): SQLDialect {
-  const cached = dialectCache.get(engine);
+// `openBodies`: lo que va entre $$ se lee como SQL y no como un texto (el
+// cuerpo de una rutina en su pestaña).
+export function dialectFor(engine: SqlProfile, openBodies = false): SQLDialect {
+  if (openBodies && !engine.editorDialect.spec.doubleDollarQuotedStrings) openBodies = false;
+  const cache = openBodies ? bodyDialectCache : dialectCache;
+  const cached = cache.get(engine);
   if (cached) return cached;
   const { spec } = engine.editorDialect;
   const base =
-    !!spec.backslashEscapes === engine.lexical.backslashEscapes
+    !openBodies && !!spec.backslashEscapes === engine.lexical.backslashEscapes
       ? engine.editorDialect
-      : SQLDialect.define({ ...spec, backslashEscapes: engine.lexical.backslashEscapes });
+      : SQLDialect.define({ ...spec, backslashEscapes: engine.lexical.backslashEscapes, ...(openBodies && { doubleDollarQuotedStrings: false }) });
   const wrap = commentAwareWrap(engine.lexical, base.language.parser);
   const configured = base.configureLanguage({ props: [NO_STATEMENT_FOLD], ...(wrap ? { wrap } : {}) });
-  dialectCache.set(engine, configured);
+  cache.set(engine, configured);
   return configured;
 }
 

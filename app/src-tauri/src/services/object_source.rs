@@ -183,12 +183,11 @@ pub(crate) async fn apply(
         left,
     };
 
-    if let Some(rehearsal) = &plan.rehearsal {
-        if let Err(error) = connector.execute_script(&rehearsal.statements).await {
-            if error.code.as_deref() != Some(rehearsal.expected) {
-                return Ok(failed(error, Left::Intact));
-            }
-        }
+    if let Some(rehearsal) = &plan.rehearsal
+        && let Err(error) = connector.execute_script(&rehearsal.statements).await
+        && error.code.as_deref() != Some(rehearsal.expected)
+    {
+        return Ok(failed(error, Left::Intact));
     }
 
     let warning = match connector.execute_script(&plan.statements).await {

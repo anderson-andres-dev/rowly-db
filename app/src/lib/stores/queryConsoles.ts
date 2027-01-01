@@ -6,7 +6,7 @@ import { get, writable } from "svelte/store";
 import { translate, type Translate } from "$lib/i18n";
 import { invoke } from "$lib/backend";
 import { notifyError } from "$lib/stores/notifications";
-import type { DestructiveStatement, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
+import type { DestructiveStatement, ObjectRef, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
 
 // Una clave por espacio: cada ventana escribe solo el suyo. Con una para todos,
 // dos ventanas que guardaban a la vez se borraban lo ultimo escrito.
@@ -46,7 +46,10 @@ export interface QueryConsole {
   table: TableTab | null;
   // Pestaña de un reporte o una explicacion del agente (su contenido es de
   // report/surfaces.ts) o de filas con las que se trabaja (data/liveData.ts); no se conserva al cerrar la app.
-  surface?: "report" | "explanation" | "data";
+  // "source": el codigo de una rutina o un trigger (objectSource/sources.ts).
+  // `sql` es lo que se edita y `savedSql`, lo que hay en el servidor.
+  surface?: "report" | "explanation" | "data" | "source";
+  object?: ObjectRef;
   // La tabla que era una pestaña de datos: al volver a abrir la app, lo es
   // otra vez.
   origin?: TableTab;
@@ -1128,11 +1131,17 @@ export function adoptFirstConnection(spaceId: string, connectionId: string): voi
 // archivo (su contenido solo sobrevive dentro de la app mientras siga
 // abierta).
 export function isQueryConsoleDirty(item: QueryConsole): boolean {
+  if (item.surface === "source") return item.sql !== item.savedSql;
   // Las de tabla y las de reporte no tienen texto que guardar.
   if (!isSqlConsole(item)) return false;
   if (item.filePath === null) return item.sql.trim() !== "";
   return item.sql !== item.savedSql || fileEncoding(item) !== (item.savedEncoding ?? DEFAULT_TEXT_ENCODING);
 }
+
+// Codigo de una rutina o un trigger cambiado y sin aplicar: no se guarda al
+// salir.
+export const hasUnappliedSource = (target?: string): boolean =>
+  get(queryConsoles).consoles.some((item) => item.surface === "source" && (target === undefined || targetOf(item) === target) && isQueryConsoleDirty(item));
 
 // El encoding con que se guarda la pestaña.
 export function fileEncoding(item: QueryConsole): TextEncoding {
@@ -1205,6 +1214,31 @@ export function openSurfaceConsole(
     activeByProfile: activate ? { ...state.activeByProfile, [profileId]: item.id } : state.activeByProfile,
   });
   return item.id;
+}
+
+const sameObject = (a: ObjectRef, b: ObjectRef) =>
+  a.kind === b.kind && a.schema === b.schema && a.name === b.name && a.table === b.table && a.arguments === b.arguments;
+
+// El codigo de una rutina o un trigger, en la pestaña que ya lo tenia o en una
+// nueva.
+export function openSourceConsole(profileId: string, object: ObjectRef, target: string): string {
+  const open = get(queryConsoles).consoles.find(
+    (item) => item.profileId === profileId && targetOf(item) === target && item.object && sameObject(item.object, object),
+  );
+  if (open) {
+    activateQueryConsole(profileId, open.id);
+    return open.id;
+  }
+  const id = openSurfaceConsole(profileId, object.name, "source", true, target);
+  setSourceTab(id, { object });
+  return id;
+}
+
+export function setSourceTab(id: string, patch: Partial<Pick<QueryConsole, "object" | "sql" | "savedSql">>): void {
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+  }));
 }
 
 // La pestaña de una tabla pasa a ser de datos sin dejar de ser la misma: su

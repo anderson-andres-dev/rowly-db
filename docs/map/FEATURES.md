@@ -29,6 +29,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`i18n`](#i18n): Interface languages: the message catalogs by area, the locale, and the translation of backend error keys.
 - [`keyboard-shortcuts`](#keyboard-shortcuts): Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.
 - [`language-server`](#language-server): The engine language server, a stub for now: it answers initialize and shutdown only.
+- [`object-source`](#object-source): Code of routines and triggers: read it from the server, review the exact SQL and apply it without losing the previous version.
 - [`query-history`](#query-history): History of executed queries: the panel, search and reuse.
 - [`query-parameters`](#query-parameters): Parameters in a query (named and positional): the dialog, type hints and remembered values.
 - [`real-server-tests`](#real-server-tests): Tests against real servers: the harness, the disposable MySQL, MariaDB and PostgreSQL containers and the SQL corpus.
@@ -297,6 +298,17 @@ The engine language server, a stub for now: it answers initialize and shutdown o
 - Related: [`sql-diagnostics`](#sql-diagnostics)
 - Docs: [docs/ARCHITECTURE.md#khipu-lsp](../../docs/ARCHITECTURE.md#khipu-lsp)
 
+## object-source
+
+Code of routines and triggers: read it from the server, review the exact SQL and apply it without losing the previous version.
+
+- Domain: `frontend`
+- Terms (es): ver código, rutina, función, procedimiento, trigger, disparador, aplicar cambios de una rutina
+- Terms (en): view code, routine, function, stored procedure, trigger, edit routine, routine source
+- Files: `app/src/lib/components/objectSource/`, `app/src/lib/objectSource/`, `app/src-tauri/src/commands/object_source.rs`, `app/src-tauri/src/services/object_source.rs`, `crates/engine/src/object_source.rs`
+- Tests: `app/src/lib/objectSource/sourceTabs.test.ts`, `app/src/lib/objectSource/sources.test.ts`, `crates/engine/src/object_source.rs`
+- Related: [`explorer-tree`](#explorer-tree), [`workspace-tiles`](#workspace-tiles), [`sql-editor`](#sql-editor), [`engine-core`](#engine-core)
+
 ## query-history
 
 History of executed queries: the panel, search and reuse.
@@ -327,7 +339,7 @@ Tests against real servers: the harness, the disposable MySQL, MariaDB and Postg
 - Terms (es): pruebas con servidor real, contrato, Sakila, Pagila, corpus SQL, matriz de pruebas
 - Terms (en): real-server tests, contract, Sakila, Pagila, SQL corpus, test matrix
 - Files: `crates/server-tests/`, `tools/test-dbs/`, `tests/sql/`
-- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/version_lines.rs`
+- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/object_source.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/version_lines.rs`
 - Related: [`version-lines`](#version-lines), [`driver-core`](#driver-core)
 - Docs: [SQL_ENGINE.md](../../SQL_ENGINE.md)
 

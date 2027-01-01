@@ -709,6 +709,23 @@
         ]
       },
       {
+        "id": "object-source",
+        "summary": "Code of routines and triggers: read it from the server, review the exact SQL and apply it without losing the previous version.",
+        "domain": "frontend",
+        "terms": {
+          "es": ["ver código", "rutina", "función", "procedimiento", "trigger", "disparador", "aplicar cambios de una rutina"],
+          "en": ["view code", "routine", "function", "stored procedure", "trigger", "edit routine", "routine source"]
+        },
+        "entry": [
+          "app/src/lib/components/objectSource/",
+          "app/src/lib/objectSource/",
+          "app/src-tauri/src/commands/object_source.rs",
+          "app/src-tauri/src/services/object_source.rs",
+          "crates/engine/src/object_source.rs"
+        ],
+        "related": ["explorer-tree", "workspace-tiles", "sql-editor", "engine-core"]
+      },
+      {
         "id": "sql-editor",
         "summary": "The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.",
         "domain": "frontend",

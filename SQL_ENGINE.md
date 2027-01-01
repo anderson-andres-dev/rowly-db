@@ -221,7 +221,7 @@ Each row is a property the engine must have **on every supported line and every 
 | G4 | Inserting a suggestion counts as typing for diagnostics |
 | G5 | Autocomplete end to end with the engine's dialect: FROM without an alias, JOIN with one, whole foreign keys in ON, and USING only where the engine reads it (`joinUsing`) and the column is not ambiguous. What a choice writes (a column with its FROM, an INSERT list, GROUP BY, WITH, ENUM values) comes from the statement and the catalog already read, never from querying data; ENUM values are offered only where the catalog's type lists them |
 | G6 | Automatic aliases and generated names are quoted when they are reserved on **any** line of the engine |
-| G7 | Other generated SQL runs on the server: the INSERT/UPDATE from result editing, exports, filters |
+| G7 | Other generated SQL runs on the server: the INSERT/UPDATE from result editing, exports, filters, table design, and the code of routines and triggers |
 
 ### 6.4 Drivers and introspection
 
@@ -319,6 +319,7 @@ Where Rowly DB departs from the server on purpose. Changing one of these is a pr
 | Each console runs on its own connection, one session per console and database (`ConsoleSessions` in `driver-core`), opened by its first execution and closed with the console or when it changes target: running, counting and exporting use it in order, so what a statement leaves in the session (`SET`, variables, temporary tables, `USE`, `BEGIN`) holds for the next. The catalog, introspection and cancelling use the pool. | Each statement used to take any connection of the pool, so a `SET` or a `BEGIN` landed on one connection and the next statement could run on another. |
 | Result editing applies its changes on the pool, in a transaction of its own, and writes its literals with the mode the pool's connections have (read on connect), not the console's. | Applying them on the console would run sqlx's `BEGIN`/`COMMIT` inside a transaction the user may have open, and whether one is open is not known (§9). |
 | If the console connection is lost, or a result that cannot be paginated leaves more than 1000 rows pending, the connection is closed and the next statement opens another. The app says so; nothing is retried. | Reading every pending row to keep the session could take without limit. A statement that failed on a lost connection may or may not have run. |
+| The code of a routine or a trigger opens in a tab and is applied on a connection of its own, after showing the exact SQL. Where the engine replaces it in place (`SourceRules::replaces`), that is used; where it does not, the app first rehearses the `CREATE`, then drops and creates, and puts the previous version back if it fails. Mode, privileges, comment, trigger order and disabled state are restored. Name and parameters cannot change. | Without a replace, a `DROP` followed by a `CREATE` the server rejects loses the object. Another signature would create a second function in PostgreSQL or drop the original in MySQL. |
 | A server older than the supported window still connects, and its line is never removed. | Rowly DB never refuses a server. It marks it as having no official support and does what its line allows. |
 
 ### 8.2 For one engine (current state)
