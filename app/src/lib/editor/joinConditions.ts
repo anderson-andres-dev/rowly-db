@@ -182,10 +182,11 @@ export function conditionPieces(rules: JoinRules, condition: JoinCondition, targ
 
 export const conditionText = (...args: Parameters<typeof conditionPieces>) => pieceText(conditionPieces(...args));
 
-// Por que columnas une, sin repetir de que tabla es cada una.
+// Por que columnas une, sin repetir de que tabla es cada una: primero la de la
+// tabla nueva, que es lo que distingue dos claves entre las mismas tablas.
 export function columnPieces(rules: JoinRules, condition: JoinCondition): Piece[] {
   return condition.pairs.flatMap(({ origin, target }, index) => {
-    const names = rules.nameMatches(origin, true, target) ? [origin] : condition.originFirst ? [origin, target] : [target, origin];
+    const names = rules.nameMatches(origin, true, target) ? [origin] : [target, origin];
     return names.flatMap((name, position): Piece[] => [
       ...(position > 0 ? [{ text: " = ", role: "punctuation" } as const] : index > 0 ? [{ text: ", ", role: "punctuation" } as const] : []),
       { text: rules.identifier(name), role: "column" },

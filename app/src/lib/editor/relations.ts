@@ -57,7 +57,7 @@ const NOT_ALIAS = new Set([
 
 // Terminan la lista de tablas del FROM (despues, una coma ya no es otra
 // tabla).
-const END_FROM_LIST = new Set(["where", "group", "order", "having", "limit", "union", "select", "on", "window"]);
+const END_FROM_LIST = new Set(["where", "group", "order", "having", "limit", "union", "select", "on", "window", "set"]);
 
 function isName(token: Token): boolean {
   return token.kind === "word" || token.kind === "quoted";
@@ -96,7 +96,7 @@ export function statementRelations(
     state = "none";
   };
 
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
     if (using) {
       if (isName(token)) using.using!.push(nameOf(token));
       if (token.kind !== "rparen") continue;
@@ -173,7 +173,7 @@ export function statementRelations(
     }
     if (token.kind !== "word") continue;
     if (token.text === "using") beforeUsing = joined && relations.length > 0;
-    if (token.text === "from") {
+    if (token.text === "from" || (token.text === "update" && index === 0)) {
       state = "table";
       joined = false;
       fromListDepth = depth;

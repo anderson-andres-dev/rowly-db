@@ -206,6 +206,8 @@
   // cada operacion toma el motor, el catalogo y el entorno de SU conexion.
   const profileFor = (id: string | null) => (id === null ? undefined : $connectionProfiles.find((item) => item.id === id));
   const openFor = (id: string | null) => $spaceConnections.find((item) => item.profileId === id);
+  const catalogStateOf = (item: ReturnType<typeof openFor>) =>
+    !item || item.explorer ? "ready" : item.connecting ? "loading" : item.error ? "failed" : "ready";
   function targetOfKey(key: string): string {
     const item = consoles.find((candidate) => candidate.id === consoleOfKey(key));
     return item ? targetOf(item) : homeId;
@@ -2325,6 +2327,8 @@
                 value={editing.sql}
                 explorer={explorerFor(openFor(targetOf(editing)), editing.id)}
                 tables={openFor(targetOf(editing))?.tables}
+                catalogState={catalogStateOf(openFor(targetOf(editing)))}
+                onretrycatalog={() => void ensureConnected(editing.id)}
                 onchange={(sql) => updateQueryConsoleSql(editing.id, sql)}
                 onexecute={(sql) => {
                   // Ejecutar desde el editor (o el historial) muestra el

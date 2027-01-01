@@ -100,6 +100,11 @@
   content: "" !important;
 }
 
+/* Sin ningun objeto en la lista no hay columna que alinear. */
+.sql-editor .cm-tooltip-autocomplete > ul:not(:has(.cm-completionIcon:not(.cm-completionIcon-keyword, .cm-completionIcon-type))) .cm-completionIcon {
+  display: none;
+}
+
 /* El tono de cada objeto es el que tiene en el editor. */
 .sql-editor .cm-completionIcon-table,
 .sql-editor .cm-completionIcon-view,
@@ -178,6 +183,12 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 7V4H6l6 8-6 8h12v-3'/%3E%3C/svg%3E");
 }
 
+/* La capa de las listas y ayudas (editor/completionSpace.ts) hereda la letra
+   del editor, del que es hermana. */
+.sql-editor > .cm-tooltipLayer {
+  font-size: 14px;
+}
+
 /*
  * El tooltip de autocompletado trae colores fijos de CodeMirror
  * (#f5f5f5/#333338, azul #17c para la fila seleccionada) sin relacion con la
@@ -186,6 +197,7 @@
  * popup generico de la libreria.
  */
 .sql-editor .cm-tooltip.cm-tooltip-autocomplete {
+  width: max-content;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -198,10 +210,13 @@
      solo "FROM") no debe quedar flotando en un cuadro ancho con un hueco
      vacio a la derecha del detail. El contenido real empuja el ancho hacia
      arriba hasta max-width cuando hace falta. */
-  min-width: min(11rem, calc(100vw - 2rem));
-  max-width: min(30rem, calc(100vw - 2rem));
+  min-width: min(11rem, calc(var(--editor-width, 100vw) - 2px));
+  /* Nunca mas ancha que la consola (editor/completionSpace.ts). */
+  max-width: min(30rem, calc(var(--editor-width, 100vw) - 2px));
+  box-sizing: border-box;
   /* Ocho filas. */
   max-height: 13.25rem;
+  scrollbar-width: thin;
   padding: var(--space-1);
   color: var(--text-primary);
 }
@@ -303,8 +318,107 @@
   margin-left: auto;
 }
 
-.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul:has(.cm-completionIcon-join) {
-  max-width: min(46rem, calc(100vw - 2rem));
+.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul:has(.cm-completionRow > span + span) {
+  max-width: min(46rem, calc(var(--editor-width, 100vw) - 2px));
+}
+
+/* Una columna con la tabla que se agrega: la fila mide lo que se ve. */
+.sql-editor .cm-completionRow:has(> span + span) {
+  flex-grow: 1;
+}
+
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow {
+  width: auto !important;
+}
+
+.sql-editor :is(.cm-completionIcon-column, .cm-completionIcon-column-pk, .cm-completionIcon-column-fk) ~ .cm-completionRow > span + span {
+  max-width: none;
+}
+
+/* Las marcadas con Shift+Enter: su orden y, abajo, lo que se escribira
+   (editor/completionMarks.ts). */
+.sql-editor .cm-completionMark {
+  /* No con flex-basis: WebKit no lo cuenta en el ancho de la lista. */
+  width: 1.1rem;
+  flex: none;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sql-editor .cm-completionMarks {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  padding: 6px 11px 7px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Por que no salen tablas (editor/completionNotice.ts). */
+.sql-editor .cm-tooltip.cm-completionNotice {
+  display: flex;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(var(--editor-width, 100vw) - 2px);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 0.75rem;
+}
+
+.sql-editor .cm-completionNotice kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.sql-editor .cm-completionNotice-loading {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1.5px solid var(--text-secondary);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: cm-execution-spin 0.8s linear infinite;
+}
+
+.sql-editor .cm-completionNotice-failed {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+/* En una consola baja, cuatro filas. */
+.sql-editor[data-short] .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 6.7rem;
+}
+
+/* En una estrecha, el nombre entero antes que el tipo o las columnas. */
+.sql-editor[data-narrow] .cm-completionRow > span + span,
+.sql-editor[data-narrow] .cm-completionIcon:not(.cm-completionIcon-keyword) ~ .cm-completionDetail {
+  display: none;
+}
+
+/* Ctrl sostenido: lo que hay detras. */
+.sql-editor .cm-tooltip-autocomplete {
+  transition: opacity 150ms ease-out;
+}
+
+.sql-editor[data-peek] .cm-tooltip-autocomplete {
+  opacity: 0.12;
 }
 
 /* El SQL que se va a insertar, debajo de la lista y no al costado. Solo si no
@@ -436,7 +550,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sql-editor .cm-completionNotice-loading,
   .sql-editor .cm-executionStatus-running {
     animation: none;
+  }
+
+  .sql-editor .cm-tooltip-autocomplete {
+    transition: none;
   }
 }

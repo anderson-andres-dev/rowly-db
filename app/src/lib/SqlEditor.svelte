@@ -43,6 +43,9 @@
     sharedCatalog,
   } from "$lib/editor/completionSource";
   import { buildCatalogCompletions } from "$lib/editor/catalogCompletions";
+  import { completionMarks } from "$lib/editor/completionMarks";
+  import { completionNotice, type CatalogStatus } from "$lib/editor/completionNotice";
+  import { completionSpace, cursorMargin } from "$lib/editor/completionSpace";
   import { commentEditing } from "$lib/editor/commentEditing";
   import { commentStyle } from "$lib/editor/commentStyle";
   import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
@@ -84,6 +87,8 @@
     target,
     explorer = null,
     tables: catalog = [],
+    catalogState = "ready",
+    onretrycatalog,
   }: {
     value?: string;
     onchange?: (sql: string) => void;
@@ -101,6 +106,9 @@
     // La conexion de ESTA consola: su catalogo, motor y modo de sesion.
     explorer?: DatabaseExplorer | null;
     tables?: CatalogTable[];
+    // Mientras se abre la conexion o si fallo, el autocompletado lo dice.
+    catalogState?: CatalogStatus["state"];
+    onretrycatalog?: () => void;
   } = $props();
 
   let container: HTMLDivElement;
@@ -111,6 +119,7 @@
   // Sin conexion, el SQL estandar: nunca el de otro motor.
   let engine: SqlProfile = standardSql;
   let routineIndex: RoutineIndex = buildRoutineIndex([]);
+  let status: CatalogStatus = { state: "ready" };
 
   let sqlDialect = dialectFor(engine);
   // Ejecucion lanzada desde este editor cuyo resultado todavia no llego:
@@ -232,6 +241,7 @@
       schema: sqlSchema,
       catalogCompletions,
       routines: routineIndex,
+      status,
     }),
     settings: () => get(editorSettings),
     onOpenTable: (ref) => onopentabledefinition?.(ref),
@@ -403,8 +413,6 @@
   const TEXT_FLUSH_DELAY_MS = 300;
   const LARGE_TEXT_FLUSH_DELAY_MS = 1500;
   const LARGE_DOCUMENT = 1024 * 1024;
-  // Px libres que se dejan bajo el cursor al desplazar: lo que ocupa el popup.
-  const CURSOR_BOTTOM_MARGIN = 200;
   let textFlushTimer: ReturnType<typeof setTimeout> | null = null;
   let textDirty = false;
 
@@ -439,6 +447,9 @@
         // por defecto de basicSetup.
         editorSearch(),
         configured.language,
+        // Antes que la lista: su Enter tambien es lo primero.
+        completionMarks,
+        completionNotice,
         configured.completion,
         configured.definitionLink,
         configured.tabCompletion,
@@ -455,7 +466,8 @@
         // el cursor no se queda pegado al borde, asi el popup de sugerencias
         // cabe debajo de lo que se escribe.
         scrollPastEnd(),
-        EditorView.scrollMargins.of(() => ({ bottom: CURSOR_BOTTOM_MARGIN, right: EDGE_FADE })),
+        EditorView.scrollMargins.of((current) => ({ bottom: cursorMargin(current.scrollDOM.clientHeight), right: EDGE_FADE })),
+        completionSpace(container),
         statementIndex,
         configured.hints,
         parameterHints,
@@ -568,6 +580,7 @@
   // activa.
   $effect(() => {
     const tables = catalog;
+    status = { state: catalogState, retry: () => onretrycatalog?.() };
     // El schema de la conexion (search_path en Postgres, la base elegida en
     // MySQL): sus tablas van sin prefijo.
     const defaultSchema = explorer?.defaultSchema;
@@ -722,6 +735,12 @@
     position: relative;
     isolation: isolate;
     height: 100%;
+  }
+
+  /* Con una lista o una ayuda abierta, por encima de los resultados y del
+     separador (z-index 2), que si no la tapan. */
+  .editor-frame:has(:global(.cm-tooltip)) {
+    z-index: 3;
   }
 
   .sql-editor {

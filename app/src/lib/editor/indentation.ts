@@ -1,5 +1,6 @@
 import { indentLess, indentMore } from "@codemirror/commands";
 import { acceptCompletion, currentCompletions, moveCompletionSelection, nextSnippetField, prevSnippetField } from "@codemirror/autocomplete";
+import { acceptMarked } from "$lib/editor/completionMarks";
 import { indentUnit } from "@codemirror/language";
 import { EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { keymap, type EditorView, type KeyBinding } from "@codemirror/view";
@@ -46,7 +47,7 @@ export function tabCompletionBinding(navigates: boolean): KeyBinding {
     key: "Tab",
     // Con el popup abierto manda el popup; si no, los argumentos de un CALL
     // recien completado (editor/catalogCompletions.ts); si no, la sangria.
-    run: (view) => (navigates ? moveCompletionSelection(true)(view) : acceptCompletion(view)) ||
+    run: (view) => (navigates ? moveCompletionSelection(true)(view) : acceptMarked(view) || acceptCompletion(view)) ||
       (popupOpen(view) || nextSnippetField(view) || tabIndent(view)),
     shift: (view) => (navigates && moveCompletionSelection(false)(view)) ||
       (navigates && popupOpen(view)) || prevSnippetField(view) || indentLess(view),

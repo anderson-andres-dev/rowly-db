@@ -16,6 +16,11 @@ export interface PaintedRow {
 export interface SqlCompletion extends Completion {
   origin?: string;
   row?: PaintedRow;
+  // Una columna: como se escribe. Solo estas se pueden marcar
+  // (editor/completionMarks.ts).
+  insert?: string;
+  // Los valores de una columna ENUM, como van entre comillas.
+  values?: string[];
 }
 
 // Lo que no es un objeto de la base no lleva icono, solo su hueco.

@@ -86,8 +86,9 @@ describe("como se pinta la lista", () => {
     await expect.poll(() => marked(rows()[0])).toEqual(["cus"]);
     await seen("SELECT plan| FROM sales s JOIN plans p ON true");
     await expect.poll(() => rows().slice(0, 2).map((row) => [row.querySelector(".cm-completionRow")?.textContent, marked(row)])).toEqual([
-      ["p.plan_id", ["plan"]],
+      // En el orden de la consulta.
       ["s.plan_id", ["plan"]],
+      ["p.plan_id", ["plan"]],
     ]);
   });
 });

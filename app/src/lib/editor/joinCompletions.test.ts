@@ -140,14 +140,16 @@ describe("USING", () => {
 });
 
 describe("despues de la tabla del JOIN", () => {
-  it("el alias, el ON y el USING ya resueltos, debajo de la palabra sola", async () => {
+  it("el alias, el ON y el USING ya resueltos, antes que la palabra sola", async () => {
     expect(await joins("SELECT * FROM users u JOIN orders o|")).toEqual(
       expect.arrayContaining(["ON u.id = orders.user_id", "o ON u.id = o.user_id"]),
     );
     expect(await joins("SELECT * FROM users u JOIN orders ord o|")).not.toContain("o ON u.id = o.user_id");
     const found = await labels("SELECT * FROM countries c JOIN cities x us|");
-    expect(found.indexOf("USING")).toBeLessThan(found.indexOf("USING (country_id)"));
-    expect(found).toContain("USING (country_id)");
+    expect(found.slice(0, 2)).toEqual(["USING (country_id)", "USING"]);
+    const on = await labels("SELECT * FROM users u JOIN orders ord o|");
+    expect(on[0]).toBe("ON u.id = ord.user_id");
+    expect(on.indexOf("ON")).toBeLessThan(on.indexOf("ORDER"));
   });
 
   it("escribir otra cosa no lo trae", async () => {

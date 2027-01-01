@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 234,
-    "tests": 2171,
+    "files": 237,
+    "tests": 2192,
     "ignored": 56,
     "byDecision": {
-      "keep": 234,
+      "keep": 237,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 225,
+      "pr": 228,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -1435,6 +1435,36 @@
       "durationMs": 73
     },
     {
+      "path": "app/src/lib/editor/completionCases.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/completionSource.ts",
+      "property": "Casos aprobados del autocompletado: que lista sale sola y que escribe Enter",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 12,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "catalogCompletions",
+        "completionDisplay",
+        "completionMarks",
+        "completionNotice",
+        "completionSource",
+        "engines",
+        "statementIndex",
+        "types"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/editor/completionPolicy.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/completionPolicy.ts",
@@ -1486,6 +1516,28 @@
         "vitest"
       ],
       "durationMs": 137
+    },
+    {
+      "path": "app/src/lib/editor/completionSpace.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/completionSpace.ts",
+      "property": "La lista se ve en consolas bajas y Ctrl sostenido la aparta",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "completionSpace"
+      ],
+      "external": [
+        "@codemirror/autocomplete",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/configuration.dom.test.ts",
@@ -1994,6 +2046,27 @@
         "vitest"
       ],
       "durationMs": 14
+    },
+    {
+      "path": "app/src/lib/editor/selectList.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/selectList.ts",
+      "property": "Lo que se lee de un SELECT, WITH o INSERT a medio escribir, y que tabla se quiso escribir",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines",
+        "selectList"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/editor/sqlLayout.test.ts",
