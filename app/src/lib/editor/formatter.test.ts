@@ -16,9 +16,7 @@ describe("formatSqlBlock", () => {
       60,
     );
 
-    expect(result).toContain("SELECT\n");
-    expect(result).toContain("\nFROM customers");
-    expect(result).toContain("\nWHERE active = TRUE");
+    expect(result).toBe("SELECT customer_id, customer_name, customer_email\nFROM customers\nWHERE active = TRUE\nORDER BY customer_name");
   });
 
   it("keeps long SQL in compact, readable blocks", async () => {
@@ -28,7 +26,7 @@ describe("formatSqlBlock", () => {
       60,
     );
 
-    expect(result).toContain("(SELECT COUNT(*)");
+    expect(result).toContain("  (\n    SELECT COUNT(*)\n");
     expect(result).toContain("FROM orders");
     expect(result).toContain("WHERE orders.customer_id = customers.customer_id");
     expect(result).toContain("ORDER BY customer_name");
@@ -48,7 +46,7 @@ describe("formatSqlBlock", () => {
   });
 
   it("uses the selected indentation for a block and multiple statements", async () => {
-    const source = "select customer_id, customer_name, customer_email from customers where active=true order by customer_name";
+    const source = "select customer_id, customer_name, customer_email, customer_phone from customers where active=true order by customer_name";
     const spaces = await formatSqlBlock(source, ENGINES.mysql, 60, true, "spaces", 4);
     const tabs = await formatSqlBlock(source, ENGINES.mysql, 60, true, "tabs", 4);
     expect(spaces).toMatch(/\n {4}\S/);

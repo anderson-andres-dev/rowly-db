@@ -33,6 +33,7 @@
   import "$lib/styles/review-dialog.css";
   import "$lib/styles/side-tree.css";
   import "$lib/styles/print.css";
+  import "$lib/styles/syntax.css";
   import "$lib/styles/tooltip.css";
   import "$lib/styles/scrollbars.css";
   import { installScrollbars } from "$lib/scrollbars";

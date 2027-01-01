@@ -140,18 +140,6 @@
     white-space: pre-wrap;
   }
 
-  dd :global(.s-kw) {
-    color: var(--syntax-keyword);
-  }
-
-  dd :global(.s-str) {
-    color: var(--syntax-string);
-  }
-
-  dd :global(.s-num) {
-    color: var(--syntax-number);
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     :global(.report-enter) .art,
     :global(.report-enter) b {

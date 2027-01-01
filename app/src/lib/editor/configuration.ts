@@ -16,6 +16,7 @@ import { autoUppercaseSqlKeywords } from "$lib/editor/behavior";
 import { buildTabCompletionKeymap, indentationExtension } from "$lib/editor/indentation";
 import { parameterHintConfig } from "$lib/sqlParameterHints";
 import { sqlLexical } from "$lib/editor/statementIndex";
+import { completionDisplay } from "$lib/editor/completionDisplay";
 import { buildCmTheme } from "$lib/theming/codemirrorTheme";
 
 // Frases propias de CodeMirror (plegado, anuncios de lector de pantalla, "ir
@@ -130,6 +131,7 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
   const completionExtension = () => {
     const context = options.language();
     return autocompletion({
+      ...completionDisplay,
       override: [
         buildCompletionSource({
           dialect: context.dialect,

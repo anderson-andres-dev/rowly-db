@@ -128,16 +128,4 @@
     tab-size: 14;
     white-space: pre-wrap;
   }
-
-  pre :global(.s-kw) {
-    color: var(--syntax-keyword, var(--text-primary));
-  }
-
-  pre :global(.s-str) {
-    color: var(--syntax-string, var(--text-primary));
-  }
-
-  pre :global(.s-num) {
-    color: var(--syntax-number, var(--text-primary));
-  }
 </style>

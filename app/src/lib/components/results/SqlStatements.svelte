@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { highlightSql } from "$lib/editor/highlight";
+  import { highlightSqlLines } from "$lib/editor/highlight";
   import { t } from "$lib/i18n";
 
   // El SQL exacto de los cambios, resaltado y numerado, sin montar un editor.
@@ -11,14 +11,13 @@
 
   const KINDS: Record<string, string> = { DELETE: "delete", UPDATE: "update", INSERT: "insert" };
 
-  // Se resalta linea por linea (no el texto entero y despues se corta): un
-  // valor con saltos de linea dentro de un string no deja spans abiertos
-  // entre dos <li>. La primera de cada sentencia lleva el punto de su tipo.
+  // Cada linea cierra sus spans: un valor con saltos de linea no los deja
+  // abiertos entre dos <li>. La primera de cada sentencia lleva el punto de su tipo.
   const lines = $derived(
     statements.flatMap((statement, index) => [
       ...(index > 0 ? [{ html: "", statement: null, kind: "" }] : []),
-      ...statement.split("\n").map((line, at) => ({
-        html: highlightSql(line),
+      ...highlightSqlLines(statement).map((html, at) => ({
+        html,
         statement: index,
         kind: at === 0 ? (KINDS[statement.trimStart().slice(0, 6).toUpperCase()] ?? "") : "",
       })),
@@ -124,22 +123,5 @@
   .line-code {
     padding-right: var(--space-3);
     white-space: pre;
-  }
-
-  .code :global(.s-kw) {
-    color: var(--syntax-keyword, var(--text-primary));
-  }
-
-  .code :global(.s-str) {
-    color: var(--syntax-string, var(--text-primary));
-  }
-
-  .code :global(.s-num) {
-    color: var(--syntax-number, var(--text-primary));
-  }
-
-  .code :global(.s-com) {
-    color: var(--syntax-comment, var(--text-secondary));
-    font-style: italic;
   }
 </style>

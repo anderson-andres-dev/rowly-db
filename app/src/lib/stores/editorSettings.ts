@@ -3,7 +3,7 @@ import { writable } from "svelte/store";
 import { DEFAULT_INDENT_SIZE, type IndentSize, type IndentStyle } from "$lib/sqlIndentationConfig";
 
 const STORAGE_KEY = "khipu:editor-settings:v1";
-export const DEFAULT_FORMATTER_LINE_WIDTH = 60;
+export const DEFAULT_FORMATTER_LINE_WIDTH = 80;
 export const MIN_FORMATTER_LINE_WIDTH = 20;
 export const MAX_FORMATTER_LINE_WIDTH = 240;
 
@@ -14,14 +14,16 @@ const TABLE_ALIAS_MODES: readonly TableAliasMode[] = ["always", "multiple", "nev
 
 const DEFAULT_TABLE_ALIASES: TableAliasMode = "never";
 // Desde la 2, el alias de fabrica es "nunca". Lo guardado antes con "siempre"
-// era el valor de fabrica: pasa al nuevo.
-const SETTINGS_VERSION = 2;
+// era el valor de fabrica: pasa al nuevo. Desde la 3, el ancho de fabrica es
+// 80 y no 60, por lo mismo.
+const SETTINGS_VERSION = 3;
+const OLD_LINE_WIDTH = 60;
 
 export interface EditorSettings {
   formatterLineWidth: number;
   autoUppercaseKeywords: boolean;
-  // Formatear alineando en columnas: alias, ON de los JOIN y operadores de
-  // las condiciones (editor/formatLayout.ts).
+  // Formatear alineando en columnas: los AS de un SELECT y las definiciones
+  // de un CREATE TABLE (editor/sqlLayout.ts).
   formatterAlignColumns: boolean;
   tabNavigatesCompletion: boolean;
   indentStyle: IndentStyle;
@@ -66,8 +68,9 @@ function loadEditorSettings(): EditorSettings {
     if (!stored) return defaultEditorSettings();
     const parsed = JSON.parse(stored) as Partial<EditorSettings> & { version?: number };
     const factoryAliases = parsed.version === undefined && parsed.tableAliases === "always";
+    const factoryWidth = (parsed.version ?? 1) < 3 && parsed.formatterLineWidth === OLD_LINE_WIDTH;
     return {
-      formatterLineWidth: normalizeLineWidth(parsed.formatterLineWidth),
+      formatterLineWidth: factoryWidth ? DEFAULT_FORMATTER_LINE_WIDTH : normalizeLineWidth(parsed.formatterLineWidth),
       autoUppercaseKeywords: parsed.autoUppercaseKeywords !== false,
       formatterAlignColumns: parsed.formatterAlignColumns !== false,
       tabNavigatesCompletion: parsed.tabNavigatesCompletion !== false,

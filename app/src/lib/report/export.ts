@@ -5,6 +5,7 @@
 // se carga. Los colores son siempre los claros: es papel.
 import type { translate } from "$lib/i18n";
 import { highlightSql } from "$lib/editor/highlight";
+import { syntaxCss } from "$lib/theming/syntaxStyles";
 import { chartPalettes, palettes, type EditorPalette, type ShellPalette } from "$lib/theming/palettes";
 // Se importa solo al exportar: ECharts sigue fuera del arranque.
 import { drawChart } from "./charts/render";
@@ -285,7 +286,7 @@ const STYLE = `
 .query div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:16px;padding:8px 0;break-inside:avoid}
 .query dt{font-weight:600;overflow-wrap:anywhere}
 .query dd{font-family:ui-monospace,'JetBrains Mono',Consolas,monospace;font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap}
-.s-kw{color:${editor.keyword}}.s-str{color:${editor.string}}.s-num{color:${editor.number}}.s-com{color:${editor.comment}}
+${syntaxCss(editor)}
 .note{margin-top:16px!important;text-align:center}
 @media (max-width:640px){.figures{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{display:block}.page{padding:24px 16px}}
 @media print{.page summary{list-style:none}.page{max-width:none;padding:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}

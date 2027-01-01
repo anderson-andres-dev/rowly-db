@@ -10,7 +10,7 @@
   import type { QueryColumn, QueryRow, SortKey } from "$lib/types";
   import { COPY_FORMATS, serializeSelection, writeClipboardText, type CopyFormat } from "$lib/results/gridClipboard";
   import { escapeHtml, highlightJson } from "$lib/results/jsonHighlight";
-  import { highlightSql } from "$lib/editor/highlight";
+  import { highlightSqlLines } from "$lib/editor/highlight";
   import { t } from "$lib/i18n";
 
   // "Exportar datos": la consulta del resultado se vuelve a ejecutar ENTERA
@@ -118,9 +118,9 @@
   // Resaltado por linea (como la vista previa de cambios): nada de spans
   // abiertos entre lineas.
   const previewLines = $derived(
-    previewText
-      .split("\n")
-      .map((line) => (format === "json" ? highlightJson(line) : format === "sql" ? highlightSql(line) : escapeHtml(line))),
+    format === "sql"
+      ? highlightSqlLines(previewText)
+      : previewText.split("\n").map((line) => (format === "json" ? highlightJson(line) : escapeHtml(line))),
   );
 
   async function chooseFile() {
@@ -489,16 +489,10 @@
     user-select: none;
   }
 
-  .code :global(.s-kw) {
-    color: var(--syntax-keyword, var(--text-primary));
-  }
-
-  .code :global(.s-str),
   .code :global(.j-str) {
     color: var(--syntax-string, var(--text-primary));
   }
 
-  .code :global(.s-num),
   .code :global(.j-num) {
     color: var(--syntax-number, var(--text-primary));
   }

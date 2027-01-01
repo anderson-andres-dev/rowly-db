@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 228,
-    "tests": 2133,
+    "files": 232,
+    "tests": 2149,
     "ignored": 56,
     "byDecision": {
-      "keep": 228,
+      "keep": 232,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 219,
+      "pr": 223,
       "engine-pr": 9,
       "manual": 0,
       "release": 0
@@ -1690,7 +1690,7 @@
       "path": "app/src/lib/editor/formatLayout.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/editor/formatLayout.ts",
-      "property": "Formateo conserva textos citados y operadores del motor",
+      "property": "Las columnas de un CREATE TABLE se alinean sin tocar textos ni claves",
       "risk": "P2",
       "gate": "pr",
       "decision": "keep",
@@ -1699,9 +1699,7 @@
       "ignored": 0,
       "environment": "node",
       "dependencies": [
-        "../engines",
-        "formatLayout",
-        "formatter"
+        "formatLayout"
       ],
       "external": [
         "vitest"
@@ -1942,6 +1940,57 @@
         "vitest"
       ],
       "durationMs": 14
+    },
+    {
+      "path": "app/src/lib/editor/sqlLayout.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/sqlLayout.ts",
+      "property": "El formato en bloque respeta el ancho, no cambia el contenido y repetirlo da lo mismo",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "../engines",
+        "formatter",
+        "sqlLayout",
+        "sqlStatements"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": 200
+    },
+    {
+      "path": "app/src/lib/editor/sqlRoles.dom.test.ts",
+      "domain": "editor",
+      "owner": "app/src/lib/editor/sqlRoles.ts",
+      "property": "El editor y las vistas de solo lectura dan el mismo rol a cada palabra del SQL",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "engines",
+        "highlight",
+        "theming/codemirrorTheme",
+        "theming/palettes",
+        "theming/syntaxStyles"
+      ],
+      "external": [
+        "@codemirror/lang-sql",
+        "@codemirror/language",
+        "@codemirror/state",
+        "@codemirror/view",
+        "vitest"
+      ],
+      "durationMs": 200
     },
     {
       "path": "app/src/lib/editor/statementIndex.test.ts",
@@ -3279,7 +3328,7 @@
       "path": "app/src/lib/stores/editorSettings.dom.test.ts",
       "domain": "editor",
       "owner": "app/src/lib/stores/editorSettings.ts",
-      "property": "El alias de tabla es nunca de fabrica: el siempre guardado antes pasa al nuevo valor y lo elegido se respeta",
+      "property": "El alias de tabla (nunca) y el ancho de linea (80) de fabrica reemplazan a los anteriores guardados sin tocar lo elegido",
       "risk": "P2",
       "gate": "pr",
       "decision": "keep",
@@ -3290,6 +3339,26 @@
       "dependencies": [],
       "external": [
         "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/stores/editorSplit.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/stores/editorSplit.ts",
+      "property": "La altura del panel de abajo se conserva al reiniciar",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "stores/editorSplit"
+      ],
+      "external": [
         "vitest"
       ],
       "durationMs": null
@@ -3457,20 +3526,6 @@
         "vitest"
       ],
       "durationMs": null
-    },
-    {
-      "path": "app/src/lib/stores/editorSplit.test.ts",
-      "domain": "platform",
-      "owner": "app/src/lib/stores/editorSplit.ts",
-      "property": "La altura del panel de abajo se conserva al reiniciar",
-      "risk": "P3",
-      "gate": "pr",
-      "decision": "keep",
-      "kind": "ts",
-      "tests": 3,
-      "imports": [
-        "stores/editorSplit"
-      ]
     },
     {
       "path": "app/src/lib/stores/sidebarLayout.test.ts",
@@ -3685,7 +3740,8 @@
       "dependencies": [
         "../../app.html?raw",
         "../styles/tokens.css?raw",
-        "theming/palettes"
+        "theming/palettes",
+        "theming/syntaxStyles"
       ],
       "external": [
         "vitest"
@@ -4129,7 +4185,7 @@
         "S7"
       ],
       "kind": "e2e",
-      "tests": 6,
+      "tests": 7,
       "ignored": 0,
       "environment": "app+webdriver+mysql",
       "durationMs": null

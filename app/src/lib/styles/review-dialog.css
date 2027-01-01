@@ -134,20 +134,3 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-
-.review-sql .s-kw {
-  color: var(--syntax-keyword, var(--text-primary));
-}
-
-.review-sql .s-str {
-  color: var(--syntax-string, var(--text-primary));
-}
-
-.review-sql .s-num {
-  color: var(--syntax-number, var(--text-primary));
-}
-
-.review-sql .s-com {
-  color: var(--syntax-comment, var(--text-secondary));
-  font-style: italic;
-}
