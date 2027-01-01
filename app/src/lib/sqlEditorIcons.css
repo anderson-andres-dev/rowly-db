@@ -200,6 +200,8 @@
      arriba hasta max-width cuando hace falta. */
   min-width: min(11rem, calc(100vw - 2rem));
   max-width: min(30rem, calc(100vw - 2rem));
+  /* Ocho filas. */
+  max-height: 13.25rem;
   padding: var(--space-1);
   color: var(--text-primary);
 }
@@ -231,26 +233,106 @@
   text-overflow: ellipsis;
 }
 
+/* En toda la lista, el color dice que es cada cosa (los roles del editor,
+   theming/syntaxStyles.ts) y un fondo neutro marca lo que se escribio. */
 .sql-editor .cm-completionMatchedText {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
   text-decoration: none;
-  font-weight: 600;
-  color: var(--accent);
 }
 
-/* En la fila elegida el fondo ya lleva el acento: se oscurece un poco hacia
-   el texto para no perder contraste. */
+/* Sobre el acento de la fila elegida, el fondo de la lista: mas contraste. */
 .sql-editor .cm-tooltip-autocomplete ul li[aria-selected] .cm-completionMatchedText {
-  color: color-mix(in srgb, var(--accent) 78%, var(--text-primary));
+  background: color-mix(in srgb, var(--surface-elevated) 65%, transparent);
 }
 
-/* Como en el editor: negrita en las palabras clave, cursiva en lo que se
-   llama. Lo escrito va en el acento. */
+.sql-editor .cm-completionIcon-table ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-view ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-materializedView ~ .cm-completionLabel {
+  color: var(--syntax-table, inherit);
+}
+
+.sql-editor .cm-completionIcon-column ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-column-pk ~ .cm-completionLabel,
+.sql-editor .cm-completionIcon-column-fk ~ .cm-completionLabel {
+  color: var(--syntax-column, inherit);
+}
+
+.sql-editor .cm-completionIcon-constant ~ .cm-completionLabel {
+  color: var(--syntax-qualifier, inherit);
+}
+
 .sql-editor .cm-completionKeyword .cm-completionLabel {
+  color: var(--syntax-keyword, inherit);
   font-weight: 600;
 }
 
 .sql-editor .cm-completionCall .cm-completionLabel {
+  color: var(--syntax-builtin, inherit);
   font-style: italic;
+}
+
+/* Un nombre de varias partes: reemplaza al de CodeMirror, de un solo color. */
+.sql-editor .cm-completionPainted .cm-completionLabel,
+.sql-editor .cm-completionIcon-join ~ .cm-completionDetail {
+  display: none;
+}
+
+.sql-editor .cm-completionRow {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 1.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sql-editor .cm-completionIcon-join ~ .cm-completionRow {
+  flex-grow: 1;
+}
+
+.sql-editor .cm-completionRow > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* Por que columnas une, a la derecha. */
+.sql-editor .cm-completionRow > span + span {
+  flex: 0 0 auto;
+  max-width: 60%;
+  margin-left: auto;
+}
+
+.sql-editor .cm-tooltip.cm-tooltip-autocomplete > ul:has(.cm-completionIcon-join) {
+  max-width: min(46rem, calc(100vw - 2rem));
+}
+
+/* El SQL que se va a insertar, debajo de la lista y no al costado. Solo si no
+   cabe se parte, primero antes del ON. */
+.sql-editor .cm-tooltip-autocomplete .cm-tooltip.cm-completionInfo {
+  position: static !important;
+  width: 0;
+  min-width: 100%;
+  max-width: none !important;
+  padding: 6px 11px 7px 35px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.sql-editor .cm-completionPreview {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1ch;
+}
+
+.sql-editor .cm-completionPreview > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* De donde sale (esquema o tabla), junto al nombre. */

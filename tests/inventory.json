@@ -1814,6 +1814,7 @@
       "ignored": 0,
       "environment": "happy-dom",
       "dependencies": [
+        "completionDisplay",
         "completionSource",
         "engines",
         "types"

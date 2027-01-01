@@ -1,4 +1,4 @@
-import type { SqlCompletion } from "$lib/editor/completionDisplay";
+import { previewOf, type PaintedRow, type SqlCompletion } from "$lib/editor/completionDisplay";
 import { commentAwareWrap } from "$lib/editor/commentHighlight";
 import { completeFromCatalog, type CatalogSchema } from "$lib/editor/schemaSource";
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
@@ -11,16 +11,20 @@ import { statementTextAt } from "$lib/editor/statementIndex";
 import { aliasFor, relationRef, statementRelations, takenNames, type StatementRelation } from "$lib/editor/relations";
 import {
   buildFkIndex,
+  columnPieces,
+  conditionPieces,
   conditionText,
+  pieceText,
   fitsUsing,
   joinConditions,
   tableKey,
-  usingText,
+  usingPieces,
   visibleScope,
   type FkIndex,
   type JoinCondition,
   type JoinRules,
   type JoinSide,
+  type Piece,
 } from "$lib/editor/joinConditions";
 import { translate, type MessageKey } from "$lib/i18n";
 import { completionPolicy, type CompletionPolicy } from "$lib/editor/completionPolicy";
@@ -444,19 +448,31 @@ function writtenName(env: SmartEnv, table: string, schema?: string): string {
 // Una opcion de JOIN: se ve y se inserta `text`, pero se busca solo por
 // `match`, con lo que empieza. CodeMirror resta puntos por el largo de lo que
 // compara: con la condicion entera, las mas cortas taparian a las mejores.
-function joinOption(match: string, text: string, detail: string, boost: number, table: string): Completion {
+// `shown`: la fila, si no es el texto entero (completionDisplay.ts).
+function joinOption(match: string, parts: Piece[][], detail: string, boost: number, table: string, shown?: PaintedRow): SqlCompletion {
+  const text = parts.map(pieceText).join(" ");
   return {
     label: match,
     displayLabel: text,
     type: "join",
     detail,
     boost,
+    row: shown ?? { left: parts.flatMap((part, index) => (index > 0 ? [{ text: " " }, ...part] : part)) },
+    ...(shown ? { info: () => previewOf(parts) } : {}),
     apply: (view, _completion, from, to) => {
       recordUsage(`table:${table}`);
       view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.complete" });
     },
   };
 }
+
+const ON: Piece = { text: "ON", role: "keyword" };
+const SPACE: Piece = { text: " " };
+const qualified = (qualifier: string, name: string, role: "table" | "column"): Piece[] => [
+  { text: qualifier, role: "qualifier" },
+  { text: ".", role: "punctuation" },
+  { text: name, role },
+];
 
 // Lo buscado esta al principio de lo que se ve: se marca en el mismo sitio.
 const sameMatch: NonNullable<CompletionResult["getMatch"]> = (_completion, matched) => matched ?? [];
@@ -517,18 +533,24 @@ function joinOptions(env: SmartEnv, info: StatementInfo, withKeyword: boolean): 
         originFirst: !referenced,
       };
       const name = writtenName(env, table, schema);
-      const head = `${withKeyword ? "JOIN " : ""}${name}${alias ? ` ${alias}` : ""}`;
+      const head: Piece[] = [
+        ...(withKeyword ? [{ text: "JOIN", role: "keyword" } as const, SPACE] : []),
+        { text: name, role: "table" },
+        ...(alias ? [SPACE, { text: alias, role: "qualifier" } as const] : []),
+      ];
       // Con la palabra JOIN a medio escribir, por debajo de la keyword sola
       // (que queda primera); despues de JOIN, por encima de las tablas
       // sueltas.
       const boost = (withKeyword ? 4 : 20) + (index === sides.length - 1 ? 3 : 0) + boostFor(`table:${table}`);
-      const using = info.known ? usingText(env, earlier, condition) : undefined;
-      const push = (label: string, rank: number) => {
-        if (!options.has(label)) options.set(label, joinOption(withKeyword ? "JOIN" : name, label, "FK", rank, table));
+      const using = info.known ? usingPieces(env, earlier, condition) : undefined;
+      const push = (clause: Piece[], rank: number) => {
+        const label = `${pieceText(head)} ${pieceText(clause)}`;
+        const right = [clause[0], SPACE, ...columnPieces(env, condition)];
+        if (!options.has(label)) options.set(label, joinOption(withKeyword ? "JOIN" : name, [head, clause], "FK", rank, table, { left: head, right }));
       };
-      push(`${head} ON ${conditionText(env, condition, alias ?? env.identifier(table))}`, boost);
+      push([ON, SPACE, ...conditionPieces(env, condition, alias ?? env.identifier(table))], boost);
       // Los USING, debajo de todos los ON.
-      if (using) push(`${head} ${using}`, boost - 10);
+      if (using) push(using, boost - 10);
     }
   });
   return [...options.values()];
@@ -604,11 +626,12 @@ function onOptions(env: SmartEnv, info: StatementInfo, word: string): Completion
     const parts = previous.text === "on" ? [condition] : condition.pairs.map((pair) => ({ ...condition, pairs: [pair] }));
     for (const part of parts) {
       const starts = (text: string) => text.toLowerCase().startsWith(word.toLowerCase());
-      const usual = conditionText(env, part, target.ref);
-      const turned = conditionText(env, { ...part, originFirst: !part.originFirst }, target.ref);
-      const label = !starts(usual) && starts(turned) ? turned : usual;
+      const turned = { ...part, originFirst: !part.originFirst };
+      const turn = !starts(conditionText(env, part, target.ref)) && starts(conditionText(env, turned, target.ref));
+      const pieces = conditionPieces(env, turn ? turned : part, target.ref);
+      const label = pieceText(pieces);
       if (options.has(label) || (previous.text === "and" && hasCondition(written, label))) continue;
-      options.set(label, joinOption(label, label, "ON", CONDITION_BOOST[condition.source], target.name));
+      options.set(label, joinOption(label, [pieces], "ON", CONDITION_BOOST[condition.source], target.name));
     }
   }
   return [...options.values()];
@@ -624,17 +647,17 @@ function joinTailOptions(env: SmartEnv, info: StatementInfo, word: string): Comp
   const typed = word.toLowerCase();
   const alias = relation.alias || !info.isQuery ? undefined : aliasFor(relation.table, info.taken, env.reserved);
   const options = new Map<string, Completion>();
-  const push = (match: string, rest: string, boost: number) => {
-    const label = `${match} ${rest}`;
-    if (!options.has(label)) options.set(label, joinOption(match, label, "ON", boost, join.target.name));
+  const push = (parts: Piece[][], boost: number) => {
+    const label = parts.map(pieceText).join(" ");
+    if (!options.has(label)) options.set(label, joinOption(parts[0][0].text, parts, "ON", boost, join.target.name));
   };
   for (const condition of join.conditions) {
     if (condition.source === "name") continue;
-    const using = info.known ? usingText(env, join.earlier, condition) : undefined;
+    const using = info.known ? usingPieces(env, join.earlier, condition) : undefined;
     const less = condition.source === "fk" ? 0 : 4;
-    if ("on".startsWith(typed)) push("ON", conditionText(env, condition, join.target.ref), 12 - less);
-    if (using && "using".startsWith(typed)) push("USING", using.slice("USING ".length), 10 - less);
-    if (alias?.startsWith(typed)) push(alias, `ON ${conditionText(env, condition, alias)}`, 11 - less);
+    if ("on".startsWith(typed)) push([[ON, SPACE, ...conditionPieces(env, condition, join.target.ref)]], 12 - less);
+    if (using && "using".startsWith(typed)) push([using], 10 - less);
+    if (alias?.startsWith(typed)) push([[{ text: alias, role: "qualifier" }], [ON, SPACE, ...conditionPieces(env, condition, alias)]], 11 - less);
   }
   return [...options.values()];
 }
@@ -683,7 +706,7 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
   for (const { relation, columns } of tables) {
     for (const column of columns) if (!merged(relation, column.label)) count.set(nameKey(column.label), (count.get(nameKey(column.label)) ?? 0) + 1);
   }
-  const options: Completion[] = [];
+  const options: SqlCompletion[] = [];
   const seen = new Set<string>();
   for (const { relation, columns } of tables) {
     for (const column of columns) {
@@ -697,7 +720,9 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
         boost: (column.boost ?? 0) + 2,
         // Calificada: la referencia como se escribio y la columna como la lee
         // el motor.
-        ...(ambiguous ? { apply: insertAs(`${relationRef(relation)}.${env.identifier(column.label)}`) } : {}),
+        ...(ambiguous
+          ? { row: { left: qualified(relationRef(relation), column.label, "column") }, apply: insertAs(`${relationRef(relation)}.${env.identifier(column.label)}`) }
+          : {}),
       });
     }
   }
@@ -720,8 +745,9 @@ function otherSchemaTables(env: SmartEnv, info: StatementInfo, aliased: boolean)
   for (const entry of env.tableIndex.byKey.values()) {
     if (entry.schema === env.defaultSchema) continue;
     const text = writtenName(env, entry.name, entry.schema);
-    const option: Completion = {
+    const option: SqlCompletion = {
       label: `${entry.schema}.${entry.name}`,
+      row: { left: qualified(entry.schema, entry.name, "table") },
       type: entry.kind,
       boost: boostFor(`table:${entry.name}`) - 2,
       apply: insertAs(text),

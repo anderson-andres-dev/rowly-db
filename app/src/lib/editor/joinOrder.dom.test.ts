@@ -5,6 +5,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { ENGINES } from "$lib/engines";
 import type { CatalogTable } from "$lib/types";
+import { completionDisplay } from "./completionDisplay";
 import { buildCompletionSource, buildSqlSchema, dialectFor } from "./completionSource";
 
 // El orden que se ve: el de CodeMirror, que suma a la prioridad su propia
@@ -34,7 +35,7 @@ async function seen(withCursor: string) {
   view?.destroy();
   view = new EditorView({
     parent: document.body,
-    state: EditorState.create({ doc: withCursor.replace("|", ""), selection: { anchor }, extensions: [dialect.language, autocompletion({ override: [source] })] }),
+    state: EditorState.create({ doc: withCursor.replace("|", ""), selection: { anchor }, extensions: [dialect.language, autocompletion({ ...completionDisplay, override: [source] })] }),
   });
   startCompletion(view);
   await expect.poll(() => currentCompletions(view!.state).length).toBeGreaterThan(0);
@@ -61,5 +62,32 @@ describe("orden de los JOIN en la lista", () => {
   it("tras el ON, la condicion empieza por la tabla que se escribe", async () => {
     expect((await seen("SELECT * FROM sales s JOIN plans p ON p|"))[0]).toBe("p.plan_id = s.plan_id");
     expect((await seen("SELECT * FROM sales s JOIN plans p ON s|"))[0]).toBe("s.plan_id = p.plan_id");
+  });
+});
+
+describe("como se pinta la lista", () => {
+  const rows = () => [...view!.dom.querySelectorAll<HTMLElement>(".cm-tooltip-autocomplete li")];
+  const marked = (row: HTMLElement) => [...(row.querySelector(".cm-completionRow") ?? row).querySelectorAll(".cm-completionMatchedText")].map((mark) => mark.textContent);
+
+  it("un JOIN: la tabla, por que columna une y el SQL entero abajo", async () => {
+    await seen("SELECT * FROM sales s JOIN cu|");
+    await expect.poll(rows).not.toHaveLength(0);
+    const painted = [...rows()[0].querySelectorAll(".cm-completionRow > span")].map((part) => part.textContent);
+    expect(painted).toEqual(["customers c", "ON customer_identifier"]);
+    const preview = view!.dom.querySelector(".cm-completionInfo .cm-completionPreview")!;
+    expect([...preview.children].map((part) => part.textContent)).toEqual(["customers c", "ON c.customer_identifier = s.customer_identifier"]);
+    expect(preview.querySelector(".s-kw")?.textContent).toBe("ON");
+  });
+
+  it("lo escrito se marca igual en un JOIN, una palabra clave, una tabla y una columna calificada", async () => {
+    await seen("SELECT * FROM sales s jo|");
+    await expect.poll(() => rows().slice(0, 2).map(marked)).toEqual([["JO"], ["JO"]]);
+    await seen("SELECT * FROM cus|");
+    await expect.poll(() => marked(rows()[0])).toEqual(["cus"]);
+    await seen("SELECT plan| FROM sales s JOIN plans p ON true");
+    await expect.poll(() => rows().slice(0, 2).map((row) => [row.querySelector(".cm-completionRow")?.textContent, marked(row)])).toEqual([
+      ["p.plan_id", ["plan"]],
+      ["s.plan_id", ["plan"]],
+    ]);
   });
 });

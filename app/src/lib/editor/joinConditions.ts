@@ -6,6 +6,7 @@
 import { sqlTokens } from "$lib/editor/context";
 import type { SqlProfile } from "$lib/engines";
 import type { SqlLexical } from "$lib/sqlStatements";
+import type { SyntaxRole } from "$lib/theming/syntaxStyles";
 import type { CatalogTable } from "$lib/types";
 
 // Una clave foranea vista desde una de sus dos tablas.
@@ -157,14 +158,39 @@ export function joinConditions(rules: JoinRules, earlier: readonly JoinSide[], t
   });
 }
 
-export function conditionText(rules: JoinRules, condition: JoinCondition, targetRef: string): string {
-  return condition.pairs
-    .map((pair) => {
-      const origin = `${condition.origin.ref}.${rules.identifier(pair.origin)}`;
-      const target = `${targetRef}.${rules.identifier(pair.target)}`;
-      return condition.originFirst ? `${origin} = ${target}` : `${target} = ${origin}`;
-    })
-    .join(" AND ");
+// Un trozo de SQL con su rol, para pintarlo como en el editor.
+export interface Piece {
+  text: string;
+  role?: SyntaxRole;
+}
+
+export const pieceText = (pieces: readonly Piece[]) => pieces.map((piece) => piece.text).join("");
+
+export function conditionPieces(rules: JoinRules, condition: JoinCondition, targetRef: string): Piece[] {
+  const column = (ref: string, name: string): Piece[] => [
+    { text: ref, role: "qualifier" },
+    { text: ".", role: "punctuation" },
+    { text: rules.identifier(name), role: "column" },
+  ];
+  return condition.pairs.flatMap((pair, index) => {
+    const origin = column(condition.origin.ref, pair.origin);
+    const target = column(targetRef, pair.target);
+    const [first, second] = condition.originFirst ? [origin, target] : [target, origin];
+    return [...(index > 0 ? [{ text: " AND ", role: "wordOperator" } as const] : []), ...first, { text: " = ", role: "punctuation" } as const, ...second];
+  });
+}
+
+export const conditionText = (...args: Parameters<typeof conditionPieces>) => pieceText(conditionPieces(...args));
+
+// Por que columnas une, sin repetir de que tabla es cada una.
+export function columnPieces(rules: JoinRules, condition: JoinCondition): Piece[] {
+  return condition.pairs.flatMap(({ origin, target }, index) => {
+    const names = rules.nameMatches(origin, true, target) ? [origin] : condition.originFirst ? [origin, target] : [target, origin];
+    return names.flatMap((name, position): Piece[] => [
+      ...(position > 0 ? [{ text: " = ", role: "punctuation" } as const] : index > 0 ? [{ text: ", ", role: "punctuation" } as const] : []),
+      { text: rules.identifier(name), role: "column" },
+    ]);
+  });
 }
 
 // Si `USING (column)` se entiende: del lado izquierdo tiene que haber una sola
@@ -176,11 +202,12 @@ export function fitsUsing(rules: JoinRules, earlier: readonly JoinSide[], column
 
 // La condicion como `USING (a, b)`, si las columnas se llaman igual en las dos
 // tablas y el motor la entiende.
-export function usingText(rules: JoinRules, earlier: readonly JoinSide[], condition: JoinCondition): string | undefined {
+export function usingPieces(rules: JoinRules, earlier: readonly JoinSide[], condition: JoinCondition): Piece[] | undefined {
   const fits =
     rules.joinUsing &&
     condition.pairs.every((pair) => sameColumn(rules, pair.target, pair.origin) && fitsUsing(rules, earlier, pair.target));
-  return fits ? `USING (${condition.pairs.map((pair) => rules.identifier(pair.target)).join(", ")})` : undefined;
+  if (!fits) return undefined;
+  return [{ text: "USING", role: "keyword" }, { text: " (", role: "punctuation" }, ...columnPieces(rules, condition), { text: ")", role: "punctuation" }];
 }
 
 const SET_OPERATORS = new Set(["union", "except", "intersect"]);
