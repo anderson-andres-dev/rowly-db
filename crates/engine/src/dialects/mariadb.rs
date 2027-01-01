@@ -35,6 +35,8 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         routine_privilege: "SHOW CREATE ROUTINE",
         routine_privilege_since: &[11, 3],
         older_routine_privilege: "SELECT ON mysql.proc",
+        renames_routines: false,
+        cuts_names_at: None,
     },
     lines: include_str!("../../../../support/mariadb.json"),
     cli_client: CliClient {

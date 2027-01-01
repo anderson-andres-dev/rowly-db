@@ -46,6 +46,8 @@ export interface SqlProfile {
   builtinFunctions: readonly string[];
   // Si entiende `JOIN t USING (columna)`.
   joinUsing: boolean;
+  // Si una rutina o un trigger se puede renombrar.
+  renamesRoutines: boolean;
   // Palabras que no pueden ser un alias sin comillas (editor/relations.ts; se
   // suman a las keywords del dialecto del editor).
   reservedWords: ReadonlySet<string>;

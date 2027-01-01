@@ -1,6 +1,6 @@
 import { get } from "svelte/store";
 import { describe, expect, it } from "vitest";
-import { forgetPinnedTables, isPinned, pinnedTables, togglePinnedTable } from "./pinnedTables";
+import { forgetPinnedTables, isPinned, pinnedTables, renamePinnedTable, togglePinnedTable } from "./pinnedTables";
 
 describe("pinnedTables", () => {
   it("fija y desfija por conexion, en el orden en que se fijaron", () => {
@@ -15,6 +15,17 @@ describe("pinnedTables", () => {
     expect(get(pinnedTables).p1).toEqual([{ schema: "core", name: "a" }]);
     expect(isPinned(get(pinnedTables).p2, "core", "a")).toBe(true);
     expect(isPinned(get(pinnedTables).p2, "otro", "a")).toBe(false);
+  });
+
+  it("una renombrada sigue fijada en su lugar", () => {
+    togglePinnedTable("p4", "s", "a");
+    togglePinnedTable("p4", "s", "b");
+    renamePinnedTable("p4", "s", "a", "c");
+    renamePinnedTable("p4", "s", "no-esta", "d");
+    expect(get(pinnedTables).p4).toEqual([
+      { schema: "s", name: "c" },
+      { schema: "s", name: "b" },
+    ]);
   });
 
   it("olvida las fijadas de una conexion eliminada", () => {

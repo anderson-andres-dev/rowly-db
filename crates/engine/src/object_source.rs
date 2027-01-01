@@ -23,6 +23,10 @@ pub struct SourceRules {
     pub routine_privilege_since: &'static [u32],
     /// El que hacia falta antes.
     pub older_routine_privilege: &'static str,
+    /// `ALTER ... RENAME TO` en rutinas y triggers.
+    pub renames_routines: bool,
+    /// Un nombre mas largo, en bytes, se recorta sin avisar.
+    pub cuts_names_at: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +37,9 @@ pub enum ObjectKind {
     Trigger,
     View,
     MaterializedView,
+    /// Solo para las acciones del arbol (`object_actions`): su definicion se
+    /// cambia en el diseñador de tablas.
+    Table,
 }
 
 impl ObjectKind {
@@ -50,17 +57,18 @@ impl ObjectKind {
         match self {
             ObjectKind::Trigger => Some("TRIGGER"),
             ObjectKind::View | ObjectKind::MaterializedView => Some("SHOW VIEW"),
-            ObjectKind::Procedure | ObjectKind::Function => None,
+            ObjectKind::Procedure | ObjectKind::Function | ObjectKind::Table => None,
         }
     }
 
-    fn keyword(self) -> &'static str {
+    pub(crate) fn keyword(self) -> &'static str {
         match self {
             ObjectKind::Procedure => "PROCEDURE",
             ObjectKind::Function => "FUNCTION",
             ObjectKind::Trigger => "TRIGGER",
             ObjectKind::View => "VIEW",
             ObjectKind::MaterializedView => "MATERIALIZED VIEW",
+            ObjectKind::Table => "TABLE",
         }
     }
 }
@@ -113,7 +121,7 @@ pub struct SourceQuery {
     pub optional: bool,
 }
 
-type Rows = Vec<Vec<Option<String>>>;
+pub type Rows = Vec<Vec<Option<String>>>;
 
 /// Lo que se ejecuta para cambiar el codigo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,7 +193,7 @@ impl ObjectSource {
     }
 }
 
-fn qualified(dialect: Dialect, schema: &str, name: &str) -> String {
+pub(crate) fn qualified(dialect: Dialect, schema: &str, name: &str) -> String {
     format!(
         "{}.{}",
         dialect.quote_identifier(schema),
@@ -366,7 +374,7 @@ const PG_VIEW_BELONGINGS: &str = "SELECT sql FROM o CROSS JOIN LATERAL ( \
         WHERE pg_get_userbyid(o.relowner) <> current_user \
     ) belongings ORDER BY step, at, sql";
 
-fn cell(row: &[Option<String>], at: usize) -> String {
+pub(crate) fn cell(row: &[Option<String>], at: usize) -> String {
     row.get(at).cloned().flatten().unwrap_or_default()
 }
 
@@ -447,9 +455,14 @@ pub fn read_source(
             } else if !rules.replaces {
                 match results.get(2).and_then(Option::as_ref) {
                     Some(rows) => {
+                        let on = format!(
+                            "{} {}",
+                            object.kind.keyword(),
+                            qualified(dialect, &object.schema, &object.name)
+                        );
                         found.after = rows
                             .iter()
-                            .filter_map(|row| grant(dialect, object, row, backslash_escapes))
+                            .filter_map(|row| grant(dialect, &on, None, row, backslash_escapes))
                             .collect();
                     }
                     None => found.grants_unknown = true,
@@ -546,19 +559,41 @@ fn order_clause(dialect: Dialect, siblings: &Rows, name: &str) -> String {
     }
 }
 
-fn grant(
+/// Una cuenta; un rol de MariaDB no tiene host.
+pub(crate) fn grantee(dialect: Dialect, user: &str, host: &str, backslash_escapes: bool) -> String {
+    let text = |value: &str| dialect.string_literal_with(value, backslash_escapes);
+    if host.is_empty() {
+        text(user)
+    } else {
+        format!("{}@{}", text(user), text(host))
+    }
+}
+
+/// El `GRANT` de una fila de permisos: cuenta, host y privilegios. `on`: el
+/// objeto; `column`: si es solo de una columna.
+pub(crate) fn grant(
     dialect: Dialect,
-    object: &ObjectRef,
+    on: &str,
+    column: Option<&str>,
     row: &[Option<String>],
     backslash_escapes: bool,
 ) -> Option<String> {
     let (mut privileges, mut option) = (Vec::new(), "");
     for privilege in cell(row, 2).split(',') {
-        match privilege.to_ascii_uppercase().as_str() {
-            "GRANT" => option = " WITH GRANT OPTION",
-            "" => {}
-            other => privileges.push(other.to_string()),
-        }
+        let name = match privilege.to_ascii_uppercase().as_str() {
+            "GRANT" => {
+                option = " WITH GRANT OPTION";
+                continue;
+            }
+            "" => continue,
+            // MariaDB lo guarda con un nombre y lo concede con otro.
+            "DELETE VERSIONING ROWS" => "DELETE HISTORY".to_string(),
+            other => other.to_string(),
+        };
+        privileges.push(match column {
+            Some(column) => format!("{name} ({column})"),
+            None => name,
+        });
     }
     if privileges.is_empty() {
         if option.is_empty() {
@@ -566,14 +601,10 @@ fn grant(
         }
         privileges.push("USAGE".into());
     }
-    let text = |value: String| dialect.string_literal_with(&value, backslash_escapes);
     Some(format!(
-        "GRANT {} ON {} {} TO {}@{}{option}",
+        "GRANT {} ON {on} TO {}{option}",
         privileges.join(", "),
-        object.kind.keyword(),
-        qualified(dialect, &object.schema, &object.name),
-        text(cell(row, 0)),
-        text(cell(row, 1)),
+        grantee(dialect, &cell(row, 0), &cell(row, 1), backslash_escapes),
     ))
 }
 

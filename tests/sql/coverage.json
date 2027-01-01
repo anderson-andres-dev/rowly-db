@@ -859,6 +859,46 @@
             "mariadb",
             "postgres"
           ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_actions.rs",
+          "name": "a_renamed_object_keeps_what_was_its_own",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_actions.rs",
+          "name": "a_copy_has_the_same_rows_and_numbers_of_its_own",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_actions.rs",
+          "name": "what_others_use_is_named_and_stays",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/object_actions.rs",
+          "name": "what_runs_is_what_was_reviewed",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
         }
       ],
       "gap": "Solo el UPDATE de la edicion se ejecuta en MySQL y MariaDB (con y sin NO_BACKSLASH_ESCAPES); el INSERT y el DELETE, la exportacion y los filtros siguen solo con unitarios (§9)",

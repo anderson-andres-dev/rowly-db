@@ -2,18 +2,18 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 242,
-    "tests": 2230,
-    "ignored": 62,
+    "files": 245,
+    "tests": 2244,
+    "ignored": 66,
     "byDecision": {
-      "keep": 242,
+      "keep": 245,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 232,
-      "engine-pr": 10,
+      "pr": 234,
+      "engine-pr": 11,
       "manual": 0,
       "release": 0
     },
@@ -2402,6 +2402,28 @@
       "durationMs": 3
     },
     {
+      "path": "app/src/lib/objectActions/objectActions.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/objectActions/objectActions.ts",
+      "property": "Cada objeto ofrece solo las acciones que su motor admite y la copia recibe un nombre libre",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines",
+        "objectActions",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/objectSource/sourceTabs.test.ts",
       "domain": "results",
       "owner": "app/src/lib/objectSource/sourceTabs.ts",
@@ -2460,6 +2482,7 @@
       "environment": "node",
       "dependencies": [
         "engines/mysql",
+        "engines/postgres",
         "viewText"
       ],
       "external": [
@@ -4377,7 +4400,7 @@
         "S7"
       ],
       "kind": "e2e",
-      "tests": 9,
+      "tests": 10,
       "ignored": 0,
       "environment": "app+webdriver+mysql",
       "durationMs": null
@@ -4797,6 +4820,22 @@
       "durationMs": 300
     },
     {
+      "path": "crates/engine/src/object_actions.rs",
+      "domain": "sql-engine",
+      "owner": "crates/engine/src/object_actions.rs",
+      "property": "Las sentencias de renombrar, duplicar, vaciar y eliminar conservan los permisos y nunca llevan CASCADE",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/engine",
+      "tests": 4,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "crates/engine/src/object_source.rs",
       "domain": "sql-engine",
       "owner": "crates/engine/src/object_source.rs",
@@ -5072,6 +5111,25 @@
       "crate": "crates/server-tests",
       "tests": 7,
       "ignored": 7,
+      "environment": "real-server",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/server-tests/tests/object_actions.rs",
+      "domain": "sql-engine",
+      "owner": "crates/server-tests/tests/object_actions.rs",
+      "property": "Renombrar, duplicar, vaciar y eliminar en servidores reales sin perder permisos, secuencias ni lo que otros usan",
+      "risk": "P0",
+      "gate": "engine-pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G7"
+      ],
+      "kind": "rust",
+      "crate": "crates/server-tests",
+      "tests": 4,
+      "ignored": 4,
       "environment": "real-server",
       "env": [],
       "durationMs": null

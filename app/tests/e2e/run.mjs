@@ -282,25 +282,29 @@ flow("contar el total: el backend lo clasifica y lo cuenta en la base", async (s
   );
 });
 
+// El foco en una fila del arbol. `label`: sus nombres posibles, con `|`.
+function focusRow(session, label) {
+  return session.waitFor(`la fila ${label}`, () =>
+    session.script(
+      `
+      const row = [...document.querySelectorAll('.schema-tree [role="treeitem"] .row')].find((row) => arguments[0].split("|").includes(row.querySelector(".label")?.textContent));
+      if (!row) return false;
+      if (row.tagName !== "BUTTON") row.tabIndex = -1;
+      row.focus();
+      return document.activeElement === row;
+    `,
+      label,
+    ),
+  );
+}
+
 flow("codigo de una rutina: se abre desde el arbol, se edita y se aplica solo tras confirmar", async (session) => {
   sql("CREATE FUNCTION rowly_e2e.twice(n INT) RETURNS INT DETERMINISTIC RETURN n * 2;");
   const twice = () => sql("SELECT rowly_e2e.twice(3)");
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");
   // Por teclado: el foco en la fila y Enter.
-  const row = (label) =>
-    session.waitFor(`la fila ${label}`, () =>
-      session.script(
-        `
-        const row = [...document.querySelectorAll('.schema-tree [role="treeitem"] .row')].find((row) => arguments[0].split("|").includes(row.querySelector(".label")?.textContent));
-        if (!row) return false;
-        if (row.tagName !== "BUTTON") row.tabIndex = -1;
-        row.focus();
-        return document.activeElement === row;
-      `,
-        label,
-      ),
-    );
+  const row = (label) => focusRow(session, label);
   // En el idioma del equipo.
   await row("Rutinas|Routines");
   await session.keys(KEYS.enter);
@@ -340,6 +344,28 @@ flow("codigo de una vista: Ctrl+B la abre desde la consola y se aplica tras conf
   await session.find("dialog.source-review[open]");
   await session.keys(KEYS.tab, KEYS.enter);
   await session.waitFor("el cambio aplicado", async () => sql("SELECT n FROM rowly_e2e.uno") === "2");
+});
+
+flow("arbol: F2 renombra una tabla y Supr la elimina solo tras confirmar", async (session) => {
+  const tables = () => sql("SELECT GROUP_CONCAT(TABLE_NAME) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'rowly_e2e'");
+  await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
+  await connect(session, "E2E local");
+  await focusRow(session, "victim");
+  await session.keys(KEYS.f2);
+  await session.find(".schema-tree .rename");
+  await session.keys("renamed", KEYS.enter);
+  await session.waitFor("el nombre nuevo", async () => tables() === "renamed");
+  await focusRow(session, "renamed");
+  await session.keys(KEYS.delete);
+  await session.find("dialog.object-action[open]");
+  await session.keys(KEYS.escape);
+  await session.absent("dialog.object-action[open]");
+  if (tables() !== "renamed") throw new Error("se elimino sin confirmar");
+  await focusRow(session, "renamed");
+  await session.keys(KEYS.delete);
+  await session.find("dialog.object-action[open] .action-button.danger:not(:disabled)");
+  await session.keys(KEYS.tab, KEYS.enter);
+  await session.waitFor("la tabla eliminada", async () => tables() === "NULL");
 });
 
 flow("el texto de la consola sobrevive a reiniciar la app", async (session, restart) => {

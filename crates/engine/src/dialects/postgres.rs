@@ -40,6 +40,8 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         routine_privilege: "",
         routine_privilege_since: &[],
         older_routine_privilege: "",
+        renames_routines: true,
+        cuts_names_at: Some(63),
     },
     lines: include_str!("../../../../support/postgres.json"),
     cli_client: CliClient {

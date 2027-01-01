@@ -710,18 +710,22 @@
       },
       {
         "id": "object-source",
-        "summary": "Code of routines, triggers and views: read it from the server, review the exact SQL and apply it without losing the previous version.",
+        "summary": "Code of routines, triggers and views: read, review and apply it; rename, duplicate, truncate and drop from the tree.",
         "domain": "frontend",
         "terms": {
-          "es": ["ver código", "rutina", "función", "procedimiento", "trigger", "disparador", "aplicar cambios de una rutina", "código de una vista", "editar vista"],
-          "en": ["view code", "routine", "function", "stored procedure", "trigger", "edit routine", "routine source", "view source", "edit view"]
+          "es": ["ver código", "rutina", "función", "procedimiento", "trigger", "disparador", "aplicar cambios de una rutina", "código de una vista", "editar vista", "renombrar tabla", "duplicar tabla", "vaciar tabla", "eliminar tabla", "acciones del árbol"],
+          "en": ["view code", "routine", "function", "stored procedure", "trigger", "edit routine", "routine source", "view source", "edit view", "rename table", "duplicate table", "truncate table", "drop table", "tree actions"]
         },
         "entry": [
           "app/src/lib/components/objectSource/",
           "app/src/lib/objectSource/",
           "app/src-tauri/src/commands/object_source.rs",
           "app/src-tauri/src/services/object_source.rs",
-          "crates/engine/src/object_source.rs"
+          "crates/engine/src/object_source.rs",
+          "app/src/lib/components/objectActions/",
+          "app/src/lib/objectActions/",
+          "app/src-tauri/src/services/object_actions.rs",
+          "crates/engine/src/object_actions.rs"
         ],
         "related": ["explorer-tree", "workspace-tiles", "sql-editor", "engine-core"]
       },

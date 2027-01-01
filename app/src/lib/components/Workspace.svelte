@@ -139,6 +139,7 @@
     reorderQueryConsoles,
     setTableFilters,
     tableOpened,
+    tablesChanged,
     type QueryConsole,
     type TableTab,
     updateQueryConsoleSql,
@@ -1177,6 +1178,16 @@
       tableLoadAttempted.add(item.id);
       void runTableQuery(item.id);
     }
+  });
+
+  // Renombrada o vaciada desde el explorador. Las que no se abrieron todavia se
+  // leeran al verse.
+  $effect(() => {
+    const changed = $tablesChanged;
+    if (!changed) return;
+    untrack(() => {
+      for (const id of changed.ids) if (tableLoadAttempted.has(id)) void runTableQuery(id);
+    });
   });
 
   // --- Buscar segun la zona activa ------------------------------------------

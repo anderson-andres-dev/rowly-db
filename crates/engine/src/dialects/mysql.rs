@@ -32,6 +32,8 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         routine_privilege: "SHOW_ROUTINE",
         routine_privilege_since: &[8, 0, 20],
         older_routine_privilege: "SELECT ON mysql.proc",
+        renames_routines: false,
+        cuts_names_at: None,
     },
     lines: include_str!("../../../../support/mysql.json"),
     cli_client: CliClient {

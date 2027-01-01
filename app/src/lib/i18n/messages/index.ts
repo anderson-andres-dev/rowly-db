@@ -1,3 +1,4 @@
+import actions from "./actions";
 import agent from "./agent";
 import backend from "./backend";
 import charts from "./charts";
@@ -21,6 +22,7 @@ import workspace from "./workspace";
 
 // Un archivo por área de la interfaz; la clave completa es "área.clave".
 export const messages = {
+  actions,
   agent,
   backend,
   charts,

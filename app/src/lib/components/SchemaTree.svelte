@@ -4,10 +4,11 @@
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip, type TooltipParams } from "$lib/tooltip";
-  import { unfold } from "$lib/motion";
-  import { treeKeys } from "$lib/treeKeys";
+  import { focusRow, treeKeys } from "$lib/treeKeys";
   import {
     Bot,
+    CopyPlus,
+    Eraser,
     Check,
     ChevronDown,
     ChevronRight,
@@ -46,6 +47,10 @@
   import { menuKeys } from "$lib/menuKeys";
   import type { DatabaseExplorer, ObjectRef } from "$lib/types";
   import { writeClipboard } from "$lib/clipboard";
+  import { engineOf } from "$lib/stores/connection";
+  import { actionsFor, sameTarget, takenNames, targetOfNode, type ActionKind, type ObjectTarget } from "$lib/objectActions/objectActions";
+  import { prefersReducedMotion, unfold } from "$lib/motion";
+  import { tick } from "svelte";
   import { tableReferences } from "$lib/connections/tableReferences";
   import TableCard from "$lib/components/TableCard.svelte";
   import RoutineCard from "$lib/components/RoutineCard.svelte";
@@ -84,6 +89,7 @@
     onedittable = () => {},
     onviewsource = () => {},
     onnewtable = () => {},
+    onaction = async () => {},
     onask,
     onschemaschange,
     ondatabasechange,
@@ -119,6 +125,9 @@
     onviewsource?: (profileId: string, object: ObjectRef) => void;
     // Diseñar una tabla nueva en un schema.
     onnewtable?: (profileId: string, schema: string) => void;
+    // Renombrar (`to`), duplicar, vaciar o eliminar un objeto. Termina cuando
+    // se hizo o hay algo que confirmar.
+    onaction?: (profileId: string, object: ObjectTarget, kind: ActionKind, to?: string) => Promise<void>;
     // Deja escrito al agente de que tabla se habla.
     onask?: (about: string) => void;
     // Schemas extra a mostrar (el por defecto se incluye siempre).
@@ -263,6 +272,15 @@
   const codeKeys = $derived(codeShortcut?.keys ?? "");
 
   function onRowKeydown(event: KeyboardEvent, profileId: string, node: ExplorerNode) {
+    if ((event.key === "F2" || event.key === "Delete") && !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)) {
+      const kind = event.key === "F2" ? "rename" : "drop";
+      const object = targetOfNode(node);
+      if (!object || event.repeat || !actionsOf(profileId, object).includes(kind)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      start(profileId, node, object, kind);
+      return;
+    }
     if (node.source && event.key === "Enter" && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       onviewsource(profileId, node.source);
@@ -284,6 +302,112 @@
     }
   }
 
+  // --- Renombrar, duplicar, vaciar y eliminar --------------------------------
+  const actionsOf = (profileId: string, object: ObjectTarget) => actionsFor(object.kind, engineOf(rootOf(profileId)?.explorer ?? null));
+
+  function start(profileId: string, node: ExplorerNode, object: ObjectTarget, kind: ActionKind) {
+    hideCard();
+    if (kind === "rename") void startRename(profileId, node, object);
+    else void onaction(profileId, object, kind);
+  }
+
+  // El nombre se escribe en su fila. Mientras el servidor contesta, `sent`.
+  let renaming = $state<{ key: string; profileId: string; object: ObjectTarget; value: string; taken: boolean; sent: boolean } | null>(null);
+  let renameInput = $state<HTMLInputElement>();
+
+  async function startRename(profileId: string, node: ExplorerNode, object: ObjectTarget) {
+    if (renaming?.sent) return;
+    renaming = { key: nodeKey(profileId, node), profileId, object, value: object.name, taken: false, sent: false };
+    await tick();
+    renameInput?.focus();
+    renameInput?.select();
+  }
+
+  function rowOfKey(key: string): HTMLElement | undefined {
+    return [...(treeList?.querySelectorAll<HTMLElement>("[data-node]") ?? [])].find((row) => row.dataset.node === key);
+  }
+
+  async function finishRename(save: boolean, refocus = true) {
+    const current = renaming;
+    if (!current || current.sent) return;
+    const to = current.value.trim();
+    if (!save || !to || to === current.object.name) {
+      renaming = null;
+      await tick();
+      if (refocus) focusRow(rowOfKey(current.key));
+      return;
+    }
+    const objects = rootOf(current.profileId)?.explorer?.schemas.find(({ schema }) => schema === current.object.schema);
+    if (takenNames(objects, current.object.kind).has(to)) {
+      renaming = { ...current, taken: true };
+      return;
+    }
+    renaming = { ...current, value: to, sent: true };
+    await tick();
+    focusRow(rowOfKey(current.key));
+    try {
+      await onaction(current.profileId, current.object, "rename", to);
+    } finally {
+      renaming = null;
+    }
+  }
+
+  // Lo que acaba de pasar con una fila: se cierra al eliminar y destella al
+  // cambiar.
+  let treeList = $state<HTMLElement>();
+  let mark = $state<{ profileId: string; object: ObjectTarget; effect: "gone" | "changed" } | null>(null);
+  const markOf = (profileId: string, node: ExplorerNode) => {
+    if (mark?.profileId !== profileId) return null;
+    const object = targetOfNode(node);
+    return object && sameTarget(object, mark.object) ? mark.effect : null;
+  };
+  const treeRows = () => [...(treeList?.querySelectorAll<HTMLElement>(".row") ?? [])];
+
+  // Cierra la fila y, cuando el catalogo ya no la tiene, el foco pasa a la que
+  // ocupa su lugar.
+  export async function leave(profileId: string, object: ObjectTarget, refresh: () => Promise<void>) {
+    mark = { profileId, object, effect: "gone" };
+    await tick();
+    const at = treeRows().findIndex((row) => row.closest("[data-mark]"));
+    try {
+      await Promise.all([refresh(), new Promise((done) => setTimeout(done, prefersReducedMotion() ? 0 : 200))]);
+    } finally {
+      mark = null;
+    }
+    await tick();
+    const rows = treeRows();
+    if (at >= 0 && freeFocus()) focusRow(rows[Math.min(at, rows.length - 1)]);
+  }
+
+  // El objeto cambio o es nuevo: se señala y recibe el foco.
+  export async function reveal(profileId: string, object: ObjectTarget, refresh: () => Promise<void>) {
+    await refresh();
+    const mine = (mark = { profileId, object, effect: "changed" as const });
+    await tick();
+    const row = treeList?.querySelector<HTMLElement>('[data-mark="changed"]:not([data-pinned]) > .row');
+    if (row && freeFocus()) focusRow(row);
+    setTimeout(() => {
+      if (mark?.object === mine.object) mark = null;
+    }, 1200);
+  }
+
+  // Si mientras tanto se fue a escribir a otra parte, el foco es de alla.
+  const freeFocus = () => document.activeElement === document.body || !!treeList?.contains(document.activeElement);
+
+  const ACTION_ICONS = { rename: Pencil, duplicate: CopyPlus, truncate: Eraser, drop: Trash2 };
+  const actionItems = (profileId: string, node: ExplorerNode): ContextMenuItem[] => {
+    const object = targetOfNode(node);
+    if (!object) return [];
+    return actionsOf(profileId, object).map((kind, index) => ({
+      label: $t(`actions.${kind}`),
+      icon: ACTION_ICONS[kind],
+      shortcut: kind === "rename" ? "F2" : kind === "drop" ? $t("actions.deleteKey") : undefined,
+      separatorBefore: index === 0,
+      danger: kind === "drop",
+      action: () => start(profileId, node, object, kind),
+    }));
+  };
+
   // --- Menu y ficha de una tabla --------------------------------------------
   let tableMenu = $state<{ x: number; y: number; profileId: string; node: ExplorerNode; row: HTMLElement } | null>(null);
   const tableItems = $derived.by((): ContextMenuItem[] => {
@@ -294,6 +418,7 @@
       return [
         { label: $t("source.view"), icon: FileCode, shortcut: "Enter", action: () => onviewsource(profileId, source) },
         { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(source.name) },
+        ...actionItems(profileId, node),
       ];
     if (!node.relation) return [];
     const { schema, name } = node.relation!;
@@ -305,6 +430,7 @@
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
       { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(profileId, node) },
       ...(onask && profileId === home ? [{ label: $t("grid.cell.ask"), icon: Bot, separatorBefore: true, action: () => onask($t("explorer.menu.about", { table: `${schema}.${name}` })) }] : []),
+      ...actionItems(profileId, node),
     ];
   });
 
@@ -590,12 +716,45 @@
 {#snippet treeNode(profileId: string, node: ExplorerNode, depth: number, place?: { index: number; size: number })}
   {@const hasChildren = !!node.children && node.children.length > 0}
   {@const open = hasChildren && isOpen(profileId, node)}
+  {@const edit = renaming?.key === nodeKey(profileId, node) ? renaming : null}
   <li role="treeitem" aria-expanded={hasChildren ? open : undefined} aria-selected="false" aria-posinset={place && place.index + 1} aria-setsize={place?.size}>
-    <div class="row-wrap" class:relation={!!node.relation} class:in-sight={inSight(profileId, node)}>
-    {#if hasChildren}
+    <div
+      class="row-wrap"
+      class:relation={!!node.relation}
+      class:in-sight={inSight(profileId, node)}
+      data-mark={markOf(profileId, node)}
+      data-pinned={node.key.startsWith("pinned/") ? "" : undefined}
+    >
+    {#if edit && !edit.sent}
+      <div class="row editing" class:leaf={!hasChildren} style:--depth={depth}>
+        {#if hasChildren}{@render chevron(open)}{/if}
+        <ObjectIcon kind={objectKind(node.icon as Exclude<ExplorerIcon, "pinned">)} class={`node-icon icon-${node.icon}`} />
+        <input
+          class="rename"
+          type="text"
+          aria-label={$t("actions.newName")}
+          aria-invalid={edit.taken}
+          aria-describedby={edit.taken ? "rename-taken" : undefined}
+          autocomplete="off"
+          spellcheck="false"
+          bind:this={renameInput}
+          value={edit.value}
+          oninput={(event) => (renaming = { ...edit, value: event.currentTarget.value, taken: false })}
+          onkeydown={(event) => {
+            event.stopPropagation();
+            if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+            event.preventDefault();
+            void finishRename(event.key === "Enter");
+          }}
+          onblur={() => void finishRename(false, false)}
+        />
+      </div>
+      {#if edit.taken}<p class="taken" id="rename-taken" role="alert" style:--depth={depth}>{$t("actions.taken")}</p>{/if}
+    {:else if hasChildren}
       <button
         type="button"
         class="row"
+        data-node={nodeKey(profileId, node)}
         style:--depth={depth}
         use:tooltip={hintOf(node)}
         aria-current={inSight(profileId, node) ? "true" : undefined}
@@ -618,12 +777,13 @@
         }}
       >
         {@render chevron(open)}
-        {@render nodeContent(node)}
+        {@render nodeContent(node, edit?.value)}
       </button>
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="row leaf"
+        data-node={nodeKey(profileId, node)}
         style:--depth={depth}
         use:tooltip={hintOf(node)}
         onpointerenter={(event) => cardFor(event, profileId, node)}
@@ -639,10 +799,10 @@
           else if (node.relation) onopentable(profileId, node.relation.schema, node.relation.name);
         }}
       >
-        {@render nodeContent(node)}
+        {@render nodeContent(node, edit?.value)}
       </div>
     {/if}
-    {#if node.relation}
+    {#if node.relation && (!edit || edit.sent)}
       <button
         type="button"
         class="pin-toggle"
@@ -679,13 +839,13 @@
   </li>
 {/snippet}
 
-{#snippet nodeContent(node: ExplorerNode)}
+{#snippet nodeContent(node: ExplorerNode, sent?: string)}
   {#if node.icon === "pinned"}
     <Pin size={13} class="node-icon icon-pinned" aria-hidden="true" />
   {:else}
     <ObjectIcon kind={objectKind(node.icon)} class={`node-icon icon-${node.icon}`} />
   {/if}
-  <span class="label">{labelOf(node)}</span>
+  <span class="label" class:sent={sent !== undefined}>{sent ?? labelOf(node)}</span>
   {#if node.count !== undefined}
     <span class="count">{node.count}</span>
   {/if}
@@ -763,7 +923,7 @@
       <button type="button" class="add-first" onclick={(event) => onadd(placeUnder(event))}>{$t("explorer.connection.add")}</button>
     {/if}
     {#if roots.length > 0 && shownRoots.length === 0}<p class="empty">{$t("explorer.tree.noMatches")}</p>{/if}
-    <ul class="tree" role="tree" use:treeKeys>
+    <ul class="tree" role="tree" use:treeKeys bind:this={treeList}>
       {#each shownRoots as root (root.profile.id)}
         {@const id = root.profile.id}
         {@const explorer = root.explorer}
@@ -1104,6 +1264,80 @@
 
   button.row {
     cursor: pointer;
+  }
+
+  /* El nombre se escribe donde estaba. */
+  .row.editing,
+  .row.editing:hover {
+    background: transparent;
+  }
+
+  .rename {
+    min-width: 0;
+    flex: 1;
+    height: 1.25rem;
+    margin-left: -3px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border: 1px solid var(--focus-ring);
+    border-radius: 4px;
+    outline: none;
+    background: var(--control-track);
+    color: var(--text-primary);
+    font: inherit;
+  }
+
+  .rename[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+
+  .taken {
+    margin: 0;
+    padding: 2px var(--space-2) var(--space-1) calc(var(--space-1) + var(--depth) * 16px + 2.375rem);
+    color: var(--danger);
+    font-size: 0.75rem;
+  }
+
+  .label.sent {
+    color: var(--text-secondary);
+  }
+
+  [data-mark="changed"] > .row {
+    animation: row-changed 1100ms var(--ease-out);
+  }
+
+  @keyframes row-changed {
+    0%,
+    35% {
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+  }
+
+  [data-mark="gone"] {
+    overflow: hidden;
+    animation: row-gone var(--duration-move) var(--ease-out) forwards;
+  }
+
+  @keyframes row-gone {
+    from {
+      height: 1.5rem;
+    }
+    to {
+      height: 0;
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-mark="changed"] > .row {
+      animation: none;
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+
+    [data-mark="gone"] {
+      display: none;
+      animation: none;
+    }
   }
 
   /* El alfiler de una tabla o vista: aparece al pasar el mouse; en las

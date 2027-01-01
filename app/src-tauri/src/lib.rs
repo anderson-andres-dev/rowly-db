@@ -123,6 +123,8 @@ pub fn run() {
             commands::object_source::load_object_source,
             commands::object_source::review_object_source,
             commands::object_source::apply_object_source,
+            commands::object_source::review_object_action,
+            commands::object_source::apply_object_action,
             commands::results::export_query_to_file,
             updates::update_context,
             updates::list_releases,

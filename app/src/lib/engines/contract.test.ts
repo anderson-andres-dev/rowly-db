@@ -251,6 +251,7 @@ describe("contrato compartido con Rust", () => {
         identifierQuote: string;
         backslashEscapes: boolean;
         executableComments: string[];
+        renamesRoutines: boolean;
         pending?: boolean;
       }[];
     };
@@ -266,6 +267,7 @@ describe("contrato compartido con Rust", () => {
       identifierQuote: profile.quoteIdentifier("x")[0],
       backslashEscapes: profile.lexical.backslashEscapes,
       executableComments: [...profile.lexical.executableComments],
+      renamesRoutines: profile.renamesRoutines,
     }));
     expect(ours).toEqual(contract.engines);
   });

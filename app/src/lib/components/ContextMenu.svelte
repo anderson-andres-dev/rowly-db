@@ -213,6 +213,7 @@
     <button
       type="button"
       class="ui-menu-item"
+      class:danger={item.danger}
       role={item.checked === undefined ? "menuitem" : item.toggle ? "menuitemcheckbox" : "menuitemradio"}
       aria-checked={item.checked}
       disabled={item.disabled}
@@ -267,6 +268,15 @@
 
   /* Sobre la fila resaltada, el rojo solo no llega a 4,5:1. */
   .ui-menu-item:is(:hover, :focus-visible) .environment.production {
+    color: color-mix(in srgb, var(--danger) 60%, var(--text-primary));
+  }
+
+  .ui-menu-item.danger {
+    color: var(--danger);
+  }
+
+  /* Sobre la fila resaltada, el rojo solo no llega a 4,5:1. */
+  .ui-menu-item.danger:is(:hover, :focus-visible) {
     color: color-mix(in srgb, var(--danger) 60%, var(--text-primary));
   }
 
