@@ -5,7 +5,7 @@ import { createSourceTabs, EMPTY_SOURCE, type ObjectSource, type Outcome, type R
 
 const object: ObjectRef = { kind: "function", schema: "shop", name: "total", arguments: "", table: "" };
 const server = (source: string | null, more: Partial<ObjectSource> = {}): ObjectSource => ({
-  object, source, missingPrivilege: null, function: null, recreated: false, grantsUnknown: false, ...more,
+  object, source, missingPrivilege: null, function: null, recreated: false, grantsUnknown: false, dependents: [], ...more,
 });
 
 let tab: { object: ObjectRef; text: string; saved: string } | null;
@@ -109,14 +109,14 @@ describe("aplicar", () => {
   });
 
   it("un fallo conserva lo escrito", async () => {
-    await applied({ status: "failed", message: "near 'x'", position: 3, left: "restored" });
+    await applied({ status: "failed", message: "near 'x'", position: 3, left: "restored", recreate: false });
     expect(tab).toMatchObject({ text: "CREATE two", saved: "CREATE one" });
-    expect(state().notice).toEqual({ kind: "failed", message: "near 'x'", position: 3, left: "restored" });
+    expect(state().notice).toEqual({ kind: "failed", message: "near 'x'", position: 3, left: "restored", recreate: false });
     expect(changed).not.toHaveBeenCalled();
   });
 
   it("si el objeto se perdio, la pestaña sigue sin guardar aunque se vuelva al texto anterior", async () => {
-    await applied({ status: "failed", message: "x", position: null, left: "lost" });
+    await applied({ status: "failed", message: "x", position: null, left: "lost", recreate: false });
     expect(tab!.saved).toBe("");
     expect(changed).toHaveBeenCalledOnce();
   });
@@ -128,7 +128,7 @@ describe("aplicar", () => {
     await sources.review("t");
     expect(state().notice?.kind).toBe("stale");
     await sources.applyOver("t");
-    expect(backend.review.mock.calls[1]).toEqual([7, theirs, "CREATE mine"]);
+    expect(backend.review.mock.calls[1]).toEqual([7, theirs, "CREATE mine", false]);
     expect(state().review?.source).toBe(theirs);
     expect(tab!.text).toBe("CREATE mine");
   });
@@ -160,10 +160,31 @@ describe("saltos de linea \\r\\n", () => {
     expect(tab).toMatchObject({ text: "CREATE\none", saved: "CREATE\none" });
     tab!.text = "CREATE\ntwo";
     backend.review.mockResolvedValue(ready(server("CREATE\r\none")));
-    backend.apply.mockResolvedValue({ status: "failed", message: "x", position: 9, left: "intact" });
+    backend.apply.mockResolvedValue({ status: "failed", message: "x", position: 9, left: "intact", recreate: false });
     await sources.review("t");
     await sources.apply("t");
     expect(backend.apply.mock.calls[0][2]).toBe("CREATE\r\ntwo");
     expect(state().notice).toMatchObject({ position: 8 });
+  });
+});
+
+describe("una vista", () => {
+  it("se muestra con formato y se compara con lo que dijo el servidor", async () => {
+    backend.load.mockResolvedValue(server("CREATE VIEW v AS select 1", { text: "CREATE VIEW v AS\nSELECT 1" }));
+    await sources.read("t");
+    expect(tab).toMatchObject({ text: "CREATE VIEW v AS\nSELECT 1", saved: "CREATE VIEW v AS\nSELECT 1" });
+    tab!.text += "1";
+    backend.review.mockResolvedValue(ready());
+    await sources.review("t");
+    expect(backend.review).toHaveBeenLastCalledWith(7, expect.objectContaining({ source: "CREATE VIEW v AS select 1" }), "CREATE VIEW v AS\nSELECT 11", false);
+  });
+
+  it("si no se puede reemplazar se ofrece recrearla, y tambien se confirma", async () => {
+    await applied({ status: "failed", message: "cannot drop columns from view", position: null, left: "intact", recreate: true });
+    expect(state().notice).toMatchObject({ kind: "failed", recreate: true });
+    await sources.recreate("t");
+    expect(backend.review).toHaveBeenLastCalledWith(7, expect.anything(), "CREATE two", true);
+    expect(state().review).not.toBeNull();
+    expect(backend.apply).toHaveBeenCalledTimes(1);
   });
 });

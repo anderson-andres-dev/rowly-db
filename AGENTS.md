@@ -61,7 +61,7 @@ Each line is `feature` — what it is → its main file or folder. The full tabl
 - `spaces` — Workspaces → `app/src/lib/stores/spaces.ts`
 - `explorer-tree` — Database explorer → `app/src/lib/components/SchemaTree.svelte`
 - `table-design` — Table design → `app/src/lib/components/tableDesigner/`
-- `object-source` — Code of routines and triggers → `app/src/lib/components/objectSource/`
+- `object-source` — Code of routines, triggers and views → `app/src/lib/components/objectSource/`
 - `sql-editor` — The SQL editor → `app/src/lib/SqlEditor.svelte`
 - `editor-completion` — Autocompletion in the editor → `app/src/lib/editor/catalogCompletions.ts`
 - `sql-diagnostics` — Static analysis of SQL while typing → `app/src/lib/editor/analysisRunner.ts`

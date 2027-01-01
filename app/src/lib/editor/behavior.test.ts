@@ -16,6 +16,8 @@ describe("uppercaseKeywordEdit", () => {
 
   it("does not alter identifiers", () => {
     expect(editFor("customers")).toBeNull();
+    // `public.` en PostgreSQL: un schema, aunque sea palabra clave.
+    expect(editFor("select", ".")).toBeNull();
   });
 
   it("does not alter keywords inside comments or strings", () => {

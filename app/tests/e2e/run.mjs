@@ -325,6 +325,23 @@ flow("codigo de una rutina: se abre desde el arbol, se edita y se aplica solo tr
   await session.waitFor("el cambio aplicado", async () => twice() === "15");
 });
 
+flow("codigo de una vista: Ctrl+B la abre desde la consola y se aplica tras confirmar", async (session) => {
+  sql("CREATE VIEW rowly_e2e.uno AS SELECT 1 AS n;");
+  await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
+  await connect(session, "E2E local");
+  await write(session, "SELECT n FROM uno");
+  await sleep(500);
+  await session.keys({ chord: [KEYS.control, "b"] });
+  await session.waitFor("su codigo", async () => /VIEW `uno`/.test(await session.script(`return document.querySelector(".object-source .cm-content")?.innerText ?? ""`)));
+  await (await session.find(".object-source .cm-content")).click();
+  await session.keys({ chord: [KEYS.control, "a"] }, "CREATE VIEW uno AS SELECT 2 AS n");
+  await sleep(500);
+  await session.keys({ chord: [KEYS.control, "s"] });
+  await session.find("dialog.source-review[open]");
+  await session.keys(KEYS.tab, KEYS.enter);
+  await session.waitFor("el cambio aplicado", async () => sql("SELECT n FROM rowly_e2e.uno") === "2");
+});
+
 flow("el texto de la consola sobrevive a reiniciar la app", async (session, restart) => {
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");

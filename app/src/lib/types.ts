@@ -100,7 +100,7 @@ export interface ExplorerTable {
 // Un objeto cuyo codigo se abre en una pestaña. `arguments` distingue las
 // sobrecargas de una rutina; `table`, la de un trigger.
 export interface ObjectRef {
-  kind: "procedure" | "function" | "trigger";
+  kind: "procedure" | "function" | "trigger" | "view" | "materializedView";
   schema: string;
   name: string;
   arguments: string;

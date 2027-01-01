@@ -1,4 +1,4 @@
-//! El codigo de una rutina o un trigger: leerlo, revisar un cambio y
+//! El codigo de una rutina, un trigger o una vista: leerlo, revisar un cambio y
 //! aplicarlo sin perder la version anterior. Que se ejecuta lo decide el
 //! motor (`khipu_engine::object_source`); aqui se ejecuta y se mira como
 //! quedo el objeto.
@@ -8,8 +8,8 @@ use khipu_driver_core::{
 };
 use khipu_engine::Dialect;
 use khipu_engine::object_source::{
-    ObjectKind, ObjectRef, ObjectSource, SourceProblem, is_denied, position_in_draft, read_source,
-    source_plan, source_queries, unseen,
+    ObjectRef, ObjectSource, SourceProblem, is_denied, lost_its_column, needs_recreating,
+    position_in_draft, read_source, source_plan, source_queries, unseen,
 };
 use serde::Serialize;
 
@@ -72,6 +72,8 @@ pub(crate) enum Outcome {
         message: Message,
         position: Option<u64>,
         left: Left,
+        /// Es una vista que solo cambia si se recrea.
+        recreate: bool,
     },
 }
 
@@ -91,13 +93,13 @@ async fn find(
             QueryExecutionResult::ResultSet { rows, .. } => results.push(Some(rows)),
             QueryExecutionResult::Error { .. } if query.optional => results.push(None),
             QueryExecutionResult::Error { code, .. } if is_denied(code.as_deref()) => {
-                let privilege = (object.kind == ObjectKind::Trigger).then(|| "TRIGGER".to_string());
+                let privilege = object.kind.privilege().map(str::to_string);
                 return Ok(Some(unseen(object.clone(), privilege)));
             }
-            // "No existe", de una rutina y de un trigger.
+            // "No existe", de una rutina, de una vista y de un trigger.
             QueryExecutionResult::Error {
                 code: Some(code), ..
-            } if matches!(code.as_str(), "1305" | "1360") => return Ok(None),
+            } if matches!(code.as_str(), "1305" | "1146" | "1360") => return Ok(None),
             QueryExecutionResult::Error { message, .. } => return Err(message),
             QueryExecutionResult::Command { .. } => results.push(None),
         }
@@ -135,12 +137,16 @@ pub(crate) async fn review(
     backslash_escapes: bool,
     original: &ObjectSource,
     draft: &str,
+    recreate: bool,
 ) -> Result<Review, Message> {
-    let now = load(connector, dialect, backslash_escapes, &original.object).await?;
+    let mut now = load(connector, dialect, backslash_escapes, &original.object).await?;
     if now.source != original.source {
         return Ok(Review::Stale {
             source: Box::new(now),
         });
+    }
+    if recreate {
+        now = now.recreating(dialect);
     }
     Ok(match source_plan(dialect, &now, draft) {
         Ok(plan) => Review::Ready {
@@ -160,13 +166,16 @@ pub(crate) async fn apply(
     reviewed: &ObjectSource,
     draft: &str,
 ) -> Result<Outcome, Message> {
-    let now = load(connector, dialect, backslash_escapes, &reviewed.object).await?;
+    let mut now = load(connector, dialect, backslash_escapes, &reviewed.object).await?;
+    if reviewed.recreated {
+        now = now.recreating(dialect);
+    }
     if now != *reviewed {
         return Ok(Outcome::Stale {
             source: Box::new(now),
         });
     }
-    let plan = match source_plan(dialect, &now, draft) {
+    let mut plan = match source_plan(dialect, &now, draft) {
         Ok(plan) => plan,
         Err(found) => {
             return Err(match problem(found) {
@@ -175,11 +184,13 @@ pub(crate) async fn apply(
             });
         }
     };
+    let (inserted, recreated) = (plan.inserted, &now);
     let failed = |error: ScriptError, left| Outcome::Failed {
+        recreate: needs_recreating(recreated, error.code.as_deref()),
         message: error.message,
         position: error
             .position
-            .map(|position| position_in_draft(&plan, draft, position)),
+            .map(|position| position_in_draft(inserted, draft, position)),
         left,
     };
 
@@ -190,8 +201,26 @@ pub(crate) async fn apply(
         return Ok(failed(error, Left::Intact));
     }
 
-    let warning = match connector.execute_script(&plan.statements).await {
-        Ok(()) => None,
+    let mut left_out = Vec::new();
+    let result = loop {
+        match connector.execute_script(&plan.statements).await {
+            // El indice o el comentario de una columna que ya no esta se va
+            // con ella. La transaccion no dejo nada: se repite sin el.
+            Err(error)
+                if lost_its_column(&now, error.code.as_deref())
+                    && error.statement_index > Some(plan.create_at) =>
+            {
+                left_out.push(
+                    plan.statements
+                        .remove(error.statement_index.unwrap_or_default()),
+                );
+            }
+            result => break result,
+        }
+    };
+    let warning = match result {
+        Ok(()) if left_out.is_empty() => None,
+        Ok(()) => Some(Message::key("source.leftOut").with("lost", left_out.join("; "))),
         // Ya esta creado; falto volver a poner algo de lo que tenia.
         Err(error) if !plan.undo.is_empty() && error.statement_index > Some(plan.create_at) => {
             let from = error.statement_index.unwrap_or_default() + 1;

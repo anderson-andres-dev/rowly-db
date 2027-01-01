@@ -1,4 +1,4 @@
-// El codigo de una rutina o un trigger abierto en una pestaña: leerlo, revisar
+// El codigo de una rutina, un trigger o una vista abierto en una pestaña: leerlo, revisar
 // un cambio y aplicarlo. El texto es de la pestaña (stores/queryConsoles.ts);
 // aqui esta lo que se sabe del servidor y lo que se le dice al usuario.
 import { get, writable, type Readable } from "svelte/store";
@@ -10,12 +10,16 @@ export interface ObjectSource {
   object: ObjectRef;
   // null: el usuario de la conexion no puede verlo.
   source: string | null;
+  // El mismo, como se muestra, si no es tal cual (viewText.ts).
+  text?: string;
   missingPrivilege: string | null;
   // La funcion que ejecuta un trigger, si es un objeto aparte.
   function: ObjectRef | null;
   // Se borra y se vuelve a crear.
   recreated: boolean;
   grantsUnknown: boolean;
+  // Las vistas que la usan, donde el servidor no avisa si dejan de servir.
+  dependents: string[];
 }
 
 export type Review =
@@ -30,16 +34,16 @@ export type Left = "intact" | "restored" | "lost" | "unknown";
 export type Outcome =
   | { status: "applied"; source: ObjectSource | null; warning: BackendMessage | null }
   | { status: "stale"; source: ObjectSource }
-  | { status: "failed"; message: BackendMessage; position: number | null; left: Left };
+  | { status: "failed"; message: BackendMessage; position: number | null; left: Left; recreate: boolean };
 
 export interface SourceBackend {
   load(connection: number, object: ObjectRef): Promise<ObjectSource>;
-  review(connection: number, original: ObjectSource, draft: string): Promise<Review>;
+  review(connection: number, original: ObjectSource, draft: string, recreate: boolean): Promise<Review>;
   apply(connection: number, reviewed: ObjectSource, draft: string): Promise<Outcome>;
 }
 
 export type SourceNotice =
-  | { kind: "failed"; message: string; position?: number; left: Left }
+  | { kind: "failed"; message: string; position?: number; left: Left; recreate?: boolean }
   | { kind: "stale"; source: ObjectSource }
   | { kind: "signature"; expected: string }
   // No se pudo leer o revisar.
@@ -71,6 +75,7 @@ export interface SourceHost {
 
 // El editor trabaja con \n. Un codigo escrito con \r\n vuelve al servidor igual.
 const toEditor = (source: string) => source.replace(/\r\n?/g, "\n");
+const shown = (server: ObjectSource) => server.text ?? toEditor(server.source ?? "");
 const usesCrlf = (source: string) => source.includes("\r\n") && !/(^|[^\r])\n/.test(source);
 const toServer = (server: ObjectSource, text: string) => (server.source && usesCrlf(server.source) ? text.replace(/\n/g, "\r\n") : text);
 
@@ -110,7 +115,7 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
 
   // Lo del servidor, en la pestaña: se pierde lo escrito (Ctrl+Z lo devuelve).
   function take(id: string, server: ObjectSource) {
-    const text = toEditor(server.source ?? "");
+    const text = shown(server);
     host.write(id, { object: server.object, text, saved: text });
     patch(id, { server, notice: null, applied: false });
   }
@@ -130,14 +135,15 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
       return server.source === known.source ? {} : { notice: { kind: "stale", source: server } };
     });
 
-  // Que se ejecutaria. Sin cambios no hay nada que revisar.
-  async function review(id: string) {
+  // Que se ejecutaria. Sin cambios no hay nada que revisar. `recreate`: borrar
+  // y volver a crear una vista que el servidor no reemplaza.
+  async function review(id: string, recreate = false) {
     const tab = host.tab(id);
     const server = stateOf(id).server;
     if (!tab || !server || server.source === null || tab.text === tab.saved) return;
     const draft = tab.text;
     await ask(id, "reviewing", async (connection) => {
-      const answer = await backend.review(connection, server, toServer(server, draft));
+      const answer = await backend.review(connection, server, toServer(server, draft), recreate);
       if (answer.status === "ready") return { review: { source: answer.source, statements: answer.statements, draft } };
       if (answer.status === "stale") return { notice: { kind: "stale", source: answer.source } };
       if (answer.status === "signature") return { notice: { kind: "signature", expected: answer.expected } };
@@ -160,11 +166,11 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
           host.changed(id);
         }
         return {
-          notice: { kind: "failed", message: backendText(outcome.message), position: editorPosition(sent, outcome.position), left: outcome.left },
+          notice: { kind: "failed", message: backendText(outcome.message), position: editorPosition(sent, outcome.position), left: outcome.left, recreate: outcome.recreate },
         };
       }
-      const server = outcome.source ?? { ...reviewed.source, source: sent };
-      const saved = toEditor(server.source ?? reviewed.draft);
+      const server = outcome.source ?? { ...reviewed.source, source: sent, text: undefined };
+      const saved = server.source === null ? reviewed.draft : shown(server);
       // Lo que se siguio escribiendo mientras se aplicaba queda como cambio.
       const untouched = host.tab(id)?.text === reviewed.draft;
       host.write(id, { object: server.object, saved, ...(untouched ? { text: saved } : {}) });
@@ -176,7 +182,8 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
   return {
     subscribe: states.subscribe as Readable<Record<string, SourceState>>["subscribe"],
     read,
-    review,
+    review: (id: string) => review(id),
+    recreate: (id: string) => review(id, true),
     apply,
     cancelReview: (id: string) => patch(id, { review: null }),
 
@@ -198,7 +205,7 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
       const { notice, busy } = stateOf(id);
       if (busy || notice?.kind !== "stale") return;
       patch(id, { server: notice.source, notice: null });
-      host.write(id, { saved: toEditor(notice.source.source ?? "") });
+      host.write(id, { saved: shown(notice.source) });
       await review(id);
     },
 

@@ -10,12 +10,14 @@
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
   import { isQueryConsoleDirty, updateQueryConsoleSql, type QueryConsole } from "$lib/stores/queryConsoles";
   import { tooltip } from "$lib/tooltip";
+  import type { CatalogTableRef } from "$lib/sqlDefinitionLink";
   import type { CatalogTable, DatabaseExplorer, ObjectRef } from "$lib/types";
   import Loader from "$lib/components/Loader.svelte";
   import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
+  import TableIcon from "$lib/components/icons/TableIcon.svelte";
   import SourceReview from "./SourceReview.svelte";
 
-  let { item, profile = null, explorer = null, tables, connect, onopen, onconsole }: {
+  let { item, profile = null, explorer = null, tables, connect, onopen, ondata, ondefinition, onconsole }: {
     item: QueryConsole;
     profile?: ConnectionProfile | null;
     explorer?: DatabaseExplorer | null;
@@ -24,6 +26,10 @@
     connect: () => Promise<boolean>;
     // La funcion que ejecuta un trigger.
     onopen: (object: ObjectRef) => void;
+    // Las filas de una vista.
+    ondata: (object: ObjectRef) => void;
+    // La tabla o vista bajo el cursor.
+    ondefinition: (ref: CatalogTableRef) => void;
     onconsole: (sql: string) => void;
   } = $props();
 
@@ -31,6 +37,7 @@
   const dirty = $derived(isQueryConsoleDirty(item));
   const ready = $derived(dirty && !source.busy);
   const failure = $derived(source.notice?.kind === "failed" ? source.notice : null);
+  const isView = $derived(item.object?.kind === "view" || item.object?.kind === "materializedView");
   const gone = $derived(failure?.left === "lost");
 
   // Un cuerpo en otro lenguaje (Python, Perl) se queda como texto.
@@ -87,6 +94,11 @@
       <button type="button" class="ui-icon-button" disabled={!!source.busy} aria-label={$t("source.reload")} use:tooltip={$t("source.reload")} onclick={read}>
         <RotateCw size={opticalIconSize(RotateCw)} aria-hidden="true" />
       </button>
+      {#if isView}
+        <button type="button" class="ui-icon-button" aria-label={$t("explorer.menu.open")} use:tooltip={$t("explorer.menu.open")} onclick={() => ondata(server.object)}>
+          <TableIcon size={15} />
+        </button>
+      {/if}
       <span class="state" role="status">
         {#if source.busy === "applying"}
           <Loader size={12} label={$t("source.applying")} />
@@ -95,7 +107,7 @@
         {/if}
       </span>
       <span class="meta">
-        {server.object.kind === "trigger" ? $t("source.on", { table: server.object.table }) : server.object.kind.toUpperCase()}
+        {server.object.kind === "trigger" ? $t("source.on", { table: server.object.table }) : server.object.kind.replace(/([A-Z])/g, " $1").toUpperCase()}
         {#if server.function}
           {@const run = server.function}
           <button type="button" class="link" use:tooltip={$t("source.openFunction")} onclick={() => onopen(run)}>{run.name}()</button>
@@ -110,6 +122,7 @@
           {#if notice.kind === "failed"}
             {$t(`source.failed.${notice.left}`)}
             <code class="selectable">{notice.message}</code>
+            {#if notice.recreate}{@render link($t("source.recreate"), () => void connected(sources.recreate))}{/if}
             {#if gone}{@render link($t("source.console"), () => onconsole(item.sql))}{/if}
           {:else if notice.kind === "stale"}
             {$t("source.stale")}
@@ -132,6 +145,7 @@
         {tables}
         onchange={(sql) => updateQueryConsoleSql(item.id, sql)}
         onsubmit={apply}
+        onopentabledefinition={ondefinition}
         openBodies={SQL_BODY.test(server.source ?? "")}
       >
         {#snippet target()}<span class="connection">{profile?.name ?? ""}</span>{/snippet}
@@ -293,6 +307,7 @@
   }
 
   .notice code {
+    white-space: pre-line;
     font-family: var(--font-mono);
   }
 

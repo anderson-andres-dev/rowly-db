@@ -161,8 +161,15 @@ fn postgres_error_to_result(error: sqlx::Error) -> QueryExecutionResult {
                 Some(PgErrorPosition::Original(position)) => Some(position as u64),
                 _ => None,
             };
+            // "Otros objetos dependen de el": el detalle dice cuales.
+            let message = match pg_error.detail() {
+                Some(detail) if pg_error.code() == "2BP01" => {
+                    format!("{}\n{detail}", pg_error.message())
+                }
+                _ => pg_error.message().to_string(),
+            };
             return QueryExecutionResult::Error {
-                message: pg_error.message().into(),
+                message: message.into(),
                 code: Some(pg_error.code().to_string()),
                 position,
             };

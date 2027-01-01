@@ -131,6 +131,7 @@
     hasOwnGrid,
     isSqlConsole,
     openSourceConsole,
+    openTableConsole,
     openSurfaceConsole,
     queryConsoles,
     targetOf,
@@ -462,6 +463,15 @@
       catalog.byTable.set(mainTable, map);
     }
     return map;
+  }
+
+  // Una vista se abre en su pestaña; una tabla, en la ventana de su definicion.
+  function openDefinition(ref: CatalogTableRef, target: string) {
+    const schema = openFor(target)?.explorer?.schemas.find((item) => item.schema === ref.schema);
+    const kind = schema?.tables.find((table) => table.name === ref.table)?.kind;
+    if (kind === "view" || kind === "materializedView")
+      openSourceConsole(spaceId, { kind, schema: ref.schema, name: ref.table, arguments: "", table: "" }, target);
+    else tableDefinitionRequest = { ...ref, connection: connectionIdOf(target) };
   }
 
   let tableDefinitionRequest = $state<(CatalogTableRef & { connection: number | null }) | null>(null);
@@ -2345,6 +2355,8 @@
               tables={openFor(target)?.tables}
               connect={() => ensureConnected(item.id)}
               onopen={(object) => openSourceConsole(spaceId, object, target)}
+              ondata={({ schema, name }) => openTableConsole(spaceId, schema, name, target)}
+              ondefinition={(ref) => openDefinition(ref, target)}
               onconsole={(sql) => openReportSql(sql, target)}
             />
           {/key}
@@ -2383,7 +2395,7 @@
                 executing={tileExecution.isExecuting}
                 result={tileExecution.result}
                 destination={targetOf(editing)}
-                onopentabledefinition={(ref) => (tableDefinitionRequest = { ...ref, connection: connectionIdOf(targetOf(editing)) })}
+                onopentabledefinition={(ref) => openDefinition(ref, targetOf(editing))}
                 onreset={(base, original) => void resetStatement(editing.id, base, original)}
               >
                 {#snippet target()}

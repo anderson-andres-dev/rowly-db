@@ -41,7 +41,7 @@
   import TableIcon from "$lib/components/icons/TableIcon.svelte";
   import type { ObjectKind } from "$lib/components/icons/objectShapes";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
-  import { buildExplorerTree, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
+  import { buildExplorerTree, codeOf, expandableKeys, type ExplorerIcon, type ExplorerNode } from "$lib/connections/explorerTree";
   import { t, type MessageKey } from "$lib/i18n";
   import { menuKeys } from "$lib/menuKeys";
   import type { DatabaseExplorer, ObjectRef } from "$lib/types";
@@ -58,6 +58,7 @@
   import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import { getDriver } from "$lib/connections";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+  import { formatShortcutEvent, shortcuts, shortcutUses } from "$lib/stores/shortcuts";
 
   // Una conexion del espacio.
   interface Root {
@@ -256,7 +257,11 @@
 
   // Con la fila de una tabla o vista enfocada: P la fija y Ctrl+Enter abre
   // sus datos (el SELECT, como el doble clic). Enter es el de la fila: abre
-  // o cierra su estructura en el arbol. En una rutina o un trigger, abre su codigo.
+  // o cierra su estructura en el arbol. En una rutina o un trigger, abre su
+  // codigo; el de una vista, con el atajo de ver una definicion.
+  const codeShortcut = $derived($shortcuts.find((shortcut) => shortcut.id === "open-table-definition"));
+  const codeKeys = $derived(codeShortcut?.keys ?? "");
+
   function onRowKeydown(event: KeyboardEvent, profileId: string, node: ExplorerNode) {
     if (node.source && event.key === "Enter" && !event.altKey && !event.shiftKey) {
       event.preventDefault();
@@ -265,7 +270,12 @@
     }
     if (!node.relation || event.altKey || event.shiftKey) return;
     const mod = event.ctrlKey || event.metaKey;
-    if (mod && event.key === "Enter") {
+    const code = codeOf(node);
+    if (code && codeKeys && shortcutUses(codeShortcut!, formatShortcutEvent(event) ?? "")) {
+      event.preventDefault();
+      event.stopPropagation();
+      onviewsource(profileId, code);
+    } else if (mod && event.key === "Enter") {
       event.preventDefault();
       onopentable(profileId, node.relation.schema, node.relation.name);
     } else if (!mod && event.key.toLowerCase() === "p") {
@@ -287,8 +297,10 @@
       ];
     if (!node.relation) return [];
     const { schema, name } = node.relation!;
+    const code = codeOf(node);
     return [
       { label: $t("explorer.menu.open"), icon: TableIcon, shortcut: "Ctrl+Enter", action: () => onopentable(profileId, schema, name) },
+      ...(code ? [{ label: $t("source.view"), icon: FileCode, shortcut: codeKeys, action: () => onviewsource(profileId, code) }] : []),
       ...(node.icon === "table" ? [{ label: $t("tableDesign.editTitle"), icon: PencilRuler, action: () => onedittable(profileId, schema, name) }] : []),
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
       { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(profileId, node) },
@@ -510,6 +522,7 @@
   const FOLDER_KEYS: Record<string, MessageKey> = {
     tables: "explorer.folder.tables",
     views: "explorer.folder.views",
+    "materialized views": "explorer.folder.materializedViews",
     routines: "explorer.folder.routines",
     columns: "explorer.folder.columns",
     keys: "explorer.folder.keys",

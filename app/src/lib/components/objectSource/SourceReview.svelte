@@ -21,6 +21,17 @@
   const production = $derived(profile?.environment === "production");
   const sql = $derived(statements.map((statement) => `${statement.trimEnd()}${statements.length > 1 ? ";" : ""}`).join("\n\n"));
 
+  // Solo lo que el SQL no dice.
+  const note = $derived(
+    source.recreated && source.grantsUnknown
+      ? $t("source.grantsUnknown")
+      : source.object.kind === "materializedView"
+        ? $t("source.recomputes")
+        : source.dependents.length > 0
+          ? $t("source.usedBy", { names: source.dependents.slice(0, 3).join(", ") + (source.dependents.length > 3 ? ` +${source.dependents.length - 3}` : "") })
+          : "",
+  );
+
   let dialog = $state<HTMLDialogElement>();
   let cancelButton = $state<HTMLButtonElement>();
   let restoreFocus: (() => void) | null = null;
@@ -71,7 +82,7 @@
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre class="review-sql" tabindex="0" aria-label="SQL">{@html highlightSql(sql)}</pre>
-  {#if source.recreated && source.grantsUnknown}<p class="effect">{$t("source.grantsUnknown")}</p>{/if}
+  {#if note}<p class="effect">{note}</p>{/if}
   <footer data-dialog-actions>
     <button type="button" class="action-button secondary" bind:this={cancelButton} onclick={() => respond(false)}>{$t("common.cancel")}</button>
     <button type="button" class="action-button {production || source.recreated ? 'danger' : 'primary'}" onclick={() => respond(true)}>

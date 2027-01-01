@@ -2,17 +2,32 @@
 // conexion de cada una.
 import { get } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
-import { connectionIdOf, refreshCatalog } from "$lib/stores/connection";
+import { standardSql } from "$lib/engines";
+import { connectionIdOf, engineOf, openConnection, profileOfConnection, refreshCatalog, spaceConnections } from "$lib/stores/connection";
+import { editorSettings } from "$lib/stores/editorSettings";
 import { notifyError } from "$lib/stores/notifications";
 import { currentQueryConsole, queryConsoles, setSourceTab, targetOf } from "$lib/stores/queryConsoles";
 import { createSourceTabs, type ObjectSource, type Outcome, type Review } from "./sourceTabs";
+import { readableView } from "./viewText";
+
+// Una vista, como se va a leer.
+async function readable<T extends ObjectSource | null>(connection: number, server: T): Promise<T> {
+  if (!server?.source || (server.object.kind !== "view" && server.object.kind !== "materializedView")) return server;
+  const profileId = profileOfConnection(get(spaceConnections), connection);
+  const engine = engineOf((profileId ? openConnection(profileId)?.explorer : null) ?? null) ?? standardSql;
+  return { ...server, text: await readableView(server.source, engine, get(editorSettings)) };
+}
+
+async function withReadable<T extends Review | Outcome>(connection: number, answer: T): Promise<T> {
+  return "source" in answer ? { ...answer, source: await readable(connection, answer.source) } : answer;
+}
 
 export const sources = createSourceTabs(
   {
-    load: (connection, object) => invoke<ObjectSource>("load_object_source", { connection, object }),
-    review: (connection, original, draft) => invoke<Review>("review_object_source", { connection, original, draft }),
+    load: async (connection, object) => readable(connection, await invoke<ObjectSource>("load_object_source", { connection, object })),
+    review: async (connection, original, draft, recreate) => withReadable(connection, await invoke<Review>("review_object_source", { connection, original, draft, recreate })),
     // Se llega aqui desde el dialogo, con el SQL a la vista.
-    apply: (connection, reviewed, draft) => invoke<Outcome>("apply_object_source", { connection, reviewed, draft, confirmed: true }),
+    apply: async (connection, reviewed, draft) => withReadable(connection, await invoke<Outcome>("apply_object_source", { connection, reviewed, draft, confirmed: true })),
   },
   {
     tab(id) {
