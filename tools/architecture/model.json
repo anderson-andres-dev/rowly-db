@@ -653,6 +653,7 @@
         "entry": [
           "app/src/lib/components/SchemaTree.svelte",
           "app/src/lib/components/TableCard.svelte",
+          "app/src/lib/components/RoutineCard.svelte",
           "app/src/lib/components/ConnectionCard.svelte",
           "app/src/lib/components/HoverCard.svelte",
           "app/src/lib/components/TableDefinitionModal.svelte",
