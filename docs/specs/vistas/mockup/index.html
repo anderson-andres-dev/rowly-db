@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rowly DB · código de vistas (maqueta)</title>
+<style>
+  :root { --frame:#1C1E24; --surface:#1C1E24; --content:#121319; --elevated:#292B33; --hover:#25272D; --border:#373941; --control:#60636C;
+    --text:#E7E8EB; --muted:#A7A9B1; --accent:#46D8C4; --solid:#088178; --danger:#F78C8A; --danger-solid:#C13B3D; --warning:#EDBB64; --success:#75D291;
+    --kw:#52DEC7; --str:#B0D187; --num:#F3A188; --fn:#79C2F2; --type:#E9C175; --com:#80838E; --ln:#585A62; --shadow:0 10px 32px rgb(0 0 0/.5); --scrim:rgb(0 0 0/.55); }
+  :root.light { --frame:#E4E6EC; --surface:#EAEBF0; --content:#F9FAFC; --elevated:#FFF; --hover:#E1E3E9; --border:#D0D2DA; --control:#9598A1;
+    --text:#1F212B; --muted:#595C67; --accent:#07736B; --solid:#067971; --danger:#B32D32; --danger-solid:#C5353A; --warning:#945F0E; --success:#1A763F;
+    --kw:#006E66; --str:#4B6A24; --num:#A34129; --fn:#1C639C; --type:#815709; --com:#686B77; --ln:#90929A; --shadow:0 10px 30px rgb(20 22 40/.12); --scrim:rgb(20 22 34/.32); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--frame); color:var(--text); font:13px Inter, system-ui, sans-serif; }
+  button, select { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  svg { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .lab { max-width:1180px; margin:0 auto 12px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; color:var(--muted); font-size:12px; }
+  .lab select { background:var(--elevated); border:1px solid var(--control); border-radius:6px; padding:3px 6px; }
+  .app { max-width:1180px; height:640px; margin:0 auto; border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; background:var(--surface); position:relative; transition:max-width .2s; }
+  .app.narrow { max-width:720px; }
+  .top { height:40px; display:flex; align-items:center; gap:8px; padding:0 14px; border-bottom:1px solid var(--border); }
+  .body { flex:1; display:flex; min-height:0; }
+  aside { width:230px; border-right:1px solid var(--border); padding:8px 6px; overflow:auto; }
+  .node { display:flex; align-items:center; gap:6px; width:100%; height:24px; padding:0 6px; border:0; border-radius:6px; background:none; text-align:left; white-space:nowrap; cursor:default; }
+  button.node:hover, .node.sel { background:var(--hover); cursor:pointer; }
+  .node small { color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
+  .node svg { width:14px; height:14px; color:var(--muted); }
+  .l1 { padding-left:20px; } .l2 { padding-left:34px; } .l3 { padding-left:50px; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; background:var(--content); }
+  .tabs { display:flex; gap:4px; padding:6px 8px 0; background:var(--surface); border-bottom:1px solid var(--border); overflow:hidden; }
+  .tab { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:1px solid var(--border); border-bottom:0; border-radius:8px 8px 0 0; background:none; color:var(--muted); white-space:nowrap; cursor:pointer; }
+  .tab.on { background:var(--content); color:var(--text); }
+  .tab svg { width:13px; height:13px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--accent); transform:scale(0); transition:transform .2s; }
+  .dirty .dot { transform:scale(1); }
+  .bar { display:flex; align-items:center; gap:2px; height:36px; padding:0 8px; }
+  .icon { width:28px; height:28px; display:grid; place-items:center; border:0; border-radius:6px; background:none; color:var(--muted); cursor:pointer; }
+  .icon:hover:not(:disabled) { background:var(--hover); color:var(--text); }
+  .icon:disabled { opacity:.35; cursor:default; }
+  .icon.apply:not(:disabled) { color:var(--accent); }
+  .meta { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .link { border:0; background:none; color:var(--accent); cursor:pointer; padding:0 4px; font-size:12px; }
+  .notice { display:grid; grid-template-rows:0fr; transition:grid-template-rows .2s; }
+  .notice.show { grid-template-rows:1fr; }
+  .notice > div { overflow:hidden; visibility:hidden; }
+  .notice.show > div { visibility:visible; }
+  .notice p { margin:0; display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:7px 14px; font-size:12px; background:var(--surface); }
+  .notice svg { color:var(--warning); width:14px; height:14px; }
+  .notice.error svg { color:var(--danger); }
+  .code { flex:1; overflow:auto; display:flex; font:13px/20px "JetBrains Mono", ui-monospace, monospace; padding:4px 0; }
+  .lines { width:44px; flex:none; text-align:right; padding-right:10px; color:var(--ln); white-space:pre; user-select:none; }
+  .src { flex:1; white-space:pre; outline:none; padding-right:16px; min-height:100%; height:max-content; caret-color:var(--accent); }
+  .k { color:var(--kw); } .s { color:var(--str); } .n { color:var(--num); } .f { color:var(--fn); } .t { color:var(--type); } .c { color:var(--com); }
+  .bad { text-decoration:underline wavy var(--danger); text-underline-offset:4px; }
+  .status { height:26px; display:flex; align-items:center; justify-content:flex-end; gap:6px; padding:0 14px; color:var(--muted); font-size:12px; }
+  .ok { color:var(--success); }
+  .empty { margin:auto; text-align:center; color:var(--muted); max-width:380px; padding:16px; line-height:1.5; }
+  .scrim { position:absolute; inset:0; background:var(--scrim); display:grid; place-items:center; opacity:0; visibility:hidden; transition:opacity .15s, visibility .15s; }
+  .scrim.show { opacity:1; visibility:visible; }
+  .dialog { width:min(640px, 92%); max-height:88%; display:flex; flex-direction:column; gap:12px; padding:20px; border-radius:12px; background:var(--elevated); box-shadow:var(--shadow); }
+  .dialog h2 { margin:0; font-size:15px; }
+  .dialog .where { color:var(--muted); font-size:12px; }
+  .prod { color:var(--warning); }
+  .dialog pre { margin:0; overflow:auto; min-height:80px; padding:12px; border-radius:8px; background:var(--content); font:12px/18px "JetBrains Mono", ui-monospace, monospace; }
+  .dialog p { margin:0; font-size:12px; line-height:1.5; color:var(--muted); }
+  .actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+  .btn { height:30px; padding:0 14px; border-radius:6px; border:1px solid var(--control); background:none; cursor:pointer; }
+  .btn.primary { background:var(--solid); border-color:var(--solid); color:#fff; }
+  .btn.danger { background:var(--danger-solid); border-color:var(--danger-solid); color:#fff; }
+  .notes { max-width:1180px; margin:14px auto 0; color:var(--muted); line-height:1.6; font-size:12px; }
+  .notes b { color:var(--text); }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+  .meta { margin-left:auto; }
+  .menu { position:absolute; z-index:3; min-width:210px; padding:4px; border:1px solid var(--border); border-radius:8px; background:var(--elevated); box-shadow:var(--shadow); }
+  .menu[hidden] { display:none; }
+  .menu button { display:flex; align-items:center; gap:8px; width:100%; height:28px; padding:0 8px; border:0; border-radius:6px; background:none; text-align:left; cursor:pointer; }
+  .menu button:hover, .menu button:focus-visible { background:var(--hover); }
+  .menu kbd { margin-left:auto; color:var(--muted); font:inherit; font-size:12px; }
+  .menu svg { width:14px; height:14px; color:var(--muted); }
+  .data { flex:1; overflow:auto; } .data table { border-collapse:collapse; font-size:12px; } .data td, .data th { padding:5px 14px; text-align:left; font-weight:400; } .data th { color:var(--muted); }
+  .notice p { flex-wrap:nowrap; align-items:flex-start; } .notice svg { margin-top:2px; } .notice .said { display:flex; flex-wrap:wrap; gap:2px 10px; }
+  .dialog pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <label>Motor <select id="engine"><option value="pg">PostgreSQL</option><option value="my">MySQL</option><option value="ma">MariaDB</option></select></label>
+  <label>Situación <select id="case"><option value="normal">normal</option><option value="columns">quitaste una columna</option><option value="deps">quitaste una columna y otra vista la usa</option><option value="error">el servidor rechaza el cambio</option><option value="stale">cambió en el servidor</option><option value="name">editaste el nombre</option><option value="denied">sin permiso para ver el código</option></select></label>
+  <label><input type="checkbox" id="prod"> producción</label>
+  <label><input type="checkbox" id="light"> claro</label>
+  <label><input type="checkbox" id="narrow"> ventana estrecha</label>
+  <label><input type="checkbox" id="de"> alemán</label>
+  <span>Clic derecho en una vista del árbol. Edita y aplica con Ctrl+S.</span>
+</div>
+
+<div class="app" id="app">
+  <div class="top"><b>Tienda</b><span class="meta" id="server"></span></div>
+  <div class="body">
+    <aside id="tree" aria-label="Explorador"></aside>
+    <main>
+      <div class="tabs" id="tabs"></div>
+      <div class="bar" id="bar">
+        <button class="icon apply" id="apply"></button><button class="icon" id="discard"></button><button class="icon" id="reload"></button><button class="icon" id="data"></button>
+        <span class="status" id="status"></span><span class="meta" id="meta"></span>
+      </div>
+      <div class="notice" id="notice"><div><p></p></div></div>
+      <div class="code" id="code"></div>
+    </main>
+  </div>
+  <div class="menu" id="menu" role="menu" hidden></div>
+  <div class="scrim" id="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dt" id="dialog"></div></div>
+</div>
+
+<div class="notes">
+  <p><b>Abrir:</b> menú contextual «Ver código» o Ctrl+B sobre la vista en el árbol; en una consola, Ctrl+B o Ctrl+clic sobre su nombre, que hoy abre una ventana de solo lectura. El doble clic sigue abriendo sus datos.</p>
+  <p><b>La pestaña es la misma de las rutinas</b> (aplicar, descartar, releer, avisos y cierre), con un botón más: «Abrir datos».</p>
+  <p><b>Código que se muestra:</b> PostgreSQL entrega el <code>SELECT</code>; Rowly arma el <code>CREATE</code> con sus opciones (<code>security_barrier</code>, <code>security_invoker</code>, <code>check_option</code>), porque <code>REPLACE</code> las borra si faltan. MySQL y MariaDB no guardan tu formato ni tus comentarios: devuelven una sola línea, y Rowly la formatea al abrirla.</p>
+  <p><b>Aplicar una vista:</b> <code>CREATE OR REPLACE</code> en los tres motores. Conserva los permisos. En PostgreSQL solo permite agregar columnas al final; si quitas o cambias una, el aviso ofrece «Recrear la vista».</p>
+  <p><b>Recrear:</b> todo en una transacción: borrar, crear y restaurar comentario, permisos y triggers. Si algo falla, no cambia nada. Nunca se usa <code>CASCADE</code>: si otro objeto depende de ella, el servidor se niega y el aviso dice cuál.</p>
+  <p><b>Vista materializada:</b> siempre se recrea, con sus índices, y vuelve a calcular sus datos. El diálogo lo dice.</p>
+  <p><b>MySQL y MariaDB:</b> no avisan si rompes otra vista que depende de esta. Rowly las busca y las nombra en el diálogo.</p>
+  <p><b>Fuera de esta entrega:</b> crear vistas nuevas, actualizar los datos de una materializada, renombrar y eliminar (#188).</p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const FR="M3.250 2.750h9.500a1.500 1.500 0 0 1 1.500 1.500v7.500a1.500 1.500 0 0 1-1.500 1.500h-9.500a1.500 1.500 0 0 1-1.500-1.500v-7.500a1.500 1.500 0 0 1 1.500-1.500Z";
+const O={ view:"M1.5 8S4 4 8 4 14.5 8 14.5 8 12 12 8 12 1.5 8 1.5 8ZM6.25 8a1.750 1.750 0 1 0 3.500 0a1.750 1.750 0 1 0-3.500 0Z",
+  mat:"M1.5 6.25S4 2.25 8 2.25 14.5 6.25 14.5 6.25 12 10.25 8 10.25 1.5 6.25 1.5 6.25ZM3.5 13.5h9M6.25 6.25a1.750 1.750 0 1 0 3.500 0a1.750 1.750 0 1 0-3.500 0Z",
+  table:FR+"M1.750 6.250h12.500M1.750 9.750h12.500M6.250 6.250v7", folder:"M1.75 4.5A1.5 1.5 0 0 1 3.25 3h2.6l1.6 1.75h5.3a1.5 1.5 0 0 1 1.500 1.500v5.250a1.500 1.500 0 0 1-1.500 1.500h-9.500a1.500 1.500 0 0 1-1.500-1.500Z",
+  term:FR+"m4.600 6 2.100 2-2.100 2M8.600 10.250h2.900" };
+const I={ up:'<path d="m18 9-6-6-6 6M12 3v14M5 21h14"/>', undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/>', reload:'<path d="M21 12a9 9 0 1 1-9-9c2.520 0 4.930 1 6.740 2.740L21 8"/><path d="M21 3v5h-5"/>',
+  warn:'<path d="m21.730 18-8-14a2 2 0 0 0-3.480 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.730-3ZM12 9v4M12 17h.01"/>', code:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM10 13l-2 2 2 2M14 17l2-2-2-2"/>', copy:'<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>', pin:'<path d="M12 17v5M9 10.760a2 2 0 0 1-1.110 1.790l-1.780.900A2 2 0 0 0 5 15.240V17h14v-1.760a2 2 0 0 0-1.110-1.790l-1.780-.900A2 2 0 0 1 15 10.760V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1Z"/>' };
+const svg=(n)=>O[n]?`<svg viewBox="0 0 16 16" aria-hidden="true" style="stroke-width:1.3"><path d="${O[n]}"/></svg>`:`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+
+const TEXT={
+ es:{apply:"Aplicar cambios",discard:"Descartar cambios",reload:"Volver a leer del servidor",data:"Abrir datos",cancel:"Cancelar",run:"Aplicar",runProd:"Aplicar en producción",applied:"Aplicado",applying:"Aplicando…",failed:"No se aplicó. La versión anterior sigue intacta.",columns:"REPLACE solo permite agregar columnas al final.",recreate:"Recrear la vista",stale:"El objeto cambió en el servidor desde que lo abriste.",mine:"Aplicar encima",theirs:"Leer la versión del servidor",name:"El nombre debe ser",console:"Abrir en una consola",denied:"Tu usuario no puede ver el código de este objeto.",needs:"Necesita SHOW VIEW.",title:"Aplicar cambios en",tx:"Se recrea en una transacción: si algo falla, no cambia nada.",mat:"Se recrea en una transacción y vuelve a calcular sus datos. Mientras tanto, quien la consulte espera.",deps:"La usan resumen_mensual y top_clientes. Si quitas o renombras columnas, dejarán de funcionar.",see:"Ver código",name2:"Copiar nombre",pin:"Fijar arriba"},
+ de:{apply:"Änderungen anwenden",discard:"Änderungen verwerfen",reload:"Erneut vom Server lesen",data:"Daten öffnen",cancel:"Abbrechen",run:"Anwenden",runProd:"In Produktion anwenden",applied:"Angewendet",applying:"Wird angewendet…",failed:"Nicht angewendet. Die vorherige Version ist unverändert.",columns:"REPLACE erlaubt nur neue Spalten am Ende.",recreate:"View neu erstellen",stale:"Das Objekt wurde auf dem Server geändert, seit du es geöffnet hast.",mine:"Trotzdem anwenden",theirs:"Serverversion lesen",name:"Der Name muss lauten:",console:"In einer Konsole öffnen",denied:"Dein Benutzer darf den Code dieses Objekts nicht sehen.",needs:"Erforderlich: SHOW VIEW.",title:"Änderungen anwenden auf",tx:"Wird in einer Transaktion neu erstellt: Schlägt etwas fehl, ändert sich nichts.",mat:"Wird in einer Transaktion neu erstellt und berechnet die Daten neu. Abfragen warten so lange.",deps:"resumen_mensual und top_clientes verwenden sie. Entfernst oder benennst du Spalten um, funktionieren sie nicht mehr.",see:"Code anzeigen",name2:"Namen kopieren",pin:"Oben anheften"}
+};
+let t=TEXT.es;
+const MY="CREATE ALGORITHM=UNDEFINED DEFINER=`app`@`%` SQL SECURITY DEFINER VIEW `clientes_activos` AS\nSELECT\n  `c`.`id` AS `id`,\n  `c`.`nombre` AS `nombre`,\n  `c`.`correo` AS `correo`\nFROM `clientes` `c`\nWHERE `c`.`activo` = 1";
+const SRC={
+ pg:{v:"CREATE OR REPLACE VIEW public.clientes_activos\nWITH (security_barrier = true) AS\nSELECT c.id,\n    c.nombre,\n    c.correo\nFROM clientes c\nWHERE c.activo",
+     m:"CREATE MATERIALIZED VIEW public.ventas_por_mes AS\nSELECT date_trunc('month', p.creado) AS mes,\n    sum(p.total) AS total\nFROM pedidos p\nGROUP BY 1"},
+ my:{v:MY}, ma:{v:MY}
+};
+const OBJ={v:{name:"clientes_activos",icon:"view",kind:"VIEW"},m:{name:"ventas_por_mes",icon:"mat",kind:"MATERIALIZED VIEW"}};
+let engine="pg",open=["v"],active="v",drafts={},state="idle",showData=null,from=null,recreating=false;
+const esc=(s)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const paint=(s)=>esc(s).replace(/('[^'\n]*')|\b(CREATE|OR|REPLACE|MATERIALIZED|VIEW|WITH|AS|SELECT|FROM|WHERE|GROUP|BY|DEFINER|SQL|SECURITY|ALGORITHM|DROP|BEGIN|COMMIT|COMMENT|ON|IS|GRANT|TO|UNIQUE|INDEX|USING)\b|\b(date_trunc|sum|clientes_activos|ventas_por_mes)\b|\b(\d+|true)\b/g,(m,a,k,f)=>a?`<span class="s">${m}</span>`:k?`<span class="k">${m}</span>`:f?`<span class="f">${m}</span>`:`<span class="n">${m}</span>`);
+const schema=()=>engine==="pg"?"public":"tienda";
+const original=()=>SRC[engine][active], current=()=>drafts[engine+active]??original(), dirty=()=>current()!==original();
+const kase=()=>$("case").value;
+
+function render(){
+  t=$("de").checked?TEXT.de:TEXT.es;
+  if(!SRC[engine][active]) active="v"; open=open.filter(k=>SRC[engine][k]); if(!open.includes(active)) open.push(active);
+  $("server").textContent={pg:"PostgreSQL 18",my:"MySQL 8.4",ma:"MariaDB 11.8"}[engine];
+  const row=(c,i,l,x="",id="")=>`<${id?"button":"div"} class="node ${c}${id&&id===active?" sel":""}" ${id?`data-view="${id}"`:""}>${svg(i)}${l} <small>${x}</small></${id?"button":"div"}>`;
+  $("tree").innerHTML=row("","folder",schema())+row("l1","folder","Tablas","2")+row("l2","table","clientes")+row("l2","table","pedidos")+row("l1","folder","Vistas",engine==="pg"?"2":"1")+row("l2","view","clientes_activos","","v")+(engine==="pg"?row("l2","mat","ventas_por_mes","","m"):"");
+  $("tabs").innerHTML=`<button class="tab">${svg("term")}consola_1</button>`+open.map(k=>`<button class="tab ${k===active&&!showData?"on":""} ${(drafts[engine+k]??SRC[engine][k])!==SRC[engine][k]?"dirty":""}" data-tab="${k}">${svg(OBJ[k].icon)}${OBJ[k].name}<span class="dot"></span></button>`).join("")+(showData?`<button class="tab on">${svg("table")}${OBJ[showData].name}</button>`:"");
+  for(const [id,l] of [["apply","up"],["discard","undo"],["reload","reload"],["data","table"]]){$(id).innerHTML=svg(l);$(id).title=t[id]+(id==="apply"?" (Ctrl+S)":"");$(id).ariaLabel=t[id];}
+  $("bar").style.display=showData||kase()==="denied"?"none":"";
+  $("meta").textContent=OBJ[active].kind;
+  if(showData) $("code").innerHTML=`<div class="data"><table><tr><th>${showData==="v"?"id</th><th>nombre</th><th>correo":"mes</th><th>total"}</th></tr>${(showData==="v"?[[1,"Ana","ana@ejemplo.com"],[2,"Luis","luis@ejemplo.com"]]:[["2026-11-01","1840.00"],["2026-12-01","2310.50"]]).map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  else if(kase()==="denied") $("code").innerHTML=`<div class="empty">${t.denied}<br>${engine==="pg"?"":t.needs}</div>`;
+  else {
+    $("code").innerHTML=`<div class="lines"></div><div class="src" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="${OBJ[active].name}">${paint(current())}</div>`;
+    const s=document.querySelector(".src"); numbers(s);
+    s.oninput=()=>{drafts[engine+active]=s.innerText.replace(/\n$/,"");state="idle";numbers(s);paintState();};
+  }
+  paintState();
+}
+const numbers=(s)=>document.querySelector(".lines").textContent=s.innerText.replace(/\n$/,"").split("\n").map((_,i)=>i+1).join("\n");
+const ERR={pg:['ERROR: column c.correo does not exist',"correo"],my:["ERROR 1054 (42S22): Unknown column 'c.correo' in 'field list'","correo"],ma:["ERROR 1054 (42S22): Unknown column 'c.correo' in 'SELECT'","correo"]};
+const errorOf=()=>active==="m"?["ERROR: column p.total does not exist","total"]:ERR[engine];
+function paintState(){
+  $("apply").disabled=!dirty()||state==="applying"; $("discard").disabled=!dirty();
+  const on=$("tabs").querySelector(".on"); if(on&&!showData) on.classList.toggle("dirty",dirty());
+  $("status").innerHTML=state==="applying"?t.applying:state==="applied"?`<span class="ok">✓</span> ${t.applied}`:"";
+  const n=$("notice");let h="";const link=(id,l)=>`<button class="link" id="${id}">${l}</button>`;
+  if(state==="failed") h=`<span>${t.failed}</span><code>${errorOf()[0]}</code>`;
+  if(state==="columns") h=`<span>${t.failed} ${t.columns}</span>${link("recreate",t.recreate)}`;
+  if(state==="deps") h=`<span>${t.failed}</span><code>${active==="m"?"cannot drop materialized view ventas_por_mes because other objects depend on it: view resumen_mensual":"cannot drop view clientes_activos because other objects depend on it: view resumen_mensual"}</code>`;
+  if(state==="stale") h=`<span>${t.stale}</span>${link("theirs",t.theirs)}${link("mine",t.mine)}`;
+  if(state==="name") h=`<span>${t.name} <code>${schema()}.${OBJ[active].name}</code></span>${link("console",t.console)}`;
+  n.classList.toggle("error",["failed","columns","deps"].includes(state));
+  if(h) n.querySelector("p").innerHTML=svg("warn")+`<span class="said">${h}</span>`; n.classList.toggle("show",!!h&&!showData);
+}
+function review(force){
+  if(showData||kase()==="denied"||!dirty()||$("scrim").classList.contains("show")) return;
+  if(kase()==="stale"&&!force){state="stale";return paintState();}
+  if(kase()==="name"){state="name";return paintState();}
+  const o=OBJ[active]; let sql=current(), note="";
+  if(engine!=="pg"){sql=sql.replace(/^CREATE /,"CREATE OR REPLACE ");note=t.deps;}
+  else if(active==="m"){sql=`BEGIN;\n\nDROP MATERIALIZED VIEW public.ventas_por_mes;\n\n${sql};\n\nCREATE UNIQUE INDEX ventas_por_mes_mes ON public.ventas_por_mes USING btree (mes);\n\nGRANT SELECT ON public.ventas_por_mes TO reportes;\n\nCOMMIT;`;note=t.mat;}
+  else if(recreating){sql=`BEGIN;\n\nDROP VIEW public.clientes_activos;\n\n${sql};\n\nCOMMENT ON VIEW public.clientes_activos IS 'Clientes con cuenta activa';\n\nGRANT SELECT ON public.clientes_activos TO reportes;\n\nCOMMIT;`;note=t.tx;}
+  const prod=$("prod").checked, danger=prod||recreating||active==="m";
+  from=document.activeElement;
+  $("dialog").innerHTML=`<h2 id="dt">${t.title} ${schema()}.${o.name}</h2><div class="where">Tienda&ensp;tienda @ 127.0.0.1${prod?`&ensp;<b class="prod">Producción</b>`:""}</div><pre>${paint(sql)}</pre>${note?`<p>${note}</p>`:""}<div class="actions"><button class="btn" id="no">${t.cancel}</button><button class="btn ${danger?"danger":"primary"}" id="yes">${prod?t.runProd:t.run}</button></div>`;
+  $("scrim").classList.add("show"); setTimeout(()=>$("no").focus({preventScroll:true}),160);
+}
+function close(){$("scrim").classList.remove("show");from?.isConnected&&from.focus();}
+function confirmApply(){
+  close();state="applying";paintState();
+  setTimeout(()=>{
+    const k=kase(), pg=engine==="pg";
+    if(k==="error"){state="failed";const s=document.querySelector(".src");s.innerHTML=paint(current()).replace(new RegExp("\\b"+errorOf()[1]+"\\b"),'<span class="bad">$&</span>');}
+    else if(pg&&active==="v"&&!recreating&&(k==="columns"||k==="deps")) state="columns";
+    else if(pg&&k==="deps") state="deps";
+    else {SRC[engine][active]=current();delete drafts[engine+active];state="applied";}
+    recreating=false;paintState();
+  },600);
+}
+function example(){
+  drafts={};state="idle";recreating=false;
+  if(["columns","deps"].includes(kase())) {drafts.pgv=SRC.pg.v.replace(",\n    c.correo","");drafts.myv=SRC.my.v.replace(",\n  `c`.`correo` AS `correo`","");}
+  else {drafts.pgv=SRC.pg.v.replace("WHERE c.activo","WHERE c.activo AND c.correo <> ''");drafts.myv=SRC.my.v+" AND `c`.`correo` <> ''";}
+  drafts.mav=drafts.myv;
+  drafts.pgm=SRC.pg.m.replace("GROUP BY 1","WHERE p.total > 0\nGROUP BY 1");
+  if(kase()==="name") for(const k in drafts) drafts[k]=drafts[k].replace("clientes_activos","clientes_al_dia").replace("ventas_por_mes","ventas_mes");
+}
+function show(id){active=id;showData=null;state="idle";if(!open.includes(id))open.push(id);render();}
+function menu(id,x,y){
+  const m=$("menu"),b=$("app").getBoundingClientRect();
+  m.innerHTML=[["data","table",t.data,"Ctrl+Enter"],["see","code",t.see,"Ctrl+B"],["copy","copy",t.name2,""],["pin","pin",t.pin,"P"]].map(([a,i,l,k])=>`<button role="menuitem" data-do="${a}" data-id="${id}">${svg(i)}${l}<kbd>${k}</kbd></button>`).join("");
+  m.hidden=false;m.style.left=x-b.left+"px";m.style.top=y-b.top+"px";m.querySelector("button").focus();
+}
+document.addEventListener("contextmenu",(e)=>{const n=e.target.closest("[data-view]");if(!n)return;e.preventDefault();const r=n.getBoundingClientRect();menu(n.dataset.view,e.clientX||r.left+24,e.clientY||r.bottom);});
+document.addEventListener("dblclick",(e)=>{const n=e.target.closest("[data-view]");if(n){showData=n.dataset.view;render();}});
+document.addEventListener("click",(e)=>{
+  if(!e.target.closest(".menu")) $("menu").hidden=true;
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.do){$("menu").hidden=true;if(b.dataset.do==="see")show(b.dataset.id);if(b.dataset.do==="data"){showData=b.dataset.id;render();}}
+  else if(b.dataset.tab) show(b.dataset.tab);
+  else if(b.id==="apply") review();
+  else if(b.id==="data"){showData=active;render();}
+  else if(b.id==="recreate"){recreating=true;review(true);}
+  else if(b.id==="discard"||b.id==="reload"&&!dirty()||b.id==="theirs"){delete drafts[engine+active];state="idle";render();}
+  else if(b.id==="mine") review(true);
+  else if(b.id==="no"){recreating=false;close();}
+  else if(b.id==="yes") confirmApply();
+});
+document.addEventListener("keydown",(e)=>{
+  const mod=e.ctrlKey||e.metaKey, n=e.target.closest?.("[data-view]");
+  if(mod&&e.key==="b"&&n){e.preventDefault();show(n.dataset.view);}
+  else if(mod&&e.key==="Enter"&&n){e.preventDefault();showData=n.dataset.view;render();}
+  else if(mod&&(e.key==="s"||e.key==="Enter")){e.preventDefault();review();}
+  if(e.key==="Escape"){$("menu").hidden=true;if($("scrim").classList.contains("show")){recreating=false;close();}}
+});
+$("engine").onchange=(e)=>{engine=e.target.value;showData=null;state="idle";render();};
+$("case").onchange=()=>{showData=null;example();render();}; $("de").onchange=render;
+$("light").onchange=(e)=>document.documentElement.classList.toggle("light",e.target.checked);
+$("narrow").onchange=(e)=>$("app").classList.toggle("narrow",e.target.checked);
+example();render();
+</script>
+</body>
+</html>
