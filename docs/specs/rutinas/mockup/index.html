@@ -77,7 +77,7 @@
 <body>
 <div class="lab">
   <label>Motor <select id="engine"><option value="pg">PostgreSQL</option><option value="my">MySQL</option><option value="ma">MariaDB</option></select></label>
-  <label>Situación <select id="case"><option value="normal">normal</option><option value="error">el servidor rechaza el cambio</option><option value="stale">cambió en el servidor</option><option value="denied">sin permiso para ver el código</option></select></label>
+  <label>Situación <select id="case"><option value="normal">normal</option><option value="error">el servidor rechaza el cambio</option><option value="stale">cambió en el servidor</option><option value="signature">editaste el nombre o la firma</option><option value="denied">sin permiso para ver el código</option></select></label>
   <label><input type="checkbox" id="prod"> producción</label>
   <label><input type="checkbox" id="light"> claro</label>
   <label><input type="checkbox" id="narrow"> ventana estrecha</label>
@@ -107,7 +107,8 @@
 
 <div class="notes">
   <p><b>Abrir:</b> doble clic, Enter o menú contextual «Ver código» sobre una rutina o un disparador. Se abre como pestaña junto a las consolas y se reutiliza si ya está abierta.</p>
-  <p><b>Aplicar:</b> siempre muestra antes el SQL exacto. PostgreSQL y MariaDB usan <code>CREATE OR REPLACE</code>. MySQL no lo tiene: hace <code>DROP</code> y <code>CREATE</code>, y si el <code>CREATE</code> falla, Rowly vuelve a crear la versión anterior.</p>
+  <p><b>Aplicar:</b> siempre muestra antes el SQL exacto. PostgreSQL y MariaDB usan <code>CREATE OR REPLACE</code>. MySQL no lo tiene: hace <code>DROP</code> y <code>CREATE</code>, y si el <code>CREATE</code> falla, Rowly vuelve a crear la versión anterior. Conserva el <code>sql_mode</code> original. Si tu usuario no puede leer los permisos del objeto, el diálogo lo avisa antes de aplicar.</p>
+  <p><b>Nombre y firma:</b> no se cambian desde aquí. En PostgreSQL otros parámetros crearían una segunda función, y en MySQL el <code>DROP</code> borraría la original. Rowly se detiene y ofrece abrir el código en una consola.</p>
   <p><b>Fuera de esta entrega:</b> crear objetos nuevos, ejecutarlos con un formulario de parámetros, renombrar o eliminar (#188) y los packages de MariaDB.</p>
 </div>
 
@@ -128,8 +129,8 @@ const I = {
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 
 const TEXT = {
-  es:{ apply:"Aplicar cambios", discard:"Descartar cambios", reload:"Volver a leer del servidor", cancel:"Cancelar", run:"Aplicar", applied:"Aplicado", applying:"Aplicando…", failed:"No se aplicó. La versión anterior sigue intacta.", restored:"No se aplicó. Se restauró la versión anterior.", stale:"El objeto cambió en el servidor desde que lo abriste.", mine:"Aplicar encima", theirs:"Leer la versión del servidor", denied:"Tu usuario no puede ver el código de este objeto.", title:"Aplicar cambios en", drop:"Entre el DROP y el CREATE el objeto no existe. Los permisos otorgados sobre él se vuelven a conceder.", dropTrg:"Entre el DROP y el CREATE el disparador no existe: las escrituras en ese momento no lo activan.", prod:"Producción", read:"Leyendo…" },
-  de:{ apply:"Änderungen anwenden", discard:"Änderungen verwerfen", reload:"Erneut vom Server lesen", cancel:"Abbrechen", run:"Anwenden", applied:"Angewendet", applying:"Wird angewendet…", failed:"Nicht angewendet. Die vorherige Version ist unverändert.", restored:"Nicht angewendet. Die vorherige Version wurde wiederhergestellt.", stale:"Das Objekt wurde seit dem Öffnen auf dem Server geändert.", mine:"Trotzdem anwenden", theirs:"Serverversion lesen", denied:"Dein Benutzer darf den Quelltext dieses Objekts nicht sehen.", title:"Änderungen anwenden auf", drop:"Zwischen DROP und CREATE existiert das Objekt nicht. Erteilte Berechtigungen werden erneut vergeben.", dropTrg:"Zwischen DROP und CREATE existiert der Trigger nicht: Schreibvorgänge lösen ihn dann nicht aus.", prod:"Produktion", read:"Wird gelesen…" },
+  es:{ apply:"Aplicar cambios", discard:"Descartar cambios", reload:"Volver a leer del servidor", cancel:"Cancelar", run:"Aplicar", applied:"Aplicado", applying:"Aplicando…", failed:"No se aplicó. La versión anterior sigue intacta.", restored:"No se aplicó. Se restauró la versión anterior.", stale:"El objeto cambió en el servidor desde que lo abriste.", mine:"Aplicar encima", theirs:"Leer la versión del servidor", signature:"El nombre y los parámetros deben ser los de", console:"Abrir en una consola", denied:"Tu usuario no puede ver el código de este objeto.", title:"Aplicar cambios en", drop:"Entre el DROP y el CREATE el objeto no existe. Sus permisos se pierden al eliminarlo y se conceden otra vez al final.", dropTrg:"Entre el DROP y el CREATE el disparador no existe: las escrituras en ese momento no lo activan.", prod:"Producción", read:"Leyendo…" },
+  de:{ apply:"Änderungen anwenden", discard:"Änderungen verwerfen", reload:"Erneut vom Server lesen", cancel:"Abbrechen", run:"Anwenden", applied:"Angewendet", applying:"Wird angewendet…", failed:"Nicht angewendet. Die vorherige Version ist unverändert.", restored:"Nicht angewendet. Die vorherige Version wurde wiederhergestellt.", stale:"Das Objekt wurde seit dem Öffnen auf dem Server geändert.", mine:"Trotzdem anwenden", theirs:"Serverversion lesen", signature:"Name und Parameter müssen übereinstimmen mit", console:"In einer Konsole öffnen", denied:"Dein Benutzer darf den Quelltext dieses Objekts nicht sehen.", title:"Änderungen anwenden auf", drop:"Zwischen DROP und CREATE existiert das Objekt nicht. Seine Berechtigungen gehen dabei verloren und werden am Ende erneut vergeben.", dropTrg:"Zwischen DROP und CREATE existiert der Trigger nicht: Schreibvorgänge lösen ihn dann nicht aus.", prod:"Produktion", read:"Wird gelesen…" },
 };
 let t = TEXT.es;
 
@@ -163,6 +164,8 @@ FOR EACH ROW EXECUTE FUNCTION registrar_cambio()`,
 SRC.ma = SRC.my;
 const OBJ = { total:{name:"total_pedido",icon:"fn",kind:"FUNCTION"}, cerrar:{name:"cerrar_pedido",icon:"proc",kind:"PROCEDURE"}, trg:{name:"pedidos_auditoria",icon:"zap",kind:"TRIGGER"} };
 
+const SIGN = { total:"total_pedido(p_pedido)", cerrar:"cerrar_pedido(p_pedido)", trg:"pedidos_auditoria" };
+
 let engine="pg", open=["total"], active="total", drafts={}, state="idle", cameFrom=null;
 
 const esc=(s)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
@@ -181,11 +184,11 @@ function render(){
   t = $("de").checked ? TEXT.de : TEXT.es;
   const denied=$("case").value==="denied";
   tree();
-  $("server").textContent = {pg:"PostgreSQL 18",my:"MySQL 8.4",ma:"MariaDB 11.8"}[engine]+" · tienda";
+  $("server").textContent = {pg:"PostgreSQL 18",my:"MySQL 8.4",ma:"MariaDB 11.8"}[engine]+", tienda";
   $("tabs").innerHTML = `<button class="tab">${svg("term")}consola_1</button>`+open.map(k=>`<button class="tab ${k===active?"on":""} ${(drafts[engine+k]??SRC[engine][k])!==SRC[engine][k]?"dirty":""}" data-open="${k}">${svg(OBJ[k].icon)}${OBJ[k].name}<span class="dot"></span></button>`).join("");
   for (const [id,icon,label] of [["apply","up",t.apply],["discard","undo",t.discard],["reload","reload",t.reload]]) { $(id).innerHTML=svg(icon); $(id).title=label+(id==="apply"?" (Ctrl+S)":""); $(id).ariaLabel=label; }
   const o=OBJ[active];
-  $("meta").innerHTML = o.kind + (active==="trg" && engine==="pg" ? ` en pedidos · <button class="link" id="gofn">registrar_cambio()</button>` : active==="trg" ? " en pedidos" : "");
+  $("meta").innerHTML = o.kind + (active==="trg" && engine==="pg" ? ` en pedidos <button class="link" id="gofn">registrar_cambio()</button>` : active==="trg" ? " en pedidos" : "");
   buttons();
   $("code").innerHTML = denied ? `<div class="empty">${t.denied}<br><code>${{pg:"",my:"SHOW_ROUTINE",ma:"SHOW CREATE ROUTINE"}[engine]}</code></div>`
     : `<div class="lines"></div><div class="src" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="${o.name}">${paint(current())}</div>`;
@@ -199,12 +202,19 @@ function buttons(){
   $("apply").disabled = off || !dirty() || state==="applying";
   $("discard").disabled = off || !dirty();
 }
+// PostgreSQL comprueba las columnas de una función en SQL al crearla; MySQL y MariaDB solo la sintaxis.
+function failure(){
+  if(engine==="pg") return { total:{msg:'ERROR: column "precio" does not exist',bad:"precio"}, cerrar:{msg:'ERROR: syntax error at or near "pedidos"',bad:"pedidos"}, trg:{msg:"ERROR: function registrar_cambio() does not exist",bad:"registrar_cambio"} }[active];
+  const bad={total:"pedido_items",cerrar:"pedidos",trg:"auditoria"}[active];
+  return { msg:`ERROR 1064 (42000): You have an error in your SQL syntax near '${bad}'`, bad };
+}
 function notice(){
   const n=$("notice"), p=n.querySelector("p"); let html="";
   n.classList.remove("error");
-  if(state==="failed"){ n.classList.add("error"); const msg = engine==="pg" ? 'ERROR: column "precios" does not exist (line 6)' : "ERROR 1054 (42S22): Unknown column 'precios' in 'field list'";
+  if(state==="failed"){ n.classList.add("error"); const msg = failure().msg;
     html=`${svg("warn")}<b>${engine==="my"?t.restored:t.failed}</b><code>${msg}</code>`; }
   if(state==="stale") html=`${svg("warn")}<span>${t.stale}</span><button class="link" id="theirs">${t.theirs}</button><button class="link" id="mine">${t.mine}</button>`;
+  if(state==="signature") html=`${svg("warn")}<span>${t.signature} <code>${SIGN[active]}</code></span><button class="link">${t.console}</button>`;
   if(html) p.innerHTML=html;
   n.classList.toggle("show",!!html);
   $("status").innerHTML = state==="applying" ? t.applying : state==="applied" ? `<span class="ok">✓</span> ${t.applied}` : "";
@@ -213,15 +223,16 @@ function notice(){
 function review(){
   if($("apply").disabled) return;
   if($("case").value==="stale" && state!=="stale" && state!=="confirmed"){ state="stale"; return notice(); }
+  if($("case").value==="signature"){ state="signature"; return notice(); }
   const o=OBJ[active], schema = engine==="pg"?"public":"tienda";
   let sql=current();
-  if(engine==="my") sql=`DROP ${o.kind} \`tienda\`.\`${o.name}\`;\n\n${sql}`;
+  if(engine==="my") sql=`DROP ${o.kind} \`tienda\`.\`${o.name}\`;\n\n${sql};`+(active==="trg"?"":`\n\nGRANT EXECUTE ON ${o.kind} \`tienda\`.\`${o.name}\` TO \`reportes\`@\`%\`;`);
   if(engine==="ma") sql=sql.replace(/^CREATE /,"CREATE OR REPLACE ");
   if(engine==="pg" && active==="trg") sql=sql.replace(/^CREATE /,"CREATE OR REPLACE ");
   const prod=$("prod").checked;
   cameFrom=document.activeElement;
   $("dialog").innerHTML=`<h2 id="dt">${t.title} ${schema}.${o.name}</h2>
-    <div class="where">tienda @ 127.0.0.1 ${prod?`· <b class="prod">${t.prod}</b>`:""}</div>
+    <div class="where">tienda @ 127.0.0.1 ${prod?`&ensp;<b class="prod">${t.prod}</b>`:""}</div>
     <pre>${paint(sql)}</pre>
     ${engine==="my"?`<p>${active==="trg"?t.dropTrg:t.drop}</p>`:""}
     <div class="actions"><button class="btn" id="no">${t.cancel}</button><button class="btn ${prod||engine==="my"?"danger":"primary"}" id="yes">${t.run}</button></div>`;
@@ -232,7 +243,7 @@ const close=()=>{ $("scrim").classList.remove("show"); cameFrom?.focus(); };
 function confirm(){
   close(); state="applying"; buttons(); notice();
   setTimeout(()=>{
-    if($("case").value==="error"){ state="failed"; document.querySelector(".src").innerHTML=paint(current()).replace(/precio|cantidad|estado/,'<span class="bad">$&</span>'); }
+    if($("case").value==="error"){ state="failed"; document.querySelector(".src").innerHTML=paint(current()).replace(new RegExp("\\b"+failure().bad+"\\b(?!\\.)"),'<span class="bad">$&</span>'); }
     else { SRC[engine][active]=current(); delete drafts[engine+active]; state="applied"; }
     buttons(); notice(); $("tabs").querySelector(".on").classList.toggle("dirty",dirty());
   },600);
