@@ -441,17 +441,25 @@ function writtenName(env: SmartEnv, table: string, schema?: string): string {
   return env.defaultSchema && entry.schema === env.defaultSchema ? name : `${env.identifier(entry.schema)}.${name}`;
 }
 
-// Inserta la etiqueta tal cual (ya escrita como la lee el motor).
-function insertText(key: string): NonNullable<Completion["apply"]> {
-  return (view, completion, from, to) => {
-    recordUsage(key);
-    view.dispatch({
-      changes: { from, to, insert: completion.label },
-      selection: { anchor: from + completion.label.length },
-      userEvent: "input.complete",
-    });
+// Una opcion de JOIN: se ve y se inserta `text`, pero se busca solo por
+// `match`, con lo que empieza. CodeMirror resta puntos por el largo de lo que
+// compara: con la condicion entera, las mas cortas taparian a las mejores.
+function joinOption(match: string, text: string, detail: string, boost: number, table: string): Completion {
+  return {
+    label: match,
+    displayLabel: text,
+    type: "join",
+    detail,
+    boost,
+    apply: (view, _completion, from, to) => {
+      recordUsage(`table:${table}`);
+      view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.complete" });
+    },
   };
 }
+
+// Lo buscado esta al principio de lo que se ve: se marca en el mismo sitio.
+const sameMatch: NonNullable<CompletionResult["getMatch"]> = (_completion, matched) => matched ?? [];
 
 function sideOf(env: SmartEnv, relation: StatementRelation): JoinSide | undefined {
   const entry = resolveTable(env.tableIndex, relation, env.nameMatches);
@@ -508,17 +516,19 @@ function joinOptions(env: SmartEnv, info: StatementInfo, withKeyword: boolean): 
         pairs: pairs.map(({ own, other }) => ({ origin: own, target: other })),
         originFirst: !referenced,
       };
-      const head = `${withKeyword ? "JOIN " : ""}${writtenName(env, table, schema)}${alias ? ` ${alias}` : ""}`;
+      const name = writtenName(env, table, schema);
+      const head = `${withKeyword ? "JOIN " : ""}${name}${alias ? ` ${alias}` : ""}`;
       // Con la palabra JOIN a medio escribir, por debajo de la keyword sola
       // (que queda primera); despues de JOIN, por encima de las tablas
       // sueltas.
       const boost = (withKeyword ? 4 : 20) + (index === sides.length - 1 ? 3 : 0) + boostFor(`table:${table}`);
       const using = info.known ? usingText(env, earlier, condition) : undefined;
       const push = (label: string, rank: number) => {
-        if (!options.has(label)) options.set(label, { label, type: "join", detail: "FK", boost: rank, apply: insertText(`table:${table}`) });
+        if (!options.has(label)) options.set(label, joinOption(withKeyword ? "JOIN" : name, label, "FK", rank, table));
       };
       push(`${head} ON ${conditionText(env, condition, alias ?? env.identifier(table))}`, boost);
-      if (using) push(`${head} ${using}`, boost - 1);
+      // Los USING, debajo de todos los ON.
+      if (using) push(`${head} ${using}`, boost - 10);
     }
   });
   return [...options.values()];
@@ -579,8 +589,9 @@ function hasCondition(text: string, condition: string): boolean {
 
 // Despues de "ON " (o de "AND " dentro del ON): las condiciones por FK entre
 // la tabla del JOIN y las anteriores; despues, las que se deducen de los
-// nombres. Tras un AND, de a una columna y solo las que faltan.
-function onOptions(env: SmartEnv, info: StatementInfo): Completion[] {
+// nombres. Tras un AND, de a una columna y solo las que faltan. Empieza por la
+// tabla que se esta escribiendo.
+function onOptions(env: SmartEnv, info: StatementInfo, word: string): Completion[] {
   const tokens = sqlTokens(info.scope, env.lexical, info.wordFrom);
   const previous = tokens[tokens.length - 1];
   if (!previous || previous.kind !== "word" || (previous.text !== "on" && previous.text !== "and")) return [];
@@ -592,9 +603,12 @@ function onOptions(env: SmartEnv, info: StatementInfo): Completion[] {
   for (const condition of conditions) {
     const parts = previous.text === "on" ? [condition] : condition.pairs.map((pair) => ({ ...condition, pairs: [pair] }));
     for (const part of parts) {
-      const label = conditionText(env, part, target.ref);
+      const starts = (text: string) => text.toLowerCase().startsWith(word.toLowerCase());
+      const usual = conditionText(env, part, target.ref);
+      const turned = conditionText(env, { ...part, originFirst: !part.originFirst }, target.ref);
+      const label = !starts(usual) && starts(turned) ? turned : usual;
       if (options.has(label) || (previous.text === "and" && hasCondition(written, label))) continue;
-      options.set(label, { label, type: "join", detail: "ON", boost: CONDITION_BOOST[condition.source], apply: insertText(`table:${target.name}`) });
+      options.set(label, joinOption(label, label, "ON", CONDITION_BOOST[condition.source], target.name));
     }
   }
   return [...options.values()];
@@ -610,16 +624,17 @@ function joinTailOptions(env: SmartEnv, info: StatementInfo, word: string): Comp
   const typed = word.toLowerCase();
   const alias = relation.alias || !info.isQuery ? undefined : aliasFor(relation.table, info.taken, env.reserved);
   const options = new Map<string, Completion>();
-  const push = (label: string, boost: number) => {
-    if (!options.has(label)) options.set(label, { label, type: "join", detail: "ON", boost, apply: insertText(`table:${join.target.name}`) });
+  const push = (match: string, rest: string, boost: number) => {
+    const label = `${match} ${rest}`;
+    if (!options.has(label)) options.set(label, joinOption(match, label, "ON", boost, join.target.name));
   };
   for (const condition of join.conditions) {
     if (condition.source === "name") continue;
     const using = info.known ? usingText(env, join.earlier, condition) : undefined;
     const less = condition.source === "fk" ? 0 : 4;
-    if ("on".startsWith(typed)) push(`ON ${conditionText(env, condition, join.target.ref)}`, 12 - less);
-    if (using && "using".startsWith(typed)) push(using, 10 - less);
-    if (alias?.startsWith(typed)) push(`${alias} ON ${conditionText(env, condition, alias)}`, 11 - less);
+    if ("on".startsWith(typed)) push("ON", conditionText(env, condition, join.target.ref), 12 - less);
+    if (using && "using".startsWith(typed)) push("USING", using.slice("USING ".length), 10 - less);
+    if (alias?.startsWith(typed)) push(alias, `ON ${conditionText(env, condition, alias)}`, 11 - less);
   }
   return [...options.values()];
 }
@@ -815,7 +830,7 @@ function mergeCompatibleResults(
     // relevante en vez de reusar un resultado ya filtrado para un contexto
     // que pudo haber cambiado (ver plan, fase 4 para un validFor consciente
     // del contexto una vez que esto se mida en uso real).
-    return { from: schemaResult.from, to: schemaResult.to, options: [...schemaResult.options, ...keywordResult.options] };
+    return { from: schemaResult.from, to: schemaResult.to, options: [...schemaResult.options, ...keywordResult.options], getMatch: sameMatch };
   }
 
   // Rangos distintos (p.ej. una completion calificada que consume una
@@ -910,9 +925,9 @@ export function buildCompletionSource(options: {
           position === "relation-target" && clause === "join"
             ? joinOptions(env, info, false)
             : position === "expression" && clause === "on"
-              ? onOptions(env, info).filter((option) => option.boost === CONDITION_BOOST.fk && /\bon\s+$/i.test(current.text.slice(0, start)))
+              ? onOptions(env, info, "").filter((option) => option.boost === CONDITION_BOOST.fk && /\bon\s+$/i.test(current.text.slice(0, start)))
               : [];
-        return ready.length > 0 ? { from: context.pos, options: ready } : null;
+        return ready.length > 0 ? { from: context.pos, options: ready, getMatch: sameMatch } : null;
       }
     }
 
@@ -970,7 +985,16 @@ export function buildCompletionSource(options: {
       }
 
       if (position === "expression") {
-        if (clause === "on") extra.push(...onOptions(env, info));
+        if (clause === "on") {
+          const typed = current.text.slice(start, current.offset);
+          const conditions = onOptions(env, info, typed);
+          extra.push(...conditions);
+          // El alias ya escrito entero no aporta nada y taparia la condicion.
+          if (conditions.length > 0 && schemaResult) {
+            const result: CompletionResult = schemaResult;
+            schemaResult = { ...result, options: result.options.filter((option) => option.type !== "constant" || option.label !== typed) };
+          }
+        }
         // Varias tablas: sus columnas (calificadas si son ambiguas) en vez de
         // solo las de la primera.
         if (info.relations.length > 1) {
@@ -983,7 +1007,7 @@ export function buildCompletionSource(options: {
       }
     }
 
-    const extraResult: CompletionResult | null = extra.length > 0 && word ? { from: word.from, options: extra } : null;
+    const extraResult: CompletionResult | null = extra.length > 0 && word ? { from: word.from, options: extra, getMatch: sameMatch } : null;
     const withExtra = mergeCompatibleResults(mergeCompatibleResults(schemaResult, catalogResult), extraResult);
     let keywordResult = schemaQualified ? null : rankKeywordResult(keywordResultRaw, policy);
     // Tras CALL solo hay procedures; tras DROP|ALTER PROCEDURE|FUNCTION, ademas

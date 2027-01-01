@@ -209,7 +209,7 @@ describe.each(PROFILES)("perfil %s", (id, engine) => {
       const doc = withCursor.replace("|", "");
       const state = EditorState.create({ doc, selection: { anchor: pos }, extensions: [dialect.language] });
       const result = await source(new CompletionContext(state, pos, true));
-      return (result?.options ?? []).map((option) => option.label);
+      return (result?.options ?? []).map((option) => option.displayLabel ?? option.label);
     };
     expect(await complete("SELECT * FROM users jo|")).toContain("JOIN order_items oi ON users.id = oi.user_id");
     expect(await complete("SELECT * FROM users u JOIN order_items oi ON |")).toContain("u.id = oi.user_id");

@@ -56,8 +56,8 @@ async function suggest(withCursor: string, explicit = true, engine: SqlProfile =
   const options = [...((await source(new CompletionContext(state, pos, explicit)))?.options ?? [])];
   return options.sort((a, b) => (b.boost ?? 0) - (a.boost ?? 0));
 }
-const labels = async (...args: Parameters<typeof suggest>) => (await suggest(...args)).map((option) => option.label);
-const joins = async (...args: Parameters<typeof suggest>) => (await suggest(...args)).filter((option) => option.type === "join").map((option) => option.label);
+const labels = async (...args: Parameters<typeof suggest>) => (await suggest(...args)).map((option) => option.displayLabel ?? option.label);
+const joins = async (...args: Parameters<typeof suggest>) => (await suggest(...args)).filter((option) => option.type === "join").map((option) => option.displayLabel ?? option.label);
 
 describe("claves foraneas", () => {
   it("una clave de varias columnas es una sola condicion", async () => {

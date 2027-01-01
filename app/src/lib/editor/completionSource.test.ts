@@ -55,7 +55,7 @@ async function complete(withCursor: string, explicit = false) {
 }
 
 function labels(result: Awaited<ReturnType<typeof complete>>): string[] {
-  return (result?.options ?? []).map((option) => option.label);
+  return (result?.options ?? []).map((option) => option.displayLabel ?? option.label);
 }
 
 describe("buildCompletionSource - los tres casos reportados, de punta a punta", () => {
@@ -134,8 +134,8 @@ describe("buildCompletionSource - JOIN, alias y ON al estilo DataGrip", () => {
     const found = labels(result);
     expect(found).toContain("JOIN");
     expect(found).toContain("JOIN orders o ON users.id = o.user_id");
-    const join = result!.options.find((option) => option.label === "JOIN")!;
-    const full = result!.options.find((option) => option.label.startsWith("JOIN orders"))!;
+    const join = result!.options.find((option) => option.label === "JOIN" && !option.displayLabel)!;
+    const full = result!.options.find((option) => option.displayLabel?.startsWith("JOIN orders"))!;
     expect(join.boost!).toBeGreaterThan(full.boost!);
   });
 
@@ -154,7 +154,7 @@ describe("buildCompletionSource - JOIN, alias y ON al estilo DataGrip", () => {
     const catalog = "SELECT * FROM orders o JOIN users u ON u.id = o.user_id";
     // Nada mas se relaciona en este catalogo: solo la keyword JOIN.
     const afterOn = await complete(`${catalog} jo|`);
-    expect(afterOn!.options.find((option) => option.label === "JOIN")!.boost).toBe(40);
+    expect(afterOn!.options.find((option) => option.label === "JOIN" && !option.displayLabel)!.boost).toBe(40);
     expect(labels(await complete("SELECT * FROM users u JOIN users p ON p.id = u.id jo|"))).toContain(
       "JOIN orders o ON p.id = o.user_id",
     );
@@ -170,7 +170,7 @@ describe("buildCompletionSource - JOIN, alias y ON al estilo DataGrip", () => {
 
   it("despues de ON: la condicion por FK primero", async () => {
     const result = await complete("SELECT * FROM users u JOIN orders o ON |", true);
-    const on = result!.options.filter((option) => option.detail === "ON").map((option) => option.label);
+    const on = result!.options.filter((option) => option.detail === "ON").map((option) => option.displayLabel ?? option.label);
     expect(on[0]).toBe("u.id = o.user_id");
     // Mismo nombre en las dos tablas, como pista.
     expect(on).toContain("u.id = o.id");
@@ -183,7 +183,7 @@ describe("buildCompletionSource - alias al elegir una tabla", () => {
     const pos = withCursor.indexOf("|");
     const doc = withCursor.slice(0, pos) + withCursor.slice(pos + 1);
     const result = await complete(withCursor);
-    const option = result!.options.find((candidate) => candidate.label === label)!;
+    const option = result!.options.find((candidate) => (candidate.displayLabel ?? candidate.label) === label)!;
     let state = EditorState.create({ doc, extensions: [MySQL.language] });
     const view = {
       get state() {

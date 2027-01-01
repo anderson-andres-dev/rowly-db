@@ -49,7 +49,7 @@ async function suggest(withCursor: string, explicit = false) {
 }
 
 async function labels(withCursor: string, explicit = false) {
-  return ((await suggest(withCursor, explicit))?.options ?? []).map((option) => option.label);
+  return ((await suggest(withCursor, explicit))?.options ?? []).map((option) => option.displayLabel ?? option.label);
 }
 
 // Un editor minimo: el estado con historial y dispatch, como lo usan apply,
@@ -73,8 +73,8 @@ function editor(doc: string) {
 async function accept(withCursor: string, label: string) {
   const { doc, pos } = split(withCursor);
   const result = await suggest(withCursor, true);
-  const option = result?.options.find((candidate) => candidate.label === label);
-  if (!option) throw new Error(`sin la sugerencia ${label}: ${result?.options.map((o) => o.label).join(", ")}`);
+  const option = result?.options.find((candidate) => (candidate.displayLabel ?? candidate.label) === label);
+  if (!option) throw new Error(`sin la sugerencia ${label}: ${result?.options.map((o) => o.displayLabel ?? o.label).join(", ")}`);
   const view = editor(doc);
   if (typeof option.apply === "function") {
     (option.apply as (view: unknown, completion: Completion, from: number, to: number) => void)(view, option, result!.from, pos);
