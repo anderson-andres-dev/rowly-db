@@ -744,6 +744,7 @@
           "app/src/lib/editor/context.ts",
           "app/src/lib/editor/dialogFocus.ts",
           "app/src/lib/editor/highlight.ts",
+          "app/src/lib/editor/sqlRoles.ts",
           "app/src/lib/editor/indentation.ts",
           "app/src/lib/editor/paste.ts",
           "app/src/lib/sqlComments.ts",
@@ -786,6 +787,7 @@
           "app/src/lib/editor/catalogCompletions.ts",
           "app/src/lib/editor/completionPolicy.ts",
           "app/src/lib/editor/completionSource.ts",
+          "app/src/lib/editor/completionDisplay.ts",
           "app/src/lib/editor/schemaSource.ts",
           "app/src/lib/editor/callHints.ts",
           "app/src/lib/editor/relations.ts",
@@ -870,6 +872,8 @@
         "entry": [
           "app/src/lib/editor/formatter.ts",
           "app/src/lib/editor/formatLayout.ts",
+          "app/src/lib/editor/sqlLayout.ts",
+          "app/src/lib/editor/layoutPrinter.ts",
           "app/src/lib/sqlPreviewFormat.ts"
         ],
         "related": [

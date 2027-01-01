@@ -189,7 +189,7 @@ Autocompletion in the editor: catalog tables and columns, call hints, relations,
 - Domain: `frontend`
 - Terms (es): autocompletar, sugerencias, completado, columnas, tablas, pista de llamada, definición
 - Terms (en): autocomplete, completion, suggestions, columns, call hints, go to definition
-- Files: `app/src/lib/editor/catalogCompletions.ts`, `app/src/lib/editor/completionPolicy.ts`, `app/src/lib/editor/completionSource.ts`, `app/src/lib/editor/schemaSource.ts`, `app/src/lib/editor/callHints.ts`, `app/src/lib/editor/relations.ts`, `app/src/lib/editor/createdTables.ts`, `app/src/lib/sqlDefinitionLink.ts`, `app/src/lib/usageStats.ts`
+- Files: `app/src/lib/editor/catalogCompletions.ts`, `app/src/lib/editor/completionPolicy.ts`, `app/src/lib/editor/completionSource.ts`, `app/src/lib/editor/completionDisplay.ts`, `app/src/lib/editor/schemaSource.ts`, `app/src/lib/editor/callHints.ts`, `app/src/lib/editor/relations.ts`, `app/src/lib/editor/createdTables.ts`, `app/src/lib/sqlDefinitionLink.ts`, `app/src/lib/usageStats.ts`
 - Tests: `app/src/lib/editor/backslashHighlight.test.ts`, `app/src/lib/editor/callHints.test.ts`, `app/src/lib/editor/catalogCompletions.server.test.ts`, `app/src/lib/editor/catalogCompletions.test.ts`, `app/src/lib/editor/completionPolicy.test.ts`, `app/src/lib/editor/completionSource.test.ts`, `app/src/lib/editor/createdTables.test.ts`, `app/src/lib/editor/relations.test.ts`, `app/src/lib/editor/schemaSource.test.ts`, `app/src/lib/editor/writing.test.ts`, `crates/server-tests/tests/generated.rs`
 - Related: [`sql-editor`](#sql-editor), [`explorer-tree`](#explorer-tree)
 
@@ -200,8 +200,8 @@ Formatting SQL: the formatter, its line layout and the preview of generated SQL.
 - Domain: `frontend`
 - Terms (es): formatear, formato, embellecer, vista previa del SQL, saltos de línea
 - Terms (en): format, formatter, pretty print, SQL preview, line breaks
-- Files: `app/src/lib/editor/formatter.ts`, `app/src/lib/editor/formatLayout.ts`, `app/src/lib/sqlPreviewFormat.ts`
-- Tests: `app/src/lib/editor/formatLayout.test.ts`, `app/src/lib/editor/formatter.test.ts`, `app/src/lib/sqlPreviewFormat.test.ts`
+- Files: `app/src/lib/editor/formatter.ts`, `app/src/lib/editor/formatLayout.ts`, `app/src/lib/editor/sqlLayout.ts`, `app/src/lib/editor/layoutPrinter.ts`, `app/src/lib/sqlPreviewFormat.ts`
+- Tests: `app/src/lib/editor/formatLayout.test.ts`, `app/src/lib/editor/formatter.test.ts`, `app/src/lib/editor/sqlLayout.test.ts`, `app/src/lib/sqlPreviewFormat.test.ts`
 - Related: [`sql-editor`](#sql-editor)
 
 ## editor-search
@@ -451,8 +451,8 @@ The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and
 - Domain: `frontend`
 - Terms (es): editor, consola SQL, código, comentarios, sangría, resaltado, pegar, configuración del editor
 - Terms (en): editor, SQL console, comments, indentation, syntax highlighting, paste, editor settings
-- Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/dialogFocus.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
-- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
+- Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/dialogFocus.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/sqlRoles.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
+- Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/editor/sqlRoles.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
 - Related: [`editor-completion`](#editor-completion), [`sql-diagnostics`](#sql-diagnostics), [`editor-formatting`](#editor-formatting), [`editor-search`](#editor-search), [`statement-execution`](#statement-execution)
 
 ## statement-execution
