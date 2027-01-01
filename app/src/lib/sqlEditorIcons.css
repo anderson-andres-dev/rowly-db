@@ -383,8 +383,12 @@
 .sql-editor .cm-tableDefinitionLink {
   text-decoration: underline;
   text-decoration-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent) !important;
   cursor: pointer;
+}
+
+.sql-editor .cm-tableDefinitionLink * {
+  color: inherit !important;
 }
 
 /*

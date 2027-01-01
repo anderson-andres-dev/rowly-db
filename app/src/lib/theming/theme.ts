@@ -11,6 +11,7 @@ import {
 	type ThemeFamily,
 	type ColorScheme
 } from './palettes';
+import { syntaxStyles } from './syntaxStyles';
 
 export type SchemePreference = 'system' | 'dark' | 'light';
 
@@ -182,11 +183,14 @@ export function initThemeEffects(): () => void {
 		// Colores de sintaxis del editor, para resaltar fuera de CodeMirror
 		// (p.ej. celdas JSON del grid) con los mismos tonos que el SQL.
 		root.style.setProperty('--syntax-key', editor.function);
-		root.style.setProperty('--syntax-string', editor.string);
-		root.style.setProperty('--syntax-number', editor.number);
-		root.style.setProperty('--syntax-constant', editor.constant);
-		root.style.setProperty('--syntax-keyword', editor.keyword);
-		root.style.setProperty('--syntax-comment', editor.comment);
+		const styles = syntaxStyles(editor);
+		for (const [role, { color }] of Object.entries(styles)) {
+			const name = `--syntax-${role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+			if (color) root.style.setProperty(name, color);
+			else root.style.removeProperty(name);
+		}
+		root.style.setProperty('--syntax-keyword-weight', styles.keyword.bold ? '600' : '400');
+		root.style.setProperty('--syntax-function-style', styles.function.italic ? 'italic' : 'normal');
 
 		root.style.colorScheme = scheme;
 		// Los pocos estilos que dependen del esquema y no se pueden expresar

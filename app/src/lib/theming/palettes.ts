@@ -74,6 +74,16 @@ export interface EditorPalette {
 	// gramática los marca como palabra clave; con este color dejan de verse
 	// igual que SELECT/FROM/WHERE.
 	wordOperator?: string;
+	// Nombres y signos (theming/syntaxStyles.ts). Sin ellos, `foreground`.
+	table?: string;
+	column?: string;
+	// El alias o esquema antes del punto, y el alias de una tabla.
+	qualifier?: string;
+	parameter?: string;
+	punctuation?: string;
+	// Negrita en las palabras que arman la sentencia, cursiva en funciones y
+	// comentarios.
+	emphasis?: boolean;
 	// Paneles, tooltips y búsqueda de CodeMirror con los tokens del shell. Los
 	// temas claros lo reciben siempre; los oscuros originales no lo necesitan
 	// (ver codemirrorTheme.ts).
@@ -171,24 +181,30 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 			},
 			editor: {
 				background: '#121319',
-				foreground: '#E7E8EB',
+				foreground: '#F0F1F4',
 				caret: '#4EE6D1',
-				selection: '#12444F',
-				lineNumber: '#585A62',
+				selection: '#103C46',
+				lineNumber: '#6F727C',
 				activeLineNumber: '#BBBDC6',
-				comment: '#80838E',
+				comment: '#9DA0AB',
 				keyword: '#52DEC7',
 				string: '#B0D187',
 				number: '#F3A188',
 				function: '#79C2F2',
-				constant: '#EC9DC2',
+				constant: '#F3A188',
 				error: '#F78C8A',
 				activeStatement: '#2E5B5D',
 				success: '#75D291',
-				type: '#E9C175',
+				type: '#BFC3CF',
 				builtin: '#79C2F2',
-				operator: '#B0B4C1',
-				wordOperator: '#B8A5EE',
+				operator: '#9DA1AE',
+				wordOperator: '#52DEC7',
+				table: '#BFC3CF',
+				column: '#F0F1F4',
+				qualifier: '#A3A7B3',
+				parameter: '#F3A188',
+				punctuation: '#9DA1AE',
+				emphasis: true,
 				tokenChrome: true
 			}
 		},
@@ -225,24 +241,30 @@ export const palettes: Record<ThemeFamily, ThemeVariants> = {
 			},
 			editor: {
 				background: '#F9FAFC',
-				foreground: '#1F212B',
+				foreground: '#14161E',
 				caret: '#076F6C',
-				selection: '#B9E4E6',
-				lineNumber: '#90929A',
+				selection: '#BFE6E8',
+				lineNumber: '#7A7C86',
 				activeLineNumber: '#1F212B',
-				comment: '#686B77',
-				keyword: '#006E66',
+				comment: '#5C5F6B',
+				keyword: '#006A62',
 				string: '#4B6A24',
-				number: '#A34129',
+				number: '#A03D26',
 				function: '#1C639C',
-				constant: '#97386B',
+				constant: '#A03D26',
 				error: '#B32D32',
 				activeStatement: '#78BDB8',
 				success: '#1A763F',
-				type: '#815709',
+				type: '#4A4D5A',
 				builtin: '#1C639C',
 				operator: '#525561',
-				wordOperator: '#6049A3',
+				wordOperator: '#006A62',
+				table: '#4A4D5A',
+				column: '#14161E',
+				qualifier: '#525561',
+				parameter: '#A03D26',
+				punctuation: '#525561',
+				emphasis: true,
 				tokenChrome: true
 			}
 		}

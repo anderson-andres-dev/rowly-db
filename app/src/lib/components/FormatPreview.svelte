@@ -72,16 +72,4 @@
     color: var(--text-primary);
     font: inherit;
   }
-
-  pre :global(.s-kw) {
-    color: var(--syntax-keyword, var(--text-primary));
-  }
-
-  pre :global(.s-str) {
-    color: var(--syntax-string, var(--text-primary));
-  }
-
-  pre :global(.s-num) {
-    color: var(--syntax-number, var(--text-primary));
-  }
 </style>
