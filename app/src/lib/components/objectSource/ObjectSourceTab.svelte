@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { ArrowUpFromLine, Check, RotateCw, TriangleAlert, Undo2 } from "@lucide/svelte";
+  import { ArrowUpFromLine, Check, Lock, RotateCw, TriangleAlert, Undo2 } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import { opticalIconSize } from "$lib/iconOptics";
   import { t } from "$lib/i18n";
@@ -11,6 +11,8 @@
   import { isQueryConsoleDirty, updateQueryConsoleSql, type QueryConsole } from "$lib/stores/queryConsoles";
   import { tooltip } from "$lib/tooltip";
   import type { CatalogTable, DatabaseExplorer, ObjectRef } from "$lib/types";
+  import Loader from "$lib/components/Loader.svelte";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import SourceReview from "./SourceReview.svelte";
 
   let { item, profile = null, explorer = null, tables, connect, onopen, onconsole }: {
@@ -76,7 +78,7 @@
   {#if source.server?.source != null}
     {@const server = source.server}
     <div class="bar">
-      <button type="button" class="ui-icon-button" disabled={!ready} aria-label={$t("source.apply")} use:tooltip={{ label: $t("source.apply"), shortcut: "Ctrl+S" }} onclick={apply}>
+      <button type="button" class="ui-icon-button apply" disabled={!ready} aria-label={$t("source.apply")} use:tooltip={{ label: $t("source.apply"), shortcut: "Ctrl+S" }} onclick={apply}>
         <ArrowUpFromLine size={opticalIconSize(ArrowUpFromLine)} aria-hidden="true" />
       </button>
       <button type="button" class="ui-icon-button" disabled={!ready} aria-label={$t("source.discard")} use:tooltip={$t("source.discard")} onclick={() => sources.discard(item.id)}>
@@ -87,9 +89,9 @@
       </button>
       <span class="state" role="status">
         {#if source.busy === "applying"}
-          {$t("source.applying")}
+          <Loader size={12} label={$t("source.applying")} />
         {:else if source.applied && !dirty}
-          <Check size={13} aria-hidden="true" />{$t("source.applied")}
+          <span class="done"><Check size={13} aria-hidden="true" /></span>{$t("source.applied")}
         {/if}
       </span>
       <span class="meta">
@@ -137,6 +139,7 @@
     </div>
   {:else if source.server}
     <div class="empty">
+      <span class="sign"><ObjectIcon kind={source.server.object.kind} size={34} /><Lock size={15} aria-hidden="true" /></span>
       <p>{$t("source.denied")}</p>
       {#if source.server.missingPrivilege}<p>{$t("source.deniedPrivilege", { privilege: source.server.missingPrivilege })}</p>{/if}
       <button type="button" class="action-button secondary" disabled={!!source.busy} onclick={read}>{$t("source.retry")}</button>
@@ -157,7 +160,6 @@
     source={source.review.source}
     statements={source.review.statements}
     {profile}
-    database={explorer?.database}
     oncancel={() => sources.cancelReview(item.id)}
     onconfirm={() => void sources.apply(item.id)}
   />
@@ -195,8 +197,41 @@
     white-space: nowrap;
   }
 
-  .state :global(svg) {
+  /* Con cambios, aplicar es lo que toca. */
+  .apply:not(:disabled) {
+    color: var(--accent);
+  }
+
+  .done {
+    display: inline-flex;
     color: var(--success);
+    animation: land 320ms var(--ease-out);
+  }
+
+  @keyframes land {
+    from {
+      opacity: 0;
+      transform: scale(0.3) rotate(-25deg);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.25);
+    }
+  }
+
+  .sign {
+    position: relative;
+    display: inline-flex;
+    margin-bottom: var(--space-1);
+  }
+
+  .sign > :global(.lucide) {
+    position: absolute;
+    right: -0.5rem;
+    bottom: -0.125rem;
+    border-radius: 50%;
+    background: var(--surface-content);
+    color: var(--warning);
   }
 
   .meta {
@@ -306,6 +341,13 @@
   @keyframes appear {
     from {
       opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .done,
+    .waiting {
+      animation: none;
     }
   }
 </style>
