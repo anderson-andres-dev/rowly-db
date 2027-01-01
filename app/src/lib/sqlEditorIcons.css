@@ -183,6 +183,12 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 7V4H6l6 8-6 8h12v-3'/%3E%3C/svg%3E");
 }
 
+/* La capa de las listas y ayudas (editor/completionSpace.ts) hereda la letra
+   del editor, del que es hermana. */
+.sql-editor > .cm-tooltipLayer {
+  font-size: 14px;
+}
+
 /*
  * El tooltip de autocompletado trae colores fijos de CodeMirror
  * (#f5f5f5/#333338, azul #17c para la fila seleccionada) sin relacion con la
@@ -191,6 +197,7 @@
  * popup generico de la libreria.
  */
 .sql-editor .cm-tooltip.cm-tooltip-autocomplete {
+  width: max-content;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -330,9 +337,10 @@
 
 /* Las marcadas con Shift+Enter: su orden y, abajo, lo que se escribira
    (editor/completionMarks.ts). */
-.sql-editor .cm-tooltip-autocomplete > ul:has(> li[data-mark]) > li::before {
-  content: attr(data-mark);
-  flex: 0 0 1.1rem;
+.sql-editor .cm-completionMark {
+  /* No con flex-basis: WebKit no lo cuenta en el ancho de la lista. */
+  width: 1.1rem;
+  flex: none;
   color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
@@ -353,6 +361,7 @@
 .sql-editor .cm-tooltip.cm-completionNotice {
   display: flex;
   box-sizing: border-box;
+  width: max-content;
   max-width: calc(var(--editor-width, 100vw) - 2px);
   align-items: center;
   gap: 8px;
@@ -393,13 +402,13 @@
 }
 
 /* En una consola baja, cuatro filas. */
-.sql-editor [data-short] .cm-tooltip.cm-tooltip-autocomplete > ul {
+.sql-editor[data-short] .cm-tooltip.cm-tooltip-autocomplete > ul {
   max-height: 6.7rem;
 }
 
 /* En una estrecha, el nombre entero antes que el tipo o las columnas. */
-.sql-editor [data-narrow] .cm-completionRow > span + span,
-.sql-editor [data-narrow] .cm-completionDetail {
+.sql-editor[data-narrow] .cm-completionRow > span + span,
+.sql-editor[data-narrow] .cm-completionIcon:not(.cm-completionIcon-keyword) ~ .cm-completionDetail {
   display: none;
 }
 
@@ -408,7 +417,7 @@
   transition: opacity 150ms ease-out;
 }
 
-.sql-editor [data-peek] .cm-tooltip-autocomplete {
+.sql-editor[data-peek] .cm-tooltip-autocomplete {
   opacity: 0.12;
 }
 

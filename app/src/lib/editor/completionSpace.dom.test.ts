@@ -19,22 +19,25 @@ describe("donde cabe la lista", () => {
   });
 
   it("Ctrl sostenido la aparta; Ctrl de un atajo, no", async () => {
+    const frame = document.body.appendChild(document.createElement("div"));
     view = new EditorView({
       doc: "a",
-      parent: document.body,
-      extensions: [completionSpace, autocompletion({ override: [() => ({ from: 0, options: [{ label: "abc" }] })] })],
+      parent: frame,
+      extensions: [completionSpace(frame), autocompletion({ override: [() => ({ from: 0, options: [{ label: "abc" }] })] })],
     });
     startCompletion(view);
     await vi.waitFor(() => expect(completionStatus(view!.state)).toBe("active"));
+    // En su capa, no dentro de la consola: los mosaicos recortan lo suyo.
+    expect(frame.querySelector(".cm-tooltipLayer .cm-tooltip-autocomplete")).not.toBeNull();
     vi.useFakeTimers();
     key("keydown", "Control");
     key("keydown", "c");
     vi.advanceTimersByTime(400);
-    expect(view.dom.hasAttribute("data-peek")).toBe(false);
+    expect(frame.hasAttribute("data-peek")).toBe(false);
     key("keydown", "Control");
     vi.advanceTimersByTime(400);
-    expect(view.dom.hasAttribute("data-peek")).toBe(true);
+    expect(frame.hasAttribute("data-peek")).toBe(true);
     key("keyup", "Control");
-    expect(view.dom.hasAttribute("data-peek")).toBe(false);
+    expect(frame.hasAttribute("data-peek")).toBe(false);
   });
 });

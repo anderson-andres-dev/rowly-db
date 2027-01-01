@@ -309,6 +309,7 @@ export async function fixedTable(request: {
     // CodeMirror pone primero lo que coincide entero o con las mismas
     // mayusculas: sin nada util detras, que no le gane a WHERE.
     label: useful.length > 0 ? typed : `${typed.toUpperCase()} ${name}`,
+    displayLabel: before + name + after,
     type: "table",
     detail: translate("editor.completion.missingTable", { table: wrong.table }),
     // Si lo que se escribe es otra cosa (WHERE), eso va primero.
@@ -322,5 +323,5 @@ export async function fixedTable(request: {
   };
   const rest = (result?.options ?? []).filter((option) => option.type !== "join" && !isColumn(option));
   // Un solo origen para todo: lo que empieza en la palabra que se escribe.
-  return { from: context.pos - typed.length, options: [correction, ...useful, ...(result && result.from === context.pos - typed.length ? rest : [])], getMatch: (_completion, matched) => matched ?? [] };
+  return { from: context.pos - typed.length, options: [correction, ...useful, ...(result && result.from === context.pos - typed.length ? rest : [])], getMatch: (option, matched) => (option === correction ? [] : (matched ?? [])) };
 }

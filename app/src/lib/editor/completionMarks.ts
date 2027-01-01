@@ -5,6 +5,7 @@
 import { completionStatus, currentCompletions, selectedCompletion } from "@codemirror/autocomplete";
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { EditorView, keymap, repositionTooltips, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { frameOf } from "$lib/editor/completionSpace";
 import { previewOf, type SqlCompletion } from "$lib/editor/completionDisplay";
 
 const setMarks = StateEffect.define<readonly string[]>();
@@ -53,6 +54,7 @@ export function acceptMarked(view: EditorView): boolean {
 }
 
 const SUMMARY = "cm-completionMarks";
+const NUMBER = "cm-completionMark";
 
 // El numero de cada fila marcada y, abajo, lo que se va a escribir. CodeMirror
 // pinta la lista y no la rehace al marcar: se anota sobre su DOM.
@@ -72,15 +74,23 @@ const painter = ViewPlugin.fromClass(
       update.view.requestMeasure({ key: this, read: () => null, write: (_measured, view) => this.paint(view) });
     }
     paint(view: EditorView) {
-      const list = view.dom.querySelector(".cm-tooltip-autocomplete");
+      const list = frameOf(view).querySelector(".cm-tooltip-autocomplete");
       if (!list) return;
       const marks = view.state.field(marksField);
       const options = currentCompletions(view.state);
       for (const row of list.querySelectorAll<HTMLElement>("li[role=option]")) {
         const insert = insertOf(options[Number(/\d+$/.exec(row.id)?.[0])]);
         const at = insert === undefined ? -1 : marks.indexOf(insert);
-        if (at < 0) delete row.dataset.mark;
-        else row.dataset.mark = String(at + 1);
+        let number = row.querySelector(`.${NUMBER}`);
+        if (marks.length === 0) number?.remove();
+        else {
+          if (!number) {
+            number = document.createElement("span");
+            number.className = NUMBER;
+            row.prepend(number);
+          }
+          number.textContent = at < 0 ? "" : String(at + 1);
+        }
       }
       let summary = list.querySelector(`.${SUMMARY}`);
       if (marks.length === 0) summary?.remove();

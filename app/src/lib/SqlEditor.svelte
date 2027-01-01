@@ -467,7 +467,7 @@
         // cabe debajo de lo que se escribe.
         scrollPastEnd(),
         EditorView.scrollMargins.of((current) => ({ bottom: cursorMargin(current.scrollDOM.clientHeight), right: EDGE_FADE })),
-        completionSpace,
+        completionSpace(container),
         statementIndex,
         configured.hints,
         parameterHints,

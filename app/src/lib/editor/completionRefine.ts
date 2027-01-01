@@ -14,6 +14,12 @@ const EXPRESSION_WORDS = new Set(
     "order outer over overlaps partition preceding range regexp right rlike rollup row rows select separator sets similar some symmetric then time timestamp trailing " +
     "true unbounded union unknown using values when where window with within without xor zone").split(" "),
 );
+// Las de todos los dias: las demas (COLLATE, NATURAL) solo salen si no hay otra
+// cosa que empiece igual.
+const COMMON_WORDS = new Set(
+  ("and as asc between case cast desc distinct else end exists false from group having ilike in interval is join like limit not null offset on or order " +
+    "then true union when where").split(" "),
+);
 // Lo que va despues del FROM: sin el, no cabe.
 const AFTER_FROM = new Set(["where", "group", "order", "having", "limit"]);
 // Lo que puede ir entre TABLE, VIEW... y el nombre del objeto.
@@ -50,17 +56,20 @@ function fits(option: Completion, context: RefineContext, typed: string): boolea
   }
   if (context.place === "relation" && context.position !== "relation-tail" && !OBJECTS.has(option.type ?? "")) return false;
   if (option.type === "join") return true;
+  if (option.type === "function") return label.startsWith(typed);
   // Un nombre, por el principio de cualquiera de sus partes o por sus iniciales;
   // en medio de una palabra, solo con tres letras o mas (`to` esta en
   // `customer`).
   if (label.startsWith(typed) || /[_\s.-]/.test(label[label.indexOf(typed, 1) - 1] ?? "")) return true;
-  return option.type !== "function" && ((typed.length > 2 && label.includes(typed)) || initials(option.label).startsWith(typed));
+  return (typed.length > 2 && label.includes(typed)) || initials(option.label).startsWith(typed);
 }
 
 // null: no hay nada que completar, y Enter baja de linea.
 export function refineOptions<T extends Completion>(options: readonly T[], context: RefineContext): T[] | null {
   const typed = context.typed.toLowerCase();
-  const left = typed ? options.filter((option) => fits(option, context, typed)) : [...options];
+  const fitting = typed ? options.filter((option) => fits(option, context, typed)) : [...options];
+  const common = context.position === "expression" ? fitting.filter((option) => !isWord(option) || COMMON_WORDS.has(option.label.toLowerCase())) : fitting;
+  const left = common.length > 0 ? common : fitting;
   if (left.length === 0) return null;
   // Lo escrito ya es una opcion entera. Con JOIN y ON todavia falta elegir.
   const whole = typed && !context.explicit ? left.filter((option) => option.label.toLowerCase() === typed) : [];

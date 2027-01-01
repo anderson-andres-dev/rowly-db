@@ -92,6 +92,13 @@ describe("solo lo que cabe donde esta el cursor", () => {
     expect(await type("SELECT ven| FROM customers")).toEqual([]);
   });
 
+  it("las palabras poco usadas, solo si no hay otra cosa que empiece igual", async () => {
+    const found = await type("SELECT co| FROM sales");
+    expect(found).toContain("COUNT");
+    expect(found).not.toContain("COLLATE");
+    expect(await type("SELECT coll| FROM sales")).toEqual(["COLLATE"]);
+  });
+
   it("dentro de una funcion se escribe lo mismo que fuera", async () => {
     expect((await type("SELECT SUM(tot|) FROM sales s JOIN customers c ON c.customer_id = s.customer_id"))[0]).toBe("total");
     expect(await enter("SELECT SUM(tot|) FROM sales")).toBe("SELECT SUM(total|) FROM sales");
@@ -210,6 +217,8 @@ describe("lo que se escribe de una vez", () => {
   it("una tabla mal escrita: la corrige, sola o con el JOIN", async () => {
     const rows = await type("SELECT * FROM saless jo|");
     expect(view!.dom.querySelector("li")?.textContent).toContain("sales");
+    // No se marca como escrito lo que no se escribio.
+    expect(view!.dom.querySelector("li:first-child .cm-completionMatchedText")).toBeNull();
     expect(rows[1]).toMatch(/^JOIN \w+ \w+ ON /);
     acceptCompletion(view!);
     expect(written()).toBe("SELECT * FROM sales jo|");
@@ -241,6 +250,8 @@ describe("marcar varias columnas", () => {
     press("Enter", { shiftKey: true });
     press("Enter", { shiftKey: true });
     expect(completionStatus(view!.state)).toBe("active");
+    await settle();
+    expect([...view!.dom.querySelectorAll(".cm-completionMark")].map((mark) => mark.textContent).join("|")).toBe("|1||2|");
     press("Enter");
     expect(written()).toBe(`SELECT c.${rows[1]}, c.${rows[3]}| FROM customers c`);
   });
