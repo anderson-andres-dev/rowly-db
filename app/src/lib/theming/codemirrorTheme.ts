@@ -117,7 +117,8 @@ const ROLE_CLASSES: Partial<Record<SyntaxRole, string>> = {
 	type: 'cm-sqlType',
 	table: 'cm-sqlTable',
 	column: 'cm-sqlColumn',
-	qualifier: 'cm-sqlQualifier'
+	qualifier: 'cm-sqlQualifier',
+	punctuation: 'cm-sqlPunctuation'
 };
 
 const roleMarks = new Map(
@@ -182,8 +183,10 @@ function findWordClasses(view: EditorView): DecorationSet {
 		});
 		const roles = sqlRoles(tokens);
 		tokens.forEach((token, index) => {
-			const mark = roles[index] && roleMarks.get(roles[index]);
-			if (!mark || token.to <= from || token.from < done) return;
+			const role = roles[index];
+			const mark = role && roleMarks.get(role);
+			// De los signos, la gramatica solo deja sin color el punto y el ;.
+			if (!mark || (role === 'punctuation' && token.text !== '.' && token.text !== ';') || token.to <= from || token.from < done) return;
 			builder.add(token.from, token.to, mark);
 			done = token.to;
 		});

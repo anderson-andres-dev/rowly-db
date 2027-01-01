@@ -30,3 +30,17 @@ describe("alias de tabla de fabrica", () => {
     expect(get((await reload()).editorSettings).tableAliases).toBe("always");
   });
 });
+
+describe("ancho de linea de fabrica", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("es 80; el 60 que quedo guardado de fabrica pasa a 80 y lo elegido se respeta", async () => {
+    expect(get((await reload()).editorSettings).formatterLineWidth).toBe(80);
+    localStorage.setItem(KEY, JSON.stringify({ version: 2, formatterLineWidth: 60 }));
+    expect(get((await reload()).editorSettings).formatterLineWidth).toBe(80);
+    localStorage.setItem(KEY, JSON.stringify({ version: 2, formatterLineWidth: 100 }));
+    expect(get((await reload()).editorSettings).formatterLineWidth).toBe(100);
+    localStorage.setItem(KEY, JSON.stringify({ version: 3, formatterLineWidth: 60 }));
+    expect(get((await reload()).editorSettings).formatterLineWidth).toBe(60);
+  });
+});

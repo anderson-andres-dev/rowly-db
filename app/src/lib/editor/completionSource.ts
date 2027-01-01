@@ -1,3 +1,4 @@
+import type { SqlCompletion } from "$lib/editor/completionDisplay";
 import { commentAwareWrap } from "$lib/editor/commentHighlight";
 import { completeFromCatalog, type CatalogSchema } from "$lib/editor/schemaSource";
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
@@ -171,17 +172,19 @@ export function buildSqlSchema(
     // ver sqlEditorIcons.css) del resto de columnas - mismo criterio que
     // ColumnCatalogInfo en Workspace.svelte para el grid de resultados.
     const fkColumns = new Set(table.foreignKeys.map((fk) => fk.column.toLowerCase()));
+    const self: SqlCompletion = {
+      label: table.name,
+      type: table.kind,
+      origin: table.schema,
+      boost: boostFor(`table:${table.name}`),
+      apply: applyAndRecord(`table:${table.name}`, engine.identifier(table.name)),
+    };
     schema[table.schema][table.name] = {
-      self: {
-        label: table.name,
-        type: table.kind,
-        detail: table.schema,
-        boost: boostFor(`table:${table.name}`),
-        apply: applyAndRecord(`table:${table.name}`, engine.identifier(table.name)),
-      },
-      children: table.columns.map((column) => ({
+      self,
+      children: table.columns.map((column): SqlCompletion => ({
         label: column.name,
         type: column.isPrimaryKey ? "column-pk" : fkColumns.has(column.name.toLowerCase()) ? "column-fk" : "column",
+        origin: table.name,
         detail: column.dataType,
         boost: boostFor(`column:${table.name}.${column.name}`),
         apply: applyAndRecord(`column:${table.name}.${column.name}`, engine.identifier(column.name)),
@@ -536,7 +539,7 @@ function joinOptions(env: SmartEnv, info: StatementInfo, withKeyword: boolean): 
     const recent = candidate.originIndex === last ? 3 : 0;
     return {
       label,
-      type: "keyword-join",
+      type: "join",
       detail: "FK",
       // Con la palabra JOIN a medio escribir, por debajo de la keyword sola
       // (que queda primera); despues de JOIN, por encima de las tablas
@@ -600,7 +603,7 @@ function onOptions(env: SmartEnv, text: string, wordFrom: number): Completion[] 
   const push = (label: string, boost: number) => {
     if (seen.has(label)) return;
     seen.add(label);
-    options.push({ label, type: "keyword-join", detail: "ON", boost, apply: insertText(`table:${target.table}`) });
+    options.push({ label, type: "join", detail: "ON", boost, apply: insertText(`table:${target.table}`) });
   };
 
   const targetEntry = resolveTable(env.tableIndex, target, env.nameMatches);
@@ -693,7 +696,6 @@ function otherSchemaTables(env: SmartEnv, info: StatementInfo): Completion[] {
     const option: Completion = {
       label: `${entry.schema}.${entry.name}`,
       type: entry.kind,
-      detail: entry.schema,
       boost: boostFor(`table:${entry.name}`) - 2,
       apply: insertAs(text),
     };
@@ -778,43 +780,11 @@ const KEYWORD_DETAILS: Record<string, MessageKey> = {
   VALUES: "editor.completion.VALUES",
 };
 
-// keywordCompletionSource (lang-sql) clasifica cada palabra del dialecto en
-// un unico "type" generico: "keyword", "type" (INT, VARCHAR...) o "variable"
-// (comandos de cliente como HELP/SOURCE). Eso deja a SELECT, FROM, WHERE,
-// JOIN, etc. compartiendo el mismo icono generico de keyword en el tooltip.
-// Este mapa les da un icono propio y con sentido semantico (ver
-// sqlEditorIcons.css, clases cm-completionIcon-keyword-*) sin tocar como se
-// filtran/rankean (editor/completionPolicy.ts sigue usando option.label, no
-// option.type, para eso).
-const KEYWORD_ICON_TYPES: Record<string, string> = {
-  SELECT: "keyword-query",
-  FROM: "keyword-source",
-  WHERE: "keyword-filter",
-  HAVING: "keyword-filter",
-  JOIN: "keyword-join",
-  ON: "keyword-join",
-  GROUP: "keyword-group",
-  ORDER: "keyword-sort",
-  LIMIT: "keyword-limit",
-  INSERT: "keyword-insert",
-  VALUES: "keyword-insert",
-  UPDATE: "keyword-update",
-  DELETE: "keyword-remove",
-  DROP: "keyword-remove",
-  CREATE: "keyword-ddl",
-  ALTER: "keyword-ddl",
-  CASE: "keyword-branch",
-  WHEN: "keyword-branch",
-  WITH: "keyword-cte",
-  UNION: "keyword-union",
-};
-
 function buildKeywordCompletion(label: string, type: string): Completion {
-  const iconType = type === "keyword" ? (KEYWORD_ICON_TYPES[label] ?? type) : type;
   const detailKey = KEYWORD_DETAILS[label] ?? (type === "type" ? "editor.completion.sqlType" : undefined);
   return {
     label,
-    type: iconType,
+    type,
     detail: detailKey ? translate(detailKey) : undefined,
     boost: -1,
   };

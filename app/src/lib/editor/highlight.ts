@@ -1,4 +1,4 @@
-import { KEYWORDS, sqlRoles, type RoleToken } from "$lib/editor/sqlRoles";
+import { knownWord, sqlRoles, type RoleToken } from "$lib/editor/sqlRoles";
 import { escapeHtml } from "$lib/results/jsonHighlight";
 import { SYNTAX_CLASSES, type SyntaxRole } from "$lib/theming/syntaxStyles";
 
@@ -7,13 +7,6 @@ import { SYNTAX_CLASSES, type SyntaxRole } from "$lib/theming/syntaxStyles";
 // CodeMirror entero para mostrar unas lineas fijas costaba mas que todo el
 // resto del modal; esto es instantaneo. Que es cada palabra lo decide
 // sqlRoles.ts, igual que en el editor; los colores, styles/syntax.css.
-
-const TYPES = new Set(
-  (
-    "int integer bigint smallint tinyint mediumint decimal numeric float double real char varchar text tinytext mediumtext longtext " +
-      "blob longblob binary varbinary date datetime time timestamp timestamptz year boolean bool json jsonb uuid serial bigserial bytea enum bit"
-  ).split(" "),
-);
 
 // 1: comentario, 2: string, 3: identificador citado, 4: variable o parametro
 // posicional, 5: numero, 6: palabra, 7: cualquier otro signo.
@@ -33,7 +26,7 @@ function tokenize(sql: string): RoleToken[] {
     else if (number !== undefined) tokens.push({ kind: "number", ...span });
     else if (word !== undefined) {
       const text = word.toLowerCase();
-      tokens.push({ kind: "word", ...span, text, known: TYPES.has(text) ? "type" : KEYWORDS.has(text) ? "keyword" : undefined });
+      tokens.push({ kind: "word", ...span, text, known: knownWord(text) });
     } else tokens.push({ kind: "symbol", ...span });
   }
   return tokens;

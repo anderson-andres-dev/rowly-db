@@ -21,7 +21,7 @@ const words = (text: string) => new Set(text.split(" "));
 // Las palabras que arman una sentencia, para todos los motores. Los dialectos
 // del editor marcan muchas mas (en Postgres, hasta `id`): dentro de una
 // consulta, lo que no esta aqui es un nombre.
-export const KEYWORDS = words(
+const KEYWORDS = words(
   "select from where and or not null is in as on join left right inner outer full cross natural using lateral straight_join " +
     "insert into values update set delete default returning order by group having limit ignore replace " +
     "offset distinct union intersect except all case when then else end true false unknown like ilike rlike regexp similar between exists any some xor div " +
@@ -32,6 +32,16 @@ export const KEYWORDS = words(
     "current_date current_time current_timestamp localtime localtimestamp fetch first next only window filter separator materialized temporary " +
     "force lock share locked outfile rollup low_priority high_priority delayed quick concurrently",
 );
+
+const TYPES = words(
+  "int integer bigint smallint tinyint mediumint decimal numeric float double real char varchar text tinytext mediumtext longtext " +
+    "blob longblob binary varbinary date datetime time timestamp timestamptz year boolean bool json jsonb uuid serial bigserial bytea enum bit",
+);
+
+// Lo que es una palabra sin preguntarle a un dialecto.
+export function knownWord(word: string): RoleToken["known"] {
+  return TYPES.has(word) ? "type" : KEYWORDS.has(word) ? "keyword" : undefined;
+}
 
 const WORD_OPERATORS = words("and or not is like ilike in between exists any all some xor div regexp rlike similar");
 
@@ -55,6 +65,7 @@ const SOFT = words(
     "number category source owner parent path location message domain class format options length count sum min max avg rank",
 );
 
+const INTERVAL_UNITS = words("microsecond second minute hour day week month quarter year");
 const UNIT_CALLS = words("extract timestampdiff timestampadd date_trunc date_part");
 
 // No cortan la espera del nombre de la tabla: DROP TABLE IF EXISTS x.
@@ -157,6 +168,12 @@ export function sqlRoles(tokens: readonly RoleToken[]): (SyntaxRole | null)[] {
     const afterDot = touchesPrev && prev.text === ".";
     if (next?.text === "." && next.from === token.to) {
       roles[index] = "qualifier";
+      continue;
+    }
+
+    // INTERVAL 30 DAY.
+    if (INTERVAL_UNITS.has(word === "interval" ? (afterNext?.text ?? "") : before?.text === "interval" ? word : "")) {
+      roles[index] = "keyword";
       continue;
     }
 

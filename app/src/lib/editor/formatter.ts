@@ -1,180 +1,8 @@
 import type { SqlProfile } from "$lib/engines";
 import { opensLineComment } from "$lib/sqlComments";
-import { refineLayout, upperOperatorWords } from "$lib/editor/formatLayout";
+import { layoutSql, uppercaseOperators } from "$lib/editor/sqlLayout";
 import { splitStatements, type SqlLexical } from "$lib/sqlStatements";
 import { DEFAULT_INDENT_SIZE, indentationUnit, type IndentSize, type IndentStyle } from "$lib/sqlIndentationConfig";
-
-type Quote = "'" | '"' | "`" | "]";
-
-interface SqlScanResult {
-  compact: string;
-  hasComment: boolean;
-}
-
-const CLAUSES_WITH_INLINE_BODY = new Set([
-  "DELETE FROM",
-  "FROM",
-  "GROUP BY",
-  "HAVING",
-  "INSERT INTO",
-  "LIMIT",
-  "OFFSET",
-  "ORDER BY",
-  "SET",
-  "UPDATE",
-  "VALUES",
-  "WHERE",
-]);
-
-function indentation(line: string): number {
-  return line.match(/^\s*/)?.[0].length ?? 0;
-}
-
-function isClause(line: string): boolean {
-  return CLAUSES_WITH_INLINE_BODY.has(line.trim());
-}
-
-// sql-formatter prioriza una disposición muy vertical (`FROM` y la tabla en
-// líneas distintas). Khipu conserva los bloques grandes, pero une la cabecera
-// con su primer elemento para reducir altura sin crear líneas kilométricas.
-function compactStructuredLayoutPass(formatted: string): string {
-  const lines = formatted.trim().split("\n");
-  const result: string[] = [];
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    const next = lines[index + 1];
-    const nextAfter = lines[index + 2];
-    const currentIndent = indentation(line);
-
-    const singleSelectExpression =
-      line.trim() === "SELECT" &&
-      next !== undefined &&
-      nextAfter !== undefined &&
-      indentation(next) > currentIndent &&
-      !next.trimEnd().endsWith(",") &&
-      indentation(nextAfter) <= currentIndent &&
-      isClause(nextAfter);
-
-    const clauseBody =
-      isClause(line) &&
-      next !== undefined &&
-      next.trim().length > 0 &&
-      !next.trimStart().startsWith("--") &&
-      !next.trimStart().startsWith("/*") &&
-      indentation(next) > currentIndent;
-
-    const parenthesizedSelect =
-      line.trim() === "(" &&
-      next !== undefined &&
-      next.trimStart().startsWith("SELECT ") &&
-      indentation(next) > currentIndent;
-
-    if (singleSelectExpression || clauseBody || parenthesizedSelect) {
-      const separator = parenthesizedSelect ? "" : " ";
-      result.push(`${line.trimEnd()}${separator}${next.trimStart()}`);
-      index += 1;
-    } else {
-      result.push(line.trimEnd());
-    }
-  }
-
-  return result.join("\n");
-}
-
-function compactStructuredLayout(formatted: string): string {
-  // La segunda pasada puede unir `(` con un `SELECT` de una sola expresión
-  // que fue compactado durante la primera.
-  return compactStructuredLayoutPass(compactStructuredLayoutPass(formatted));
-}
-
-// Compacta solo el espacio que esta fuera de literales e identificadores.
-// Los comentarios fuerzan el formato multilínea para que `--` no cambie el
-// significado de lo que le sigue.
-function scanFormattedSql(sql: string): SqlScanResult {
-  let compact = "";
-  let quote: Quote | null = null;
-  let dollarQuote: string | null = null;
-  let pendingSpace = false;
-
-  for (let index = 0; index < sql.length; index += 1) {
-    const char = sql[index];
-    const next = sql[index + 1];
-
-    if (dollarQuote) {
-      if (sql.startsWith(dollarQuote, index)) {
-        compact += dollarQuote;
-        index += dollarQuote.length - 1;
-        dollarQuote = null;
-      } else {
-        compact += char;
-      }
-      continue;
-    }
-
-    if (quote) {
-      compact += char;
-      const closing = quote === "]" ? "]" : quote;
-      if (char === closing) {
-        if (next === closing) {
-          compact += next;
-          index += 1;
-        } else if (sql[index - 1] !== "\\") {
-          quote = null;
-        }
-      }
-      continue;
-    }
-
-    if (char === "-" && next === "-" || char === "/" && next === "*") {
-      return { compact: sql.trim(), hasComment: true };
-    }
-
-    if (char === "'" || char === '"' || char === "`") {
-      if (pendingSpace && compact.length > 0) compact += " ";
-      pendingSpace = false;
-      quote = char;
-      compact += char;
-      continue;
-    }
-
-    if (char === "[") {
-      if (pendingSpace && compact.length > 0) compact += " ";
-      pendingSpace = false;
-      quote = "]";
-      compact += char;
-      continue;
-    }
-
-    if (char === "$") {
-      const match = sql.slice(index).match(/^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/);
-      if (match) {
-        if (pendingSpace && compact.length > 0) compact += " ";
-        pendingSpace = false;
-        dollarQuote = match[0];
-        compact += dollarQuote;
-        index += dollarQuote.length - 1;
-        continue;
-      }
-    }
-
-    if (/\s/.test(char)) {
-      pendingSpace = compact.length > 0;
-      continue;
-    }
-
-    if (pendingSpace && compact.length > 0) compact += " ";
-    pendingSpace = false;
-    compact += char;
-  }
-
-  return { compact: compact.trim(), hasComment: false };
-}
-
-// Hasta donde los retoques de editor/formatLayout.ts juntan lineas o alinean los
-// AS: el ancho configurado, pero nunca menos que esto (con 60, una condicion
-// normal entre parentesis ya no entraria en una linea).
-const MIN_LAYOUT_WIDTH = 80;
 
 function applyIndentation(text: string, style: IndentStyle, size: IndentSize, lexical: SqlLexical): string {
   if (style === "spaces" && size === DEFAULT_INDENT_SIZE) return text;
@@ -233,7 +61,7 @@ export type FormatResult =
   // dijo (linea dentro del texto formateado, desde 1).
   | { ok: false; token?: string; line?: number };
 
-// `alignAliases`: alineacion en columnas (Ajustes > Editor, editor/formatLayout.ts).
+// `alignAliases`: alineacion en columnas (Ajustes > Editor, editor/sqlLayout.ts).
 export async function tryFormatSqlBlock(
   sql: string,
   engine: SqlProfile,
@@ -268,24 +96,16 @@ export async function tryFormatSqlBlock(
     const at = /at token: (.+?) at line (\d+)/.exec(message);
     return at ? { ok: false, token: at[1], line: Number(at[2]) } : { ok: false };
   }
-  const scanned = scanFormattedSql(formatted);
-  return {
-    ok: true,
-    text: applyIndentation(
-      !scanned.hasComment && scanned.compact.length <= lineWidth
-        ? uppercase
-          ? upperOperatorWords(scanned.compact)
-          : scanned.compact
-        : refineLayout(compactStructuredLayout(formatted), {
-            width: Math.max(lineWidth, MIN_LAYOUT_WIDTH),
-            alignAliases,
-            uppercase,
-          }),
-      indentStyle,
-      indentSize,
-      engine.lexical,
-    ),
-  };
+  const text = (uppercase ? uppercaseOperators(formatted, engine.lexical) : formatted).trim();
+  const layout = layoutSql(text, engine.lexical, {
+    width: lineWidth,
+    align: alignAliases,
+    unit: indentationUnit(indentStyle, indentSize),
+    unitWidth: indentSize,
+  });
+  // Lo que no se arma por clausulas (rutinas, permisos) queda como lo deja
+  // sql-formatter.
+  return { ok: true, text: layout ?? applyIndentation(text, indentStyle, indentSize, engine.lexical) };
 }
 
 export interface FormatFailure {

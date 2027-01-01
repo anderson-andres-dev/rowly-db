@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { sql } from "@codemirror/lang-sql";
-import { ensureSyntaxTree } from "@codemirror/language";
+import { forceParsing } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
@@ -28,8 +28,8 @@ function read(root: Element): string {
 
 function editor(text: string, engine: "mysql" | "postgres"): string {
   const state = EditorState.create({ doc: text, extensions: [sql({ dialect: ENGINES[engine].editorDialect }), buildCmTheme(palettes.rowly.dark.editor, "dark")] });
-  ensureSyntaxTree(state, text.length, 5000);
   const view = new EditorView({ state });
+  forceParsing(view, text.length, 5000);
   const result = read(view.contentDOM);
   view.destroy();
   return result;
@@ -60,6 +60,7 @@ const CASES: [string, string, string][] = [
     "WITH/kw ventas/tab AS/kw SELECT/kw id/col FROM/kw pedidos/tab SELECT/kw FROM/kw ventas/tab"],
   ["EXTRACT no nombra una tabla", "SELECT EXTRACT(YEAR FROM creado) FROM t",
     "SELECT/kw EXTRACT/fn YEAR/kw FROM/kw creado/col FROM/kw t/tab"],
+  ["INTERVAL", "SELECT NOW() - INTERVAL 30 DAY, day FROM t", "SELECT/kw NOW/fn INTERVAL/kw DAY/kw day/col FROM/kw t/tab"],
   ["CREATE TABLE", "CREATE TABLE IF NOT EXISTS pagos (id INT NOT NULL PRIMARY KEY, monto DECIMAL(10, 2) DEFAULT 0, pedido INT REFERENCES pedidos (id))",
     "CREATE/kw TABLE/kw IF/kw NOT/kw EXISTS/kw pagos/tab id/col INT/type NOT/op NULL/con PRIMARY/kw KEY/kw monto/col DECIMAL/type DEFAULT/kw pedido/col INT/type REFERENCES/kw pedidos/tab id/col"],
   ["CREATE INDEX", "CREATE INDEX idx_total ON pedidos (total)", "CREATE/kw INDEX/kw idx_total/col ON/kw pedidos/tab total/col"],
