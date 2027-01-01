@@ -1276,7 +1276,7 @@
               count: $numberFormat.format(result.rows.length),
             })}</span>
           {:else if filteredOnServer && columnFilters.size > 0}
-            <span class="filtered" title={$t("results.stats.filteredOnServer")}
+            <span class="filtered" use:tooltip={$t("results.stats.filteredOnServer")}
               >{$t(result.rows.length === 1 ? "results.stats.rowsOne" : "results.stats.rowsOther", {
                 count: $numberFormat.format(result.rows.length),
               })}</span

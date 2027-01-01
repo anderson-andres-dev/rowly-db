@@ -48,6 +48,7 @@
   import { writeClipboard } from "$lib/clipboard";
   import { tableReferences } from "$lib/connections/tableReferences";
   import TableCard from "$lib/components/TableCard.svelte";
+  import RoutineCard from "$lib/components/RoutineCard.svelte";
   import ConnectionCard from "$lib/components/ConnectionCard.svelte";
   import { onPointerAway } from "$lib/pointerAway";
   import TreeChunks from "$lib/components/TreeChunks.svelte";
@@ -312,13 +313,19 @@
     return relation ? cardExplorer?.schemas.find(({ schema }) => schema === relation.schema)?.tables.find(({ name }) => name === relation.name) : undefined;
   });
 
+  const hasCard = (node: ExplorerNode) => !!node.relation || !!node.routine?.parameters?.length || !!node.routine?.returnType;
+
+  // Lo que no tiene ficha: el nombre y, debajo, su comentario o lo que la fila corta.
+  const hintOf = (node: ExplorerNode) =>
+    hasCard(node) ? null : { label: labelOf(node), note: node.title ?? node.detail, heading: true, focus: false, whenCut: !node.title };
+
   function hideCard() {
     clearTimeout(cardTimer);
     card = null;
   }
 
   function cardFor(event: PointerEvent, profileId: string, node: ExplorerNode | null) {
-    if (tableMenu || (node && (!node.relation || isOpen(profileId, node)))) return;
+    if (tableMenu || (node && (!hasCard(node) || isOpen(profileId, node)))) return;
     const row = event.currentTarget as HTMLElement;
     clearTimeout(cardTimer);
     // Con una a la vista, la siguiente no espera.
@@ -543,6 +550,8 @@
   />
 {:else if card && cardTable && cardExplorer}
   <TableCard table={cardTable} references={tableReferences(cardTable, cardExplorer.schemas)} anchor={card.row} />
+{:else if card?.node?.routine}
+  <RoutineCard routine={card.node.routine} anchor={card.row} />
 {/if}
 
 {#snippet chevron(open: boolean)}
@@ -560,7 +569,7 @@
         type="button"
         class="row"
         style:--depth={depth}
-        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false, whenCut: !node.title }}
+        use:tooltip={hintOf(node)}
         aria-current={inSight(profileId, node) ? "true" : undefined}
         onclick={() => {
           hideCard();
@@ -588,7 +597,9 @@
       <div
         class="row leaf"
         style:--depth={depth}
-        use:tooltip={{ label: node.relation ? null : node.title ?? (node.detail ? `${labelOf(node)} ${node.detail}` : labelOf(node)), focus: false, whenCut: !node.title }}
+        use:tooltip={hintOf(node)}
+        onpointerenter={(event) => cardFor(event, profileId, node)}
+        onpointerleave={leaveCard}
         ondblclick={() => node.relation && onopentable(profileId, node.relation.schema, node.relation.name)}
       >
         {@render nodeContent(node)}
