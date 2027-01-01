@@ -219,7 +219,7 @@ Each row is a property the engine must have **on every supported line and every 
 | G2 | Each `CALL` written by the real autocomplete runs on the server with the right arguments (IN, OUT, INOUT, DEFAULT, VARIADIC, unnamed, quoted names) |
 | G3 | With no reliable parameter list, the app writes the parentheses with the cursor inside rather than invent arguments |
 | G4 | Inserting a suggestion counts as typing for diagnostics |
-| G5 | Autocomplete end to end with the engine's dialect: FROM, JOIN, aliases, ON |
+| G5 | Autocomplete end to end with the engine's dialect: FROM without an alias, JOIN with one, whole foreign keys in ON, and USING only where the engine reads it (`joinUsing`) and the column is not ambiguous |
 | G6 | Automatic aliases and generated names are quoted when they are reserved on **any** line of the engine |
 | G7 | Other generated SQL runs on the server: the INSERT/UPDATE from result editing, exports, filters |
 

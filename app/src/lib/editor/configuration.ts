@@ -60,7 +60,6 @@ export interface EditorSettingsSnapshot {
   tabNavigatesCompletion: boolean;
   indentStyle: Parameters<typeof indentationExtension>[0];
   indentSize: Parameters<typeof indentationExtension>[1];
-  tableAliases: Parameters<typeof buildCompletionSource>[0]["tableAliases"];
 }
 
 type Palette = Parameters<typeof buildCmTheme>[0];
@@ -141,7 +140,6 @@ export function createEditorConfiguration(options: EditorConfigurationOptions): 
           fkIndex: context.schema.fkIndex,
           tableIndex: context.schema.tableIndex,
           catalogCompletions: context.catalogCompletions,
-          tableAliases: options.settings().tableAliases,
         }),
       ],
     });

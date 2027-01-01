@@ -4,12 +4,24 @@ import { completeFromCatalog, type CatalogSchema } from "$lib/editor/schemaSourc
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
 import { keywordCompletionSource, SQLDialect } from "@codemirror/lang-sql";
 import { foldNodeProp } from "@codemirror/language";
-import type { CatalogTable, DatabaseExplorer, ForeignKey, RelationKind, SchemaObjects } from "$lib/types";
+import type { CatalogTable, DatabaseExplorer, RelationKind, SchemaObjects } from "$lib/types";
 import { boostFor, recordUsage, usageRevision } from "$lib/usageStats";
 import { classifyContext, sqlTokens } from "$lib/editor/context";
 import { statementTextAt } from "$lib/editor/statementIndex";
 import { aliasFor, relationRef, statementRelations, takenNames, type StatementRelation } from "$lib/editor/relations";
-import type { TableAliasMode } from "$lib/stores/editorSettings";
+import {
+  buildFkIndex,
+  conditionText,
+  fitsUsing,
+  joinConditions,
+  tableKey,
+  usingText,
+  visibleScope,
+  type FkIndex,
+  type JoinCondition,
+  type JoinRules,
+  type JoinSide,
+} from "$lib/editor/joinConditions";
 import { translate, type MessageKey } from "$lib/i18n";
 import { completionPolicy, type CompletionPolicy } from "$lib/editor/completionPolicy";
 import { standardSql, type SqlProfile } from "$lib/engines";
@@ -43,47 +55,6 @@ export function dialectFor(engine: SqlProfile): SQLDialect {
   const configured = base.configureLanguage({ props: [NO_STATEMENT_FOLD], ...(wrap ? { wrap } : {}) });
   dialectCache.set(engine, configured);
   return configured;
-}
-
-// Relacion inversa de una FK: otra tabla que apunta a la que estamos
-// resolviendo (p.ej. parados en "users", "orders.user_id -> users.id" es
-// una relacion reverse con table="orders").
-export interface FkRelation {
-  table: string;
-  column: string;
-  referencedColumn: string;
-}
-
-interface TableFks {
-  forward: ForeignKey[];
-  reverse: FkRelation[];
-}
-
-export type FkIndex = Map<string, TableFks>;
-
-function buildFkIndex(tables: CatalogTable[]): FkIndex {
-  const index: FkIndex = new Map();
-  const ensure = (name: string): TableFks => {
-    let entry = index.get(name);
-    if (!entry) {
-      entry = { forward: [], reverse: [] };
-      index.set(name, entry);
-    }
-    return entry;
-  };
-
-  for (const table of tables) {
-    for (const fk of table.foreignKeys) {
-      ensure(table.name).forward.push(fk);
-      ensure(fk.referencedTable).reverse.push({
-        table: table.name,
-        column: fk.column,
-        referencedColumn: fk.referencedColumn,
-      });
-    }
-  }
-
-  return index;
 }
 
 // Inserta `text` (el nombre como lo escribe el motor, con comillas si las
@@ -203,7 +174,7 @@ export function buildSqlSchema(
       : schemaNames.size === 1
         ? [...schemaNames][0]
         : undefined;
-  return { schema, defaultSchema, fkIndex: buildFkIndex(tables), tableIndex: { byKey, byName, defaultSchema } };
+  return { schema, defaultSchema, fkIndex: buildFkIndex(relations), tableIndex: { byKey, byName, defaultSchema } };
 }
 
 // Lo del catalogo de una conexion, armado una vez para todos sus editores. Se
@@ -242,10 +213,6 @@ export interface TableIndex {
 }
 
 export const EMPTY_TABLE_INDEX: TableIndex = { byKey: new Map(), byName: new Map() };
-
-function tableKey(schema: string, name: string): string {
-  return `${schema}\u0000${name}`;
-}
 
 // De varias con el nombre pedido: la del schema por defecto o la unica.
 function preferDefault(index: TableIndex, candidates: TableEntry[]): TableEntry | undefined {
@@ -411,21 +378,24 @@ export function resolveCatalogTable(
 // relaciones en cada tecla.
 const MAX_SMART_STATEMENT = 128 * 1024;
 
-interface SmartEnv {
+interface SmartEnv extends JoinRules {
   lexical: SqlLexical;
-  // Si un nombre escrito nombra una tabla o columna del catalogo (el motor).
-  nameMatches: SqlProfile["nameMatches"];
-  // El nombre como lo escribe el motor (comillas si las necesita).
-  identifier: (name: string) => string;
-  fkIndex: Map<string, TableFks>;
   tableIndex: TableIndex;
   defaultSchema?: string;
   reserved: ReadonlySet<string>;
-  tableAliases: TableAliasMode;
 }
 
 interface StatementInfo {
+  // Las que se pueden nombrar desde el cursor.
   relations: StatementRelation[];
+  // Las del SELECT del cursor escritas antes de el: con las que se une una
+  // tabla nueva.
+  before: StatementRelation[];
+  // Todas las de antes estan en el catalogo: se sabe que columnas hay.
+  known: boolean;
+  // El SELECT del cursor, sin la palabra que se escribe, y donde empieza ella.
+  scope: string;
+  wordFrom: number;
   taken: Set<string>;
   isQuery: boolean;
 }
@@ -444,17 +414,29 @@ function reservedWords(dialect: SQLDialect): ReadonlySet<string> {
 
 // Las relaciones de la sentencia sin la palabra que se esta escribiendo (si
 // no, "FROM a jo|" veria "jo" como alias de "a").
-function statementInfo(text: string, word: { from: number; to: number }, lexical: SqlLexical): StatementInfo {
+function statementInfo(env: SmartEnv, text: string, word: { from: number; to: number }): StatementInfo {
   const masked = text.slice(0, word.from) + " ".repeat(word.to - word.from) + text.slice(word.to);
-  const { relations, aliases } = statementRelations(masked, lexical);
-  return { relations, taken: takenNames(relations, aliases), isQuery: /^\s*(select|with)\b/i.test(text) };
+  const { relations } = statementRelations(visibleScope(masked, word.from, env.lexical, false), env.lexical);
+  const all = statementRelations(masked, env.lexical);
+  const scope = visibleScope(masked, word.from, env.lexical, true);
+  const { relations: before, aliases } = statementRelations(scope.slice(0, word.from), env.lexical);
+  const named = before.filter((relation) => relation.alias).length;
+  return {
+    relations,
+    before,
+    known: aliases.length === named && before.every((relation) => resolveTable(env.tableIndex, relation, env.nameMatches)),
+    scope,
+    wordFrom: word.from,
+    taken: takenNames(all.relations, all.aliases),
+    isQuery: /^\s*(select|with)\b/i.test(text),
+  };
 }
 
 // El nombre para escribir una tabla: con su schema solo si no es el de la
 // conexion, y cada parte con comillas si el motor las necesita.
 function writtenName(env: SmartEnv, table: string, schema?: string): string {
   const entry = catalogTable(env.tableIndex, table, schema);
-  if (!entry) return env.identifier(table);
+  if (!entry) return schema && env.defaultSchema && schema !== env.defaultSchema ? `${env.identifier(schema)}.${env.identifier(table)}` : env.identifier(table);
   const name = env.identifier(entry.name);
   return env.defaultSchema && entry.schema === env.defaultSchema ? name : `${env.identifier(entry.schema)}.${name}`;
 }
@@ -471,93 +453,84 @@ function insertText(key: string): NonNullable<Completion["apply"]> {
   };
 }
 
-interface JoinCandidate {
-  origin: StatementRelation;
-  originIndex: number;
-  target: string;
-  originColumn: string;
-  targetColumn: string;
-  // La tabla nueva es la referenciada (su columna es la clave): va primero
-  // en la condicion, como DataGrip.
-  targetIsReferenced: boolean;
+function sideOf(env: SmartEnv, relation: StatementRelation): JoinSide | undefined {
+  const entry = resolveTable(env.tableIndex, relation, env.nameMatches);
+  return entry && { ref: relationRef(relation), schema: entry.schema, name: entry.name, columns: entry.columns, using: relation.using ?? [] };
 }
 
-// Cada relacion por FK (en las dos direcciones) de cada tabla ya presente
-// hacia una tabla que todavia no esta (una tabla consigo misma si: es un
-// self join).
-function joinCandidates(env: SmartEnv, relations: StatementRelation[]): JoinCandidate[] {
-  const resolved = relations.map((relation) => resolveTable(env.tableIndex, relation, env.nameMatches));
-  const present = new Set(resolved.filter((entry) => entry).map((entry) => tableKey(entry!.schema, entry!.name)));
-  const seen = new Set<string>();
-  const candidates: JoinCandidate[] = [];
-  relations.forEach((origin, originIndex) => {
-    const originEntry = resolved[originIndex];
-    const fks = originEntry && env.fkIndex.get(originEntry.name);
-    if (!originEntry || !fks) return;
-    const originKey = tableKey(originEntry.schema, originEntry.name);
-    const add = (candidate: JoinCandidate) => {
-      const targetEntry = catalogTable(env.tableIndex, candidate.target);
-      const targetKey = targetEntry ? tableKey(targetEntry.schema, targetEntry.name) : candidate.target;
-      if (present.has(targetKey) && targetKey !== originKey) return;
-      const key = `${targetKey}|${relationRef(origin)}|${candidate.originColumn}|${candidate.targetColumn}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      candidates.push(candidate);
-    };
-    for (const fk of fks.forward) {
-      add({ origin, originIndex, target: fk.referencedTable, originColumn: fk.column, targetColumn: fk.referencedColumn, targetIsReferenced: true });
-    }
-    for (const reverse of fks.reverse) {
-      add({ origin, originIndex, target: reverse.table, originColumn: reverse.referencedColumn, targetColumn: reverse.column, targetIsReferenced: false });
-    }
-  });
-  return candidates;
+const isSide = (side: JoinSide | undefined): side is JoinSide => side !== undefined;
+
+// Las columnas que ya se nombraron desde el FROM hasta el cursor
+// (`o.user_id`), en minusculas y sin comillas.
+function namedColumns(env: SmartEnv, info: StatementInfo): Set<string> {
+  const named = new Set<string>();
+  const tokens = sqlTokens(info.scope, env.lexical, info.wordFrom);
+  for (let i = 2; i < tokens.length; i += 1) {
+    if (tokens[i - 1].kind !== "dot" || tokens[i - 2].from <= info.before[0].from) continue;
+    named.add(`${tokens[i - 2].text}.${tokens[i].text}`.toLowerCase());
+  }
+  return named;
 }
 
-// `JOIN tabla alias ON a.col = alias.col`, una opcion por relacion FK. Con
-// `withKeyword`, se esta escribiendo la palabra JOIN; sin ella, ya esta
-// escrita y falta la tabla. Las de la tabla mas reciente de la sentencia van
-// primero, despues por uso.
+// `JOIN tabla alias ON a.col = alias.col`, una opcion por clave foranea entre
+// una tabla ya escrita y otra; si las columnas se llaman igual, tambien con
+// USING. Con `withKeyword`, se esta escribiendo la palabra JOIN; sin ella, ya
+// esta escrita y falta la tabla. Las de la tabla mas reciente de la sentencia
+// van primero, despues por uso.
 function joinOptions(env: SmartEnv, info: StatementInfo, withKeyword: boolean): Completion[] {
-  const { relations, taken } = info;
-  const aliases = new Map<string, string | undefined>();
-  const last = relations.length - 1;
-  // Un JOIN ya deja dos tablas en la consulta: "multiple" tambien lleva alias.
-  const withAliases = env.tableAliases !== "never";
-  return joinCandidates(env, relations).map((candidate) => {
-    if (!aliases.has(candidate.target)) {
-      aliases.set(candidate.target, withAliases ? aliasFor(candidate.target, taken, env.reserved) : undefined);
-    }
-    const alias = aliases.get(candidate.target);
-    const name = writtenName(env, candidate.target);
-    const ref = alias ?? env.identifier(candidate.target);
-    const originRef = relationRef(candidate.origin);
-    const newSide = `${ref}.${env.identifier(candidate.targetColumn)}`;
-    const oldSide = `${originRef}.${env.identifier(candidate.originColumn)}`;
-    const condition = candidate.targetIsReferenced ? `${newSide} = ${oldSide}` : `${oldSide} = ${newSide}`;
-    const label = `${withKeyword ? "JOIN " : ""}${name}${alias ? ` ${alias}` : ""} ON ${condition}`;
-    const recent = candidate.originIndex === last ? 3 : 0;
-    return {
-      label,
-      type: "join",
-      detail: "FK",
+  if (info.before.length === 0) return [];
+  const sides = info.before.map((relation) => sideOf(env, relation));
+  const earlier = sides.filter(isSide);
+  const present = new Set(earlier.map((side) => tableKey(side.schema, side.name)));
+  const named = namedColumns(env, info);
+  const options = new Map<string, Completion>();
+  sides.forEach((origin, index) => {
+    if (!origin) return;
+    const originKey = tableKey(origin.schema, origin.name);
+    for (const { schema, table, pairs, referenced } of env.fkIndex.get(originKey) ?? []) {
+      const targetKey = tableKey(schema, table);
+      // Una tabla que ya esta solo vuelve consigo misma o por otra clave que
+      // todavia no se uso (orders.created_by, con users ya unida por user_id).
+      if (present.has(targetKey) && targetKey !== originKey) {
+        const ref = origin.ref.replace(/^\W|\W$/g, "");
+        const used = pairs.some(
+          ({ own }) =>
+            named.has(`${ref}.${own}`.toLowerCase()) ||
+            earlier.some((side) => side.using.some((column) => env.nameMatches(own, true, column))),
+        );
+        if (!referenced || used) continue;
+      }
+      const alias = aliasFor(table, info.taken, env.reserved);
+      if (!alias && present.has(targetKey)) continue;
+      const condition: JoinCondition = {
+        source: "fk",
+        origin,
+        pairs: pairs.map(({ own, other }) => ({ origin: own, target: other })),
+        originFirst: !referenced,
+      };
+      const head = `${withKeyword ? "JOIN " : ""}${writtenName(env, table, schema)}${alias ? ` ${alias}` : ""}`;
       // Con la palabra JOIN a medio escribir, por debajo de la keyword sola
       // (que queda primera); despues de JOIN, por encima de las tablas
       // sueltas.
-      boost: (withKeyword ? 4 : 20) + recent + boostFor(`table:${candidate.target}`),
-      apply: insertText(`table:${candidate.target}`),
-    };
+      const boost = (withKeyword ? 4 : 20) + (index === sides.length - 1 ? 3 : 0) + boostFor(`table:${table}`);
+      const using = info.known ? usingText(env, earlier, condition) : undefined;
+      const push = (label: string, rank: number) => {
+        if (!options.has(label)) options.set(label, { label, type: "join", detail: "FK", boost: rank, apply: insertText(`table:${table}`) });
+      };
+      push(`${head} ON ${conditionText(env, condition, alias ?? env.identifier(table))}`, boost);
+      if (using) push(`${head} ${using}`, boost - 1);
+    }
   });
+  return [...options.values()];
 }
 
 // Palabras que, justo despues de la tabla, dicen que ya tiene alias.
 const ALIAS_AFTER = /^\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)/i;
 
-// Una tabla elegida en el FROM o en un JOIN escrito a mano: con su alias
-// (si la sentencia es una consulta y la tabla no tiene ya uno escrito).
-// Solo se agrega al elegir la sugerencia: una tabla escrita a mano nunca se
-// toca, y un alias que el usuario borra no vuelve. Con "multiple", la
-// primera tabla de la consulta va sin alias.
+// Una tabla elegida en un JOIN: con su alias (si la sentencia es una consulta
+// y la tabla no tiene ya uno escrito), que se ve a la derecha. En el FROM
+// nunca: ahi lo pone quien escribe. Solo se agrega al elegir la sugerencia:
+// una tabla escrita a mano nunca se toca, y un alias que se borra no vuelve.
 // `table`: el nombre del que sale el alias; `text`: como se inserta.
 function withAlias(
   option: Completion,
@@ -566,11 +539,11 @@ function withAlias(
   table = option.label,
   text = env.identifier(table),
 ): Completion {
-  if (env.tableAliases === "never" || (env.tableAliases === "multiple" && info.relations.length === 0)) return option;
   const alias = aliasFor(table, info.taken, env.reserved);
   if (!alias) return option;
   return {
     ...option,
+    detail: alias,
     apply: (view, _completion, from, to) => {
       recordUsage(`table:${table}`);
       const after = ALIAS_AFTER.exec(view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 80)));
@@ -586,56 +559,93 @@ const NOT_ALIAS_WORDS = new Set([
   "group", "order", "having", "limit", "union", "except", "intersect", "window", "for", "lock",
 ]);
 
+const CONDITION_BOOST: Record<JoinCondition["source"], number> = { fk: 30, key: 20, name: 10 };
+
+// La tabla del JOIN que se esta escribiendo, las de antes y como se unen.
+function currentJoin(env: SmartEnv, info: StatementInfo) {
+  const target = info.before.length > 1 ? sideOf(env, info.before[info.before.length - 1]) : undefined;
+  if (!target) return undefined;
+  const earlier = info.before.slice(0, -1).map((relation) => sideOf(env, relation)).filter(isSide);
+  return { target, earlier, conditions: joinConditions(env, earlier, target) };
+}
+
+// Si `condition` ya esta escrita en `text`, en un orden o en el otro.
+function hasCondition(text: string, condition: string): boolean {
+  const plain = (value: string) => value.replace(/\s+/g, "").toLowerCase();
+  const [left, right] = condition.split(" = ");
+  const words = ` ${text.replace(/\s*=\s*/g, "=")} `.toLowerCase().split(/[\s()]+/);
+  return words.includes(plain(`${left}=${right}`)) || words.includes(plain(`${right}=${left}`));
+}
+
 // Despues de "ON " (o de "AND " dentro del ON): las condiciones por FK entre
-// la tabla del JOIN y las anteriores; despues, las columnas con el mismo
-// nombre en las dos (pista para tablas sin FK declarada).
-function onOptions(env: SmartEnv, text: string, wordFrom: number): Completion[] {
-  const tokens = sqlTokens(text, env.lexical, wordFrom);
+// la tabla del JOIN y las anteriores; despues, las que se deducen de los
+// nombres. Tras un AND, de a una columna y solo las que faltan.
+function onOptions(env: SmartEnv, info: StatementInfo): Completion[] {
+  const tokens = sqlTokens(info.scope, env.lexical, info.wordFrom);
   const previous = tokens[tokens.length - 1];
   if (!previous || previous.kind !== "word" || (previous.text !== "on" && previous.text !== "and")) return [];
-  const { relations } = statementRelations(text.slice(0, wordFrom), env.lexical);
-  if (relations.length < 2) return [];
-  const target = relations[relations.length - 1];
-  const earlier = relations.slice(0, -1);
-  const targetRef = relationRef(target);
-  const options: Completion[] = [];
-  const seen = new Set<string>();
-  const push = (label: string, boost: number) => {
-    if (seen.has(label)) return;
-    seen.add(label);
-    options.push({ label, type: "join", detail: "ON", boost, apply: insertText(`table:${target.table}`) });
-  };
-
-  const targetEntry = resolveTable(env.tableIndex, target, env.nameMatches);
-  const fks = targetEntry && env.fkIndex.get(targetEntry.name);
-  const originEntries = earlier.map((origin) => resolveTable(env.tableIndex, origin, env.nameMatches));
-  earlier.forEach((origin, index) => {
-    const originEntry = originEntries[index];
-    if (!originEntry) return;
-    const originRef = relationRef(origin);
-    for (const fk of fks?.forward ?? []) {
-      if (fk.referencedTable === originEntry.name) {
-        push(`${originRef}.${env.identifier(fk.referencedColumn)} = ${targetRef}.${env.identifier(fk.column)}`, 30);
-      }
-    }
-    for (const reverse of fks?.reverse ?? []) {
-      if (reverse.table === originEntry.name) {
-        push(`${targetRef}.${env.identifier(reverse.referencedColumn)} = ${originRef}.${env.identifier(reverse.column)}`, 30);
-      }
-    }
-  });
-  const targetColumns = targetEntry?.columns ?? [];
-  for (const [index, origin] of earlier.entries()) {
-    const originColumns = originEntries[index]?.columns ?? [];
-    for (const column of targetColumns) {
-      // El mismo nombre como lo ve el motor (en Postgres, "Id" no es id).
-      const same = originColumns.find((candidate) => env.nameMatches(column.label, true, candidate.label));
-      if (same) {
-        push(`${relationRef(origin)}.${env.identifier(same.label)} = ${targetRef}.${env.identifier(column.label)}`, 10);
-      }
+  const join = currentJoin(env, info);
+  if (!join) return [];
+  const { target, conditions } = join;
+  const written = info.scope.slice(info.before[info.before.length - 1].from, info.wordFrom);
+  const options = new Map<string, Completion>();
+  for (const condition of conditions) {
+    const parts = previous.text === "on" ? [condition] : condition.pairs.map((pair) => ({ ...condition, pairs: [pair] }));
+    for (const part of parts) {
+      const label = conditionText(env, part, target.ref);
+      if (options.has(label) || (previous.text === "and" && hasCondition(written, label))) continue;
+      options.set(label, { label, type: "join", detail: "ON", boost: CONDITION_BOOST[condition.source], apply: insertText(`table:${target.name}`) });
     }
   }
-  return options;
+  return [...options.values()];
+}
+
+// Tras la tabla de un JOIN (`JOIN orders o|`): su alias, el ON o el USING ya
+// resueltos. Solo por clave; un nombre en comun es muy poco para ofrecerlo sin
+// que se pida.
+function joinTailOptions(env: SmartEnv, info: StatementInfo, word: string): Completion[] {
+  const join = currentJoin(env, info);
+  const relation = info.before[info.before.length - 1];
+  if (!join || relation.using) return [];
+  const typed = word.toLowerCase();
+  const alias = relation.alias || !info.isQuery ? undefined : aliasFor(relation.table, info.taken, env.reserved);
+  const options = new Map<string, Completion>();
+  const push = (label: string, boost: number) => {
+    if (!options.has(label)) options.set(label, { label, type: "join", detail: "ON", boost, apply: insertText(`table:${join.target.name}`) });
+  };
+  for (const condition of join.conditions) {
+    if (condition.source === "name") continue;
+    const using = info.known ? usingText(env, join.earlier, condition) : undefined;
+    const less = condition.source === "fk" ? 0 : 4;
+    if ("on".startsWith(typed)) push(`ON ${conditionText(env, condition, join.target.ref)}`, 12 - less);
+    if (using && "using".startsWith(typed)) push(using, 10 - less);
+    if (alias?.startsWith(typed)) push(`${alias} ON ${conditionText(env, condition, alias)}`, 11 - less);
+  }
+  return [...options.values()];
+}
+
+// Dentro de `JOIN t USING (|`: las columnas que las dos partes tienen en comun
+// y que no se escribieron todavia; primero las de una clave. undefined si el
+// cursor no esta ahi.
+function usingOptions(env: SmartEnv, info: StatementInfo): Completion[] | undefined {
+  const tokens = sqlTokens(info.scope, env.lexical, info.wordFrom);
+  let i = tokens.length - 1;
+  while (i >= 0 && (tokens[i].kind === "word" || tokens[i].kind === "quoted" || tokens[i].kind === "comma")) i -= 1;
+  if (!env.joinUsing || tokens[i]?.kind !== "lparen" || tokens[i - 1]?.text !== "using") return undefined;
+  const written = info.before[info.before.length - 1]?.using;
+  const join = written && currentJoin(env, info);
+  if (!join) return undefined;
+  const options = new Map<string, Completion>();
+  for (const condition of join.conditions) {
+    for (const pair of condition.pairs) {
+      const name = pair.target;
+      if (options.has(name) || !env.nameMatches(name, true, pair.origin) || !fitsUsing(env, join.earlier, name)) continue;
+      if (written.some((column) => env.nameMatches(column, true, name))) continue;
+      const column = join.target.columns.find(({ label }) => label === name) as Completion;
+      options.set(name, { ...column, boost: CONDITION_BOOST[condition.source], apply: insertAs(env.identifier(name)) });
+    }
+  }
+  return [...options.values()];
 }
 
 // Columnas sin calificar con varias tablas en la sentencia: las de todas;
@@ -652,9 +662,11 @@ function relationColumnOptions(env: SmartEnv, relations: StatementRelation[]): C
   // son distintas; en MySQL, la misma.
   const caseSensitive = !env.nameMatches("A", true, "a");
   const nameKey = (name: string) => (caseSensitive ? name : name.toLowerCase());
+  // Unida con USING, la columna es una sola: no es ambigua.
+  const merged = (relation: StatementRelation, name: string) => !!relation.using?.some((column) => nameKey(column) === nameKey(name));
   const count = new Map<string, number>();
-  for (const { columns } of tables) {
-    for (const column of columns) count.set(nameKey(column.label), (count.get(nameKey(column.label)) ?? 0) + 1);
+  for (const { relation, columns } of tables) {
+    for (const column of columns) if (!merged(relation, column.label)) count.set(nameKey(column.label), (count.get(nameKey(column.label)) ?? 0) + 1);
   }
   const options: Completion[] = [];
   const seen = new Set<string>();
@@ -688,7 +700,7 @@ function insertAs(text: string): NonNullable<Completion["apply"]> {
 // Las tablas de los schemas que no son el por defecto, calificadas
 // (`ventas.orders`), para el FROM y los JOIN: por debajo de las del schema
 // de la conexion.
-function otherSchemaTables(env: SmartEnv, info: StatementInfo): Completion[] {
+function otherSchemaTables(env: SmartEnv, info: StatementInfo, aliased: boolean): Completion[] {
   const options: Completion[] = [];
   for (const entry of env.tableIndex.byKey.values()) {
     if (entry.schema === env.defaultSchema) continue;
@@ -699,7 +711,7 @@ function otherSchemaTables(env: SmartEnv, info: StatementInfo): Completion[] {
       boost: boostFor(`table:${entry.name}`) - 2,
       apply: insertAs(text),
     };
-    options.push(info.isQuery ? withAlias(option, env, info, entry.name, text) : option);
+    options.push(aliased ? withAlias(option, env, info, entry.name, text) : option);
   }
   return options;
 }
@@ -828,7 +840,6 @@ export function buildCompletionSource(options: {
   defaultSchema?: string;
   fkIndex: FkIndex;
   tableIndex?: TableIndex;
-  tableAliases?: TableAliasMode;
   catalogCompletions?: ReturnType<typeof buildCatalogCompletions>;
 }): CompletionSource {
   const { dialect, engine, schema, defaultSchema, fkIndex } = options;
@@ -848,15 +859,20 @@ export function buildCompletionSource(options: {
     tableIndex: options.tableIndex ?? EMPTY_TABLE_INDEX,
     defaultSchema,
     reserved: new Set([...reservedWords(dialect), ...engine.reservedWords]),
-    tableAliases: options.tableAliases ?? "always",
+    joinUsing: engine.joinUsing,
   };
+
+  // La del FROM que corresponde al cursor, no la de un CTE o una subconsulta.
+  const defaultTable = (text: string, offset: number) =>
+    (text.length <= MAX_SMART_STATEMENT ? extractDefaultTable(visibleScope(text, offset, engine.lexical, true), offset) : undefined) ??
+    extractDefaultTable(text, offset);
 
   return async (context) => {
     // Solo la sentencia actual: con documentos enormes, nunca el texto
     // entero (ni el limite de classifyContext contado desde el inicio).
     const current = statementTextAt(context.state, context.pos);
     const schemaSource = (at: CompletionContext) =>
-      completeFromCatalog(at, { dialect, schema, defaultSchema, defaultTable: extractDefaultTable(current.text, current.offset) });
+      completeFromCatalog(at, { dialect, schema, defaultSchema, defaultTable: defaultTable(current.text, current.offset) });
     const clauseContext = classifyContext(current.text, current.offset, engine.lexical);
     const policy = completionPolicy(clauseContext, engine);
     const word = context.matchBefore(/\w*/);
@@ -865,9 +881,11 @@ export function buildCompletionSource(options: {
     const wordFrom = Math.min(baseWordFrom, catalogStart, tablePrefixStart(current.text, current.offset));
     const absoluteWordFrom = context.pos - (current.offset - wordFrom);
     const typing = !!word && (absoluteWordFrom < context.pos || context.explicit);
-    const smart = current.text.length <= MAX_SMART_STATEMENT && clauseContext.confidence !== "unknown";
+    // El parentesis de un USING no es una clausula: el clasificador no lo ubica.
+    const inUsing = clauseContext.lexical === "code" && /\busing\s*\([^()]*$/i.test(current.text.slice(Math.max(0, current.offset - 2000), current.offset));
+    const smart = current.text.length <= MAX_SMART_STATEMENT && (clauseContext.confidence !== "unknown" || inUsing);
     const start = wordFrom;
-    const info = smart && word ? statementInfo(current.text, { from: start, to: current.offset }, engine.lexical) : null;
+    const info = smart && word ? statementInfo(env, current.text, { from: start, to: current.offset }) : null;
     const target = current.text.length <= MAX_SMART_STATEMENT
       ? catalogPosition(current.text, start, engine, clauseContext.position)
       : { position: "unknown" as const };
@@ -880,6 +898,23 @@ export function buildCompletionSource(options: {
     const catalogResult = word && (typing || routineAfterDot) && current.text.length <= MAX_SMART_STATEMENT && clauseContext.lexical === "code" && clauseContext.position !== "statement-start" && clauseContext.position !== "alias" && clauseContext.position !== "select-tail" && clauseContext.position !== "relation-tail" && clauseContext.position !== "keyword-continuation"
       ? catalog.complete(target.position, absoluteWordFrom, schemaQualified ? target.schema : undefined, target.schemaQuoted)
       : null;
+
+    if (info) {
+      const columns = inUsing ? usingOptions(env, info) : undefined;
+      if (columns) return columns.length > 0 ? { from: absoluteWordFrom, options: columns } : null;
+      // Recien escrito "JOIN " u "ON ", sin una letra todavia: solo lo que dice
+      // una clave foranea, que es casi siempre lo que sigue.
+      if (!typing && /\s$/.test(current.text.slice(0, start))) {
+        const { position, clause } = clauseContext;
+        const ready =
+          position === "relation-target" && clause === "join"
+            ? joinOptions(env, info, false)
+            : position === "expression" && clause === "on"
+              ? onOptions(env, info).filter((option) => option.boost === CONDITION_BOOST.fk && /\bon\s+$/i.test(current.text.slice(0, start)))
+              : [];
+        return ready.length > 0 ? { from: context.pos, options: ready } : null;
+      }
+    }
 
     // "alias.columna"/"schema.tabla" ya escritos: la libreria resuelve esto
     // mejor de lo que nosotros podriamos, no hay que filtrarlo.
@@ -911,17 +946,21 @@ export function buildCompletionSource(options: {
         (position === "relation-tail" ||
           (position === "keyword-continuation" && clauseContext.pendingKeyword === "join") ||
           (position === "expression" && clause === "on" && afterCompleteCondition(current.text, start)));
-      if (writingJoin && info.relations.length > 0) {
+      if (writingJoin && info.before.length > 0) {
         extra.push(...joinOptions(env, info, true));
         joinFirst = true;
       }
+      if (position === "relation-tail" && clause === "join") {
+        extra.push(...joinTailOptions(env, info, current.text.slice(start, current.offset)));
+      }
 
       if (position === "relation-target") {
+        const aliased = clause === "join" && info.isQuery;
         if (clause === "join") extra.push(...joinOptions(env, info, false));
         // Las de otros schemas, calificadas.
-        extra.push(...otherSchemaTables(env, info));
-        // La tabla elegida, con su alias.
-        if (schemaResult && info.isQuery) {
+        extra.push(...otherSchemaTables(env, info, aliased));
+        // La tabla elegida en un JOIN, con su alias.
+        if (schemaResult && aliased) {
           const result: CompletionResult = schemaResult;
           schemaResult = {
             ...result,
@@ -931,7 +970,7 @@ export function buildCompletionSource(options: {
       }
 
       if (position === "expression") {
-        if (clause === "on") extra.push(...onOptions(env, current.text, start));
+        if (clause === "on") extra.push(...onOptions(env, info));
         // Varias tablas: sus columnas (calificadas si son ambiguas) en vez de
         // solo las de la primera.
         if (info.relations.length > 1) {

@@ -219,7 +219,7 @@ Cada fila es una propiedad que el motor debe tener **en cada línea soportada y 
 | G2 | Cada `CALL` que escribe el autocompletado real corre en el servidor con los argumentos correctos (IN, OUT, INOUT, DEFAULT, VARIADIC, sin nombre, nombres entre comillas) |
 | G3 | Sin una lista de parámetros fiable, la app escribe los paréntesis con el cursor dentro en vez de inventar argumentos |
 | G4 | Insertar una sugerencia cuenta como escritura para los diagnósticos |
-| G5 | Autocompletado de punta a punta con el dialecto del motor: FROM, JOIN, alias, ON |
+| G5 | Autocompletado de punta a punta con el dialecto del motor: FROM sin alias, JOIN con alias, claves foráneas completas en el ON, y USING solo donde el motor lo entiende (`joinUsing`) y la columna no es ambigua |
 | G6 | Los alias automáticos y los nombres generados llevan comillas cuando son reservados en **cualquier** línea del motor |
 | G7 | El resto del SQL generado corre en el servidor: el INSERT/UPDATE de la edición de resultados, las exportaciones, los filtros |
 

@@ -197,12 +197,19 @@ describe("buildCompletionSource - alias al elegir una tabla", () => {
     return state.doc.toString();
   }
 
-  it("en el FROM agrega el alias", async () => {
-    expect(await accept("SELECT * FROM us|", "users")).toBe("SELECT * FROM users u");
+  it("en el FROM la tabla va sola: el alias lo pone quien escribe", async () => {
+    expect(await accept("SELECT * FROM us|", "users")).toBe("SELECT * FROM users");
+    expect(await accept("SELECT * FROM orders, us|", "users")).toBe("SELECT * FROM orders, users");
+  });
+
+  it("en un JOIN agrega el alias, y se ve antes de elegirla", async () => {
+    expect(await accept("SELECT * FROM users JOIN or|", "orders")).toBe("SELECT * FROM users JOIN orders o");
+    const option = (await complete("SELECT * FROM users JOIN or|"))!.options.find(({ label }) => label === "orders")!;
+    expect(option.detail).toBe("o");
   });
 
   it("si ya tiene alias escrito, no lo repite", async () => {
-    expect(await accept("SELECT * FROM us| x WHERE x.id = 1", "users")).toBe("SELECT * FROM users x WHERE x.id = 1");
+    expect(await accept("SELECT * FROM orders JOIN us| x ON x.id = 1", "users")).toBe("SELECT * FROM orders JOIN users x ON x.id = 1");
   });
 
   it("fuera de una consulta (DELETE, UPDATE) no agrega alias", async () => {

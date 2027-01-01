@@ -6,7 +6,6 @@ import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { ENGINES } from "../engines";
 import { buildCompletionSource, buildSqlSchema } from "./completionSource";
 import { statementIndexField } from "./statementIndex";
-import type { TableAliasMode } from "../stores/editorSettings";
 import type { CatalogTable } from "../types";
 
 // Como escribe la gente de verdad: fuera de orden, borrando, pegando, en
@@ -32,7 +31,7 @@ function split(withCursor: string): { doc: string; pos: number } {
   return { doc: withCursor.slice(0, pos) + withCursor.slice(pos + 1), pos };
 }
 
-async function suggest(withCursor: string, tableAliases: TableAliasMode = "always", explicit = false) {
+async function suggest(withCursor: string, explicit = false) {
   const { doc, pos } = split(withCursor);
   // Con el indice de sentencias, como en el editor: la sugerencia solo ve la
   // sentencia del cursor.
@@ -45,13 +44,12 @@ async function suggest(withCursor: string, tableAliases: TableAliasMode = "alway
     defaultSchema,
     fkIndex,
     tableIndex,
-    tableAliases,
   });
   return source(new CompletionContext(state, pos, explicit));
 }
 
-async function labels(withCursor: string, tableAliases: TableAliasMode = "always", explicit = false) {
-  return ((await suggest(withCursor, tableAliases, explicit))?.options ?? []).map((option) => option.label);
+async function labels(withCursor: string, explicit = false) {
+  return ((await suggest(withCursor, explicit))?.options ?? []).map((option) => option.label);
 }
 
 // Un editor minimo: el estado con historial y dispatch, como lo usan apply,
@@ -72,9 +70,9 @@ function editor(doc: string) {
 }
 
 // Acepta la sugerencia `label` y devuelve el editor, para seguir editando.
-async function accept(withCursor: string, label: string, tableAliases: TableAliasMode = "always") {
+async function accept(withCursor: string, label: string) {
   const { doc, pos } = split(withCursor);
-  const result = await suggest(withCursor, tableAliases, true);
+  const result = await suggest(withCursor, true);
   const option = result?.options.find((candidate) => candidate.label === label);
   if (!option) throw new Error(`sin la sugerencia ${label}: ${result?.options.map((o) => o.label).join(", ")}`);
   const view = editor(doc);
@@ -88,32 +86,20 @@ async function accept(withCursor: string, label: string, tableAliases: TableAlia
 }
 
 describe("alias de tabla", () => {
-  it("siempre: la tabla elegida en el FROM llega con su alias", async () => {
-    expect((await accept("SELECT * FROM us|", "users")).text()).toBe("SELECT * FROM users u");
+  it("la tabla del FROM llega sola; la de un JOIN, con alias", async () => {
+    expect((await accept("SELECT * FROM us|", "users")).text()).toBe("SELECT * FROM users");
+    expect((await accept("SELECT * FROM users JOIN or|", "orders")).text()).toBe("SELECT * FROM users JOIN orders o");
+    expect(await labels("SELECT * FROM users jo|")).toContain("JOIN orders o ON users.id = o.user_id");
   });
 
-  it("nunca: la tabla llega sola y el JOIN completo usa los nombres", async () => {
-    expect((await accept("SELECT * FROM us|", "users", "never")).text()).toBe("SELECT * FROM users");
-    expect(await labels("SELECT * FROM users jo|", "never")).toContain("JOIN orders ON users.id = orders.user_id");
-  });
-
-  it("con varias tablas: la primera va sin alias y la segunda con alias", async () => {
-    expect((await accept("SELECT * FROM us|", "users", "multiple")).text()).toBe("SELECT * FROM users");
-    expect((await accept("SELECT * FROM users JOIN or|", "orders", "multiple")).text()).toBe("SELECT * FROM users JOIN orders o");
-    expect(await labels("SELECT * FROM users jo|", "multiple")).toContain("JOIN orders o ON users.id = o.user_id");
+  it("en una consulta de una tabla, las columnas van sin calificar", async () => {
+    expect((await accept("SELECT na| FROM users", "name")).text()).toBe("SELECT name FROM users");
+    expect((await accept("SELECT na| FROM users u", "name")).text()).toBe("SELECT name FROM users u");
   });
 
   it("nunca toca una tabla escrita a mano", async () => {
     const view = await accept("SELECT * FROM users WHERE na|", "name");
     expect(view.text()).toBe("SELECT * FROM users WHERE name");
-  });
-
-  it("un alias que el usuario borro no vuelve", async () => {
-    const view = await accept("SELECT * FROM us|", "users");
-    expect(view.text()).toBe("SELECT * FROM users u");
-    // Borra " u" y sigue escribiendo el SELECT.
-    const withoutAlias = "SELECT na| FROM users";
-    expect((await accept(withoutAlias, "name")).text()).toBe("SELECT name FROM users");
   });
 
   it("las columnas usan el alias que quedo escrito, no el sugerido", async () => {
@@ -122,18 +108,18 @@ describe("alias de tabla", () => {
   });
 
   it("si despues de la tabla ya hay un alias escrito, no se repite", async () => {
-    expect((await accept("SELECT * FROM us| x WHERE x.id = 1", "users")).text()).toBe("SELECT * FROM users x WHERE x.id = 1");
+    expect((await accept("SELECT * FROM orders JOIN us| x ON x.id = 1", "users")).text()).toBe("SELECT * FROM orders JOIN users x ON x.id = 1");
   });
 });
 
 describe("deshacer y rehacer tras aceptar una sugerencia", () => {
   it("deshacer quita la tabla con su alias de una vez y rehacer la devuelve", async () => {
-    const view = await accept("SELECT * FROM us|", "users");
-    expect(view.text()).toBe("SELECT * FROM users u");
+    const view = await accept("SELECT * FROM orders JOIN us|", "users");
+    expect(view.text()).toBe("SELECT * FROM orders JOIN users u");
     undo(view);
-    expect(view.text()).toBe("SELECT * FROM us");
+    expect(view.text()).toBe("SELECT * FROM orders JOIN us");
     redo(view);
-    expect(view.text()).toBe("SELECT * FROM users u");
+    expect(view.text()).toBe("SELECT * FROM orders JOIN users u");
   });
 
   it("lo mismo con un JOIN completo", async () => {
@@ -172,24 +158,24 @@ describe("formas reales de escribir", () => {
     expect(await labels("SELECT em| FROM users;\nSELECT * FROM orders")).toContain("email");
   });
 
-  it("con varias tablas: una consulta anterior en el archivo no cuenta como otra tabla", async () => {
-    expect((await accept("SELECT * FROM orders;\n\nSELECT * FROM us|", "users", "multiple")).text()).toBe(
+  it("una consulta anterior en el archivo no cuenta como otra tabla", async () => {
+    expect((await accept("SELECT * FROM orders;\n\nSELECT * FROM us|", "users")).text()).toBe(
       "SELECT * FROM orders;\n\nSELECT * FROM users",
     );
-    expect((await accept("SELECT * FROM orders\n\nSELECT * FROM us|", "users", "multiple")).text()).toBe(
+    expect((await accept("SELECT * FROM orders\n\nSELECT * FROM us|", "users")).text()).toBe(
       "SELECT * FROM orders\n\nSELECT * FROM users",
     );
   });
 
   it("JOIN y ON escritos antes de terminar el SELECT", async () => {
-    const found = await labels("SELECT | FROM users u JOIN orders o ON o.user_id = u.id", "always", true);
+    const found = await labels("SELECT | FROM users u JOIN orders o ON o.user_id = u.id", true);
     expect(found).toContain("u.id");
     expect(found).toContain("o.id");
     expect(found).toContain("total");
   });
 
   it("palabras clave en minusculas o mezcladas", async () => {
-    expect((await accept("select * from us|", "users")).text()).toBe("select * from users u");
+    expect((await accept("select * from us|", "users")).text()).toBe("select * from users");
     expect(await labels("Select * From users jo|")).toContain("JOIN orders o ON users.id = o.user_id");
   });
 

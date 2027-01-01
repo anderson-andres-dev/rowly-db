@@ -19,6 +19,8 @@ export interface StatementRelation {
   // `Users` (ver nameMatches en el perfil).
   quoted: boolean;
   schemaQuoted?: boolean;
+  // Las columnas de su `JOIN ... USING (a, b)`.
+  using?: string[];
 }
 
 // Palabras que, despues de una tabla, nunca son su alias.
@@ -81,6 +83,10 @@ export function statementRelations(
   let subqueryDepth = 0;
   let current: StatementRelation | null = null;
   let fromListDepth = -1;
+  // Dentro de los parentesis de un USING, la tabla del JOIN a la que es.
+  let joined = false;
+  let beforeUsing = false;
+  let using: StatementRelation | null = null;
 
   const finish = (alias?: Token) => {
     const name = alias ? nameOf(alias) : undefined;
@@ -91,6 +97,18 @@ export function statementRelations(
   };
 
   for (const token of tokens) {
+    if (using) {
+      if (isName(token)) using.using!.push(nameOf(token));
+      if (token.kind !== "rparen") continue;
+      using = null;
+    }
+    if (beforeUsing) {
+      beforeUsing = false;
+      if (token.kind === "lparen") {
+        using = relations[relations.length - 1];
+        using.using = [];
+      }
+    }
     if (token.kind === "lparen") {
       depth += 1;
       if (state === "table") {
@@ -154,11 +172,14 @@ export function statementRelations(
       continue;
     }
     if (token.kind !== "word") continue;
+    if (token.text === "using") beforeUsing = joined && relations.length > 0;
     if (token.text === "from") {
       state = "table";
+      joined = false;
       fromListDepth = depth;
     } else if (token.text === "join") {
       state = "table";
+      joined = true;
       if (depth === fromListDepth) fromListDepth = -1;
     } else if (END_FROM_LIST.has(token.text) && depth === fromListDepth) {
       fromListDepth = -1;

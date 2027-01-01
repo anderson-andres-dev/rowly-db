@@ -2,6 +2,7 @@ import { MariaSQL } from "@codemirror/lang-sql";
 import mariadbLines from "../../../../support/mariadb.json";
 import { identifierWith, lineReservedWords, quoteWith } from "./common";
 import { mysql, MYSQL_PLAIN, MYSQL_QUOTING } from "./mysql";
+import { MARIADB_SERVER_RESERVED } from "./reserved";
 import type { EngineProfile } from "./types";
 
 // MariaDB habla el protocolo y el SQL de MySQL (mismo driver en Rust), con
@@ -16,7 +17,7 @@ export const mariadb: EngineProfile = {
   // una comilla de mas no rompe nada; una de menos, si.
   identifier: identifierWith(
     MYSQL_PLAIN,
-    new Set([...MYSQL_QUOTING, ...lineReservedWords(mariadbLines)]),
+    new Set([...MYSQL_QUOTING, ...MARIADB_SERVER_RESERVED, ...lineReservedWords(mariadbLines)]),
     (name) => quoteWith("`", "`", name),
   ),
   reservedWords: new Set([...mysql.reservedWords, ...lineReservedWords(mariadbLines)]),

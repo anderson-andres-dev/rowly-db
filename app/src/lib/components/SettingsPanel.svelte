@@ -28,7 +28,6 @@
     setIndentSize,
     setIndentStyle,
     setTabNavigatesCompletion,
-    setTableAliases,
   } from "$lib/stores/editorSettings";
   import type { IndentStyle } from "$lib/sqlIndentationConfig";
   import { COPY_FORMATS, type CopyFormat } from "$lib/results/gridClipboard";
@@ -152,12 +151,6 @@
   const copyOptions = COPY_FORMATS.map((format) => ({ value: format.id, label: format.label }));
 
   const languageOptions = LOCALES.map((option) => ({ value: option, label: LOCALE_NAMES[option], lang: option }));
-  const tableAliasOptions = $derived(
-    (["always", "multiple", "never"] as const).map((mode) => ({
-      value: mode,
-      label: $t(`settings.editor.tableAliases.${mode}`),
-    })),
-  );
   const indentStyleOptions = $derived<{ value: IndentStyle; label: string }[]>([
     { value: "spaces", label: $t("settings.editor.indent.spaces") },
     { value: "tabs", label: $t("settings.editor.indent.tabs") },
@@ -451,15 +444,6 @@
               <div class="set-row" data-setting="tab-completion">
                 <span class="set-label">{$t("settings.editor.tabNavigation")}</span>
                 {@render toggle($t("settings.editor.tabNavigation"), $editorSettings.tabNavigatesCompletion, setTabNavigatesCompletion)}
-              </div>
-              <div class="set-row" data-setting="table-aliases">
-                <span class="set-label">{$t("settings.editor.tableAliases")}</span>
-                <Segmented
-                  value={$editorSettings.tableAliases}
-                  options={tableAliasOptions}
-                  label={$t("settings.editor.tableAliases")}
-                  onchange={setTableAliases}
-                />
               </div>
             </div>
       {:else if activeSection === "shortcuts"}
