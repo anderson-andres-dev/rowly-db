@@ -282,7 +282,7 @@ Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog 
 - Terms (es): atajos, teclado, vim, foco, zona, hoja de atajos, teclas
 - Terms (en): shortcuts, keyboard, vim mode, focus, focus zones, shortcut sheet, menu bar, app menu, keys
 - Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/workspace/appMenu.ts`, `app/src/lib/components/AppMenu.svelte`, `app/src/lib/dialogKeys.ts`
-- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
+- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/stores/shortcuts.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles), [`ui-components`](#ui-components)
 - Docs: [docs/specs/atajos-de-teclado.md](../../docs/specs/atajos-de-teclado.md)
 

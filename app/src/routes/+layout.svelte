@@ -351,7 +351,7 @@
     const rollback = await rollsBack(consoles);
     if (remove) flushConsoleTexts();
     const pending = remove && (hasUnappliedSource(id) || resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0));
-    if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
+    if (!rollback && !pending) return remove ? removeFromSpace(id) : disconnect(id);
     leaving = { action: remove ? "remove" : "disconnect", id, name: profileOf(id)?.name ?? "", rollback, pending };
   }
 
@@ -401,29 +401,24 @@
 
   // --- Renombrar, duplicar, vaciar y eliminar desde el explorador ------------
   let schemaTree = $state<ReturnType<typeof SchemaTree>>();
-  let acting = $state<{ target: string; object: ObjectTarget; kind: ActionKind; to: string; reviewed: ActionPlan | null; problem: string; done: (plan: ActionPlan, name: string, warning: string) => void } | null>(null);
+  let acting = $state<{ target: string; object: ObjectTarget; kind: ActionKind; to: string; unsaved: boolean; reviewed: ActionPlan | null; problem: string; done: (plan: ActionPlan, name: string, warning: string) => void } | null>(null);
 
   // Una rutina puede llamarse igual que una tabla.
   const dataTabs = (target: string, { kind, schema, name }: ObjectTarget) =>
     kind === "table" || kind === "view" || kind === "materializedView" ? tableTabs(target, schema, name) : [];
 
-  // Con cambios sin aplicar en sus filas, primero se confirma que se pierden.
+  // Un nombre nuevo que no rompe ni pierde nada se aplica sin preguntar. Los
+  // cambios sin guardar de sus filas se dicen en el mismo aviso.
   async function objectAction(target: string, object: ObjectTarget, kind: ActionKind, to = ""): Promise<void> {
-    const unapplied = kind !== "duplicate" && dataTabs(target, object).some((item) => resultEditsOf(item.id) > 0);
-    if (unapplied) exitRequest.set(() => void beginAction(target, object, kind, to));
-    else await beginAction(target, object, kind, to);
-  }
-
-  // Un nombre nuevo que no rompe nada se aplica sin preguntar.
-  async function beginAction(target: string, object: ObjectTarget, kind: ActionKind, to: string): Promise<void> {
-    const ask = (reviewed: ActionPlan | null = null, problem = "") => void (acting = { target, object, kind, to, reviewed, problem, done: (plan, name, warning) => void actionApplied(target, object, kind, plan, name, warning) });
+    const unsaved = kind !== "duplicate" && dataTabs(target, object).some((item) => resultEditsOf(item.id) > 0);
+    const ask = (reviewed: ActionPlan | null = null, problem = "") => void (acting = { target, object, kind, to, unsaved, reviewed, problem, done: (plan, name, warning) => void actionApplied(target, object, kind, plan, name, warning) });
     if (kind !== "rename") return ask();
     let plan: ActionPlan | null = null;
     try {
       const connection = connectionIdOf(target);
       const action = { action: kind, to } as const;
       plan = await reviewAction(connection, object, action);
-      if (profileOf(target)?.environment === "production" || plan.breaks.length > 0) return ask(plan);
+      if (profileOf(target)?.environment === "production" || plan.breaks.length > 0 || unsaved) return ask(plan);
       const outcome = await applyAction(connection, object, action, plan.statements);
       if (outcome.status === "changed") ask(outcome.plan);
       else if (outcome.status === "failed") ask(plan, outcome.unsure ? $t("actions.unsure") : backendText(outcome.message));
@@ -860,7 +855,7 @@
     {/await}
   {/if}
   {#if acting}
-    {@const { target, object, kind, to, reviewed, problem } = acting}
+    {@const { target, object, kind, to, unsaved, reviewed, problem } = acting}
     {#await import("$lib/components/objectActions/ObjectActionDialog.svelte") then { default: ObjectActionDialog }}
       <ObjectActionDialog
         connection={connectionIdOf(target)}
@@ -868,6 +863,7 @@
         {object}
         {kind}
         {to}
+        {unsaved}
         {reviewed}
         {problem}
         taken={takenNames(openConnection(target)?.explorer?.schemas.find(({ schema }) => schema === object.schema), object.kind)}

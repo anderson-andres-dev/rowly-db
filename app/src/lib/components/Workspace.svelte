@@ -575,27 +575,12 @@
     profileId: () => spaceId,
     displayTitle: (title) => consoleDisplayTitle(title, $t),
     fallbackTitle: () => $t("workspace.consoleFallback"),
-    confirmDiscard: (key) => confirmDiscardPending(key),
+    hasEdits: (key) => pendingCount(editStateFor($resultEdits, key).edits) > 0,
     forgetResults: forgetConsole,
     releaseSession: (id) => void releaseSession(id),
-    confirmRollback,
+    inTransaction: consoleInTransaction,
     notifyError,
   });
-
-  // Cerrar una consola con una transaccion abierta la revierte: se dice antes.
-  let rollbackPrompt = $state<{ title: string; resolve: (go: boolean) => void } | null>(null);
-  async function confirmRollback(id: string): Promise<boolean> {
-    if (!(await consoleInTransaction(id))) return true;
-    return new Promise((resolve) => {
-      rollbackPrompt = {
-        title: consoleLabel(id),
-        resolve: (go) => {
-          rollbackPrompt = null;
-          resolve(go);
-        },
-      };
-    });
-  }
 
   // Al cerrar una consola, tambien lo que esta vista guarda por su id. Un
   // $state indexado por id crea una fuente por cada clave que se lee, aunque
@@ -2826,18 +2811,6 @@
   </div>
 {/if}
 
-{#if rollbackPrompt}
-  {@const prompt = rollbackPrompt}
-  <ConfirmDialog
-    tone="warning"
-    title={$t("connections.rollback.title", { title: prompt.title })}
-    message={$t("connections.rollback.message")}
-    confirmLabel={$t("connections.rollback.confirm")}
-    onconfirm={() => prompt.resolve(true)}
-    oncancel={() => prompt.resolve(false)}
-  />
-{/if}
-
 {#if $overwritePrompt}
   {@const prompt = $overwritePrompt}
   <ConfirmDialog
@@ -2853,26 +2826,38 @@
   />
 {/if}
 
-{#if $pendingClose && consoles.some((item) => item.id === $pendingClose.id && item.object)}
-  <ConfirmDialog
-    title={$t("source.closeAsk", { name: $pendingClose.title })}
-    message={$t("source.close.message")}
-    confirmLabel={$t("source.close")}
-    onconfirm={files.discardAndClose}
-    oncancel={files.cancelClose}
-  />
-{:else if $pendingClose}
-  <ConfirmDialog
-    tone="accent"
-    icon={Save}
-    title={$t("workspace.close.title", { title: $pendingClose.title })}
-    message={$t("workspace.close.message")}
-    confirmLabel={$t("common.save")}
-    alternateLabel={$t("workspace.close.without")}
-    onconfirm={() => void files.saveAndClose()}
-    onalternate={files.discardAndClose}
-    oncancel={files.cancelClose}
-  />
+{#if $pendingClose}
+  {@const closing = $pendingClose}
+  {@const isObject = consoles.some((item) => item.id === closing.id && item.object)}
+  {@const lost = [
+    closing.text && $t(isObject ? "source.close.message" : "workspace.close.message"),
+    closing.edits && $t(closing.text ? "workspace.close.edits" : "connections.remove.pending"),
+    closing.rollback && $t("connections.rollback.message"),
+  ]
+    .filter(Boolean)
+    .join(" ")}
+  {#if closing.text && !isObject}
+    <ConfirmDialog
+      tone="accent"
+      icon={Save}
+      title={$t("workspace.close.title", { title: closing.title })}
+      message={lost}
+      confirmLabel={$t("common.save")}
+      alternateLabel={$t("workspace.close.without")}
+      onconfirm={() => void files.saveAndClose()}
+      onalternate={files.discardAndClose}
+      oncancel={files.cancelClose}
+    />
+  {:else}
+    <ConfirmDialog
+      tone={closing.text || closing.edits ? "danger" : "warning"}
+      title={closing.text ? $t("source.closeAsk", { name: closing.title }) : $t("connections.rollback.title", { title: closing.title })}
+      message={lost}
+      confirmLabel={$t(closing.text ? "source.close" : "common.close")}
+      onconfirm={files.discardAndClose}
+      oncancel={files.cancelClose}
+    />
+  {/if}
 {/if}
 
 <style>

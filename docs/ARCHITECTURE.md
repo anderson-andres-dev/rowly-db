@@ -239,6 +239,7 @@ Each fact has one owner. Where a copy is unavoidable, a test keeps it equal.
 3. **Dependencies point one way:** Svelte components → use cases → domain stores and contracts → Tauri and SQL adapters.
 4. **Work proportional to what is visible.** The grid is a virtual window; the editor analyzes what changes. Opening tabs or leaving the app open does not multiply listeners, caches or queries.
 5. **Optional costs fall on whoever enables them.** With no extension active, no extension code loads, no worker starts and no store is queried.
+6. **Ask only when it matters.** A confirmation appears if something is lost for good, something else may stop working, or the connection is production. Everything else is done directly and, when possible, can be undone. One action asks at most once, and that dialog (`ConfirmDialog.svelte`) says everything at stake.
 
 ### Backend (`app/src-tauri/src`)
 

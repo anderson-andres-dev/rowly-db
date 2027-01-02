@@ -10,6 +10,8 @@ const server = (source: string | null, more: Partial<ObjectSource> = {}): Object
 
 let tab: { object: ObjectRef; text: string; saved: string } | null;
 let connection: number | null;
+// En produccion todo se confirma: es lo que prueban los dialogos.
+let production: boolean;
 const changed = vi.fn();
 const backend = { load: vi.fn<SourceBackend["load"]>(), review: vi.fn<SourceBackend["review"]>(), apply: vi.fn<SourceBackend["apply"]>() };
 let sources: ReturnType<typeof createSourceTabs>;
@@ -19,10 +21,12 @@ beforeEach(async () => {
   vi.resetAllMocks();
   tab = { object, text: "", saved: "" };
   connection = 7;
+  production = true;
   sources = createSourceTabs(backend, {
     tab: () => tab && { ...tab },
     write: (_id, patch) => void (tab = { ...tab!, ...patch }),
     connection: () => connection,
+    production: () => production,
     offline: () => "offline",
     changed,
   });
@@ -50,6 +54,7 @@ describe("abrir", () => {
     await sources.read("t");
     expect(state().notice).toEqual({ kind: "error", message: "offline" });
     connection = 7;
+  production = true;
     await sources.read("t");
     expect(state().notice).toBeNull();
   });
@@ -86,6 +91,32 @@ describe("aplicar", () => {
     expect(state().review?.statements).toEqual(["CREATE two"]);
     sources.cancelReview("t");
     await sources.apply("t");
+    expect(backend.apply).not.toHaveBeenCalled();
+  });
+
+  it("reemplazar sin romper nada no pregunta, y va sin confirmar", async () => {
+    production = false;
+    tab!.text = "CREATE two";
+    backend.review.mockResolvedValue(ready());
+    backend.apply.mockResolvedValue({ status: "applied", source: server("CREATE two"), warning: null });
+    await sources.review("t");
+    expect(state()).toMatchObject({ review: null, applied: true });
+    expect(backend.apply.mock.calls[0][3]).toBe(false);
+  });
+
+  it("recrear, dejar a otra vista sin servir o pisar lo de otro se pregunta siempre", async () => {
+    production = false;
+    for (const source of [server("CREATE one", { recreated: true }), server("CREATE one", { dependents: ["activos"] })]) {
+      tab!.text = "CREATE two";
+      backend.review.mockResolvedValue(ready(source));
+      await sources.review("t");
+      expect(state().review).not.toBeNull();
+    }
+    const theirs = server("CREATE theirs");
+    backend.review.mockResolvedValueOnce({ status: "stale", source: theirs }).mockResolvedValueOnce(ready(theirs));
+    await sources.review("t");
+    await sources.applyOver("t");
+    expect(state().review?.source).toBe(theirs);
     expect(backend.apply).not.toHaveBeenCalled();
   });
 

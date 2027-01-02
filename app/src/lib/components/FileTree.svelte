@@ -7,7 +7,6 @@
   import { SvelteMap } from "svelte/reactivity";
   import { ChevronRight, FileCode, FilePlus, Folder, FolderOpen, Pencil, RefreshCw, Trash2, TriangleAlert, X } from "@lucide/svelte";
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
-  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
@@ -19,7 +18,7 @@
     trashSqlFile,
     type SqlDirEntry,
   } from "$lib/sqlFiles";
-  import { notifyError } from "$lib/stores/notifications";
+  import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { fileNameFromPath, isQueryConsoleDirty, queryConsoles } from "$lib/stores/queryConsoles";
   import { closeSqlFolder, setFilePanelCollapsed, setSqlFolderExpanded, sqlFolders } from "$lib/stores/sqlFolders";
   import { registerCommands } from "$lib/workspace/commands";
@@ -173,20 +172,12 @@
   }
 
   // --- Mover a la papelera ------------------------------------------------
-  let pendingTrash = $state<string | null>(null);
-
-  function requestTrash(path: string) {
+  // Sin preguntar: de la papelera se recupera.
+  async function trash(path: string) {
     menu = null;
-    pendingTrash = path;
-  }
-
-  // Llega cuando el aviso (ConfirmDialog) termino de cerrarse.
-  async function confirmTrash() {
-    const path = pendingTrash;
-    pendingTrash = null;
-    if (!path) return;
     try {
       await trashSqlFile(path);
+      notifySuccess($t("workspace.files.trashed", { name: fileNameFromPath(path) }));
       await loadDir(parentOf(path));
     } catch (error) {
       notifyError(error);
@@ -218,7 +209,7 @@
     return [
       { label: $t("workspace.files.open"), icon: FileCode, action: () => openFile(path) },
       { label: $t("workspace.rename"), icon: Pencil, action: () => void startRename(path) },
-      { label: $t("workspace.files.trash"), icon: Trash2, separatorBefore: true, action: () => void requestTrash(path) },
+      { label: $t("workspace.files.trash"), icon: Trash2, separatorBefore: true, action: () => void trash(path) },
     ];
   }
 </script>
@@ -291,7 +282,7 @@
                 void startRename(entry.path);
               } else if (event.key === "Delete") {
                 event.preventDefault();
-                void requestTrash(entry.path);
+                void trash(entry.path);
               }
             }}
           >
@@ -372,17 +363,4 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
-{/if}
-
-{#if pendingTrash}
-  {@const path = pendingTrash}
-  <ConfirmDialog
-    tone="warning"
-    icon={Trash2}
-    title={$t("workspace.files.trashTitle", { name: fileNameFromPath(path) })}
-    message={$t("workspace.files.trashMessage")}
-    confirmLabel={$t("workspace.files.trashConfirm")}
-    onconfirm={() => void confirmTrash()}
-    oncancel={() => (pendingTrash = null)}
-  />
 {/if}

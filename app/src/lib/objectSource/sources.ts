@@ -4,6 +4,7 @@ import { get } from "svelte/store";
 import { backendText, invoke } from "$lib/backend";
 import { standardSql } from "$lib/engines";
 import { connectionIdOf, engineOf, openConnection, profileOfConnection, refreshCatalog, spaceConnections } from "$lib/stores/connection";
+import { connectionProfiles } from "$lib/stores/connectionProfiles";
 import { editorSettings } from "$lib/stores/editorSettings";
 import { notifyError } from "$lib/stores/notifications";
 import { currentQueryConsole, queryConsoles, setSourceTab, targetOf } from "$lib/stores/queryConsoles";
@@ -26,8 +27,7 @@ export const sources = createSourceTabs(
   {
     load: async (connection, object) => readable(connection, await invoke<ObjectSource>("load_object_source", { connection, object })),
     review: async (connection, original, draft, recreate) => withReadable(connection, await invoke<Review>("review_object_source", { connection, original, draft, recreate })),
-    // Se llega aqui desde el dialogo, con el SQL a la vista.
-    apply: async (connection, reviewed, draft) => withReadable(connection, await invoke<Outcome>("apply_object_source", { connection, reviewed, draft, confirmed: true })),
+    apply: async (connection, reviewed, draft, confirmed) => withReadable(connection, await invoke<Outcome>("apply_object_source", { connection, reviewed, draft, confirmed })),
   },
   {
     tab(id) {
@@ -36,6 +36,10 @@ export const sources = createSourceTabs(
     },
     write: (id, { object, text, saved }) =>
       setSourceTab(id, { ...(object && { object }), ...(text !== undefined && { sql: text }), ...(saved !== undefined && { savedSql: saved }) }),
+    production(id) {
+      const item = get(queryConsoles).consoles.find((other) => other.id === id);
+      return !!item && get(connectionProfiles).find((profile) => profile.id === targetOf(item))?.environment === "production";
+    },
     connection(id) {
       const item = get(queryConsoles).consoles.find((other) => other.id === id);
       return item ? connectionIdOf(targetOf(item)) : null;

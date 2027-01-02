@@ -10,13 +10,15 @@
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
 
   // Lo que se va a hacer con un objeto del arbol, y lo que eso arrastra.
-  let { connection, profile = null, object, kind, to = "", taken, reviewed = null, problem = "", onclose, onapplied }: {
+  let { connection, profile = null, object, kind, to = "", unsaved = false, taken, reviewed = null, problem = "", onclose, onapplied }: {
     connection: number | null;
     profile?: ConnectionProfile | null;
     object: ObjectTarget;
     kind: ActionKind;
     // El nombre nuevo, al renombrar.
     to?: string;
+    // Hay cambios sin guardar en sus filas.
+    unsaved?: boolean;
     taken: ReadonlySet<string>;
     // Lo ya revisado y lo que fallo, si se llega aqui despues de intentarlo.
     reviewed?: ActionPlan | null;
@@ -77,6 +79,7 @@
     }
     if (plan.includes.length > 0) parts.push($t("actions.includes", { names: someNames(plan.includes, $t, $locale) }));
     if (plan.breaks.length > 0) parts.push(naming("actions.breaksOne", "actions.breaksOther", plan.breaks));
+    if (unsaved) parts.push($t("connections.remove.pending"));
     return parts.join(" ");
   });
 

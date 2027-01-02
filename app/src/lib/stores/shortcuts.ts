@@ -1,5 +1,5 @@
 import { browser } from "$app/environment";
-import { derived, writable } from "svelte/store";
+import { derived, get, writable } from "svelte/store";
 import { commandDefinitions, type CommandDefinition } from "$lib/workspace/commands";
 
 // Capa tecla -> comando: la tecla vigente de cada comando del registro
@@ -81,8 +81,11 @@ export function resetShortcutKeys(id: string): void {
   });
 }
 
-export function resetAllShortcuts(): void {
+// Devuelve como dejarlos como estaban.
+export function resetAllShortcuts(): () => void {
+  const before = get(shortcutOverrides);
   shortcutOverrides.set({});
+  return () => shortcutOverrides.set(before);
 }
 
 const MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta"]);

@@ -13,7 +13,7 @@
   import Select from "$lib/components/Select.svelte";
   import SqlStatements from "$lib/components/results/SqlStatements.svelte";
   import { applyTable, designTable, loadTable, type Design } from "$lib/tableDesign/tableDesign";
-  import { History, addColumn, changes, fromWire, newIndex, recoverColumn, type WireDraft, columnById, fitColumns, foreignKeyName, emptyForeignKey, moveColumn, newDraft, removeColumn, setNotNull, setPrimaryKey, toWire, type TableDraft } from "$lib/tableDesign/draft";
+  import { History, addColumn, changes, fromWire, newIndex, recoverColumn, type WireDraft, columnById, fitColumns, foreignKeyName, emptyForeignKey, moveColumn, newDraft, removeColumn, risks, setNotNull, setPrimaryKey, toWire, type TableDraft } from "$lib/tableDesign/draft";
   import { someNames } from "$lib/objectActions/objectActions";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
   import TypeInput from "./TypeInput.svelte";
@@ -70,7 +70,9 @@
   const ready = $derived(settled && !blocked && !!design && !loading && (!table || statements.length > 0));
   const changed = $derived(changes(original, toWire(draft)));
   const counts = $derived((["add", "edit", "del"] as const).map((tone) => ({ tone, count: changed.filter((item) => item.tone === tone).length })));
-  const destructive = $derived(changed.some((item) => item.tone === "del"));
+  const risk = $derived(risks(original, toWire(draft)));
+  // Sin nada de eso se aplica sin preguntar: los cambios ya estan a la vista.
+  const asks = $derived(production || risk.removes || risk.converted.length > 0 || risk.renamed.length > 0);
   // Lo que se pierde es lo primero que hay que saber.
   const summary = $derived.by(() => {
     if (!table) return $t(draft.columns.length === 1 ? "tableDesign.willHaveOne" : "tableDesign.willHaveOther", { count: draft.columns.length });
@@ -78,6 +80,8 @@
     if (columns.length > 0) return $t(columns.length === 1 ? "tableDesign.losesOne" : "tableDesign.losesOther", { names: someNames(columns, $t, $locale) });
     const rest = [...goneForeignKeys, ...goneIndexes].map((item) => item.name);
     if (rest.length > 0) return $t(rest.length === 1 ? "tableDesign.dropsOne" : "tableDesign.dropsOther", { names: someNames(rest, $t, $locale) });
+    if (risk.converted.length > 0) return $t("tableDesign.converts", { names: someNames(risk.converted, $t, $locale) });
+    if (risk.renamed.length > 0) return $t("tableDesign.renames", { names: someNames(risk.renamed, $t, $locale) });
     return $t(changed.length === 1 ? "tableDesign.changeOne" : "tableDesign.changeOther", { count: changed.length });
   });
   const movable = $derived(!table || !!design?.rules.reorder);
@@ -222,7 +226,7 @@
     else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) move(event.key === "ArrowUp" ? -1 : 1);
     else if (mod && key === "z") travel(event.shiftKey ? "redo" : "undo");
     else if (mod && key === "s") {
-      if (ready) review();
+      if (ready) void submit();
     } else return;
     event.preventDefault();
   }
@@ -233,20 +237,25 @@
     else onclose();
   }
 
-  function review() {
+  // Lo que falla sin haber preguntado se cuenta en el mismo aviso.
+  async function submit() {
+    if (applying) return;
     applyError = null;
-    reviewing = true;
+    if (asks) return void (reviewing = true);
+    await apply(false);
+    if (applied) onapplied(draft.name);
+    else reviewing = true;
   }
 
   let applied = $state(false);
   let applyError = $state<{ message: string; statement: number | null } | null>(null);
   // Sin DDL transaccional, lo anterior al fallo ya quedo aplicado.
   const partial = $derived(!!applyError?.statement && design?.rules.transactional === false);
-  async function apply() {
+  async function apply(confirmed: boolean) {
     applying = true;
     applyError = null;
     try {
-      await applyTable(connection, $state.snapshot(draft), original, true);
+      await applyTable(connection, $state.snapshot(draft), original, confirmed);
       applied = true;
     } catch (error) {
       const statement = (error as { statementIndex?: number | null } | null)?.statementIndex ?? null;
@@ -532,21 +541,21 @@
     <span class="grow"></span>
     {#if notice}<span class="blocked" role="status"><TriangleAlert size={14} aria-hidden="true" /><span>{notice}</span></span>{/if}
     <button type="button" class="action-button secondary" onclick={close}>{$t("common.cancel")}</button>
-    <button type="button" class="action-button primary" disabled={!ready} onclick={review}>{$t(table ? "tableDesign.review" : "tableDesign.create")}</button>
+    <button type="button" class="action-button primary" disabled={!ready || applying} onclick={() => void submit()}>{$t(!table ? "tableDesign.create" : asks ? "tableDesign.review" : "tableDesign.doEdit")}</button>
   </footer>
 
   {#if reviewing}
     <ConfirmDialog
       name="table-review"
-      tone={destructive ? "danger" : "accent"}
-      icon={destructive ? Trash2 : table ? Pencil : Plus}
+      tone={risk.removes ? "danger" : "accent"}
+      icon={risk.removes ? Trash2 : table ? Pencil : Plus}
       title={$t(table ? "tableDesign.ask.edit" : "tableDesign.ask.create", { name: draft.name })}
       message={partial ? $t("tableDesign.partial", { done: applyError?.statement ?? 0, total: statements.length }) : summary}
       error={applyError?.message}
       {profile}
       {statements}
       failed={applyError?.statement}
-      destructive={destructive || production}
+      destructive={risk.removes || production}
       cancelLabel={$t("common.back")}
       confirmLabel={$t(table ? "tableDesign.doEdit" : "tableDesign.doCreate")}
       ready={ready && !partial}
@@ -554,7 +563,7 @@
       locked={applying}
       stay
       dismiss={applied}
-      onconfirm={() => void apply()}
+      onconfirm={() => void apply(true)}
       oncancel={() => {
         reviewing = false;
         if (applied) onapplied(draft.name);

@@ -52,6 +52,8 @@ export default defineMessages({
     changeOther: "{count} cambios.",
     doCreate: "Crear",
     doEdit: "Modificar",
+    converts: "Se convertirán los datos de {names}.",
+    renames: "Lo que use el nombre {names} puede dejar de funcionar.",
   },
   en: {
     "editTitle": "Modify table",
@@ -102,6 +104,8 @@ export default defineMessages({
     changeOther: "{count} changes.",
     doCreate: "Create",
     doEdit: "Change",
+    converts: "The data in {names} will be converted.",
+    renames: "Anything that uses the name {names} may stop working.",
   },
   "pt-BR": {
     "editTitle": "Modificar tabela",
@@ -152,6 +156,8 @@ export default defineMessages({
     changeOther: "{count} alterações.",
     doCreate: "Criar",
     doEdit: "Alterar",
+    converts: "Os dados de {names} serão convertidos.",
+    renames: "O que usa o nome {names} pode deixar de funcionar.",
   },
   fr: {
     "editTitle": "Modifier la table",
@@ -202,6 +208,8 @@ export default defineMessages({
     changeOther: "{count} modifications.",
     doCreate: "Créer",
     doEdit: "Modifier",
+    converts: "Les données de {names} seront converties.",
+    renames: "Ce qui utilise le nom {names} peut ne plus fonctionner.",
   },
   de: {
     "editTitle": "Tabelle ändern",
@@ -252,5 +260,7 @@ export default defineMessages({
     changeOther: "{count} Änderungen.",
     doCreate: "Erstellen",
     doEdit: "Ändern",
+    converts: "Die Daten in {names} werden umgewandelt.",
+    renames: "Was den Namen {names} verwendet, funktioniert möglicherweise nicht mehr.",
   },
 });

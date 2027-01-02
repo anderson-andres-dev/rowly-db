@@ -239,6 +239,7 @@ Cada dato tiene un dueño. Donde una copia es inevitable, un test la mantiene ig
 3. **Las dependencias apuntan en un sentido:** componentes Svelte → casos de uso → stores y contratos del dominio → adaptadores de Tauri y SQL.
 4. **Trabajo proporcional a lo visible.** El grid es una ventana virtual; el editor analiza lo que cambia. Abrir pestañas o dejar la app abierta no multiplica listeners, cachés ni consultas.
 5. **Los costos opcionales los paga quien los activa.** Sin una extensión activa no se carga su código, no arranca ningún worker y no se consulta ningún store.
+6. **Preguntar solo cuando importa.** Una confirmación aparece si algo se pierde sin vuelta, si otra cosa puede dejar de funcionar o si la conexión es de producción. Lo demás se hace directo y, si se puede, se deshace. Una acción pregunta como mucho una vez, y ese aviso (`ConfirmDialog.svelte`) dice todo lo que está en juego.
 
 ### Backend (`app/src-tauri/src`)
 

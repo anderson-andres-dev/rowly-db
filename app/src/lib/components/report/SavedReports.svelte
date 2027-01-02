@@ -1,15 +1,14 @@
 <script lang="ts">
   import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
-  import { ChartBar, ChevronRight, Trash2, Workflow } from "@lucide/svelte";
-  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import { ChartBar, ChevronRight, Workflow } from "@lucide/svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
   import { t } from "$lib/i18n";
   import { openSaved, refreshSaved, savedReports, trashSaved, type SavedReport } from "$lib/report/saved";
   import { surfaces } from "$lib/report/reports";
   import { openForUse } from "$lib/stores/connection";
-  import { notifyError } from "$lib/stores/notifications";
+  import { notifyError, notifySuccess } from "$lib/stores/notifications";
   import { queryConsoles } from "$lib/stores/queryConsoles";
   import { tooltip } from "$lib/tooltip";
   import { treeKeys } from "$lib/treeKeys";
@@ -21,7 +20,6 @@
 
   let collapsed = $state(false);
   let menu = $state<{ x: number; y: number; item: SavedReport } | null>(null);
-  let pendingTrash = $state<SavedReport | null>(null);
 
   const items = $derived($savedReports.profileId === key ? $savedReports.items : []);
   const activeId = $derived($surfaces[$queryConsoles.activeByProfile[spaceId]]?.saved?.id ?? null);
@@ -32,18 +30,16 @@
     untrack(refresh);
   });
 
-  // El menu y el dialogo se cierran antes de actuar: el reporte se toma aqui,
+  // El menu se cierra antes de actuar: el reporte se toma aqui,
   // no de su estado, que ya es null.
   const menuItems = (item: SavedReport): ContextMenuItem[] => [
     { label: $t("workspace.files.open"), action: () => open(item) },
-    { label: $t("workspace.files.trash"), separatorBefore: true, action: () => void (pendingTrash = item) },
+    { label: $t("workspace.files.trash"), separatorBefore: true, action: () => trash(item) },
   ];
 
-  function confirmTrash() {
-    const item = pendingTrash;
-    pendingTrash = null;
-    if (item) void trashSaved(item).catch(notifyError);
-  }
+  // Sin preguntar: de la papelera se recupera.
+  const trash = (item: SavedReport) =>
+    void trashSaved(item).then(() => notifySuccess($t("workspace.files.trashed", { name: item.title })), notifyError);
 
   const open = (item: SavedReport) => void openForUse(item.profile).then(() => openSaved(item)).catch(notifyError);
 </script>
@@ -80,7 +76,7 @@
                 onkeydown={(event) => {
                   if (event.key !== "Delete") return;
                   event.preventDefault();
-                  pendingTrash = item;
+                  trash(item);
                 }}
               >
                 {#if item.kind === "report"}
@@ -100,18 +96,6 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.item)} onclose={() => (menu = null)} />
-{/if}
-
-{#if pendingTrash}
-  <ConfirmDialog
-    tone="warning"
-    icon={Trash2}
-    title={$t("workspace.files.trashTitle", { name: pendingTrash.title })}
-    message={$t("workspace.files.trashMessage")}
-    confirmLabel={$t("workspace.files.trashConfirm")}
-    onconfirm={confirmTrash}
-    oncancel={() => (pendingTrash = null)}
-  />
 {/if}
 
 <style>

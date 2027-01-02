@@ -39,14 +39,14 @@ export interface FilesView {
   // El titulo como se muestra ("consola_1" traducido).
   displayTitle(title: string): string;
   fallbackTitle(): string;
-  // Pregunta antes de descartar cambios del grid; false = no seguir.
-  confirmDiscard(key: string): Promise<boolean>;
+  // Hay cambios de la cuadricula sin guardar.
+  hasEdits(key: string): boolean;
   // Las pestañas de resultado de la consola (normal y fijadas).
   forgetResults(consoleId: string): void;
   // Suelta su sesion SQL.
   releaseSession(consoleId: string): void;
-  // Con una transaccion abierta, pregunta antes de cerrar (se revierte).
-  confirmRollback(consoleId: string): Promise<boolean>;
+  // Con una transaccion abierta: al cerrar se revierte.
+  inTransaction(consoleId: string): Promise<boolean>;
   notifyError(error: unknown): void;
 }
 
@@ -55,6 +55,10 @@ export interface FilesView {
 export interface PendingClose {
   id: string;
   title: string;
+  // Lo que se pierde: su texto, filas de la cuadricula, una transaccion.
+  text: boolean;
+  edits: boolean;
+  rollback: boolean;
 }
 
 export interface ConsoleFiles {
@@ -118,16 +122,17 @@ export function createConsoleFiles(view: FilesView, backend: FileBackend = tauri
     },
 
     async requestClose(id) {
-      if (!(await view.confirmDiscard(id))) return;
-      if (!(await view.confirmRollback(id))) return;
+      const rollback = await view.inTransaction(id);
       // Con el texto del editor al dia (lo manda con un retraso).
       const item = currentQueryConsole(id);
-      // Solo se pregunta cuando cerrar perderia algo.
-      if (item && !isQueryConsoleDirty(item)) {
+      const text = !item || isQueryConsoleDirty(item);
+      const edits = view.hasEdits(id);
+      // Solo se pregunta cuando cerrar perderia algo, y una sola vez.
+      if (!text && !edits && !rollback) {
         close(id);
         return;
       }
-      pendingClose.set({ id, title: item ? view.displayTitle(item.title) : view.fallbackTitle() });
+      pendingClose.set({ id, title: item ? view.displayTitle(item.title) : view.fallbackTitle(), text, edits, rollback });
     },
 
     cancelClose() {

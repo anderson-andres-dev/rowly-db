@@ -5,7 +5,7 @@ import { createConsoleFiles, type FileBackend, type FilesView } from "./consoleF
 
 let counter = 0;
 
-function fixture(options: { save?: () => Promise<boolean>; discard?: boolean } = {}) {
+function fixture(options: { save?: () => Promise<boolean>; edits?: boolean; rollback?: boolean } = {}) {
   const profileId = `files-${++counter}`;
   const forgotten: string[] = [];
   const errors: unknown[] = [];
@@ -15,10 +15,10 @@ function fixture(options: { save?: () => Promise<boolean>; discard?: boolean } =
     profileId: () => profileId,
     displayTitle: (title) => `«${title}»`,
     fallbackTitle: () => "console",
-    confirmDiscard: async () => options.discard ?? true,
+    hasEdits: () => options.edits ?? false,
     forgetResults: (id) => forgotten.push(id),
     releaseSession: () => {},
-    confirmRollback: async () => true,
+    inTransaction: async () => options.rollback ?? false,
     notifyError: (error) => errors.push(error),
   };
   const backend: FileBackend = {
@@ -53,7 +53,7 @@ describe("createConsoleFiles", () => {
     updateQueryConsoleSql(id, "SELECT 1");
     await files.files.requestClose(id);
     const title = get(queryConsoles).consoles.find((item) => item.id === id)!.title;
-    expect(get(files.files.pendingClose)).toEqual({ id, title: `«${title}»` });
+    expect(get(files.files.pendingClose)).toEqual({ id, title: `«${title}»`, text: true, edits: false, rollback: false });
     expect(files.open()).toEqual([id]);
   });
 
@@ -88,11 +88,17 @@ describe("createConsoleFiles", () => {
     expect(files.open()).toEqual([kept]);
   });
 
-  it("closes nothing while the user keeps pending grid edits", async () => {
-    const files = fixture({ discard: false });
+  it("asks once for everything that would be lost: text, grid edits and an open transaction", async () => {
+    const files = fixture({ edits: true, rollback: true });
     const id = createQueryConsole(files.profileId);
     await files.files.requestClose(id);
+    expect(get(files.files.pendingClose)).toMatchObject({ text: false, edits: true, rollback: true });
     expect(files.open()).toEqual([id]);
+    updateQueryConsoleSql(id, "SELECT 1");
+    await files.files.requestClose(id);
+    expect(get(files.files.pendingClose)).toMatchObject({ text: true, edits: true, rollback: true });
+    files.files.discardAndClose();
+    expect(files.open()).toEqual([]);
   });
 
   it("confirming the translated default name unchanged does not store it translated", () => {

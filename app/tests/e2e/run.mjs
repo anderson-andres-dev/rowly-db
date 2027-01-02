@@ -329,7 +329,7 @@ flow("codigo de una rutina: se abre desde el arbol, se edita y se aplica solo tr
   await session.waitFor("el cambio aplicado", async () => twice() === "15");
 });
 
-flow("codigo de una vista: Ctrl+B la abre desde la consola y se aplica tras confirmar", async (session) => {
+flow("codigo de una vista: Ctrl+B la abre desde la consola y se reemplaza sin preguntar", async (session) => {
   sql("CREATE VIEW rowly_e2e.uno AS SELECT 1 AS n;");
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");
@@ -341,8 +341,7 @@ flow("codigo de una vista: Ctrl+B la abre desde la consola y se aplica tras conf
   await session.keys({ chord: [KEYS.control, "a"] }, "CREATE VIEW uno AS SELECT 2 AS n");
   await sleep(500);
   await session.keys({ chord: [KEYS.control, "s"] });
-  await session.find("dialog.source-review[open]");
-  await session.keys(KEYS.tab, KEYS.enter);
+  // Nada depende de ella y no es produccion: se reemplaza sin preguntar.
   await session.waitFor("el cambio aplicado", async () => sql("SELECT n FROM rowly_e2e.uno") === "2");
 });
 
