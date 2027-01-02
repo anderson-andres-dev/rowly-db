@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rowly DB · buscar un objeto (maqueta)</title>
+<style>
+:root{--frame:#1C1E24;--content:#121319;--elevated:#292B33;--hover:#25272D;--border:#373941;--control:#60636C;--text:#E7E8EB;--muted:#A7A9B1;--accent:#46D8C4;--warning:#EDBB64;--success:#75D291;--kw:#52DEC7;--shadow:0 10px 32px rgb(0 0 0/.5)}
+:root.light{--frame:#E4E6EC;--content:#F9FAFC;--elevated:#FFF;--hover:#E1E3E9;--border:#D0D2DA;--control:#9598A1;--text:#1F212B;--muted:#595C67;--accent:#07736B;--warning:#945F0E;--success:#1A763F;--kw:#006E66;--shadow:0 10px 30px rgb(20 22 40/.12)}
+*{box-sizing:border-box;scrollbar-width:none}*::-webkit-scrollbar{display:none}
+body{margin:0;padding:16px;background:var(--content);color:var(--text);font:13px Inter,system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+svg{flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}svg .so{fill:color-mix(in srgb,currentColor 22%,transparent)}svg.lu{stroke-width:2}
+.lab{max-width:1180px;margin:0 auto 12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;color:var(--muted);font-size:12px}.lab select{background:var(--elevated);border:1px solid var(--control);border-radius:6px;padding:3px 6px}
+.app{position:relative;max-width:1180px;height:660px;margin:0 auto;border:1px solid var(--border);border-radius:12px;background:var(--frame);padding:0 6px 6px;display:flex;flex-direction:column;overflow:hidden}
+.app.narrow{max-width:640px}
+.top{height:40px;display:flex;align-items:center;gap:10px;padding:0 10px;font-weight:600}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:230px 1fr;gap:6px}.narrow .body{grid-template-columns:190px 1fr}
+.panel{background:var(--content);border-radius:10px;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:8px}
+.panel h2{margin:4px 4px 12px;font-size:13px;font-weight:600}
+.filter{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted);margin-bottom:8px}.filter input{min-width:0;flex:1;border:0;outline:0;background:none;color:var(--text)}.filter:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+.node{display:flex;align-items:center;gap:7px;min-height:24px;width:100%;padding:0 6px;border:0;background:none;border-radius:6px;white-space:nowrap;text-align:left;color:var(--text)}.node svg{color:var(--muted)}.node small{color:var(--muted)}
+.node.flash{animation:fl 1.2s ease-out}@keyframes fl{0%,40%{background:color-mix(in srgb,var(--accent) 34%,transparent)}}
+button.node{cursor:pointer;color:var(--muted)}button.node:hover{background:var(--hover);color:var(--text)}
+.tree{overflow:auto;min-height:0}
+.tabs{display:flex;gap:4px;margin-bottom:10px;overflow:hidden}.tab{display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:7px;color:var(--muted);white-space:nowrap}.tab.on{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)}
+.view{flex:1;min-height:0;overflow:auto;font-size:13px}.view table{border-collapse:collapse}.view td,.view th{padding:5px 14px;text-align:left;font-weight:400;border:1px solid var(--border)}.view th{color:var(--muted)}.view th.sel{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--text)}
+pre{margin:0;font:13px/20px "JetBrains Mono",ui-monospace,monospace}
+/* El menu de la app (.ui-menu), un poco mas ancho */
+.finder{position:absolute;z-index:5;top:52px;left:50%;width:min(34rem,calc(100% - 24px));max-height:26rem;margin-left:calc(min(34rem,100% - 24px)/-2);display:flex;flex-direction:column;padding:4px;border:1px solid var(--border);border-radius:8px;background:var(--elevated);box-shadow:var(--shadow);animation:in .13s cubic-bezier(.2,.8,.2,1)}
+.finder[hidden]{display:none}@keyframes in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.head{display:flex;align-items:center;gap:8px;min-height:36px;margin:0 -4px 4px;padding:0 12px 4px;border-bottom:1px solid var(--border);color:var(--muted)}.head input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:14px}.head input::placeholder{color:var(--muted)}
+.list{min-height:0;overflow:auto}
+.cap{padding:8px 8px 4px;color:var(--muted);font-size:12px}
+.row{display:flex;align-items:center;height:30px;border-radius:4px;padding-right:2px;cursor:pointer}.row:hover{background:var(--hover)}.row.on{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.row .main{display:flex;align-items:center;gap:8px;min-width:0;flex:1;padding:0 8px}.row svg{color:var(--muted)}.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm mark{background:none;color:var(--accent);font-weight:600}
+.det{display:flex;align-items:center;gap:6px;margin-left:auto;max-width:50%;padding-left:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
+.act{display:none}.row.on .act,.row:hover .act{display:flex}.act button{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:4px;background:none;color:var(--muted);cursor:pointer}.act button:hover{background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}
+.foot{display:flex;align-items:center;gap:7px;margin:4px -4px -4px;padding:8px 12px;border-top:1px solid var(--border);color:var(--muted);font-size:12px}.foot svg{color:var(--warning)}.foot button{border:0;background:none;color:var(--accent);padding:0;cursor:pointer}
+.none{margin:12px 8px;color:var(--muted)}
+.spin{width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+.logo{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:#3D6FC4;color:#fff;font:600 9px Inter,sans-serif;flex:none}.logo.b{background:#0E8A7D}
+.tip{position:fixed;z-index:9;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--elevated);box-shadow:var(--shadow);font-size:12px;pointer-events:none}.tip kbd{margin-left:8px;color:var(--muted);font:inherit}.tip[hidden]{display:none}
+.notes{max-width:1180px;margin:14px auto 0;color:var(--muted);line-height:1.7}.notes b{color:var(--text);font-weight:600}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<div class="lab"><label>Caso <select id="caso"><option value="n">Una conexión</option><option value="l">Leyendo los demás esquemas</option><option value="e">Un esquema no respondió</option><option value="v">Espacio con dos conexiones</option></select></label>
+<label>Probar <select id="q"><option value="">Al abrir</option><option>cli</option><option>pedcli</option><option>correo</option><option>ventas.</option><option>total</option><option>zzz</option></select></label>
+<label><input type="checkbox" id="light"> Claro</label><label><input type="checkbox" id="nar"> Ventana estrecha</label><span>Ctrl+P abre y cierra · flechas, Enter, Ctrl+B, Ctrl+Enter, Escape</span></div>
+<div class="app" id="app"><div class="top"><span class="logo">PG</span><span id="ttl">Tienda</span></div>
+<div class="body"><div class="panel"><h2>Explorador</h2><div class="filter"><svg class="lu" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="tf" placeholder="Filtrar objetos" aria-label="Filtrar objetos"></div><div class="tree" id="tree"></div></div>
+<div class="panel"><div class="tabs" id="tabs"></div><div class="view" id="view"></div></div></div>
+<div class="finder" id="finder" role="dialog" aria-label="Buscar un objeto"><div class="head"><svg class="lu" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input id="in" role="combobox" aria-expanded="true" aria-controls="list" placeholder="Buscar tablas, vistas, rutinas o columnas" autocomplete="off" spellcheck="false"><span id="busy" class="spin" role="status" aria-label="Leyendo los demás esquemas"></span></div><div class="list" id="list" role="listbox" aria-label="Objetos"></div><div class="foot" id="foot"></div></div></div>
+<div class="tip" id="tip" hidden></div>
+<div class="notes"><b>Busca en todos los esquemas</b>, también en los que el árbol no muestra.<br>
+<b>Enter</b> abre: los datos de una tabla o vista, el código de una rutina; una columna abre su tabla con ella seleccionada. <b>Ctrl+B</b> abre el código y <b>Ctrl+Enter</b> lo muestra en el árbol.<br>
+<b>Basta con trozos del nombre:</b> «pedcli» encuentra «pedidos_clientes». Con punto se acota: «ventas.» o «clientes.cor».<br>
+<b>Con el ratón:</b> si el filtro del árbol no encuentra nada, ofrece buscar en toda la conexión. Escribe «fact» en él.</div>
+<script>
+const S={"schema": {"line": "M2.5 3.75a5.5 2 0 1 0 11 0a5.5 2 0 1 0-11 0ZM2.5 3.75v8.5c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2v-8.5M2.5 8c0 1.1 2.45 2 5.5 2s5.5-.9 5.5-2"}, "folder": {"line": "M1.75 4.5A1.5 1.5 0 0 1 3.25 3h2.6l1.6 1.75h5.3a1.5 1.5 0 0 1 1.5 1.5v5.25a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5Z"}, "table": {"line": "M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5ZM1.75 6.25h12.5M1.75 9.75h12.5M6.25 6.25v7", "solid": "M1.75 6.25v-2a1.5 1.5 0 0 1 1.5-1.5h9.5a1.5 1.5 0 0 1 1.5 1.5v2Z"}, "view": {"line": "M1.5 8S4 4 8 4 14.5 8 14.5 8 12 12 8 12 1.5 8 1.5 8Z", "solid": "M6.25 8a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z"}, "materializedView": {"line": "M1.5 6.25S4 2.25 8 2.25 14.5 6.25 14.5 6.25 12 10.25 8 10.25 1.5 6.25 1.5 6.25ZM3.5 13.5h9", "solid": "M6.25 6.25a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0Z"}, "column": {"line": "M3.25 2.75h9.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5a1.5 1.5 0 0 1 1.5-1.5Z", "solid": "M6 2.75h4v10.5H6Z"}, "procedure": {"solid": "M4.5 3.1v9.8a.7.7 0 0 0 1.07.6l7.7-4.9a.7.7 0 0 0 0-1.2l-7.7-4.9a.7.7 0 0 0-1.07.6Z"}, "function": {"line": "M11.6 2.9c-2.3-.6-3.3.5-3.6 2.4L7 10.8c-.3 1.8-1.3 2.9-3.4 2.3M5 6.9h5.6"}, "trigger": {"line": "M1.65 8a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0ZM4.85 8H8", "solid": "M8 4.7v6.6a.5.5 0 0 0 .77.42l5.1-3.3a.5.5 0 0 0 0-.84l-5.1-3.3A.5.5 0 0 0 8 4.7Z"}, "sequence": {"line": "M1.75 13.25h4v-3.5h4v-3.5h4.5v-3.5"}}, $=id=>document.getElementById(id), esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const ico=(k,n=14)=>`<svg width="${n}" height="${n}" viewBox="0 0 16 16" aria-hidden="true">${S[k].solid?`<path class="so" d="${S[k].solid}"/>`:""}${S[k].line?`<path d="${S[k].line}"/>`:""}</svg>`;
+const lu=d=>`<svg class="lu" width="14" height="14" viewBox="0 0 24 24">${d}</svg>`, CODE=lu('<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>'), LOC=lu('<path d="M21 12h-8M21 6H8M21 18h-8M3 6v4c0 1.1.9 2 2 2h3M3 10v6c0 1.1.9 2 2 2h3"/>'), WARN=lu('<path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3M12 9v4M12 17h.01"/>');
+const T=(s,n,cols,k="table",c="a")=>[{k,s,n,c,cols},...cols.map(x=>({k:"column",s,n:x,t:n,c,cols}))];
+const A=[...T("public","clientes",["id","nombre","correo","creado_en"]),...T("public","pedidos",["id","cliente_id","total","fecha"]),...T("public","pedidos_clientes",["pedido_id","cliente_id"]),...T("public","productos",["id","nombre","precio"]),...T("public","clientes_activos",["id","nombre"],"view"),...T("public","ventas_por_mes",["mes","total"],"materializedView"),
+ {k:"function",s:"public",n:"total_cliente",args:"cliente integer",c:"a"},{k:"procedure",s:"public",n:"cerrar_pedido",args:"pedido integer",c:"a"},
+ ...T("ventas","facturas",["id","cliente_id","total"]),...T("ventas","clientes_vip",["cliente_id","desde"]),{k:"function",s:"ventas",n:"calcular_total",args:"factura integer",c:"a"},...T("auditoria","accesos",["id","usuario","correo","fecha"])];
+const B=[...T("almacen","existencias",["producto_id","cantidad"],"table","b"),...T("almacen","clientes",["id","nombre"],"table","b")];
+let caso="n",at=0,rows=[],shown=new Set(["public"]),tabs=[{k:"console",n:"consola_1"}],cur=0,recent=[A.find(o=>o.n==="pedidos"),A.find(o=>o.n==="total_cliente"),A.find(o=>o.n==="clientes_activos")];
+const all=()=>(caso==="v"?[...A,...B]:A).filter(o=>!(caso==="l"&&o.s!=="public")&&!(caso==="e"&&o.s==="auditoria"));
+// Puntaje: exacto, empieza, empieza una palabra, contiene, trozos en orden.
+function match(n,q){const l=n.toLowerCase();let i=l.indexOf(q);if(i>=0)return{p:l===q?0:i===0?1:l[i-1]==="_"?2:3,h:[...Array(q.length)].map((_,x)=>x+i)};
+ const h=[];let j=0;for(const ch of q){let f=-1;for(let x=j;x<l.length;x++)if(l[x]===ch&&(x===j&&j>0||x===0||l[x-1]==="_")){f=x;break}if(f<0)return null;h.push(f);j=f+1}return{p:4,h}}
+function find(q){q=q.trim().toLowerCase();if(!q)return recent.map(o=>({o,h:[]}));let sc=null;if(q.includes(".")){const d=q.lastIndexOf(".");sc=q.slice(0,d).split(".").pop();q=q.slice(d+1)}
+ return all().flatMap(o=>{if(sc!==null){const own=o.k==="column"?o.t:o.s;if(!own.toLowerCase().startsWith(sc))return[]}const m=q?match(o.n,q):{p:0,h:[]};return m?[{o,h:m.h,p:m.p+(o.k==="column"?2.5:0)}]:[]}).sort((a,b)=>a.p-b.p||a.o.n.length-b.o.n.length||a.o.n.localeCompare(b.o.n)).slice(0,50)}
+const mk=(n,h)=>[...n].map((c,i)=>h.includes(i)?`<mark>${esc(c)}</mark>`:esc(c)).join("").replaceAll("</mark><mark>","");
+const det=o=>(o.k==="column"?`${o.s}.${o.t}`:o.s);
+function draw(){const q=$("in").value;rows=find(q);at=Math.min(at,Math.max(0,rows.length-1));
+ $("list").innerHTML=(q.trim()||!rows.length?"":`<div class="cap">Recientes</div>`)+(rows.map(({o,h},i)=>`<div class="row ${i===at?"on":""}" role="option" aria-selected="${i===at}" data-i="${i}"><div class="main">${ico(o.k)}<span class="nm">${mk(o.n,h)}</span><span class="det">${esc(det(o))}${caso==="v"?`<span class="logo ${o.c}">${o.c==="a"?"PG":"MY"}</span>`:""}</span></div><span class="act">${o.k==="column"?"":`<button tabindex="-1" data-a="code" aria-label="Ver código">${CODE}</button>`}<button tabindex="-1" data-a="tree" aria-label="Mostrar en el árbol">${LOC}</button></span></div>`).join("")||`<p class="none">Sin coincidencias</p>`);
+ $("busy").hidden=caso!=="l";$("busy").style.display=caso==="l"?"":"none";
+ $("foot").style.display=caso==="e"?"":"none";$("foot").innerHTML=`${WARN}<span>No se pudo leer «auditoria».</span><button id="again">Reintentar</button>`;const g=$("again");if(g)g.onclick=()=>{caso="n";$("caso").value="n";draw();$("in").focus()};
+ document.querySelector(".row.on")?.scrollIntoView({block:"nearest"})}
+function tree(flash){const f=$("tf").value.trim().toLowerCase();let h="",n=0;const conns=caso==="v"?[["a","Tienda"],["b","Almacén"]]:[["a","Tienda"]];
+ for(const[c,nm]of conns){h+=`<div class="node"><span class="logo ${c}">${c==="a"?"PG":"MY"}</span>${nm}</div>`;for(const s of c==="a"?[...shown]:["almacen"]){const os=[...A,...B].filter(o=>o.c===c&&o.s===s&&o.k!=="column"&&o.n.includes(f));if(!os.length)continue;n+=os.length;h+=`<div class="node" style="padding-left:20px">${ico("schema")}${s}</div>`+os.map(o=>`<div class="node ${flash===o?"flash":""}" style="padding-left:38px">${ico(o.k)}${o.n}</div>`).join("")}}
+ if(f&&!n)h=`<p class="none" style="margin:4px 6px 8px">Sin coincidencias</p><button class="node" id="wide">${lu('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>')}Buscar en toda la conexión</button>`;
+ $("tree").innerHTML=h;const w=$("wide");if(w)w.onclick=()=>open(f);document.querySelector(".flash")?.scrollIntoView({block:"nearest"})}
+function paint(){ $("tabs").innerHTML=tabs.map((t,i)=>`<div class="tab ${i===cur?"on":""}">${t.k==="console"?`<span class="logo">PG</span>`:ico(t.k)}${esc(t.n)}</div>`).join("");const t=tabs[cur];
+ $("view").innerHTML=t.k==="console"?`<pre><span style="color:var(--kw)">SELECT</span> * <span style="color:var(--kw)">FROM</span> pedidos;</pre>`:t.code||t.args?`<pre>${t.args?`<span style="color:var(--kw)">CREATE OR REPLACE ${t.k.toUpperCase()}</span> ${t.s}.${t.n}(${t.args})\n…`:`<span style="color:var(--kw)">CREATE ${t.k==="table"?"TABLE":t.k==="view"?"VIEW":"MATERIALIZED VIEW"}</span> ${t.s}.${t.n}\n…`}</pre>`:`<table><tr>${t.cols.map(c=>`<th class="${c===t.sel?"sel":""}">${c}</th>`).join("")}</tr>${[1,2,3,4].map(i=>`<tr>${t.cols.map(c=>`<td>${/id$|total|precio|cantidad/.test(c)?i:"…"}</td>`).join("")}</tr>`).join("")}</table>`}
+function act(i,a){const r=rows[i];if(!r)return;const o=r.o,own=o.k==="column"?[...A,...B].find(x=>x.k!=="column"&&x.n===o.t&&x.s===o.s&&x.c===o.c):o;close();recent=[o,...recent.filter(x=>x!==o)].slice(0,6);
+ if(a==="tree"){if(o.c==="a")shown.add(o.s);$("tf").value="";tree(own);return}
+ const t={...own,sel:o.k==="column"?o.n:null,code:a==="code"};const j=tabs.findIndex(x=>x.n===t.n&&x.s===t.s&&!!x.code===!!t.code);if(j>=0){tabs[j]=t;cur=j}else{tabs.push(t);cur=tabs.length-1}paint()}
+function open(q=""){$("finder").hidden=false;$("in").value=q;at=0;draw();$("in").focus();$("in").select()}
+function close(){$("finder").hidden=true;$("tip").hidden=true}
+$("in").oninput=()=>{at=0;draw()};
+document.addEventListener("keydown",e=>{if(e.ctrlKey&&e.key.toLowerCase()==="p"){e.preventDefault();$("finder").hidden?open():close();return}if($("finder").hidden)return;const d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();at=Math.max(0,Math.min(rows.length-1,at+d));draw()}else if(e.key==="Enter"){e.preventDefault();act(at,e.ctrlKey?"tree":"open")}else if(e.ctrlKey&&e.key.toLowerCase()==="b"){e.preventDefault();if(rows[at]?.o.k!=="column")act(at,"code")}else if(e.key==="Escape"){e.preventDefault();close()}});
+$("list").onclick=e=>{const r=e.target.closest(".row");if(r)act(+r.dataset.i,e.target.closest("[data-a]")?.dataset.a??"open")};
+$("list").onmouseover=e=>{const b=e.target.closest("[data-a]");$("tip").hidden=!b;if(b){$("tip").innerHTML=b.dataset.a==="code"?"Ver código<kbd>Ctrl+B</kbd>":"Mostrar en el árbol<kbd>Ctrl+Enter</kbd>";const r=b.getBoundingClientRect();$("tip").style.left=Math.min(r.left-40,innerWidth-210)+"px";$("tip").style.top=r.bottom+6+"px"}};$("list").onmouseleave=()=>$("tip").hidden=true;
+document.addEventListener("pointerdown",e=>{if(!$("finder").hidden&&!$("finder").contains(e.target)&&!e.target.closest(".lab,#wide"))close()});
+$("tf").oninput=()=>tree();$("caso").onchange=()=>{caso=$("caso").value;$("ttl").textContent=caso==="v"?"Tienda y almacén":"Tienda";tree();open($("in").value)};$("q").onchange=()=>open($("q").value);
+$("light").onchange=()=>document.documentElement.classList.toggle("light",$("light").checked);$("nar").onchange=()=>$("app").classList.toggle("narrow",$("nar").checked);
+const P=new URLSearchParams(location.search);if(P.has("light"))$("light").click();if(P.has("nar"))$("nar").click();if(P.has("caso")){$("caso").value=P.get("caso");caso=P.get("caso")}tree();paint();open(P.get("q")??"");if(P.has("tf")){close();$("tf").value=P.get("tf");tree()}
+</script></body></html>
