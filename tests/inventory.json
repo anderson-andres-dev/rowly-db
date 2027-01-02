@@ -2037,9 +2037,13 @@
       "ignored": 0,
       "environment": "happy-dom",
       "dependencies": [
-        "search"
+        "configuration",
+        "keybindings",
+        "search",
+        "workspace/commands"
       ],
       "external": [
+        "@codemirror/lang-sql",
         "@codemirror/search",
         "@codemirror/state",
         "@codemirror/view",
@@ -2273,7 +2277,10 @@
       "tests": 15,
       "ignored": 0,
       "environment": "node",
-      "dependencies": [],
+      "dependencies": [
+        "stores/shortcuts",
+        "workspace/commands"
+      ],
       "external": [
         "vitest"
       ],

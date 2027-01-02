@@ -220,7 +220,7 @@ describe("list_app_actions", () => {
   it("dice que aplica, y no cuenta rutas ni permisos", async () => {
     const listed = await workspace().run("list_app_actions");
     const byId = Object.fromEntries(listed.actions.map((item: { id: string }) => [item.id, item]));
-    expect(byId["format-sql"]).toMatchObject({ available: true, keys: "Ctrl+L" });
+    expect(byId["format-sql"]).toMatchObject({ available: true, keys: "Ctrl+Shift+I" });
     expect(byId["cancel-query"]).toMatchObject({ available: false, why: "No query is running." });
     expect(byId["execute-query"]).toMatchObject({ userOnly: true, available: false });
     expect(byId["open-report:r1"].does).toContain("Ventas");

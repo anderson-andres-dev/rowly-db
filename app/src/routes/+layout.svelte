@@ -14,7 +14,7 @@
   import { onMount, onDestroy, tick, untrack } from "svelte";
   import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
-  import { focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
+  import { focusZone, focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
   import { registerCommands, runCommand } from "$lib/workspace/commands";
   import { AGENT_NAMES } from "$lib/agent/bridge";
   import { agentActivity, agentPanelOpen, agentQuestion } from "$lib/stores/agentPanel";
@@ -107,7 +107,7 @@
   import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
-  import { MIN_FILE_PANEL_HEIGHT, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
+  import { MIN_FILE_PANEL_HEIGHT, setFilePanelCollapsed, setFilePanelHeight, setSqlFolder, sqlFolders } from "$lib/stores/sqlFolders";
   import { notifyError, notifySuccess } from "$lib/stores/notifications";
 
   let cleanupThemeEffects: (() => void) | undefined;
@@ -240,6 +240,12 @@
       "toggle-sidebar": toggleSidebar,
       "open-sql-folder": () => void handleOpenFolder(),
       "find-object": () => void (finding = ""),
+      // El panel plegado se despliega; sin carpeta, se elige una.
+      "focus-files": () => {
+        if (!sqlFolder) return void handleOpenFolder();
+        setFilePanelCollapsed(false);
+        void tick().then(() => focusZone("files"));
+      },
     });
   });
 
@@ -513,7 +519,7 @@
     return true;
   }
 
-  // El colapso usa la misma transicion de width que Ctrl+E: al soltar por
+  // El colapso usa la misma transicion de width que Ctrl+B: al soltar por
   // debajo del minimo, .resizing (que la apaga) se quita en el mismo frame
   // en que el width pasa a 0, asi que el panel anima lo que le falta desde
   // donde lo dejo el mouse. $sidebarWidth no se toca: al reabrir vuelve al
@@ -605,8 +611,6 @@
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
-    // Primero las zonas: el modo mover (Ctrl+Shift sostenidos) va antes que
-    // los atajos.
     cleanupFocusZones = installFocusZones(shortcutsBlocked);
     cleanupKeybindings = installKeybindings(shortcutsBlocked);
     const cleanupSidebarCommands = registerCommands("global", {

@@ -1,9 +1,23 @@
+import {
+  addCursorAbove, addCursorBelow, copyLineDown, copyLineUp, cursorMatchingBracket,
+  defaultKeymap, deleteLine, history, historyKeymap, indentSelection, insertBlankLine,
+  moveLineDown, moveLineUp, redo, selectAll, toggleComment, toggleLineComment, undo,
+} from "@codemirror/commands";
+import {
+  bracketMatching, defaultHighlightStyle, foldAll, foldCode, foldGutter,
+  indentOnInput, syntaxHighlighting, unfoldAll, unfoldCode,
+} from "@codemirror/language";
+import { gotoLine, highlightSelectionMatches, searchKeymap, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
+import {
+  crosshairCursor, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter,
+  highlightSpecialChars, keymap, lineNumbers, rectangularSelection, type Command,
+} from "@codemirror/view";
 // La configuracion del editor que cambia en caliente: un Compartment por
 // ajuste, cada uno reconfigurado por separado. Cambiar el tema, el idioma, la
 // indentacion o la conexion despacha un efecto; el editor nunca se remonta
 // (perderia seleccion, undo y foco).
 
-import { autocompletion } from "@codemirror/autocomplete";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { sql, type SQLDialect } from "@codemirror/lang-sql";
 import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import type { SqlProfile } from "$lib/engines";
@@ -19,6 +33,62 @@ import { parameterHintConfig } from "$lib/sqlParameterHints";
 import { sqlLexical } from "$lib/editor/statementIndex";
 import { completionDisplay } from "$lib/editor/completionDisplay";
 import { buildCmTheme } from "$lib/theming/codemirrorTheme";
+
+export const editingCommands = {
+  "undo": undo,
+  "redo": redo,
+  "select-all": selectAll,
+  "comment-line": toggleLineComment,
+  "duplicate-line": copyLineDown,
+  "duplicate-line-up": copyLineUp,
+  "delete-line": deleteLine,
+  "move-line-up": moveLineUp,
+  "move-line-down": moveLineDown,
+  "next-occurrence": selectNextOccurrence,
+  "all-occurrences": selectSelectionMatches,
+  "cursor-above": addCursorAbove,
+  "cursor-below": addCursorBelow,
+  "go-to-line": gotoLine,
+} satisfies Record<string, Command>;
+
+// Las acciones del registro no conservan una segunda tecla en CodeMirror.
+const appCommands = new Set<Command>([...Object.values(editingCommands), toggleComment]);
+const localDefaultKeys = defaultKeymap.filter(({ key, run }) =>
+  (!run || !appCommands.has(run)) && !["Mod-[", "Mod-]", "Mod-Alt-\\", "Shift-Mod-\\", "Mod-Enter"].includes(key ?? "")
+);
+
+export const editorSetup = [
+  lineNumbers(),
+  highlightActiveLineGutter(),
+  highlightSpecialChars(),
+  history(),
+  foldGutter(),
+  drawSelection(),
+  dropCursor(),
+  EditorState.allowMultipleSelections.of(true),
+  indentOnInput(),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+  bracketMatching(),
+  closeBrackets(),
+  rectangularSelection(),
+  crosshairCursor(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  keymap.of([
+    ...closeBracketsKeymap,
+    ...localDefaultKeys,
+    ...searchKeymap.filter(({ key }) => key === "Escape"),
+    ...historyKeymap.filter(({ run }) => run !== undo && run !== redo),
+    ...completionKeymap,
+    { key: "Shift-Enter", run: insertBlankLine },
+    { key: "Ctrl-Shift-F3", run: foldCode },
+    { key: "Ctrl-Shift-F4", run: unfoldCode },
+    { key: "Ctrl-Shift-F11", run: foldAll },
+    { key: "Ctrl-Shift-F12", run: unfoldAll },
+    { key: "Ctrl-Shift-F1", run: cursorMatchingBracket },
+    { key: "Alt-i", run: indentSelection },
+  ]),
+];
 
 // Frases propias de CodeMirror (plegado, anuncios de lector de pantalla, "ir
 // a linea"...) que se muestran o anuncian en el editor.

@@ -5,7 +5,7 @@
 **Diseño futuro, sin implementación** (2026-10-02). Proyecto aparte, fuera de la consolidación y de motores/versiones, que se cerraron sin él. La prioridad actual es
 consolidar y medir el núcleo (hecho: [arquitectura](../ARCHITECTURE.es.md), [mediciones](../../tools/bench/README.es.md)). Esta spec
 define dónde podrán conectarse las extensiones para que esa consolidación no
-cierre la puerta a Vim, Better Comments u otras funciones de nicho. No se
+cierre la puerta a Better Comments u otras funciones de nicho. No se
 añaden tienda, gestor, SDK, dependencia de runtime ni descarga al producto
 base durante esa fase.
 
@@ -27,7 +27,7 @@ el contrato de motores de [SQL_ENGINE](../../SQL_ENGINE.es.md).
   motores. Un driver nuevo cumple esta regla, aunque no lo use toda la gente:
   necesita código y pruebas de servidor dentro de la app.
 - Va a extensión si cambia un flujo por preferencia o nicho sin alterar el
-  significado ni la seguridad del SQL: Vim y Better Comments son ejemplos.
+  significado ni la seguridad del SQL: Better Comments es un ejemplo.
 - Una extensión nunca declara motores ni líneas de versión, no modifica un
   `EngineDefinition` ni los datos de `support/` y no tiene una ruta que evite
   el guard del host. Un motor nuevo solo llega con una release de la app
@@ -44,7 +44,7 @@ el contrato de motores de [SQL_ENGINE](../../SQL_ENGINE.es.md).
 |---|---|---|---|
 | Mecanismo del núcleo | Driver, parser, guard, editor CodeMirror, IPC | App firmada | Puede acceder a la base según los comandos del host. Se prueba en cada release. |
 | Paquete de soporte de línea | Reglas declarativas de MySQL 8.4 o PostgreSQL 18 | Formato y firma de [SQL_ENGINE](../../SQL_ENGINE.es.md) §11 | Aporta datos a mecanismos existentes; nunca código ni permisos de UI. |
-| Extensión de usuario | Better Comments, Vim, exportador opcional | Futura tienda; instalación explícita | Solo las contribuciones y datos concedidos por el host. No agrega gestores de base de datos en la primera plataforma. |
+| Extensión de usuario | Better Comments, exportador opcional | Futura tienda; instalación explícita | Solo las contribuciones y datos concedidos por el host. No agrega gestores de base de datos en la primera plataforma. |
 
 Los **plugins de Tauri** son bibliotecas integradas en la app y sus
 capacidades controlan la exposición del frontend; no constituyen por sí
@@ -60,7 +60,7 @@ amplia. Por eso la primera plataforma no ejecutará JS de terceros allí.
 | Punto | Datos que recibe | Operación permitida | Restricción |
 |---|---|---|---|
 | Decoración del editor | Rangos visibles y tipos de token ya calculados por el host | Proponer clases o marcas para rangos visibles | No cambia el árbol SQL, la clasificación de sentencias ni el texto sin una acción del usuario. |
-| Comandos y teclas del editor | Tecla, selección y estado del modo cuando el editor tiene foco | Proponer movimiento o edición mediante transacciones del host | Atajos reservados, confirmaciones, Escape de diálogos y permisos prevalecen. El host valida rangos y tamaño. |
+| Comandos y teclas del editor | Tecla y selección cuando el editor tiene foco | Proponer movimiento o edición mediante transacciones del host | Atajos reservados, confirmaciones, Escape de diálogos y permisos prevalecen. El host valida rangos y tamaño. |
 | Acción sobre resultado | Metadatos de columnas y, con permiso, filas seleccionadas | Generar un archivo o una vista derivada | Sin acceso al pool SQL ni a credenciales; el host controla el flujo y la exportación. No forma parte de la primera prueba. |
 | Panel opcional | Estado y acciones declaradas, si se aprueba | Mostrar UI dentro de un contenedor aislado | Sin DOM de la app principal ni IPC Tauri directo. No forma parte de la primera prueba. |
 
@@ -82,17 +82,6 @@ registro de extensiones se crea cuando exista un prototipo medido.
   decoración no afecta el SQL que se ejecutará. La primera versión acepta
   prefijos y tokens acotados, no expresiones regulares arbitrarias que puedan
   bloquear el hilo de la interfaz.
-- **Vim:** estado de modo, movimientos, selección y edición. Requiere
-  respuesta a cada tecla. Un host genérico con mensajes asincrónicos puede
-  introducir latencia: antes de prometerlo como paquete descargable hay que
-  comparar un prototipo aislado con el editor vanilla en los tres WebViews.
-  El host intercepta solo teclas del editor compatibles con el modo activo;
-  deja pasar composición IME y atajos reservados. Envía al worker tecla,
-  selección y generación del documento; aplica la transacción propuesta solo
-  si esa generación sigue vigente, y descarta respuestas tardías.
-  Si no cumple el presupuesto de §5, se cambia el protocolo o se aplaza ese
-  tipo de extensión; no se inserta código externo en la WebView principal
-  para ocultar el problema.
 
 Un futuro asistente MCP se evaluará como función opcional antes de
 implementarlo. Su acceso a datos, permisos y tamaño requieren una spec propia
@@ -190,10 +179,6 @@ La medición sigue [el presupuesto de rendimiento](../../tools/bench/README.es.m
 - **Better Comments activo:** trabajo proporcional al texto visible, no al
   documento completo; p95 de scroll y escritura dentro del presupuesto de
   frames de la app. Se prueba con comentarios largos y documento de 30 MB.
-- **Vim activo:** tecla a pintado p95 dentro de 16,7 ms en el documento
-  normal de referencia, sin picos recurrentes por IPC; desactivarlo devuelve
-  recursos y latencia a la línea base. Un teclado rápido y 300 cambios de
-  pestaña forman parte del prototipo.
 - Un paquete que excede su presupuesto se desactiva para esa sesión con un
   aviso claro. No ralentiza ni bloquea el guard, el editor vanilla o el
   cierre de la app.
@@ -206,15 +191,14 @@ Cuando E1 comience, las pruebas tendrán un lugar y una propiedad explícitos:
 app/tests/extensions/host/         activación, permisos, teclas y apagado
 tests/extensions/fixtures/          paquetes válidos, corruptos e incompatibles
 tests/extensions/compatibility/     API de host × paquete de referencia
-tools/bench/extensions/             vanilla, Better Comments y Vim
+tools/bench/extensions/             base y Better Comments
 ```
 
 El host se prueba con paquetes mínimos controlados: manifiesto inválido,
 firma falsa, permiso ausente, respuesta tardía, cierre de editor y crash del
 worker. Better Comments se verifica con comentarios normales y ejecutables
 de **cada motor y línea certificada**; su decoración no puede cambiar el SQL
-que llega al guard. Vim se prueba con IME, undo, teclas reservadas, foco de
-diálogos y cambios rápidos de documento. Las pruebas de compatibilidad
+que llega al guard. Las pruebas de compatibilidad
 declaran versión de API del host y versión de paquete; no confunden esas
 versiones con las del servidor SQL.
 
@@ -229,10 +213,10 @@ del editor y exige revisión del núcleo y sus compuertas.
 
 | Fase | Acción concreta | Condición para avanzar |
 |---|---|---|
-| E0. Ahora | Durante la consolidación, mantener la configuración de CodeMirror en un módulo y separar los comandos del editor del guard. Escribir tests que prueben que una contribución decorativa no altera SQL ni ejecución. | Sin runtime ni costo nuevo en vanilla; presupuesto C5 verde. |
+| E0. Ahora | Durante la consolidación, mantener la configuración de CodeMirror en un módulo y separar los comandos del editor del guard. Escribir tests que prueben que una contribución decorativa no altera SQL ni ejecución. | Sin runtime ni costo nuevo en la app base; presupuesto C5 verde. |
 | E1. Contrato | Definir manifiesto v1, contribuciones de editor, permisos del host, instalación atómica y prueba de desactivación. Prototipo local con Better Comments declarativo, sin tienda. | Funciona en tres motores y en los tres WebViews; caso MySQL/MariaDB ejecutable correcto. |
-| E2. Latencia | Prototipo de Vim con worker/WASM, medir teclas, memoria y cancelación. Comparar con vanilla y probar conflictos de atajos. | Presupuesto §5 y aislamiento demostrados. Si falla, rediseñar antes de abrir la API. |
-| E3. Distribución | Crear índice firmado, descarga, caché, revocación, rollback, UI de permisos y estado instalado. Publicar primero los dos paquetes de referencia. | Offline, actualización fallida y modo seguro probados; ningún acceso Tauri directo. |
+| E2. Latencia | Evaluar Better Comments con worker, medir teclas, memoria y cancelación. Comparar con la app base. | Presupuesto §5 y aislamiento demostrados. Si falla, rediseñar antes de abrir la API. |
+| E3. Distribución | Crear índice firmado, descarga, caché, revocación, rollback, UI de permisos y estado instalado. Publicar primero el paquete de referencia. | Offline, actualización fallida y modo seguro probados; ningún acceso Tauri directo. |
 | E4. Apertura | Documentar SDK, pruebas de compatibilidad por API/motor y proceso de revisión de paquetes externos. | Una extensión ajena pasa tests, auditoría de permisos y medición sin cambios en el núcleo. |
 
 E1–E4 son **futuros**: no entran por arrastre en el refactor de `v0.3.0`.

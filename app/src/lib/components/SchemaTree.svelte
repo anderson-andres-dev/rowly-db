@@ -291,14 +291,22 @@
       onviewsource(profileId, node.source);
       return;
     }
-    if (!node.relation || event.altKey || event.shiftKey) return;
-    const mod = event.ctrlKey || event.metaKey;
+    if (!node.relation) return;
+    if (node.icon === "table" && formatShortcutEvent(event) === "Ctrl+F6") {
+      event.preventDefault();
+      onedittable(profileId, node.relation.schema, node.relation.name);
+      return;
+    }
     const code = codeOf(node);
-    if (code && codeKeys && shortcutUses(codeShortcut!, formatShortcutEvent(event) ?? "")) {
+    if (code && codeShortcut && shortcutUses(codeShortcut, formatShortcutEvent(event) ?? "")) {
       event.preventDefault();
       event.stopPropagation();
       onviewsource(profileId, code);
-    } else if (mod && event.key === "Enter") {
+      return;
+    }
+    if (event.altKey || event.shiftKey) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if ((mod && event.key === "Enter") || (!mod && event.key === "F4")) {
       event.preventDefault();
       onopentable(profileId, node.relation.schema, node.relation.name);
     } else if (!mod && event.key.toLowerCase() === "p") {
@@ -473,7 +481,7 @@
     return [
       { label: $t("explorer.menu.open"), icon: TableIcon, shortcut: "Ctrl+Enter", action: () => onopentable(profileId, schema, name) },
       ...(code ? [{ label: $t("source.view"), icon: FileCode, shortcut: codeKeys, action: () => onviewsource(profileId, code) }] : []),
-      ...(node.icon === "table" ? [{ label: $t("tableDesign.editTitle"), icon: PencilRuler, action: () => onedittable(profileId, schema, name) }] : []),
+      ...(node.icon === "table" ? [{ label: $t("tableDesign.editTitle"), icon: PencilRuler, shortcut: "Ctrl+F6", action: () => onedittable(profileId, schema, name) }] : []),
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
       { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(profileId, node) },
       ...(onask && profileId === home ? [{ label: $t("grid.cell.ask"), icon: Bot, separatorBefore: true, action: () => onask($t("explorer.menu.about", { table: `${schema}.${name}` })) }] : []),
@@ -1577,7 +1585,7 @@
 
   /* Seleccion de arbol clasico (treeKeys.ts): la fila con el foco lleva la
      barra de acento, por encima del gris del mouse; fuera del arbol, la
-     ultima queda en tono suave. Moviendose entre zonas (Ctrl+Shift), nada. */
+     ultima queda en tono suave. */
   .row:global([data-selected]) {
     background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
@@ -1585,10 +1593,6 @@
   .row:focus {
     outline: none;
     background: color-mix(in srgb, var(--accent) 24%, transparent);
-  }
-
-  :global(:root.zone-moving) .row:focus {
-    background: transparent;
   }
 
   .row.leaf {
@@ -1685,10 +1689,6 @@
 
   .connection-row:has(> .row:focus) {
     background: color-mix(in srgb, var(--accent) 24%, transparent);
-  }
-
-  :global(:root.zone-moving) .connection-row:has(> .row:focus) {
-    background: transparent;
   }
 
   /* El nombre conserva este ancho: si los selectores no caben al lado, bajan a

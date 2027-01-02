@@ -27,7 +27,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`execution-guard`](#execution-guard): Guard that confirms destructive statements: classifies each one and asks first; also covers SQL the app generates.
 - [`explorer-tree`](#explorer-tree): Database explorer: schemas, tables and views, the visible-schemas picker, pinned tables and the table definition.
 - [`i18n`](#i18n): Interface languages: the message catalogs by area, the locale, and the translation of backend error keys.
-- [`keyboard-shortcuts`](#keyboard-shortcuts): Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.
+- [`keyboard-shortcuts`](#keyboard-shortcuts): Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys and dialog keys.
 - [`language-server`](#language-server): The engine language server, a stub for now: it answers initialize and shutdown only.
 - [`object-source`](#object-source): Code of routines, triggers and views: read, review and apply it; rename, duplicate, truncate and drop from the tree.
 - [`query-history`](#query-history): History of executed queries: the panel, search and reuse.
@@ -276,11 +276,11 @@ Interface languages: the message catalogs by area, the locale, and the translati
 
 ## keyboard-shortcuts
 
-Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.
+Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys and dialog keys.
 
 - Domain: `frontend`
-- Terms (es): atajos, teclado, vim, foco, zona, hoja de atajos, teclas
-- Terms (en): shortcuts, keyboard, vim mode, focus, focus zones, shortcut sheet, menu bar, app menu, keys
+- Terms (es): atajos, teclado, foco, zona, hoja de atajos, teclas
+- Terms (en): shortcuts, keyboard, focus, focus zones, shortcut sheet, menu bar, app menu, keys
 - Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/workspace/appMenu.ts`, `app/src/lib/components/AppMenu.svelte`, `app/src/lib/dialogKeys.ts`
 - Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/stores/shortcuts.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles), [`ui-components`](#ui-components)
@@ -314,7 +314,7 @@ Code of routines, triggers and views: read, review and apply it; rename, duplica
 History of executed queries: the panel, search and reuse.
 
 - Domain: `frontend`
-- Terms (es): historial, consultas anteriores, Ctrl+H, reutilizar consulta
+- Terms (es): historial, consultas anteriores, Ctrl+Shift+H, reutilizar consulta
 - Terms (en): history, previous queries, query history, reuse query
 - Files: `app/src/lib/components/QueryHistory.svelte`, `app/src/lib/stores/queryHistory.ts`
 - Tests: `app/src/lib/stores/queryHistory.test.ts`

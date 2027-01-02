@@ -695,10 +695,10 @@
   // quien no la usa no los descarga ni crea un shell.
   let TerminalDock = $state<typeof import("$lib/components/Terminal.svelte").default | null>(null);
   let terminalView = $state<ReturnType<typeof import("$lib/components/Terminal.svelte").default>>();
-  // Donde estaba el foco al abrirla: ahi vuelve con el atajo (Ctrl+T).
+  // Donde estaba el foco al abrirla: ahi vuelve con el atajo (Alt+F12).
   let terminalReturnFocus: HTMLElement | null = null;
 
-  // Ctrl+T: abierta pero con el foco en otro lado, lleva a ella; con el foco
+  // Alt+F12: abierta pero con el foco en otro lado, lleva a ella; con el foco
   // dentro, la oculta.
   function toggleTerminal() {
     if (terminalActive && !document.activeElement?.closest("[data-terminal]")) {
@@ -1072,6 +1072,7 @@
     if (!terminalActive) return;
     terminalActive = false;
     if (terminalReturnFocus?.isConnected) terminalReturnFocus.focus({ preventScroll: true });
+    else sqlEditor?.focus();
   }
 
   $effect(() => registerToggle("toggle-terminal", { shown: () => terminalActive, hide: closeTerminal }));
@@ -1271,7 +1272,7 @@
 
   const formatMs = (elapsedMs: number) => formatDuration(elapsedMs, (value) => $numberFormat.format(value));
 
-  // --- Historial (Ctrl+H) ---------------------------------------------------
+  // --- Historial (Ctrl+Shift+H) ---------------------------------------------------
   // Capa flotante sobre el editor; al cerrarla, el foco vuelve al editor en
   // la posicion exacta del cursor.
   let historyOpen = $state(false);
@@ -1819,7 +1820,7 @@
     void tick().then(() => focusTab(id));
   }
 
-  // Ctrl+Alt+M con el foco en el editor: una consola que no se ve pasa a un
+  // Ctrl+Shift+M con el foco en el editor: una consola que no se ve pasa a un
   // grupo nuevo junto al enfocado (o una nueva).
   let pickerOpen = $state(false);
   const pickerItems = $derived.by(() => {
@@ -1874,7 +1875,7 @@
     });
   });
 
-  // Ctrl+Shift+Alt+flechas recorren los grupos antes de salir del editor
+  // Los atajos de direccion recorren los grupos antes de salir del editor
   // (focusZones.ts): en el borde, el foco pasa a la zona vecina.
   $effect(() =>
     setZoneNavigator("editor", (direction) => {
@@ -2072,7 +2073,7 @@
     if (key !== selectedTab || !active) choosePanelTab(key);
   }
 
-  // Ctrl+Alt+M con el foco en el resultado: una pestaña que no se ve pasa a
+  // Ctrl+Shift+M con el foco en el resultado: una pestaña que no se ve pasa a
   // un grupo nuevo junto al enfocado (sin la Salida, que no entra en el
   // mosaico, ni "nueva": las crea ejecutar).
   let resultPickerOpen = $state(false);

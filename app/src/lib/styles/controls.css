@@ -646,12 +646,6 @@
   }
 }
 
-/* Moviendose entre zonas (Ctrl+Shift+Alt sostenidos): solo la marca de la zona;
-   el anillo del elemento enfocado (una fila del arbol, una celda) sale al
-   soltar. */
-:root.zone-moving [data-focus-zone] :focus-visible {
-  outline-color: transparent !important;
-}
 
 /* Sin zona en esa direccion: un pulso breve del mismo borde, sin el
    resplandor de la llegada. */

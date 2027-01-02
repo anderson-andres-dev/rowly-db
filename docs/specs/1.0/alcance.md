@@ -62,7 +62,7 @@ La firma de instaladores y los canales de distribución (#125 a #130) se tratan 
 ## Para retomar el trabajo
 
 1. Terminar #172: quitar el pie del CLI y añadir la línea inicial.
-2. Proponer los atajos de teclado (#212) antes de implementar.
+2. Verificar en la app el [mapa de atajos](../atajos-de-teclado.md) (#212).
 3. Seguir con la función 5 (#131), con su maqueta aprobada antes.
 
 ## Fuentes

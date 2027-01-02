@@ -239,7 +239,7 @@ flow("vista de registro: sigue a la rejilla y lo editado en ella se aplica", asy
   await onCell("uno");
 
   // Abrirla no mueve el foco: el panel muestra la columna en la que se esta.
-  await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
+  await session.keys({ chord: [KEYS.shift, KEYS.enter] });
   await session.waitFor("el campo de la columna", async () => /name[\s\S]*uno/.test(await field()));
   await onCell("uno");
   await session.keys({ chord: [KEYS.alt, KEYS.down] });
@@ -248,7 +248,7 @@ flow("vista de registro: sigue a la rejilla y lo editado en ella se aplica", asy
   await session.waitFor("la fila anterior", async () => /uno/.test(await field()));
 
   // La segunda pulsacion lleva el foco al panel, donde se edita.
-  await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
+  await session.keys({ chord: [KEYS.shift, KEYS.enter] });
   await session.waitFor("el foco en el panel", () => session.script(`return !!document.activeElement?.closest(".record-view")`));
   await session.keys(KEYS.enter);
   await session.find(".record-view textarea");
@@ -257,7 +257,7 @@ flow("vista de registro: sigue a la rejilla y lo editado en ella se aplica", asy
   if (sql("SELECT name FROM rowly_e2e.victim WHERE id = 1") !== "uno") throw new Error("se aplico sin confirmar");
 
   // La tercera la cierra y devuelve el foco a la celda.
-  await session.keys({ chord: [KEYS.control, KEYS.shift, "E"] });
+  await session.keys({ chord: [KEYS.shift, KEYS.enter] });
   await session.absent(".record-view");
   await onCell("UNO");
   await session.keys({ chord: [KEYS.control, KEYS.enter] });
@@ -329,13 +329,13 @@ flow("codigo de una rutina: se abre desde el arbol, se edita y se aplica solo tr
   await session.waitFor("el cambio aplicado", async () => twice() === "15");
 });
 
-flow("codigo de una vista: Ctrl+B la abre desde la consola y se reemplaza sin preguntar", async (session) => {
+flow("codigo de una vista: F12 la abre desde la consola y se reemplaza sin preguntar", async (session) => {
   sql("CREATE VIEW rowly_e2e.uno AS SELECT 1 AS n;");
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");
   await write(session, "SELECT n FROM uno");
   await sleep(500);
-  await session.keys({ chord: [KEYS.control, "b"] });
+  await session.keys(KEYS.f12);
   await session.waitFor("su codigo", async () => /VIEW `uno`/.test(await session.script(`return document.querySelector(".object-source .cm-content")?.innerText ?? ""`)));
   await (await session.find(".object-source .cm-content")).click();
   await session.keys({ chord: [KEYS.control, "a"] }, "CREATE VIEW uno AS SELECT 2 AS n");

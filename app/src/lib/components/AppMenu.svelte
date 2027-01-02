@@ -4,7 +4,7 @@
   import { get } from "svelte/store";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
-  import { activeZone, focusZone, zoneOf, type Zone } from "$lib/focusZones";
+  import { currentZone, focusZone, zoneOf, type Zone } from "$lib/focusZones";
   import { closeWithoutDrag } from "$lib/closeWithoutDrag";
   import { t } from "$lib/i18n";
   import { agentPanelOpen } from "$lib/stores/agentPanel";
@@ -36,7 +36,7 @@
   function remember(active: Element | null = document.activeElement) {
     if (index !== null || bar.contains(active)) return;
     previous = active instanceof HTMLElement && active !== document.body ? active : null;
-    from = zoneOf(previous) ?? get(activeZone);
+    from = zoneOf(previous) ?? currentZone();
   }
 
   function show(next: number) {

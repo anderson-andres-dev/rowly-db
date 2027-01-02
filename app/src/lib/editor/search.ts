@@ -7,8 +7,8 @@ import {
   searchPanelOpen,
   setSearchQuery,
 } from "@codemirror/search";
-import { Prec, type Extension } from "@codemirror/state";
-import { keymap, type EditorView, type Panel, type ViewUpdate } from "@codemirror/view";
+import { type Extension } from "@codemirror/state";
+import { type EditorView, type Panel, type ViewUpdate } from "@codemirror/view";
 import { locale } from "$lib/i18n";
 import { createMatchCounter, type MatchStatus } from "../editorSearch/counter";
 import { exclusionMarks, newlineMarkers } from "../editorSearch/decorations";
@@ -91,20 +91,11 @@ function createSearchPanel(view: EditorView): Panel {
     (replaceBar ?? findBar).focus();
   }
 
-  // Los mismos comandos que el despachador de atajos de la app: si el foco
-  // esta en el panel y la tecla llega hasta aca, el resultado es identico.
+  // Escape cierra la barra desde cualquiera de sus controles.
   dom.addEventListener("keydown", (event) => {
-    const mod = event.ctrlKey || event.metaKey;
-    const key = event.key.toLowerCase();
     if (event.key === "Escape") {
       event.preventDefault();
       closeAndFocusEditor(view);
-    } else if (mod && !event.shiftKey && !event.altKey && key === "f") {
-      event.preventDefault();
-      toggleSearchPanel(view);
-    } else if (mod && !event.shiftKey && !event.altKey && key === "r") {
-      event.preventDefault();
-      openReplacePanel(view);
     }
   });
 
@@ -246,12 +237,6 @@ export function editorSearch(): Extension {
     exclusionField,
     exclusionMarks,
     newlineMarkers,
-    Prec.highest(
-      keymap.of([
-        { key: "Mod-f", run: toggleSearchPanel, preventDefault: true },
-        { key: "Mod-r", run: openReplacePanel, preventDefault: true },
-      ]),
-    ),
   ];
 }
 

@@ -262,7 +262,7 @@
     filterCount?: number;
     filterError?: boolean;
     // La terminal de la ventana (Workspace la carga la primera vez que se
-    // abre con Ctrl+T): otro espacio en el mismo lugar que los datos, con su
+    // abre con Alt+F12): otro espacio en el mismo lugar que los datos, con su
     // propia fila de sesiones. Abierta, tapa todo el panel (filas incluidas)
     // y los datos quedan montados debajo, tal como estaban.
     terminal?: Snippet;
@@ -911,7 +911,7 @@
       });
     }
     list.push(
-      { id: "search", icon: Search, label: $t("results.find.label"), shortcut: "Ctrl+F", run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
+      { id: "search", icon: Search, label: $t("results.find.label"), shortcut: shortcutKeys("find"), run: openFind, forced: findOpen, field: findOpen ? findField : undefined },
       {
         id: "record", icon: PanelRight, label: $t("results.record.label"), shortcut: shortcutKeys("toggle-record-view"),
         tone: recordOpen ? "active" : "default", forced: recordOpen,
@@ -950,8 +950,16 @@
     };
   }
 
+  function findInPane(direction: 1 | -1): boolean {
+    if (!showingResult || !findOpen || !paneRoot?.contains(document.activeElement)) return false;
+    stepFind(direction);
+    return true;
+  }
+
   $effect(() =>
     registerCommands("results", {
+      "find-next": () => findInPane(1),
+      "find-previous": () => findInPane(-1),
       "add-result-row": inGrid(addNewRow),
       "delete-result-rows": inGrid(deleteSelectedRows),
       "revert-result-changes": inGrid(undoOrRestore),
@@ -960,7 +968,7 @@
         if (pending > 0) onsubmit?.();
       }),
       "toggle-record-view": () => {
-        if (!showingResult) return false;
+        if (!showingResult || !paneRoot?.contains(document.activeElement) || document.activeElement?.closest("input, textarea, [contenteditable]")) return false;
         toggleRecordView();
       },
       // Ctrl+S en el grid con cambios pendientes: aplicarlos. Sin cambios,

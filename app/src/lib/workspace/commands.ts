@@ -5,8 +5,7 @@ import type { Zone } from "$lib/focusZones";
 // estado (el toggle del sidebar en +layout.svelte, las consolas en
 // Workspace.svelte...). Las teclas son otra capa encima (stores/shortcuts.ts
 // + keybindings.ts): una tecla elige un comando y el comando resuelve segun
-// la zona activa. Asi la hoja de atajos, el historial y el futuro vim mode
-// hablan con los mismos comandos sin saber de teclas.
+// la zona activa. La hoja de atajos y los menus usan el mismo registro.
 //
 // El nombre y la descripcion de cada comando se traducen por su id en
 // i18n/messages/shortcuts.ts.
@@ -31,12 +30,17 @@ export const TAB_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 // El orden es el de Ajustes > Atajos dentro de cada grupo.
 export const commandDefinitions: CommandDefinition[] = [
+  // Llevan el foco a una zona (focusZones.ts).
+  { id: "focus-explorer", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+E" },
+  { id: "focus-files", zone: "global", group: "general", defaultKeys: "Alt+4" },
+  { id: "focus-editor", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+J" },
+  { id: "focus-results", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+G" },
   // Mueven el foco a la zona vecina (focusZones.ts). Valen tambien con el
   // foco en la terminal.
-  { id: "focus-zone-left", zone: "global", group: "general", defaultKeys: "Ctrl+Alt+Shift+ArrowLeft" },
-  { id: "focus-zone-right", zone: "global", group: "general", defaultKeys: "Ctrl+Alt+Shift+ArrowRight" },
-  { id: "focus-zone-up", zone: "global", group: "general", defaultKeys: "Ctrl+Alt+Shift+ArrowUp" },
-  { id: "focus-zone-down", zone: "global", group: "general", defaultKeys: "Ctrl+Alt+Shift+ArrowDown" },
+  { id: "focus-zone-left", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F5" },
+  { id: "focus-zone-right", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F8" },
+  { id: "focus-zone-up", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F6" },
+  { id: "focus-zone-down", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F7" },
   // Las pestañas de la fila del foco: consolas, panel inferior o sesiones de
   // la terminal (workspace/tabCommands.ts).
   { id: "next-tab", zone: "global", group: "general", defaultKeys: "Ctrl+Tab", aliasKeys: ["Ctrl+PageDown"] },
@@ -44,14 +48,17 @@ export const commandDefinitions: CommandDefinition[] = [
   ...TAB_NUMBERS.map(
     (n): CommandDefinition => ({ id: `go-to-tab-${n}`, zone: "global", group: "general", defaultKeys: `Ctrl+${n}` }),
   ),
-  { id: "toggle-sidebar", zone: "global", group: "general", defaultKeys: "Ctrl+E" },
-  { id: "toggle-terminal", zone: "global", group: "general", defaultKeys: "Ctrl+T" },
+  { id: "toggle-sidebar", zone: "global", group: "general", defaultKeys: "Ctrl+B" },
+  // Ctrl+Ñ: la tecla que VS Code usa con teclado español, donde ` es muerta.
+  { id: "toggle-terminal", zone: "global", group: "general", defaultKeys: "Alt+F12", aliasKeys: ["Ctrl+`", "Ctrl+Ñ"] },
   // Busca en la zona activa: cada zona registra su propio handler.
   { id: "find-object", zone: "global", group: "general", defaultKeys: "Ctrl+P" },
   { id: "find", zone: "global", group: "general", defaultKeys: "Ctrl+F" },
-  // Como en DataGrip: buscar y reemplazar son atajos separados, no un
-  // toggle dentro de buscar.
-  { id: "replace", zone: "editor", group: "editor", defaultKeys: "Ctrl+R" },
+  { id: "open-recent", zone: "global", group: "general", defaultKeys: "Ctrl+E" },
+  { id: "find-next", zone: "global", group: "editor", defaultKeys: "F3" },
+  { id: "find-previous", zone: "global", group: "editor", defaultKeys: "Shift+F3" },
+  // Buscar y reemplazar son acciones separadas.
+  { id: "replace", zone: "editor", group: "editor", defaultKeys: "Ctrl+R", aliasKeys: ["Ctrl+H"] },
   // Ctrl+? sale con Shift en cualquier distribucion (Shift+/ en ingles,
   // Shift+' en español).
   { id: "shortcut-sheet", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+?", aliasKeys: ["F1"] },
@@ -60,17 +67,17 @@ export const commandDefinitions: CommandDefinition[] = [
   // En el arbol de archivos, crea un archivo (FileTree.svelte).
   { id: "new-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+N" },
   // Segun el foco: la consola, la sesion de la terminal o el archivo.
-  { id: "rename-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+R" },
+  { id: "rename-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+R", aliasKeys: ["Shift+F6"] },
   // En el resultado, con cambios pendientes, los aplica (ResultPane.svelte).
   { id: "save-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+S" },
   { id: "save-query-console-as", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+S" },
   { id: "open-sql-file", zone: "global", group: "general", defaultKeys: "Ctrl+O" },
-  { id: "close-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+W" },
+  { id: "close-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+W", aliasKeys: ["Ctrl+F4"] },
   // Mosaico (Workspace.svelte): elegir que va junto a lo enfocado, y sacar
   // lo enfocado del mosaico sin cerrarlo. Segun el foco, consolas o
   // pestañas del resultado (handlers en "global" y en "results").
-  { id: "tile-console", zone: "global", group: "general", defaultKeys: "Ctrl+Alt+M" },
-  { id: "untile-console", zone: "global", group: "general", defaultKeys: "Ctrl+Alt+W" },
+  { id: "tile-console", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+M" },
+  { id: "untile-console", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F10" },
   // Solo con el foco en la terminal; fuera, la tecla sigue su camino.
   { id: "new-terminal-session", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+T" },
   { id: "close-terminal-session", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+W" },
@@ -78,36 +85,48 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "new-database-terminal", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+D" },
   // El panel del agente (AgentPanel.svelte).
   { id: "open-agent", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+A" },
-  // La barra de menus (AppMenu.svelte). En la terminal, F10 es del programa.
+  // En la terminal, F10 queda para la shell.
   { id: "open-menu", zone: "global", group: "general", defaultKeys: "F10" },
   { id: "undo", zone: "editor", group: "editor", defaultKeys: "Ctrl+Z" },
   { id: "redo", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+Z", aliasKeys: ["Ctrl+Y"] },
   { id: "execute-query", zone: "editor", group: "editor", defaultKeys: "Ctrl+Enter" },
   { id: "execute-script", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+Enter" },
-  // Solo toma la tecla mientras corre una consulta; si no, Esc sigue su
-  // camino (cerrar una busqueda, volver al editor...).
-  { id: "cancel-query", zone: "global", group: "editor", defaultKeys: "Escape" },
-  { id: "query-history", zone: "global", group: "editor", defaultKeys: "Ctrl+H" },
-  { id: "format-sql", zone: "editor", group: "editor", defaultKeys: "Ctrl+L" },
+  // Esc solo mientras corre una consulta; si no, sigue su camino (cerrar una
+  // busqueda, volver al editor...).
+  { id: "cancel-query", zone: "global", group: "editor", defaultKeys: "Ctrl+F2", aliasKeys: ["Escape"] },
+  { id: "query-history", zone: "global", group: "editor", defaultKeys: "Ctrl+Shift+H" },
+  { id: "format-sql", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+I", aliasKeys: ["Alt+Shift+F", "Ctrl+L"] },
   // Solo errores.
-  { id: "next-diagnostic", zone: "editor", group: "editor", defaultKeys: "Alt+N" },
-  { id: "previous-diagnostic", zone: "editor", group: "editor", defaultKeys: "Alt+P" },
-  { id: "diagnostic-details", zone: "editor", group: "editor", defaultKeys: "Ctrl+." },
+  { id: "next-diagnostic", zone: "editor", group: "editor", defaultKeys: "F2", aliasKeys: ["F8"] },
+  { id: "previous-diagnostic", zone: "editor", group: "editor", defaultKeys: "Shift+F2", aliasKeys: ["Shift+F8"] },
+  { id: "diagnostic-details", zone: "editor", group: "editor", defaultKeys: "Ctrl+F1" },
   // Como en JetBrains.
-  { id: "apply-quick-fix", zone: "editor", group: "editor", defaultKeys: "Alt+Enter" },
-  // Como Ctrl+clic; Ctrl+B es "ir a la declaracion" en JetBrains.
-  { id: "open-table-definition", zone: "editor", group: "editor", defaultKeys: "Ctrl+B" },
+  { id: "apply-quick-fix", zone: "editor", group: "editor", defaultKeys: "Alt+Enter", aliasKeys: ["Ctrl+."] },
+  { id: "open-table-definition", zone: "editor", group: "editor", defaultKeys: "F12" },
+  { id: "comment-line", zone: "editor", group: "editor", defaultKeys: "Ctrl+/", aliasKeys: ["Ctrl+Shift+/"] },
+  { id: "duplicate-line", zone: "editor", group: "editor", defaultKeys: "Ctrl+D" },
+  { id: "duplicate-line-up", zone: "editor", group: "editor", defaultKeys: "Alt+Shift+D" },
+  // Ctrl+Y borra la linea en DataGrip: a quien espera rehacer le costaria lo
+  // que iba a recuperar.
+  { id: "delete-line", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+K" },
+  { id: "move-line-up", zone: "editor", group: "editor", defaultKeys: "Alt+Shift+ArrowUp", aliasKeys: ["Alt+ArrowUp"] },
+  { id: "move-line-down", zone: "editor", group: "editor", defaultKeys: "Alt+Shift+ArrowDown", aliasKeys: ["Alt+ArrowDown"] },
+  { id: "next-occurrence", zone: "editor", group: "editor", defaultKeys: "Alt+J" },
+  { id: "all-occurrences", zone: "editor", group: "editor", defaultKeys: "Ctrl+Shift+L", aliasKeys: ["Ctrl+Alt+Shift+J"] },
+  { id: "cursor-above", zone: "editor", group: "editor", defaultKeys: "Alt+Shift+PageUp" },
+  { id: "cursor-below", zone: "editor", group: "editor", defaultKeys: "Alt+Shift+PageDown" },
+  { id: "go-to-line", zone: "editor", group: "editor", defaultKeys: "Ctrl+G" },
   { id: "select-all", zone: "editor", group: "editor", defaultKeys: "Ctrl+A" },
-  { id: "add-result-row", zone: "results", group: "results", defaultKeys: "Ctrl+I" },
+  { id: "add-result-row", zone: "results", group: "results", defaultKeys: "Alt+Insert", aliasKeys: ["Ctrl+I"] },
   { id: "delete-result-rows", zone: "results", group: "results", defaultKeys: "Ctrl+Delete" },
   { id: "revert-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Z" },
   { id: "redo-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Shift+Z", aliasKeys: ["Ctrl+Y"] },
   { id: "submit-result-changes", zone: "results", group: "results", defaultKeys: "Ctrl+Enter" },
-  { id: "toggle-record-view", zone: "results", group: "results", defaultKeys: "Ctrl+Shift+E" },
+  { id: "toggle-record-view", zone: "results", group: "results", defaultKeys: "Shift+Enter", aliasKeys: ["Ctrl+Shift+Enter"] },
   // Actuan sobre el resultado, pero sirven tambien desde el editor, recien
   // ejecutada la consulta.
-  { id: "next-result-page", zone: "global", group: "results", defaultKeys: "Alt+ArrowRight" },
-  { id: "previous-result-page", zone: "global", group: "results", defaultKeys: "Alt+ArrowLeft" },
+  { id: "next-result-page", zone: "global", group: "results", defaultKeys: "Alt+PageDown" },
+  { id: "previous-result-page", zone: "global", group: "results", defaultKeys: "Alt+PageUp" },
 ];
 
 // Dos comandos con la misma tecla chocan si actuan en la misma zona o si uno
@@ -188,7 +207,7 @@ export function runFirstCommand(ids: string[], zone: Zone | null): string | null
   return null;
 }
 
-// Un solo comando (desde un menu, la hoja de atajos o el vim mode).
+// Un solo comando (desde un menu o la hoja de atajos).
 export function runCommand(id: string, zone: Zone | null): boolean {
   return runFirstCommand([id], zone) !== null;
 }

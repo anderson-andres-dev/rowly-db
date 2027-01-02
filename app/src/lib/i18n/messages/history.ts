@@ -1,6 +1,6 @@
 import { defineMessages } from "../define";
 
-// Historial de consultas (QueryHistory.svelte, Ctrl+H).
+// Historial de consultas (QueryHistory.svelte, Ctrl+Shift+H).
 export default defineMessages({
   es: {
     label: "Historial de consultas",

@@ -42,7 +42,7 @@ import { buildCatalogCompletions, catalogPosition, prefixStartForNames } from "$
 // sentencia como una unica region plegable anclada ahi (chevron en la
 // linea 1, la consulta entera "colapsable" como si fuera una sola linea).
 // Se anula solo el fold de Statement via configureLanguage (BlockComment
-// se preserva), sin tocar basicSetup ni foldGutter/foldKeymap.
+// se preserva), sin tocar el plegado del editor.
 const NO_STATEMENT_FOLD = foldNodeProp.add({ Statement: () => null });
 const dialectCache = new WeakMap<SqlProfile, SQLDialect>();
 const bodyDialectCache = new WeakMap<SqlProfile, SQLDialect>();

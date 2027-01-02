@@ -1405,7 +1405,7 @@
           "es": [
             "historial",
             "consultas anteriores",
-            "Ctrl+H",
+            "Ctrl+Shift+H",
             "reutilizar consulta"
           ],
           "en": [
@@ -1569,13 +1569,12 @@
       },
       {
         "id": "keyboard-shortcuts",
-        "summary": "Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.",
+        "summary": "Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys and dialog keys.",
         "domain": "frontend",
         "terms": {
           "es": [
             "atajos",
             "teclado",
-            "vim",
             "foco",
             "zona",
             "hoja de atajos",
@@ -1584,7 +1583,6 @@
           "en": [
             "shortcuts",
             "keyboard",
-            "vim mode",
             "focus",
             "focus zones",
             "shortcut sheet",

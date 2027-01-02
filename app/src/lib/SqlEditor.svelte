@@ -31,8 +31,9 @@
   import DiagnosticPopup from "$lib/components/DiagnosticPopup.svelte";
   import { onMount, onDestroy, type Snippet } from "svelte";
   import { get } from "svelte/store";
-  import { basicSetup, EditorView } from "codemirror";
-  import { redo, selectAll, undo } from "@codemirror/commands";
+  import { EditorView } from "@codemirror/view";
+  import { findNext, findPrevious } from "@codemirror/search";
+  import { editorSetup, editingCommands } from "$lib/editor/configuration";
   import { scrollPastEnd } from "@codemirror/view";
   import { EditorSelection } from "@codemirror/state";
   import { editorPalette, effectiveScheme } from "$lib/theming/theme";
@@ -140,7 +141,7 @@
     { label: $t("editor.menu.cut"), shortcut: "Ctrl+X", disabled: !contextMenu?.hasSelection, action: cutSelection },
     { label: $t("editor.menu.copy"), shortcut: "Ctrl+C", disabled: !contextMenu?.hasSelection, action: copySelection },
     { label: $t("editor.menu.paste"), shortcut: "Ctrl+V", action: pasteClipboard },
-    { label: $t("editor.menu.selectAll"), shortcut: "Ctrl+A", separatorBefore: true, action: selectEverything },
+    { label: $t("editor.menu.selectAll"), shortcut: shortcutKeys("select-all"), separatorBefore: true, action: selectEverything },
     {
       label: $t("editor.menu.format"),
       shortcut: $shortcuts.find((shortcut) => shortcut.id === "format-sql")?.keys,
@@ -216,15 +217,12 @@
     return true;
   }
 
-  // Comandos del editor (lib/workspace/commands.ts); la tecla la pone keybindings.ts,
-  // en captura, antes que los keymaps de CodeMirror (el Mod-a de basicSetup
-  // no disparaba de forma confiable en este webview). Solo con el foco en el
-  // texto: en la barra de busqueda, Ctrl+A o Ctrl+Enter son de ella.
+  // En la barra de busqueda, Ctrl+A y Ctrl+Enter pertenecen al campo.
   function whenFocused(run: (view: EditorView) => boolean) {
     return () => !!view?.hasFocus && run(view);
   }
 
-  // Ctrl+B: la tabla bajo el cursor, como Ctrl+clic (sqlDefinitionLink.ts).
+  // La tabla bajo el cursor, como Ctrl+clic.
   function openTableAtCursor(current: EditorView): boolean {
     const word = current.state.wordAt(current.state.selection.main.head);
     if (!word) return false;
@@ -235,9 +233,9 @@
   }
 
   const unregisterCommands = registerCommands("editor", {
-    undo: whenFocused(undo),
-    redo: whenFocused(redo),
-    "select-all": whenFocused(selectAll),
+    ...Object.fromEntries(Object.entries(editingCommands).map(([id, run]) => [id, whenFocused(run)])),
+    "find-next": () => !!view?.dom.contains(document.activeElement) && findNext(view),
+    "find-previous": () => !!view?.dom.contains(document.activeElement) && findPrevious(view),
     "format-sql": whenFocused(formatCurrentSql),
     "execute-query": whenFocused(executeCurrentSql),
     "execute-script": whenFocused(executeAllSql),
@@ -292,7 +290,7 @@
 
   // --- Contador de errores (abajo a la derecha) ---------------------------
   // Flota sobre el texto sin tapar las barras de scroll. Los mismos errores
-  // que recorre Alt+N.
+  // que recorre F2.
   let diagnosticCount = $state(0);
   // La version del servidor y su estado, como los dio el backend al conectar
   // (ConnectionEngineContext). Sin soporte del fabricante: una etiqueta junto
@@ -313,7 +311,7 @@
     view.focus();
   }
 
-  // Alt+N sin errores: un aviso breve en vez de no hacer nada.
+  // F2 sin errores: un aviso breve en vez de no hacer nada.
   const jumpTo = (current: EditorView, direction: 1 | -1) =>
     jump(current, direction, () => notifySuccess($t("editor.diagnostics.noErrors")));
 
@@ -483,9 +481,7 @@
       doc: value,
       parent: container,
       extensions: [
-        basicSetup,
-        // Buscar (Ctrl+F) y reemplazar (Ctrl+R) propios en vez del panel
-        // por defecto de basicSetup.
+        editorSetup,
         editorSearch(),
         configured.language,
         // Antes que la lista: su Enter tambien es lo primero.

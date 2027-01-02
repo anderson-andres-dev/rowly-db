@@ -1482,7 +1482,7 @@
     }
     // Enter o F2 entran a editar la celda (otro Enter sale, ver
     // onEditorKeydown).
-    if ((event.key === "Enter" || event.key === "F2") && !mod && !event.altKey) {
+    if (["Enter", "F2", "F4"].includes(event.key) && !mod && !event.altKey) {
       event.preventDefault();
       // Con varias celdas seleccionadas se conserva la seleccion: lo que se
       // escriba va a todas (ver startEditing).
@@ -1543,7 +1543,7 @@
     selectCell(row, col, event.shiftKey);
   }
 
-  // Con el foco en el grid y no en una celda (al llegar con Ctrl+Shift+W, o tras
+  // Con el foco en el grid y no en una celda (al llegar desde el editor, o tras
   // un clic en el encabezado), las teclas siguen como si estuviera en la
   // celda activa. Sin seleccion, la primera flecha elige la primera celda a
   // la vista.
