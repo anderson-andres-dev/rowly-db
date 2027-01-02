@@ -108,6 +108,7 @@ export const COMMAND_POLICIES: Record<string, CommandPolicy> = {
   "toggle-sidebar": direct("Show or hide the database explorer", { keepFocus: true, needs: "connection" }),
   "toggle-terminal": direct("Show or hide the terminal panel, where you run"),
   "toggle-record-view": direct("Show the selected row of the result as a form", { needs: "tab" }),
+  "find-object": { kind: "asksUser", does: "Open the finder of tables, views, routines and columns", needs: "connection" },
   find: direct("Open search in the editor or table", { zone: "editor", needs: "tab" }),
   replace: direct("Open find and replace in the editor", { zone: "editor", needs: "console" }),
   "shortcut-sheet": direct("Show or hide the keyboard shortcut list"),

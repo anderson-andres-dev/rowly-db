@@ -1161,6 +1161,10 @@ export function setQueryConsoleEncoding(id: string, encoding: TextEncoding): voi
 // Cada vez que se pide abrir una tabla, aunque ya fuera la activa.
 export const tableOpened = writable<{ id: string } | null>(null);
 
+// La pestaña que recibe el foco cuando tenga que mostrar: una tabla, en esa
+// columna o en la primera; el codigo de un objeto, en su editor.
+export const focusWanted = writable<{ id: string; column: string | null } | null>(null);
+
 // Doble clic en una tabla del explorador: la abre en su pestaña (o activa la
 // que ya estaba abierta para esa tabla en la conexion de esa raiz).
 export function openTableConsole(

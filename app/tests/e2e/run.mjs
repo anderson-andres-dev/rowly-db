@@ -367,6 +367,18 @@ flow("arbol: F2 renombra una tabla y Supr la elimina solo tras confirmar", async
   await session.waitFor("la tabla eliminada", async () => tables() === "NULL");
 });
 
+flow("buscar un objeto: Ctrl+P encuentra una tabla por trozos y la abre con el foco en sus filas", async (session) => {
+  await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
+  await connect(session, "E2E local");
+  await session.keys({ chord: [KEYS.control, "p"] });
+  await session.find(".finder input");
+  await session.keys("vict");
+  await session.waitFor("la tabla encontrada", async () => /victim/.test(await session.script(`return document.querySelector('.finder [aria-selected="true"]')?.innerText ?? ""`)));
+  await session.keys(KEYS.enter);
+  await session.absent(".finder");
+  await session.waitFor("el foco en sus filas", async () => session.script(`return !!document.activeElement?.closest('[role="grid"] td')`));
+});
+
 flow("el texto de la consola sobrevive a reiniciar la app", async (session, restart) => {
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");

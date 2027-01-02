@@ -99,6 +99,7 @@
     onedit,
     onopenwindow,
     onadd,
+    onsearch,
     adding,
   }: {
     roots: Root[];
@@ -123,6 +124,8 @@
     onedittable?: (profileId: string, schema: string, name: string) => void;
     // El codigo de una rutina o un trigger, en una pestaña.
     onviewsource?: (profileId: string, object: ObjectRef) => void;
+    // Buscar en toda la conexion lo que el filtro no encontro.
+    onsearch: (text: string) => void;
     // Diseñar una tabla nueva en un schema.
     onnewtable?: (profileId: string, schema: string) => void;
     // Renombrar (`to`), duplicar, vaciar o eliminar un objeto. Termina cuando
@@ -258,6 +261,8 @@
       : roots,
   );
 
+  const nothingFound = $derived(filtering && roots.some(({ explorer }) => explorer) && [...trees.values()].every((nodes) => nodes.length === 0));
+
   // Fijar / desfijar una tabla: el alfiler de la fila o la tecla P con la
   // fila enfocada.
   function togglePin(profileId: string, node: ExplorerNode) {
@@ -386,6 +391,48 @@
     await tick();
     const row = treeList?.querySelector<HTMLElement>('[data-mark="changed"]:not([data-pinned]) > .row');
     if (row && freeFocus()) focusRow(row);
+    setTimeout(() => {
+      if (mark?.object === mine.object) mark = null;
+    }, 1200);
+  }
+
+  // Despliega hasta el objeto, lo señala y le da el foco.
+  export async function show(profileId: string, object: ObjectTarget) {
+    filter = "";
+    await tick();
+    const same = (node: ExplorerNode) => {
+      const other = targetOfNode(node);
+      return !!other && sameTarget(other, object);
+    };
+    const schema = trees.get(profileId)?.find((node) => node.key === `schema:${object.schema}`);
+    const folder = schema?.children?.find((node) => node.children?.some(same));
+    const node = folder?.children?.find(same);
+    if (!schema || !folder || !node) return;
+    const next = new Map(expanded);
+    for (const key of [rootKey(profileId), nodeKey(profileId, schema), nodeKey(profileId, folder)]) next.set(key, true);
+    expanded = next;
+    await tick();
+    // En una lista larga su fila se pinta al llegar a ella, y mientras la
+    // carpeta se despliega todavia no se puede llegar.
+    const key = nodeKey(profileId, node);
+    const items = folder.children!;
+    const above = items.length > LONG_LIST ? items.slice(0, items.indexOf(node)).reduce((sum, item) => sum + rowsOf(profileId, item), 0) : 0;
+    const rowHeight = 1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    for (let frame = 0; frame < 60; frame++) {
+      const row = rowOfKey(key);
+      const scroller = treeList?.closest(".tree-scroll");
+      const list = rowOfKey(nodeKey(profileId, folder))?.closest("li")?.querySelector("ul");
+      if (!scroller || !list) return;
+      const view = scroller.getBoundingClientRect();
+      const top = row?.getBoundingClientRect().top ?? list.getBoundingClientRect().top + above * rowHeight;
+      if (row && top >= view.top && top + rowHeight <= view.bottom) {
+        focusRow(row);
+        break;
+      }
+      scroller.scrollTop += top - view.top - view.height / 2;
+      await new Promise(requestAnimationFrame);
+    }
+    const mine = (mark = { profileId, object, effect: "changed" as const });
     setTimeout(() => {
       if (mark?.object === mine.object) mark = null;
     }, 1200);
@@ -1022,6 +1069,9 @@
         </li>
       {/each}
     </ul>
+    {#if nothingFound}
+      <button type="button" class="everywhere" onclick={() => onsearch(filter.trim())}>{$t("explorer.find.everywhere")}</button>
+    {/if}
   </nav>
 
 {#if openPicker && pickerExplorer}
@@ -1721,6 +1771,29 @@
 
   .schema-option:disabled .ui-checkbox-box {
     opacity: 0.6;
+  }
+
+  .everywhere {
+    width: 100%;
+    min-height: 1.75rem;
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .everywhere:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+
+  .everywhere:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   .empty {

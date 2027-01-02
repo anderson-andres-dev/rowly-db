@@ -6,11 +6,11 @@ use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use khipu_driver_core::{
     ConnectionConfig, ConnectionErrorKind, ConsoleConnection, ConsoleSessions, DbConnector,
-    DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
-    QueryExecutionResult, QueryRow, QueryValue, RowSink, SCRIPT_LOCK_TIMEOUT_SECONDS,
-    SchemaObjects, ScriptError, ServerIdentity, SpareSession, StatementShape, StreamStop, TlsMode,
-    TlsStatus, TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
-    statement_shape, transaction_batches, unless_refused,
+    DriverError, IsolatedAccess, Message, NamedObject, QueryCancel, QueryColumn,
+    QueryExecutionOptions, QueryExecutionResult, QueryRow, QueryValue, RowSink,
+    SCRIPT_LOCK_TIMEOUT_SECONDS, SchemaObjects, ScriptError, ServerIdentity, SpareSession,
+    StatementShape, StreamStop, TlsMode, TlsStatus, TransactionError, TransactionStatement,
+    probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches, unless_refused,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
@@ -326,6 +326,10 @@ impl DbConnector for MySqlConnector {
             .map_err(failed)?;
         let value: Option<Vec<u8>> = row.try_get_unchecked(0).map_err(failed)?;
         Ok(value.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    async fn list_names(&self) -> Result<Vec<NamedObject>, DriverError> {
+        introspect::list_names(&self.pool).await
     }
 
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError> {

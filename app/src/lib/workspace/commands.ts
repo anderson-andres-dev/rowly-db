@@ -47,6 +47,7 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "toggle-sidebar", zone: "global", group: "general", defaultKeys: "Ctrl+E" },
   { id: "toggle-terminal", zone: "global", group: "general", defaultKeys: "Ctrl+T" },
   // Busca en la zona activa: cada zona registra su propio handler.
+  { id: "find-object", zone: "global", group: "general", defaultKeys: "Ctrl+P" },
   { id: "find", zone: "global", group: "general", defaultKeys: "Ctrl+F" },
   // Como en DataGrip: buscar y reemplazar son atajos separados, no un
   // toggle dentro de buscar.

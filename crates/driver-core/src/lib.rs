@@ -335,6 +335,28 @@ impl SchemaObjects {
     }
 }
 
+/// What can be opened by name: a relation (with the names of its columns) or
+/// a routine, whose `arguments` are the same text as in `RoutineInfo`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedObject {
+    pub schema: String,
+    pub name: String,
+    pub kind: NamedKind,
+    pub arguments: String,
+    pub columns: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NamedKind {
+    Table,
+    View,
+    MaterializedView,
+    Procedure,
+    Function,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum DriverError {
     #[error("connection failed: {detail}")]
@@ -530,6 +552,10 @@ pub trait DbConnector: Send + Sync {
     /// the relations themselves can't be listed; see `SchemaObjects` for how
     /// secondary categories degrade.
     async fn introspect_schema(&self, schema: &str) -> Result<SchemaObjects, DriverError>;
+
+    /// The names in every schema but the server's own, in few reads: what
+    /// finding an object needs without introspecting each schema.
+    async fn list_names(&self) -> Result<Vec<NamedObject>, DriverError>;
 
     /// Tables and views of `schema` with their columns and constraints.
     async fn list_tables(&self, schema: &str) -> Result<Vec<TableInfo>, DriverError> {

@@ -64,6 +64,7 @@
   import { TERMINAL_KEY, type TerminalTab } from "$lib/terminal";
   import { agentActivity, AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, agentQuestion, sideFor } from "$lib/stores/agentPanel";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
+  import { sources } from "$lib/objectSource/sources";
   import ObjectSourceTab from "$lib/components/objectSource/ObjectSourceTab.svelte";
   import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
@@ -138,6 +139,7 @@
     reorderQueryConsoles,
     setTableFilters,
     tableOpened,
+    focusWanted,
     tablesChanged,
     type QueryConsole,
     type TableTab,
@@ -286,6 +288,30 @@
   function selectTab(consoleId: string, tab: string) {
     selectedTabByConsole = { ...selectedTabByConsole, [consoleId]: tab };
   }
+
+  // Abierta al buscarla: el teclado va a sus filas o a su codigo.
+  $effect(() => {
+    const wanted = $focusWanted;
+    if (!wanted) return;
+    if (consoles.some((item) => item.id === wanted.id && item.object)) {
+      if (!$sources[wanted.id]?.server) return;
+      focusWanted.set(null);
+      return void tick().then(() => focusTab(wanted.id));
+    }
+    const { result, isExecuting } = executionForConsole($queryConsoles, wanted.id);
+    if (!result || isExecuting) return;
+    focusWanted.set(null);
+    if (result.type !== "resultSet" || result.rows.length === 0) return;
+    const column = result.columns.findIndex(({ name }) => name === wanted.column);
+    void tick().then(() => paneOf(wanted.id)?.goToCell(0, Math.max(0, column)));
+  });
+
+  // Con otro schema a la vista, sus tablas ya se pueden editar.
+  const shownSchemas = $derived(JSON.stringify($spaceConnections.map(({ explorer }) => explorer?.schemas.map(({ schema }) => schema))));
+  $effect(() => {
+    void shownSchemas;
+    untrack(() => resultChanges.recheck());
+  });
 
   // Elegir una pestaña de abajo: una tabla pasa a ser la activa y, al dejarla,
   // vuelve a serlo su consola.

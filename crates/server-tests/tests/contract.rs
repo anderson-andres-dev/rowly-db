@@ -4,8 +4,9 @@
 //!   cargo test -p rowly-server-tests --test contract -- --ignored --test-threads=1
 use khipu_driver_core::{
     ColumnLock, ConnectionConfig, ConnectionErrorKind, DbConnector, DriverError, Message,
-    ParameterMode, QueryCancel, QueryColumn, QueryExecutionOptions, QueryExecutionResult,
-    QueryValue, RelationKind, RoutineKind, RowSink, TlsMode, TransactionStatement,
+    NamedKind, NamedObject, ParameterMode, QueryCancel, QueryColumn, QueryExecutionOptions,
+    QueryExecutionResult, QueryValue, RelationKind, RoutineKind, RowSink, SchemaObjects, TlsMode,
+    TransactionStatement,
 };
 use rowly_server_tests::*;
 
@@ -688,6 +689,48 @@ async fn introspection_classifies_every_object_kind() {
     }
 }
 
+/// Buscar por nombre ve lo mismo que el explorador, y nada del servidor.
+fn assert_names(engine: Engine, objects: &SchemaObjects, names: Vec<NamedObject>) {
+    let relations = objects.tables.iter().map(|table| NamedObject {
+        schema: table.schema.clone(),
+        name: table.name.clone(),
+        kind: match table.kind {
+            RelationKind::Table => NamedKind::Table,
+            RelationKind::View => NamedKind::View,
+            RelationKind::MaterializedView => NamedKind::MaterializedView,
+        },
+        arguments: String::new(),
+        columns: table.columns.iter().map(|item| item.name.clone()).collect(),
+    });
+    let routines = objects.routines.iter().map(|routine| NamedObject {
+        schema: objects.schema.clone(),
+        name: routine.name.clone(),
+        kind: match routine.kind {
+            RoutineKind::Procedure => NamedKind::Procedure,
+            RoutineKind::Function => NamedKind::Function,
+        },
+        arguments: routine.arguments.clone(),
+        columns: Vec::new(),
+    });
+    let order = |mut list: Vec<NamedObject>| {
+        list.sort_by_key(|item| (item.name.clone(), item.arguments.clone()));
+        list
+    };
+    let found = names.iter().filter(|item| item.schema == objects.schema);
+    assert_eq!(
+        order(found.cloned().collect()),
+        order(relations.chain(routines).collect()),
+        "{engine:?}"
+    );
+    assert!(
+        names
+            .iter()
+            .all(|item| !["information_schema", "pg_catalog", "mysql", "sys"]
+                .contains(&item.schema.as_str())),
+        "{engine:?}"
+    );
+}
+
 async fn mysql_family_objects(engine: Engine, connector: &dyn DbConnector) {
     // `core`: la base de trabajo del usuario de prueba (seed de up.sh).
     const SCHEMA: &str = "core";
@@ -718,8 +761,10 @@ async fn mysql_family_objects(engine: Engine, connector: &dyn DbConnector) {
         ok(engine, connector, &sql).await;
     }
     let objects = connector.introspect_schema(SCHEMA).await;
+    let names = connector.list_names().await;
     ok(engine, connector, &format!("DROP DATABASE {SCHEMA}")).await;
     let objects = objects.expect("introspect_schema");
+    assert_names(engine, &objects, names.expect("list_names"));
     assert!(
         objects.warnings.is_empty(),
         "{engine:?}: {:?}",
@@ -834,8 +879,10 @@ async fn postgres_objects(engine: Engine, connector: &dyn DbConnector) {
         ok(engine, connector, &sql).await;
     }
     let objects = connector.introspect_schema(SCHEMA).await;
+    let names = connector.list_names().await;
     ok(engine, connector, &format!("DROP SCHEMA {SCHEMA} CASCADE")).await;
     let objects = objects.expect("introspect_schema");
+    assert_names(engine, &objects, names.expect("list_names"));
     assert!(
         objects.warnings.is_empty(),
         "{engine:?}: {:?}",

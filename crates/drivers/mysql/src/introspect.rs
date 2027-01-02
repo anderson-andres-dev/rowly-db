@@ -15,9 +15,9 @@
 use crate::version::{Capabilities, CheckConstraints};
 use khipu_driver_core::assembly::{IndexColumnRow, KeyColumnRow, TableSet, TriggerEventRow};
 use khipu_driver_core::{
-    CheckInfo, ColumnInfo, ColumnLock, DriverError, EventInfo, ForeignKeyInfo, Message,
-    ParameterMode, RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects,
-    SequenceInfo,
+    CheckInfo, ColumnInfo, ColumnLock, DriverError, EventInfo, ForeignKeyInfo, Message, NamedKind,
+    NamedObject, ParameterMode, RelationKind, RoutineInfo, RoutineKind, RoutineParameter,
+    SchemaObjects, SequenceInfo,
 };
 use sqlx::mysql::MySqlRow;
 use sqlx::{MySqlPool, Row};
@@ -54,6 +54,105 @@ fn soft<T: Default>(result: Result<T, DriverError>, what: &str, warnings: &mut V
         warnings.push(Message::key(format!("introspect.{what}")).with("error", error));
         T::default()
     })
+}
+
+/// `{own}` leaves out the schemas every server has.
+async fn fetch_names(pool: &MySqlPool, sql: &str) -> Result<Vec<MySqlRow>, DriverError> {
+    let own = format!("('{}')", crate::SYSTEM_SCHEMAS.join("', '"));
+    let mut conn = crate::acquire_for_catalog(pool).await?;
+    sqlx::query(&sql.replace("{own}", &own))
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(query_error)
+}
+
+pub async fn list_names(pool: &MySqlPool) -> Result<Vec<NamedObject>, DriverError> {
+    let (relations, columns, routines, parameters) = futures_util::try_join!(
+        fetch_names(
+            pool,
+            "SELECT table_schema AS s, table_name AS name, table_type AS kind \
+             FROM information_schema.tables \
+             WHERE table_schema NOT IN {own} AND table_type <> 'SEQUENCE'",
+        ),
+        fetch_names(
+            pool,
+            "SELECT table_schema AS s, table_name AS tbl, column_name AS name \
+             FROM information_schema.columns \
+             WHERE table_schema NOT IN {own} \
+             ORDER BY table_schema, table_name, ordinal_position",
+        ),
+        fetch_names(
+            pool,
+            "SELECT routine_schema AS s, routine_name AS name, routine_type AS kind, \
+                    specific_name AS id \
+             FROM information_schema.routines \
+             WHERE routine_schema NOT IN {own} \
+               AND routine_type IN ('PROCEDURE', 'FUNCTION')",
+        ),
+        fetch_names(
+            pool,
+            "SELECT specific_schema AS s, specific_name AS id, routine_type AS kind, \
+                    parameter_mode AS mode, parameter_name AS name, dtd_identifier AS type \
+             FROM information_schema.parameters \
+             WHERE specific_schema NOT IN {own} AND ordinal_position > 0 \
+             ORDER BY specific_schema, specific_name, ordinal_position",
+        ),
+    )?;
+
+    let mut by_table: HashMap<(String, String), Vec<String>> = HashMap::new();
+    for row in &columns {
+        by_table
+            .entry((text(row, 0)?, text(row, 1)?))
+            .or_default()
+            .push(text(row, 2)?);
+    }
+    // A function and a procedure can share their name.
+    let mut by_routine: HashMap<(String, String, String), Vec<String>> = HashMap::new();
+    for row in &parameters {
+        by_routine
+            .entry((text(row, 0)?, text(row, 1)?, text(row, 2)?))
+            .or_default()
+            .push(format_parameter(
+                opt_text(row, 3)?.as_deref(),
+                &text(row, 4)?,
+                &text(row, 5)?,
+            ));
+    }
+
+    let mut names = Vec::with_capacity(relations.len() + routines.len());
+    for row in &relations {
+        let (schema, name) = (text(row, 0)?, text(row, 1)?);
+        names.push(NamedObject {
+            columns: by_table
+                .remove(&(schema.clone(), name.clone()))
+                .unwrap_or_default(),
+            kind: match text(row, 2)?.as_str() {
+                "VIEW" | "SYSTEM VIEW" => NamedKind::View,
+                _ => NamedKind::Table,
+            },
+            schema,
+            name,
+            arguments: String::new(),
+        });
+    }
+    for row in &routines {
+        let (schema, kind) = (text(row, 0)?, text(row, 2)?);
+        names.push(NamedObject {
+            name: text(row, 1)?,
+            arguments: by_routine
+                .remove(&(schema.clone(), text(row, 3)?, kind.clone()))
+                .unwrap_or_default()
+                .join(", "),
+            kind: if kind == "FUNCTION" {
+                NamedKind::Function
+            } else {
+                NamedKind::Procedure
+            },
+            schema,
+            columns: Vec::new(),
+        });
+    }
+    Ok(names)
 }
 
 pub async fn introspect_schema(
