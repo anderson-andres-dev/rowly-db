@@ -132,6 +132,7 @@ export const mysql: EngineProfile = {
   },
   locateError: firstLocated(byServerPosition, byAnalyzerLocation, byNearFragment, byQuotedName("'")),
   // Todos: los OUT de un procedimiento se pasan como variables (@total).
+  renamesRoutines: false,
   passedInCall: () => true,
   connectionUrl: { scheme: "mysql", tlsParameter: (mode) => `ssl-mode=${TLS[mode]}` },
 };

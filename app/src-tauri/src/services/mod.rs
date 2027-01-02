@@ -14,6 +14,7 @@ pub(crate) mod artifacts;
 pub(crate) mod catalog;
 pub(crate) mod console_texts;
 pub(crate) mod export;
+pub(crate) mod object_actions;
 pub(crate) mod object_source;
 pub(crate) mod query_execution;
 pub(crate) mod report_query;

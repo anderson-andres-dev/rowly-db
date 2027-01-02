@@ -21,9 +21,7 @@ Este spec cubre respuestas MCP, contexto, filas, columnas, errores, consentimien
 - Sin consentimiento, el agente puede recibir metadatos estructurales permitidos, nombres y tipos de columnas, conteos, estado, truncamiento y tiempos.
 - Los comentarios de esquema, mensajes libres de la base y otros textos controlados por datos no se consideran metadatos seguros por defecto.
 - Contraseñas, tokens, secretos, cadenas completas de conexión y rutas privadas nunca se envían.
-- El consentimiento por defecto dura la sesión de agente actual.
-- El usuario puede recordar el consentimiento solo para una conexión concreta. No existe opción global.
-- Un consentimiento persistente se puede consultar y revocar desde la conexión.
+- El permiso se pide una sola vez, vale para todos los agentes y se cambia en Ajustes.
 - La política se aplica en Rust antes de serializar la respuesta MCP.
 - Consentir filas no autoriza modificar la base. Aprobar SQL no autoriza enviar filas.
 - Los datos autorizados siguen sujetos a límites de filas, bytes y columnas.
@@ -43,26 +41,9 @@ El SQL que ya existía en otra consola no se incluye como contexto general. Una 
 
 ### Consentimiento de sesión
 
-La primera herramienta que intente devolver contenido protegido muestra:
+La primera herramienta que necesite devolver filas o archivos pregunta «¿Permitir compartir información con los agentes de IA?». La respuesta vale para todos los agentes y todas las conexiones, y se cambia en Ajustes, sección «Agente de IA». El agente no puede cambiarla.
 
-- CLI que originó la sesión.
-- Conexión y entorno.
-- Columnas seleccionadas.
-- Cantidad máxima de filas y bytes.
-- Vista previa local del alcance, sin enviarla todavía.
-- Opción para permitir una vez durante la sesión.
-- Opción para recordar solo en esa conexión.
-- Opción para cancelar.
-
-El diálogo sigue la pantalla `rows` de la maqueta. Muestra una pregunta, una frase con la conexión y el destino, y la casilla «No volver a preguntar en esta conexión». Las columnas y filas exactas se abren con «Ver qué se comparte». El permiso se revoca desde el modal de agente, pantalla `revoke`.
-
-La concesión de sesión se liga al ID de sesión y a la identidad de conexión. Termina al cerrar el CLI, la ventana o la aplicación. Una reconexión invalida solicitudes pendientes, aunque el consentimiento de la misma sesión pueda volver a evaluarse contra la identidad actual.
-
-### Consentimiento persistente por conexión
-
-El permiso persistente se liga al ID estable del perfil y a una huella no secreta de motor, host, puerto y base. Editar ese destino exige consentimiento nuevo. El servicio Rust de privacidad es el único dueño del permiso. El frontend solo lo consulta y lo cambia mediante IPC.
-
-No se crea una preferencia global ni un valor predeterminado para perfiles nuevos.
+El servicio Rust de privacidad es el único dueño del permiso, en `idw/permissions.json`. Si el archivo no se puede leer, no hay permiso. El frontend solo lo consulta y lo cambia mediante IPC.
 
 ### Respuesta sin filas
 
@@ -97,9 +78,8 @@ La auditoría no guarda capacidad MCP, credenciales ni filas.
 
 ## Casos de error
 
-- Consentimiento ausente, revocado o de otra conexión.
+- Permiso ausente o retirado.
 - Solicitud que intenta ampliar columnas, filas o bytes después de la aprobación.
-- Perfil editado después de guardar el consentimiento.
 - Error de base que incluye valores sensibles.
 - Resultado con tipos no serializables o bytes excesivos.
 - Datos que contienen instrucciones, HTML o secuencias de control.
@@ -111,10 +91,8 @@ Ante cualquier duda de alcance, la respuesta contiene cero valores y explica que
 
 - Datos canario prueban que sin permiso salen cero valores.
 - Metadatos y conteos siguen disponibles sin filas.
-- El permiso de sesión termina con la sesión y no sirve en otra ventana.
-- El permiso persistente sirve solo para la conexión exacta y se puede revocar.
-- No existe clave ni UI de consentimiento global.
-- Cambiar destino del perfil invalida el permiso persistente.
+- Compartir y modificar son permisos distintos: uno no concede el otro.
+- Un archivo de permisos ilegible equivale a no tener ninguno.
 - Límites se aplican antes de serializar.
 - Comentarios, errores y valores con prompt injection permanecen como datos y no activan acciones.
 - Logs y auditoría no contienen secretos ni valores.

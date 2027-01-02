@@ -23,14 +23,14 @@ Este spec cubre lecturas, modificaciones, scripts, parámetros, tickets de aprob
 
 - El backend es la única autoridad para clasificar SQL.
 - Una lectura que el guard de agente clasifique como no modificadora se ejecuta sin confirmación.
-- Toda escritura, DDL o cambio de parámetros de la base requiere confirmación explícita en cualquier entorno.
+- Modificar datos requiere un permiso, que se pide una vez y se quita en Ajustes. Cubre lo corriente. Eliminar, vaciar, modificar sin `WHERE`, lo que no se sabe qué hace y todo cambio en producción se confirman siempre.
 - El entorno de conexión puede aumentar controles. Nunca reduce la política del agente.
 - El agente no puede enviar `confirmed_statement`, un booleano de confirmación ni un ticket canjeable.
 - La aprobación se liga al SQL exacto, a la sesión, a la ventana, a la conexión, a su generación, a los límites y a la política de salida mostrada.
 - El ticket es de un solo uso, expira y solo la UI de la ventana vinculada puede canjearlo.
 - El comando Tauri manual y MCP llaman al mismo servicio Rust de ejecución.
 - Cada SQL final, incluida la sustitución de parámetros y cualquier reescritura, vuelve a pasar por el guard antes de llegar al driver.
-- Una lectura sin consentimiento puede ejecutarse y mostrarse localmente. MCP recibe cero filas.
+- Una lectura sin permiso de compartir puede ejecutarse y mostrarse localmente. MCP recibe cero filas.
 
 ## Diseño
 
@@ -38,7 +38,7 @@ Este spec cubre lecturas, modificaciones, scripts, parámetros, tickets de aprob
 
 La lógica de `commands/query.rs` se extrae a `services/query_execution.rs`. Los comandos Tauri adaptan argumentos. El broker MCP adapta herramientas. Ninguno repite clasificación, conexión, paginación, cancelación ni preparación del driver.
 
-El servicio acepta un origen `manual` o `agent`, pero no crea dos caminos. El origen selecciona una política más estricta para el agente: cualquier sentencia que no sea de solo lectura exige aprobación, sin depender de que el perfil sea producción.
+El servicio acepta un origen `manual` o `agent`, pero no crea dos caminos. El origen selecciona una política más estricta para el agente: cualquier sentencia que no sea de solo lectura exige el permiso de modificar datos o una aprobación.
 
 ### Herramientas
 

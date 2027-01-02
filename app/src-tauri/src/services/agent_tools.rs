@@ -289,8 +289,8 @@ candidates and opens nothing.",
         description: "Runs one SQL statement for you: a read opens nothing and the user does not see it. You get columns, \
 types and counts; rows only with includeRows, and only if the user allows it. Ask for rows only when \
 you must read them; for totals, aggregate in SQL. To explore or edit rows with the user, use show_data \
-and propose_changes instead. A statement that modifies anything waits for the \
-user to confirm it in Rowly DB: say what it will do before calling. If the user declines, stop. Each \
+and propose_changes instead. A statement that modifies anything may wait for the \
+user to confirm it in Rowly DB: say what it will do before calling, and never change what the user did not ask for. If the user declines, stop. Each \
 call has its own database session: BEGIN, SET, USE and temporary tables do not last.",
         schema: || {
             object(

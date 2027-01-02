@@ -4,13 +4,13 @@
   import { spaceConnections } from "$lib/stores/connection";
   import { connectionProfiles } from "$lib/stores/connectionProfiles";
   import { onDestroy, onMount, tick, untrack } from "svelte";
-  import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, ShieldOff, X } from "@lucide/svelte";
+  import { Check, ChevronDown, Ellipsis, Minus, PanelBottom, PanelLeft, PanelRight, X } from "@lucide/svelte";
   import AgentChooser from "$lib/components/AgentChooser.svelte";
   import AgentUsage from "$lib/components/AgentUsage.svelte";
   import AgentLogo, { SOON_AGENTS } from "$lib/components/AgentLogo.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import TerminalSession from "$lib/components/TerminalSession.svelte";
-  import { AGENT_NAMES, agentRowAccess, agentStatus, revokeAgentRows, type AgentConnection, type AgentKind, type AgentState, type AgentUsage as Usage } from "$lib/agent/bridge";
+  import { AGENT_CALLED, AGENT_NAMES, agentStatus, type AgentConnection, type AgentKind, type AgentState, type AgentUsage as Usage } from "$lib/agent/bridge";
   import type { SessionTask } from "$lib/agent/tasks";
   import { backendText } from "$lib/backend";
   import { t } from "$lib/i18n";
@@ -154,25 +154,12 @@
   let menuEl = $state<HTMLElement>();
   let menuTrigger: HTMLElement | null = null;
   let states = $state<Partial<Record<AgentKind, AgentState>>>({});
-  // Las conexiones del espacio que ya comparten filas con algun agente.
-  let receiving = $state<{ connection: number; name: string }[]>([]);
-
-  async function sharing() {
-    const open = $spaceConnections.flatMap((item) => {
-      const connection = item.explorer?.context.connection;
-      return connection === undefined ? [] : [{ connection, name: $connectionProfiles.find((profile) => profile.id === item.profileId)?.name ?? "" }];
-    });
-    const agents = await Promise.all(open.map((item) => agentRowAccess(item.connection)));
-    return open.filter((_, index) => agents[index].length > 0);
-  }
-
   async function openMenu(kind: "agents" | "options", event: MouseEvent) {
     if (menu?.kind === kind) return closeMenu(true);
     menuTrigger = event.currentTarget as HTMLElement;
     const box = menuTrigger.getBoundingClientRect();
     menu = { kind, left: box.left, top: box.bottom + 4 };
     if (kind === "agents") agentStatus().then((list) => list.forEach((item) => (states[item.agent] = item.state)), (error) => onerror(backendText(error)));
-    else receiving = await sharing().catch((error) => (onerror(backendText(error)), []));
     await tick();
     if (!menuEl || !menu) return;
     const size = { width: menuEl.offsetWidth, height: menuEl.offsetHeight };
@@ -212,15 +199,6 @@
     closeMenu(false);
     agentPlacement.update((placement) => ({ ...placement, side: next }));
     void tick().then(focus);
-  }
-
-  async function revoke(connection: number) {
-    closeMenu(true);
-    try {
-      await revokeAgentRows(connection);
-    } catch (error) {
-      onerror(backendText(error));
-    }
   }
 </script>
 
@@ -318,12 +296,6 @@
           </button>
         {/each}
       </div>
-      {#each receiving as item (item.connection)}
-        <button type="button" role="menuitem" class="ui-menu-item" onclick={() => revoke(item.connection)}>
-          <ShieldOff size={14} aria-hidden="true" /><span class="ui-menu-label">{$t("agent.revoke")}</span>
-          {#if $spaceConnections.length > 1}<span class="ui-menu-hint">{item.name}</span>{/if}
-        </button>
-      {/each}
       {#if current}
         {@const session = current}
         <button type="button" role="menuitem" class="ui-menu-item" onclick={() => { closeMenu(false); end(session); }}>
@@ -338,7 +310,8 @@
   {@const session = sessions.find(({ key }) => key === interrupting)}
   {#if session}
     <ConfirmDialog
-      title={$t("agent.interrupt.title", { agent: AGENT_NAMES[session.agent] })}
+      tone="warning"
+      title={$t("agent.interrupt.title", { agent: AGENT_CALLED[session.agent] })}
       message={$t("agent.interrupt.message")}
       confirmLabel={$t("common.close")}
       onconfirm={() => remove(session.key)}

@@ -60,6 +60,14 @@ export function togglePinnedTable(profileId: string, schema: string, name: strin
   });
 }
 
+// Renombrada, sigue fijada en su lugar.
+export function renamePinnedTable(profileId: string, schema: string, name: string, to: string): void {
+  pinnedTables.update((all) => {
+    if (!isPinned(all[profileId], schema, name)) return all;
+    return { ...all, [profileId]: all[profileId].map((item) => (item.schema === schema && item.name === name ? { schema, name: to } : item)) };
+  });
+}
+
 export function forgetPinnedTables(profileId: string): void {
   pinnedTables.update((all) => {
     const { [profileId]: _removed, ...rest } = all;

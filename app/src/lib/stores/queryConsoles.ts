@@ -6,7 +6,7 @@ import { get, writable } from "svelte/store";
 import { translate, type Translate } from "$lib/i18n";
 import { invoke } from "$lib/backend";
 import { notifyError } from "$lib/stores/notifications";
-import type { DestructiveStatement, ObjectRef, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
+import type { DestructiveStatement, StatementSubject, ObjectRef, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
 
 // Una clave por espacio: cada ventana escribe solo el suyo. Con una para todos,
 // dos ventanas que guardaban a la vez se borraban lo ultimo escrito.
@@ -93,6 +93,7 @@ export interface PendingQueryConfirmation {
   connection: number | null;
   sql: string;
   statement: DestructiveStatement;
+  subject?: StatementSubject;
   // Un script: se confirma una sola vez antes de ejecutar nada. Cada
   // sentencia lleva su confirmacion (null = no la necesita).
   script?: { statements: string[]; confirmations: (DestructiveStatement | null)[] };
@@ -1239,6 +1240,43 @@ export function setSourceTab(id: string, patch: Partial<Pick<QueryConsole, "obje
     ...state,
     consoles: state.consoles.map((item) => (item.id === id ? { ...item, ...patch } : item)),
   }));
+}
+
+// Las pestañas de datos de una tabla en una conexion.
+export function tableTabs(target: string, schema: string, name: string): QueryConsole[] {
+  return get(queryConsoles).consoles.filter((item) => targetOf(item) === target && item.table?.schema === schema && item.table.name === name);
+}
+
+// Tablas cuyas filas cambiaron desde el explorador: sus pestañas se vuelven a
+// leer.
+export const tablesChanged = writable<{ ids: string[] } | null>(null);
+
+// Un objeto cambio de nombre: sus pestañas siguen siendo suyas. Devuelve las de
+// codigo que hay que volver a leer.
+export function followRenamed(target: string, object: { kind: string; schema: string; name: string; arguments: string; table: string }, to: string): string[] {
+  const data = object.kind === "table" || object.kind.endsWith("iew") ? tableTabs(target, object.schema, object.name).map((item) => item.id) : [];
+  const code: string[] = [];
+  const title = (item: QueryConsole) => (item.title === object.name ? to : item.title);
+  queryConsoles.update((state) => ({
+    ...state,
+    consoles: state.consoles.map((item) => {
+      if (data.includes(item.id) && item.table) return { ...item, title: title(item), table: { ...item.table, name: to } };
+      const own = item.object;
+      if (!own || targetOf(item) !== target || own.schema !== object.schema) return item;
+      if (own.kind === object.kind && own.name === object.name && own.arguments === object.arguments && own.table === object.table) {
+        code.push(item.id);
+        return { ...item, title: title(item), object: { ...own, name: to } };
+      }
+      // El trigger de una tabla renombrada.
+      if (object.kind !== "trigger" && own.kind === "trigger" && own.table === object.name) {
+        code.push(item.id);
+        return { ...item, object: { ...own, table: to } };
+      }
+      return item;
+    }),
+  }));
+  if (data.length > 0) tablesChanged.set({ ids: data });
+  return code;
 }
 
 // La pestaña de una tabla pasa a ser de datos sin dejar de ser la misma: su

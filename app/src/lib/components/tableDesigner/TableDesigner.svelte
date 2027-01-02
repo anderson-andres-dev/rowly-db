@@ -4,17 +4,17 @@
   import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { pointerDrag } from "$lib/pointerDrag";
-  import { t } from "$lib/i18n";
+  import { locale, t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
   import { writeClipboard } from "$lib/clipboard";
   import { blocksHeldEnter } from "$lib/dialogKeys";
   import { holdEditorFocus } from "$lib/editor/dialogFocus";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
-  import EnvironmentBadge from "$lib/components/EnvironmentBadge.svelte";
   import Select from "$lib/components/Select.svelte";
   import SqlStatements from "$lib/components/results/SqlStatements.svelte";
   import { applyTable, designTable, loadTable, type Design } from "$lib/tableDesign/tableDesign";
-  import { History, addColumn, changes, fromWire, newIndex, recoverColumn, type WireDraft, columnById, fitColumns, foreignKeyName, emptyForeignKey, moveColumn, newDraft, removeColumn, setNotNull, setPrimaryKey, toWire, type TableDraft } from "$lib/tableDesign/draft";
+  import { History, addColumn, changes, fromWire, newIndex, recoverColumn, type WireDraft, columnById, fitColumns, foreignKeyName, emptyForeignKey, moveColumn, newDraft, removeColumn, risks, setNotNull, setPrimaryKey, toWire, type TableDraft } from "$lib/tableDesign/draft";
+  import { someNames } from "$lib/objectActions/objectActions";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
   import TypeInput from "./TypeInput.svelte";
   import SidePanel from "./SidePanel.svelte";
@@ -70,7 +70,20 @@
   const ready = $derived(settled && !blocked && !!design && !loading && (!table || statements.length > 0));
   const changed = $derived(changes(original, toWire(draft)));
   const counts = $derived((["add", "edit", "del"] as const).map((tone) => ({ tone, count: changed.filter((item) => item.tone === tone).length })));
-  const destructive = $derived(changed.some((item) => item.tone === "del"));
+  const risk = $derived(risks(original, toWire(draft)));
+  // Sin nada de eso se aplica sin preguntar: los cambios ya estan a la vista.
+  const asks = $derived(production || risk.removes || risk.converted.length > 0 || risk.renamed.length > 0);
+  // Lo que se pierde es lo primero que hay que saber.
+  const summary = $derived.by(() => {
+    if (!table) return $t(draft.columns.length === 1 ? "tableDesign.willHaveOne" : "tableDesign.willHaveOther", { count: draft.columns.length });
+    const columns = goneColumns.map((item) => item.name);
+    if (columns.length > 0) return $t(columns.length === 1 ? "tableDesign.losesOne" : "tableDesign.losesOther", { names: someNames(columns, $t, $locale) });
+    const rest = [...goneForeignKeys, ...goneIndexes].map((item) => item.name);
+    if (rest.length > 0) return $t(rest.length === 1 ? "tableDesign.dropsOne" : "tableDesign.dropsOther", { names: someNames(rest, $t, $locale) });
+    if (risk.converted.length > 0) return $t("tableDesign.converts", { names: someNames(risk.converted, $t, $locale) });
+    if (risk.renamed.length > 0) return $t("tableDesign.renames", { names: someNames(risk.renamed, $t, $locale) });
+    return $t(changed.length === 1 ? "tableDesign.changeOne" : "tableDesign.changeOther", { count: changed.length });
+  });
   const movable = $derived(!table || !!design?.rules.reorder);
   const goneColumns = $derived((initial?.columns ?? []).filter((old) => !draft.columns.some((item) => item.origin === old.origin)));
   const goneForeignKeys = $derived((initial?.foreignKeys ?? []).filter((old) => !draft.foreignKeys.some((key) => key.origin === old.origin)));
@@ -160,7 +173,7 @@
     field(column)?.focus();
   }
 
-  function remove() {
+  async function remove() {
     if (tab === "columns" && column !== null) {
       const at = draft.columns.findIndex((item) => item.id === column);
       removeColumn(draft, column);
@@ -172,6 +185,10 @@
       draft.indexes.splice(index, 1);
       index = Math.max(0, index - 1);
     }
+    // Quitar lo que tenia el foco no deja al teclado sin donde seguir.
+    await tick();
+    if (dialog?.contains(document.activeElement) && document.activeElement !== dialog) return;
+    (tab === "columns" && column !== null ? field(column) : dialog?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
   }
 
   function move(delta: number) {
@@ -205,31 +222,41 @@
     event.stopPropagation();
     if (reviewing) return;
     if (event.altKey && event.key === "Insert") void add();
-    else if (event.altKey && event.key === "Delete") remove();
+    else if (event.altKey && event.key === "Delete") void remove();
     else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) move(event.key === "ArrowUp" ? -1 : 1);
     else if (mod && key === "z") travel(event.shiftKey ? "redo" : "undo");
     else if (mod && key === "s") {
-      if (ready) reviewing = true;
+      if (ready) void submit();
     } else return;
     event.preventDefault();
   }
 
   function close() {
     if (applying) return;
-    if (reviewing) reviewing = false;
-    else if (dirty) leaving = true;
+    if (dirty) leaving = true;
     else onclose();
   }
 
+  // Lo que falla sin haber preguntado se cuenta en el mismo aviso.
+  async function submit() {
+    if (applying) return;
+    applyError = null;
+    if (asks) return void (reviewing = true);
+    await apply(false);
+    if (applied) onapplied(draft.name);
+    else reviewing = true;
+  }
+
+  let applied = $state(false);
   let applyError = $state<{ message: string; statement: number | null } | null>(null);
   // Sin DDL transaccional, lo anterior al fallo ya quedo aplicado.
   const partial = $derived(!!applyError?.statement && design?.rules.transactional === false);
-  async function apply() {
+  async function apply(confirmed: boolean) {
     applying = true;
     applyError = null;
     try {
-      await applyTable(connection, $state.snapshot(draft), original, true);
-      onapplied(draft.name);
+      await applyTable(connection, $state.snapshot(draft), original, confirmed);
+      applied = true;
     } catch (error) {
       const statement = (error as { statementIndex?: number | null } | null)?.statementIndex ?? null;
       applyError = { message: reason(error), statement };
@@ -301,7 +328,6 @@
       class="name"
       bind:this={nameInput}
       bind:value={draft.name}
-      readonly={reviewing}
       aria-label={$t("tableDesign.tableName")}
       placeholder={$t("tableDesign.tablePlaceholder")}
       size={Math.max((draft.name || $t("tableDesign.tablePlaceholder")).length, 8)}
@@ -319,236 +345,235 @@
     {/if}
   </header>
 
-  {#if reviewing}
-    <p class="review-place">
-      <span>{profile?.name ?? ""}</span>
-      {#if profile?.environment}<EnvironmentBadge environment={profile.environment} />{/if}
-    </p>
-    {#if applyError}
-      <div class="apply-error" role="alert">
-        <strong>{partial ? $t("tableDesign.partial", { done: applyError.statement ?? 0, total: statements.length }) : $t("tableDesign.notApplied")}</strong>
-        <span class="selectable">{applyError.message}</span>
+  <div class="box editor">
+    <div class="bar">
+      <div class="tabs" role="tablist" tabindex="-1" onkeydown={tabKeys}>
+        {#each tabs as item (item.id)}
+          <button type="button" role="tab" aria-selected={tab === item.id} tabindex={tab === item.id ? 0 : -1} onclick={() => (tab = item.id)}>
+            {item.label}<em>{item.count || ""}</em>
+          </button>
+        {/each}
       </div>
-    {/if}
-    <ul class="changes">
-      {#each changed as item, position (position)}
-        <li class={item.tone}>
-          {#if item.tone === "add"}<Plus size={13} aria-hidden="true" />{:else if item.tone === "del"}<Trash2 size={13} aria-hidden="true" />{:else}<Pencil size={13} aria-hidden="true" />{/if}
-          <span>{item.text}</span>
-        </li>
-      {/each}
-    </ul>
-    <div class="box fill"><SqlStatements statements={statements} failed={applyError?.statement ?? null} /></div>
-    <footer data-dialog-actions>
       <span class="grow"></span>
-      <button type="button" class="action-button secondary" disabled={applying} onclick={() => (reviewing = false)}>{$t("tableDesign.back")}</button>
-      <button type="button" class="action-button {production || destructive ? 'danger' : 'primary'}" disabled={applying || !ready || partial} onclick={() => void apply()}>
-        {$t(table ? (production ? "tableDesign.applyProduction" : "tableDesign.apply") : production ? "tableDesign.createProduction" : "tableDesign.create")}
-      </button>
-    </footer>
-  {:else}
-    <div class="box editor">
-      <div class="bar">
-        <div class="tabs" role="tablist" tabindex="-1" onkeydown={tabKeys}>
-          {#each tabs as item (item.id)}
-            <button type="button" role="tab" aria-selected={tab === item.id} tabindex={tab === item.id ? 0 : -1} onclick={() => (tab = item.id)}>
-              {item.label}<em>{item.count || ""}</em>
-            </button>
-          {/each}
-        </div>
-        <span class="grow"></span>
-        {#if tab === "columns" && movable}
-          {@render tool(ArrowUp, $t("tableDesign.up"), () => move(-1), draft.columns[0]?.id === column)}
-          {@render tool(ArrowDown, $t("tableDesign.down"), () => move(1), draft.columns.at(-1)?.id === column)}
-        {/if}
-        {#if tab !== "options"}{@render tool(Trash2, $t("tableDesign.remove"), remove, nothingToRemove)}{/if}
-        <span class="rule"></span>
-        {@render tool(Undo2, $t("tableDesign.undo"), () => travel("undo"), !steps.undo)}
-        {@render tool(Redo2, $t("tableDesign.redo"), () => travel("redo"), !steps.redo)}
-      </div>
+      {#if tab === "columns" && movable}
+        {@render tool(ArrowUp, $t("tableDesign.up"), () => move(-1), draft.columns[0]?.id === column)}
+        {@render tool(ArrowDown, $t("tableDesign.down"), () => move(1), draft.columns.at(-1)?.id === column)}
+      {/if}
+      {#if tab !== "options"}{@render tool(Trash2, $t("tableDesign.remove"), remove, nothingToRemove)}{/if}
+      <span class="rule"></span>
+      {@render tool(Undo2, $t("tableDesign.undo"), () => travel("undo"), !steps.undo)}
+      {@render tool(Redo2, $t("tableDesign.redo"), () => travel("redo"), !steps.redo)}
+    </div>
 
-      {#if tab === "options"}
-        <div class="options">
-          <label><span>COMMENT</span><input class="input" bind:value={draft.comment} /></label>
-          {#if design?.rules.storageEngines.length}
-            <div class="option">
-              <span>ENGINE</span>
-              <div class="choices" role="radiogroup" aria-label="ENGINE">
-                {#each design.rules.storageEngines as engine, position (engine)}
-                  <button type="button" role="radio" aria-checked={draft.storageEngine ? draft.storageEngine.toLowerCase() === engine.toLowerCase() : position === 0} onclick={() => (draft.storageEngine = !table && position === 0 ? "" : engine)}>{engine}</button>
-                {/each}
-              </div>
+    {#if tab === "options"}
+      <div class="options">
+        <label><span>COMMENT</span><input class="input" bind:value={draft.comment} /></label>
+        {#if design?.rules.storageEngines.length}
+          <div class="option">
+            <span>ENGINE</span>
+            <div class="choices" role="radiogroup" aria-label="ENGINE">
+              {#each design.rules.storageEngines as engine, position (engine)}
+                <button type="button" role="radio" aria-checked={draft.storageEngine ? draft.storageEngine.toLowerCase() === engine.toLowerCase() : position === 0} onclick={() => (draft.storageEngine = !table && position === 0 ? "" : engine)}>{engine}</button>
+              {/each}
             </div>
-            <div class="option">
-              <span>COLLATE</span>
-              <Select
-                value={draft.collation}
-                options={[{ value: "", label: "DEFAULT" }, ...[...new Set([...(original?.collation ? [original.collation] : []), ...design.rules.collations])].map((value) => ({ value, label: value }))].filter((option) => !table || option.value)}
-                label="COLLATE"
-                wide
-                compact
-                onchange={(value) => (draft.collation = value)}
-              />
-            </div>
-          {/if}
-        </div>
-      {:else}
-        <div class="work">
-          <div class="grid">
-            {#if tab === "columns"}
-              <table class="columns">
-                <thead>
-                  <tr><th class="num"></th><th>{$t("tableDesign.name")}</th><th class="type">{$t("tableDesign.type")}</th><th class="nn">NOT NULL</th><th class="default">DEFAULT</th><th>REFERENCES</th></tr>
-                </thead>
-                <tbody>
-                  {#each draft.columns as item, position (item.id)}
-                    {@const reference = referenceOf(item.id)}
-                    <tr class:current={item.id === column} class:inserted={!!table && !item.origin} onfocusin={() => (column = item.id)} onpointerdown={() => (column = item.id)}>
-                      <td class="num">{position + 1}</td>
-                      <td class:modified={differs(item, "name", "primaryKey")}>
-                        <div class="named">
-                          <button type="button" class="pk" aria-pressed={item.primaryKey} aria-label="PRIMARY KEY" use:tooltip={"PRIMARY KEY"} disabled={item.locked || (!item.primaryKey && design?.columns[position]?.primaryKey === false)} onclick={() => setPrimaryKey(item, !item.primaryKey)}>
-                            <ObjectIcon kind="key" />
-                          </button>
-                          <input class="cell" data-column={item.id} data-field="name" aria-label={$t("tableDesign.name")} placeholder={$t("tableDesign.column").toLowerCase()} spellcheck="false" autocomplete="off" readonly={item.locked} bind:value={item.name} onkeydown={(event) => rowKeys(event, item.id, "name")} />
-                        </div>
-                      </td>
-                      <td class:modified={differs(item, "dataType", "unsigned")}>
-                        <TypeInput value={item.dataType} types={design?.rules.types ?? []} label={$t("tableDesign.type")} column={item.id} locked={item.locked} onchange={(value) => (item.dataType = value)} onkeydown={(event) => rowKeys(event, item.id, "type")} />
-                      </td>
-                      <td class="nn" class:modified={differs(item, "notNull")}>
-                        <button type="button" class="ui-checkbox" role="checkbox" aria-checked={item.notNull} aria-label="NOT NULL" disabled={item.locked || item.primaryKey || item.autoNumber} onclick={() => setNotNull(item, !item.notNull)}>
-                          <span class="ui-checkbox-box" aria-hidden="true">{#if item.notNull}<Check size={10} strokeWidth={ICON_STROKE_STRONG} />{/if}</span>
+          </div>
+          <div class="option">
+            <span>COLLATE</span>
+            <Select
+              value={draft.collation}
+              options={[{ value: "", label: "DEFAULT" }, ...[...new Set([...(original?.collation ? [original.collation] : []), ...design.rules.collations])].map((value) => ({ value, label: value }))].filter((option) => !table || option.value)}
+              label="COLLATE"
+              wide
+              compact
+              onchange={(value) => (draft.collation = value)}
+            />
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <div class="work">
+        <div class="grid">
+          {#if tab === "columns"}
+            <table class="columns">
+              <thead>
+                <tr><th class="num"></th><th>{$t("tableDesign.name")}</th><th class="type">{$t("tableDesign.type")}</th><th class="nn">NOT NULL</th><th class="default">DEFAULT</th><th>REFERENCES</th></tr>
+              </thead>
+              <tbody>
+                {#each draft.columns as item, position (item.id)}
+                  {@const reference = referenceOf(item.id)}
+                  <tr class:current={item.id === column} class:inserted={!!table && !item.origin} onfocusin={() => (column = item.id)} onpointerdown={() => (column = item.id)}>
+                    <td class="num">{position + 1}</td>
+                    <td class:modified={differs(item, "name", "primaryKey")}>
+                      <div class="named">
+                        <button type="button" class="pk" aria-pressed={item.primaryKey} aria-label="PRIMARY KEY" use:tooltip={"PRIMARY KEY"} disabled={item.locked || (!item.primaryKey && design?.columns[position]?.primaryKey === false)} onclick={() => setPrimaryKey(item, !item.primaryKey)}>
+                          <ObjectIcon kind="key" />
                         </button>
-                      </td>
-                      <td class="shown" class:modified={differs(item, "default", "autoNumber")}>{defaultText(item)}</td>
-                      <td class="shown">{#if reference}<Link size={12} aria-hidden="true" /> {reference}{/if}</td>
-                    </tr>
-                  {/each}
-                  {#each goneColumns as item (item.id)}
-                    <tr class="deleted">
-                      <td class="num"></td>
-                      <td class="shown">{item.name}</td>
-                      <td class="shown">{item.dataType}</td>
-                      <td></td>
-                      <td></td>
-                      <td>{@render recover(() => initial && recoverColumn(draft, initial, item.id), item.name)}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-              <button type="button" class="addrow" onclick={() => void add()}><Plus size={14} aria-hidden="true" />{$t("tableDesign.column")}</button>
-            {:else if tab === "foreignKeys"}
-              {#if draft.foreignKeys.length || goneForeignKeys.length}
-                <table>
-                  <thead><tr><th class="num"></th><th>{$t("tableDesign.name")}</th><th>{$t("tableDesign.columns")}</th><th>REFERENCES</th><th class="default">ON DELETE</th></tr></thead>
-                  <tbody>
-                    {#each draft.foreignKeys as key, position (position)}
-                      <tr class:current={position === foreignKey}>
-                        <td class="num">{position + 1}</td>
-                        <td><button type="button" class="pickrow" aria-current={position === foreignKey} onclick={() => (foreignKey = position)}>{foreignKeyName(draft, key)}</button></td>
-                        <td class="shown">{names(key.columns)}</td>
-                        <td class="shown">{key.refTable ? `${key.refTable} (${key.refColumns.join(", ")})` : ""}</td>
-                        <td class="shown">{key.onDelete}</td>
-                      </tr>
-                    {/each}
-                    {#each goneForeignKeys as key (key.origin)}
-                      <tr class="deleted">
-                        <td class="num"></td>
-                        <td class="shown">{key.name}</td>
-                        <td class="shown">{key.columns.map((id) => columnById(initial!, id)?.name ?? "").join(", ")}</td>
-                        <td class="shown">{key.refTable}</td>
-                        <td>
-                          {#if key.columns.every((id) => columnById(draft, id))}
-                            {@render recover(() => draft.foreignKeys.push(structuredClone(key)), key.name)}
-                          {/if}
-                        </td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-                <button type="button" class="addrow" onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button>
-              {:else}
-                <div class="empty">{$t("tableDesign.noForeignKeys")}<button type="button" class="action-button secondary" disabled={!design?.keys.length} onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button></div>
-              {/if}
-            {:else if draft.indexes.length || goneIndexes.length}
+                        <input class="cell" data-column={item.id} data-field="name" aria-label={$t("tableDesign.name")} placeholder={$t("tableDesign.column").toLowerCase()} spellcheck="false" autocomplete="off" readonly={item.locked} bind:value={item.name} onkeydown={(event) => rowKeys(event, item.id, "name")} />
+                      </div>
+                    </td>
+                    <td class:modified={differs(item, "dataType", "unsigned")}>
+                      <TypeInput value={item.dataType} types={design?.rules.types ?? []} label={$t("tableDesign.type")} column={item.id} locked={item.locked} onchange={(value) => (item.dataType = value)} onkeydown={(event) => rowKeys(event, item.id, "type")} />
+                    </td>
+                    <td class="nn" class:modified={differs(item, "notNull")}>
+                      <button type="button" class="ui-checkbox" role="checkbox" aria-checked={item.notNull} aria-label="NOT NULL" disabled={item.locked || item.primaryKey || item.autoNumber} onclick={() => setNotNull(item, !item.notNull)}>
+                        <span class="ui-checkbox-box" aria-hidden="true">{#if item.notNull}<Check size={10} strokeWidth={ICON_STROKE_STRONG} />{/if}</span>
+                      </button>
+                    </td>
+                    <td class="shown" class:modified={differs(item, "default", "autoNumber")}>{defaultText(item)}</td>
+                    <td class="shown">{#if reference}<Link size={12} aria-hidden="true" /> {reference}{/if}</td>
+                  </tr>
+                {/each}
+                {#each goneColumns as item (item.id)}
+                  <tr class="deleted">
+                    <td class="num"></td>
+                    <td class="shown">{item.name}</td>
+                    <td class="shown">{item.dataType}</td>
+                    <td></td>
+                    <td></td>
+                    <td>{@render recover(() => initial && recoverColumn(draft, initial, item.id), item.name)}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+            <button type="button" class="addrow" onclick={() => void add()}><Plus size={14} aria-hidden="true" />{$t("tableDesign.column")}</button>
+          {:else if tab === "foreignKeys"}
+            {#if draft.foreignKeys.length || goneForeignKeys.length}
               <table>
-                <thead><tr><th class="num"></th><th>{$t("tableDesign.name")}</th><th>{$t("tableDesign.columns")}</th><th class="nn">UNIQUE</th></tr></thead>
+                <thead><tr><th class="num"></th><th>{$t("tableDesign.name")}</th><th>{$t("tableDesign.columns")}</th><th>REFERENCES</th><th class="default">ON DELETE</th></tr></thead>
                 <tbody>
-                  {#each draft.indexes as item, position (position)}
-                    <tr class:current={position === index}>
+                  {#each draft.foreignKeys as key, position (position)}
+                    <tr class:current={position === foreignKey}>
                       <td class="num">{position + 1}</td>
-                      <td><button type="button" class="pickrow" aria-current={position === index} onclick={() => (index = position)}>{item.name || $t("tableDesign.newIndex")}</button></td>
-                      <td class="shown">{names(item.columns)}</td>
-                      <td class="nn">{#if item.unique}<Check size={12} />{/if}</td>
+                      <td><button type="button" class="pickrow" aria-current={position === foreignKey} onclick={() => (foreignKey = position)}>{foreignKeyName(draft, key)}</button></td>
+                      <td class="shown">{names(key.columns)}</td>
+                      <td class="shown">{key.refTable ? `${key.refTable} (${key.refColumns.join(", ")})` : ""}</td>
+                      <td class="shown">{key.onDelete}</td>
                     </tr>
                   {/each}
-                  {#each goneIndexes as item (item.origin)}
+                  {#each goneForeignKeys as key (key.origin)}
                     <tr class="deleted">
                       <td class="num"></td>
-                      <td class="shown">{item.name}</td>
-                      <td class="shown">{item.columns.map((id) => columnById(initial!, id)?.name ?? "").join(", ")}</td>
-                      <td class="nn">
-                        {#if item.columns.every((id) => columnById(draft, id))}
-                          {@render recover(() => draft.indexes.push(structuredClone(item)), item.name)}
+                      <td class="shown">{key.name}</td>
+                      <td class="shown">{key.columns.map((id) => columnById(initial!, id)?.name ?? "").join(", ")}</td>
+                      <td class="shown">{key.refTable}</td>
+                      <td>
+                        {#if key.columns.every((id) => columnById(draft, id))}
+                          {@render recover(() => draft.foreignKeys.push(structuredClone(key)), key.name)}
                         {/if}
                       </td>
                     </tr>
                   {/each}
                 </tbody>
               </table>
-              <button type="button" class="addrow" onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button>
+              <button type="button" class="addrow" onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button>
             {:else}
-              <div class="empty">{$t("tableDesign.noIndexes")}<button type="button" class="action-button secondary" onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button></div>
+              <div class="empty">{$t("tableDesign.noForeignKeys")}<button type="button" class="action-button secondary" disabled={!design?.keys.length} onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button></div>
             {/if}
-          </div>
-          <aside>
-            <SidePanel
-              {draft}
-              {design}
-              {tab}
-              {column}
-              {foreignKey}
-              {index}
-              onunlink={(at) => {
-                draft.foreignKeys.splice(at, 1);
-                foreignKey = 0;
-              }}
-            />
-          </aside>
+          {:else if draft.indexes.length || goneIndexes.length}
+            <table>
+              <thead><tr><th class="num"></th><th>{$t("tableDesign.name")}</th><th>{$t("tableDesign.columns")}</th><th class="nn">UNIQUE</th></tr></thead>
+              <tbody>
+                {#each draft.indexes as item, position (position)}
+                  <tr class:current={position === index}>
+                    <td class="num">{position + 1}</td>
+                    <td><button type="button" class="pickrow" aria-current={position === index} onclick={() => (index = position)}>{item.name || $t("tableDesign.newIndex")}</button></td>
+                    <td class="shown">{names(item.columns)}</td>
+                    <td class="nn">{#if item.unique}<Check size={12} />{/if}</td>
+                  </tr>
+                {/each}
+                {#each goneIndexes as item (item.origin)}
+                  <tr class="deleted">
+                    <td class="num"></td>
+                    <td class="shown">{item.name}</td>
+                    <td class="shown">{item.columns.map((id) => columnById(initial!, id)?.name ?? "").join(", ")}</td>
+                    <td class="nn">
+                      {#if item.columns.every((id) => columnById(draft, id))}
+                        {@render recover(() => draft.indexes.push(structuredClone(item)), item.name)}
+                      {/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+            <button type="button" class="addrow" onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button>
+          {:else}
+            <div class="empty">{$t("tableDesign.noIndexes")}<button type="button" class="action-button secondary" onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button></div>
+          {/if}
         </div>
-      {/if}
-    </div>
-
-    <div class="split" role="slider" tabindex="0" aria-label={$t("tableDesign.sqlHeight")} aria-orientation="vertical" aria-valuemin={4} aria-valuemax={20} aria-valuenow={Math.round(sqlHeight)} onpointerdown={resizeSql} onkeydown={(event) => {
-      const step = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      event.stopPropagation();
-      sqlHeight = Math.min(20, Math.max(4, sqlHeight + step));
-    }}></div>
-    <div class="box">
-      <div class="bar">
-        <span class="bar-title">SQL</span>
-        <span class="grow"></span>
-        {@render tool(Copy, $t("tableDesign.copySql"), () => void writeClipboard(sql), !sql)}
+        <aside>
+          <SidePanel
+            {draft}
+            {design}
+            {tab}
+            {column}
+            {foreignKey}
+            {index}
+            onunlink={(at) => {
+              draft.foreignKeys.splice(at, 1);
+              foreignKey = 0;
+            }}
+          />
+        </aside>
       </div>
-      <div class="sql" style:height={`${sqlHeight}rem`}>
-        {#if draft.name && statements.length}<SqlStatements {statements} />{:else if table && draft.name}<p class="quiet">{$t("tableDesign.noChanges")}</p>{/if}
-      </div>
-    </div>
+    {/if}
+  </div>
 
-    <footer data-dialog-actions>
-      <button type="button" class="action-button secondary" disabled={!ready} onclick={() => onconsole(sql)}>{$t("tableDesign.openConsole")}</button>
+  <div class="split" role="slider" tabindex="0" aria-label={$t("tableDesign.sqlHeight")} aria-orientation="vertical" aria-valuemin={4} aria-valuemax={20} aria-valuenow={Math.round(sqlHeight)} onpointerdown={resizeSql} onkeydown={(event) => {
+    const step = event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    event.stopPropagation();
+    sqlHeight = Math.min(20, Math.max(4, sqlHeight + step));
+  }}></div>
+  <div class="box">
+    <div class="bar">
+      <span class="bar-title">SQL</span>
       <span class="grow"></span>
-      {#if notice}<span class="blocked" role="status"><TriangleAlert size={14} aria-hidden="true" /><span>{notice}</span></span>{/if}
-      <button type="button" class="action-button secondary" onclick={close}>{$t("common.cancel")}</button>
-      <button type="button" class="action-button primary" disabled={!ready} onclick={() => (reviewing = true)}>{$t(table ? "tableDesign.review" : "tableDesign.create")}</button>
-    </footer>
+      {@render tool(Copy, $t("tableDesign.copySql"), () => void writeClipboard(sql), !sql)}
+    </div>
+    <div class="sql" style:height={`${sqlHeight}rem`}>
+      {#if draft.name && statements.length}<SqlStatements {statements} />{:else if table && draft.name}<p class="quiet">{$t("tableDesign.noChanges")}</p>{/if}
+    </div>
+  </div>
+
+  <footer data-dialog-actions>
+    <button type="button" class="action-button secondary" disabled={!ready} onclick={() => onconsole(sql)}>{$t("tableDesign.openConsole")}</button>
+    <span class="grow"></span>
+    {#if notice}<span class="blocked" role="status"><TriangleAlert size={14} aria-hidden="true" /><span>{notice}</span></span>{/if}
+    <button type="button" class="action-button secondary" onclick={close}>{$t("common.cancel")}</button>
+    <button type="button" class="action-button primary" disabled={!ready || applying} onclick={() => void submit()}>{$t(!table ? "tableDesign.create" : asks ? "tableDesign.review" : "tableDesign.doEdit")}</button>
+  </footer>
+
+  {#if reviewing}
+    <ConfirmDialog
+      name="table-review"
+      tone={risk.removes ? "danger" : "accent"}
+      icon={risk.removes ? Trash2 : table ? Pencil : Plus}
+      title={$t(table ? "tableDesign.ask.edit" : "tableDesign.ask.create", { name: draft.name })}
+      message={partial ? $t("tableDesign.partial", { done: applyError?.statement ?? 0, total: statements.length }) : summary}
+      error={applyError?.message}
+      {profile}
+      {statements}
+      failed={applyError?.statement}
+      destructive={risk.removes || production}
+      cancelLabel={$t("common.back")}
+      confirmLabel={$t(table ? "tableDesign.doEdit" : "tableDesign.doCreate")}
+      ready={ready && !partial}
+      busy={applying}
+      locked={applying}
+      stay
+      dismiss={applied}
+      onconfirm={() => void apply(true)}
+      oncancel={() => {
+        reviewing = false;
+        if (applied) onapplied(draft.name);
+      }}
+    />
   {/if}
 
   {#if leaving}
     <ConfirmDialog
+      icon={Undo2}
       title={$t(table ? "tableDesign.discardChanges" : "tableDesign.discardTitle")}
       message={$t("tableDesign.discardMessage")}
       confirmLabel={$t("tableDesign.discard")}
@@ -1016,45 +1041,6 @@
     padding: var(--space-3);
     color: var(--text-secondary);
     font: 0.75rem var(--font-mono);
-  }
-
-  .changes {
-    flex: 0 1 auto;
-    max-height: 45%;
-    margin: 0;
-    padding: 0;
-    overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-content);
-    list-style: none;
-  }
-
-  .changes li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 2rem;
-    padding: 0 var(--space-3);
-    border-bottom: 1px solid var(--grid-line);
-    font: 0.8125rem var(--font-mono);
-  }
-
-  .changes li:last-child {
-    border-bottom: 0;
-  }
-
-  .changes li :global(svg) {
-    flex: none;
-    color: var(--success);
-  }
-
-  .changes li.edit :global(svg) {
-    color: var(--accent);
-  }
-
-  .changes li.del :global(svg) {
-    color: var(--danger);
   }
 
   .apply-error {

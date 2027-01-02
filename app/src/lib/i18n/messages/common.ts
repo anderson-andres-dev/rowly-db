@@ -8,6 +8,9 @@ export default defineMessages({
     save: "Guardar",
     discard: "Descartar",
     loading: "Cargando…",
+    showCode: "Ver código",
+    hideCode: "Ocultar código",
+    back: "Volver",
   },
   en: {
     cancel: "Cancel",
@@ -15,6 +18,9 @@ export default defineMessages({
     save: "Save",
     discard: "Discard",
     loading: "Loading…",
+    showCode: "View code",
+    hideCode: "Hide code",
+    back: "Back",
   },
   "pt-BR": {
     cancel: "Cancelar",
@@ -22,6 +28,9 @@ export default defineMessages({
     save: "Salvar",
     discard: "Descartar",
     loading: "Carregando…",
+    showCode: "Ver código",
+    hideCode: "Ocultar código",
+    back: "Voltar",
   },
   fr: {
     cancel: "Annuler",
@@ -29,6 +38,9 @@ export default defineMessages({
     save: "Enregistrer",
     discard: "Ignorer",
     loading: "Chargement…",
+    showCode: "Voir le code",
+    hideCode: "Masquer le code",
+    back: "Retour",
   },
   de: {
     cancel: "Abbrechen",
@@ -36,5 +48,8 @@ export default defineMessages({
     save: "Speichern",
     discard: "Verwerfen",
     loading: "Wird geladen…",
+    showCode: "Code anzeigen",
+    hideCode: "Code ausblenden",
+    back: "Zurück",
   },
 });

@@ -12,6 +12,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     unparsed_writes: UNPARSED_WRITES,
     side_effect_functions: SIDE_EFFECT_FUNCTIONS,
     read_only_error: "25006",
+    denied_errors: &["42501"],
     statement_errors: STATEMENT_ERRORS,
     system_tables: &[],
     // pg_catalog esta siempre en el search_path.
@@ -40,6 +41,8 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         routine_privilege: "",
         routine_privilege_since: &[],
         older_routine_privilege: "",
+        renames_routines: true,
+        cuts_names_at: Some(63),
     },
     lines: include_str!("../../../../support/postgres.json"),
     cli_client: CliClient {

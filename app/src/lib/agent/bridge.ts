@@ -10,8 +10,8 @@ export type AgentKind = "claude" | "codex";
 // Los nombres de los productos: no se traducen.
 export const AGENT_NAMES: Record<AgentKind, string> = { claude: "Claude Code", codex: "Codex" };
 
-// Quien recibe lo que se le manda a cada uno.
-export const AGENT_COMPANIES: Record<AgentKind, string> = { claude: "Anthropic", codex: "OpenAI" };
+// Como se le llama al hablar de el.
+export const AGENT_CALLED: Record<AgentKind, string> = { claude: "Claude", codex: "Codex" };
 
 export type AgentState = "ready" | "signedOut" | "missing" | "unavailable";
 
@@ -157,14 +157,15 @@ export async function startAgentSession(
   return info;
 }
 
-// Los agentes que pueden recibir filas de esa conexion.
-export function agentRowAccess(connection: number | null): Promise<AgentKind[]> {
-  return invoke<AgentKind[]>("agent_row_access", { connection });
+// Lo que el usuario permite a todos los agentes (services/agent_privacy.rs).
+export type AgentPermission = "share" | "change";
+
+export function agentPermissions(): Promise<Record<AgentPermission, boolean>> {
+  return invoke("agent_permissions");
 }
 
-// Ninguno las recibe mas: ni las sesiones abiertas ni lo recordado.
-export function revokeAgentRows(connection: number | null): Promise<void> {
-  return invoke("revoke_agent_rows", { connection });
+export function setAgentPermission(permission: AgentPermission, allowed: boolean): Promise<void> {
+  return invoke("set_agent_permission", { permission, allowed });
 }
 
 export function agentStatus(): Promise<AgentStatus[]> {

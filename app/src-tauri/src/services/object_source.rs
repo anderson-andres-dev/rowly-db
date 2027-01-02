@@ -8,8 +8,8 @@ use khipu_driver_core::{
 };
 use khipu_engine::Dialect;
 use khipu_engine::object_source::{
-    ObjectRef, ObjectSource, SourceProblem, is_denied, lost_its_column, needs_recreating,
-    position_in_draft, read_source, source_plan, source_queries, unseen,
+    ObjectKind, ObjectRef, ObjectSource, SourceProblem, is_denied, lost_its_column,
+    needs_recreating, position_in_draft, read_source, source_plan, source_queries, unseen,
 };
 use serde::Serialize;
 
@@ -84,6 +84,10 @@ async fn find(
     backslash_escapes: bool,
     object: &ObjectRef,
 ) -> Result<Option<ObjectSource>, Message> {
+    // El codigo de una tabla es el del diseñador.
+    if object.kind == ObjectKind::Table {
+        return Ok(None);
+    }
     let mut results = Vec::new();
     for query in source_queries(dialect, object, backslash_escapes) {
         match connector
@@ -187,10 +191,10 @@ pub(crate) async fn apply(
     let (inserted, recreated) = (plan.inserted, &now);
     let failed = |error: ScriptError, left| Outcome::Failed {
         recreate: needs_recreating(recreated, error.code.as_deref()),
-        message: error.message,
         position: error
             .position
             .map(|position| position_in_draft(inserted, draft, position)),
+        message: error.explained(dialect.definition().denied_errors),
         left,
     };
 

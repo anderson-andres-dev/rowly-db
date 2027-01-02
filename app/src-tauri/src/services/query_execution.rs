@@ -17,7 +17,7 @@ use khipu_engine::execution_guard::{
     DestructiveClassification, DestructiveStatement, GuardOptions, classify_sql_with,
 };
 use khipu_engine::pagination::ColumnFilter;
-use khipu_engine::proposed_sql::{Access, access};
+use khipu_engine::proposed_sql::{Access, Subject, access, effect};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -83,6 +83,8 @@ pub(crate) struct PageInfo {
 pub(crate) enum ExecuteQueryResponse {
     ConfirmationRequired {
         statement: DestructiveStatement,
+        /// Que hace y a que tabla, para preguntarlo con sus nombres.
+        subject: Subject,
     },
     Completed {
         result: QueryExecutionResult,
@@ -316,7 +318,8 @@ pub(crate) async fn execute(
                 (DestructiveClassification::RequiresConfirmation(statement), Some(confirmed))
                     if confirmed == statement => {}
                 (DestructiveClassification::RequiresConfirmation(statement), _) => {
-                    return ExecuteQueryResponse::ConfirmationRequired { statement };
+                    let subject = effect(sql, dialect, guard_options).subject;
+                    return ExecuteQueryResponse::ConfirmationRequired { statement, subject };
                 }
                 (DestructiveClassification::NotDestructive, Some(_)) => {
                     return ExecuteQueryResponse::completed(failure(
@@ -376,7 +379,8 @@ pub(crate) async fn execute(
             let access = match (decided, approval) {
                 (Access::Read, _) => IsolatedAccess::ReadOnly,
                 (Access::Write(statement), None) => {
-                    return ExecuteQueryResponse::ConfirmationRequired { statement };
+                    let subject = effect(sql, dialect, guard_options).subject;
+                    return ExecuteQueryResponse::ConfirmationRequired { statement, subject };
                 }
                 (Access::Write(statement), Some(approval)) => {
                     if !approval.redeem(sql, statement, window, generation, limits) {
@@ -622,6 +626,7 @@ pub(crate) async fn isolated(
 mod tests {
     use super::*;
     use crate::services::agent_query::tests::{Ran, add, connect};
+    use khipu_engine::proposed_sql::Action;
 
     /// La forma que lee el frontend (queryExecution.ts): no cambia al mover
     /// los comandos de sitio.
@@ -629,10 +634,19 @@ mod tests {
     fn execute_query_answers_keep_their_shape() {
         let confirmation = ExecuteQueryResponse::ConfirmationRequired {
             statement: DestructiveStatement::DeleteWithoutWhere,
+            subject: Subject {
+                action: Action::Delete,
+                table: Some("t".into()),
+                column: None,
+            },
         };
         assert_eq!(
             serde_json::to_value(&confirmation).unwrap(),
-            serde_json::json!({ "type": "confirmationRequired", "statement": "deleteWithoutWhere" })
+            serde_json::json!({
+                "type": "confirmationRequired",
+                "statement": "deleteWithoutWhere",
+                "subject": { "action": "delete", "table": "t", "column": null }
+            })
         );
         let completed = ExecuteQueryResponse::Completed {
             result: QueryExecutionResult::Command {

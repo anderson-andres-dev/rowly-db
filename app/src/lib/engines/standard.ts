@@ -33,5 +33,6 @@ export const standardSql: SqlProfile = {
   reservedWords: RESERVED,
   errorHelp: {},
   locateError: firstLocated(byServerPosition, byAnalyzerLocation),
+  renamesRoutines: false,
   passedInCall: (mode) => mode !== "out",
 };

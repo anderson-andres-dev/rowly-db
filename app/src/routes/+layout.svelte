@@ -74,6 +74,11 @@
   import { checkOnStartup, newerRelease } from "$lib/stores/updates";
   import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import { backendText } from "$lib/backend";
+  import { applyAction, reviewAction, takenNames, type ActionKind, type ActionPlan, type ObjectTarget } from "$lib/objectActions/objectActions";
+  import { releaseSession } from "$lib/workspace/consoleTarget";
+  import { sources } from "$lib/objectSource/sources";
+  import { renamePinnedTable } from "$lib/stores/pinnedTables";
   import { exitRequest, requestExit } from "$lib/stores/resultEdits";
   import WindowResizeEdges from "$lib/components/WindowResizeEdges.svelte";
   import {
@@ -94,7 +99,7 @@
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { createQueryConsole, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, hasUnappliedSource, openSourceConsole, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
+  import { closeQueryConsole, createQueryConsole, followRenamed, tablesChanged, tableTabs, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, hasUnappliedSource, openSourceConsole, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
   import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
@@ -346,7 +351,7 @@
     const rollback = await rollsBack(consoles);
     if (remove) flushConsoleTexts();
     const pending = remove && (hasUnappliedSource(id) || resultKeys(id).some((key) => pendingCount(editStateFor($resultEdits, key).edits) > 0));
-    if (!rollback && !(remove && consoles.length > 0)) return remove ? removeFromSpace(id) : disconnect(id);
+    if (!rollback && !pending) return remove ? removeFromSpace(id) : disconnect(id);
     leaving = { action: remove ? "remove" : "disconnect", id, name: profileOf(id)?.name ?? "", rollback, pending };
   }
 
@@ -393,6 +398,58 @@
     notifySuccess($t(existing ? "tableDesign.altered" : "tableDesign.created", { table }));
     void refreshCatalog(target).catch(notifyError);
   }
+
+  // --- Renombrar, duplicar, vaciar y eliminar desde el explorador ------------
+  let schemaTree = $state<ReturnType<typeof SchemaTree>>();
+  let acting = $state<{ target: string; object: ObjectTarget; kind: ActionKind; to: string; unsaved: boolean; reviewed: ActionPlan | null; problem: string; done: (plan: ActionPlan, name: string, warning: string) => void } | null>(null);
+
+  // Una rutina puede llamarse igual que una tabla.
+  const dataTabs = (target: string, { kind, schema, name }: ObjectTarget) =>
+    kind === "table" || kind === "view" || kind === "materializedView" ? tableTabs(target, schema, name) : [];
+
+  // Un nombre nuevo que no rompe ni pierde nada se aplica sin preguntar. Los
+  // cambios sin guardar de sus filas se dicen en el mismo aviso.
+  async function objectAction(target: string, object: ObjectTarget, kind: ActionKind, to = ""): Promise<void> {
+    const unsaved = kind !== "duplicate" && dataTabs(target, object).some((item) => resultEditsOf(item.id) > 0);
+    const ask = (reviewed: ActionPlan | null = null, problem = "") => void (acting = { target, object, kind, to, unsaved, reviewed, problem, done: (plan, name, warning) => void actionApplied(target, object, kind, plan, name, warning) });
+    if (kind !== "rename") return ask();
+    let plan: ActionPlan | null = null;
+    try {
+      const connection = connectionIdOf(target);
+      const action = { action: kind, to } as const;
+      plan = await reviewAction(connection, object, action);
+      if (profileOf(target)?.environment === "production" || plan.breaks.length > 0 || unsaved) return ask(plan);
+      const outcome = await applyAction(connection, object, action, plan.statements);
+      if (outcome.status === "changed") ask(outcome.plan);
+      else if (outcome.status === "failed") ask(plan, outcome.unsure ? $t("actions.unsure") : backendText(outcome.message));
+      else await actionApplied(target, object, kind, plan, to, outcome.warning === null ? "" : backendText(outcome.warning));
+    } catch (error) {
+      ask(plan, backendText(error));
+    }
+  }
+
+  async function actionApplied(target: string, object: ObjectTarget, kind: ActionKind, plan: ActionPlan, name: string, warning: string) {
+    const refresh = () => refreshCatalog(target).catch(notifyError);
+    if (warning) notifyError(warning);
+    else if (kind === "rename" && plan.grantsUnknown) notifyError($t("actions.grantsUnread", { name: object.name }));
+    const tabs = kind === "duplicate" ? [] : dataTabs(target, object);
+    for (const item of tabs) forgetResultEdits(item.id);
+    if (kind === "drop") {
+      for (const item of tabs) {
+        closeQueryConsole(item.profileId, item.id);
+        void releaseSession(item.id);
+      }
+      await (schemaTree ? schemaTree.leave(target, object, refresh) : refresh());
+      return;
+    }
+    if (kind === "rename") {
+      if (object.kind === "table" || object.kind === "view" || object.kind === "materializedView") renamePinnedTable(target, object.schema, object.name, name);
+      for (const id of followRenamed(target, object, name)) void sources.read(id);
+    } else if (kind === "truncate") tablesChanged.set({ ids: tabs.map((item) => item.id) });
+    await (schemaTree ? schemaTree.reveal(target, { ...object, name }, refresh) : refresh());
+  }
+
+  const resultEditsOf = (key: string) => pendingCount(editStateFor($resultEdits, key).edits);
 
   function designToConsole(target: string, sql: string) {
     designing = null;
@@ -663,6 +720,8 @@
       >
         <div class="schema-pane" use:focusZoneAction={{ zone: "explorer", focusDefault: focusFirstTable }}>
         <SchemaTree
+          bind:this={schemaTree}
+          onaction={objectAction}
           {roots}
           home={homeId}
           fixed={spaceId}
@@ -792,6 +851,24 @@
         onclose={() => (designing = null)}
         onapplied={(name) => tableApplied(target, name, !!table)}
         onconsole={(sql) => designToConsole(target, sql)}
+      />
+    {/await}
+  {/if}
+  {#if acting}
+    {@const { target, object, kind, to, unsaved, reviewed, problem } = acting}
+    {#await import("$lib/components/objectActions/ObjectActionDialog.svelte") then { default: ObjectActionDialog }}
+      <ObjectActionDialog
+        connection={connectionIdOf(target)}
+        profile={profileOf(target)}
+        {object}
+        {kind}
+        {to}
+        {unsaved}
+        {reviewed}
+        {problem}
+        taken={takenNames(openConnection(target)?.explorer?.schemas.find(({ schema }) => schema === object.schema), object.kind)}
+        onclose={() => (acting = null)}
+        onapplied={acting.done}
       />
     {/await}
   {/if}

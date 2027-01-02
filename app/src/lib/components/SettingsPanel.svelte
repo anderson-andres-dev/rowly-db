@@ -3,8 +3,10 @@
   import { tick } from "svelte";
   import { tooltip } from "$lib/tooltip";
   import { glide } from "$lib/motion";
-  import { Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, X } from "@lucide/svelte";
+  import { Bot, Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, Undo2, X } from "@lucide/svelte";
   import UpdatesSection from "$lib/components/UpdatesSection.svelte";
+  import { notifyError } from "$lib/stores/notifications";
+  import { agentPermissions, setAgentPermission, type AgentPermission } from "$lib/agent/bridge";
   import Select from "$lib/components/Select.svelte";
   import NumberStepper from "$lib/components/NumberStepper.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
@@ -16,7 +18,6 @@
   import { requestedScheme, themeChoice, type SchemePreference } from "$lib/theming/theme";
   import { commandsCollide, type CommandGroup } from "$lib/workspace/commands";
   import { formatShortcutEvent, resetAllShortcuts, resetShortcutKeys, setShortcutKeys, shortcutKeyParts, shortcutUses, shortcuts } from "$lib/stores/shortcuts";
-  import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import {
     DEFAULT_FORMATTER_LINE_WIDTH,
     MAX_FORMATTER_LINE_WIDTH,
@@ -47,9 +48,21 @@
     { id: "general", icon: SlidersHorizontal },
     { id: "appearance", icon: Palette },
     { id: "editor", icon: Code2 },
+    { id: "agent", icon: Bot },
     { id: "shortcuts", icon: Keyboard },
     { id: "updates", icon: RefreshCw },
   ] as const satisfies { id: SettingsSection; icon: typeof Palette }[];
+
+  // Los permisos son de Rust: se leen al entrar en su seccion.
+  let permissions = $state<Record<AgentPermission, boolean> | null>(null);
+  $effect(() => {
+    if (activeSection === "agent") agentPermissions().then((found) => (permissions = found), notifyError);
+  });
+
+  async function permit(permission: AgentPermission, allowed: boolean) {
+    await setAgentPermission(permission, allowed).catch(notifyError);
+    permissions = await agentPermissions();
+  }
 
   let scrollEl: HTMLElement | undefined = $state();
 
@@ -175,8 +188,17 @@
   // El grupo a la vista; al buscar se miran todos.
   let shortcutGroup = $state<CommandGroup>("general");
   let recordingId = $state<string | null>(null);
-  let confirmingReset = $state(false);
+  // Recien restablecidos, el mismo boton los devuelve.
+  let undoReset = $state.raw<(() => void) | null>(null);
   const anyCustomShortcut = $derived($shortcuts.some((shortcut) => shortcut.isCustom));
+  function toggleReset() {
+    if (anyCustomShortcut) undoReset = resetAllShortcuts();
+    else undoReset?.();
+  }
+  // Con atajos propios otra vez, ya no hay nada que devolver.
+  $effect(() => {
+    if (anyCustomShortcut) undoReset = null;
+  });
 
   function shortcutText(id: string, field: "label"): string {
     return $t(`shortcuts.${id}.${field}` as MessageKey);
@@ -446,6 +468,18 @@
                 {@render toggle($t("settings.editor.tabNavigation"), $editorSettings.tabNavigatesCompletion, setTabNavigatesCompletion)}
               </div>
             </div>
+      {:else if activeSection === "agent"}
+        <div class="set-group">
+          {#each ["share", "change"] as const as permission (permission)}
+            <div class="set-row">
+              <div>
+                <span class="set-label">{$t(`settings.agent.${permission}`)}</span>
+                {#if permission === "change"}<span class="set-desc">{$t("settings.agent.changeNote")}</span>{/if}
+              </div>
+              {@render toggle($t(`settings.agent.${permission}`), permissions?.[permission] ?? false, (allowed) => void permit(permission, allowed), permissions === null)}
+            </div>
+          {/each}
+        </div>
       {:else if activeSection === "shortcuts"}
         <div class="ui-panel fill shortcuts">
           <div class="shortcut-tools">
@@ -462,15 +496,10 @@
               <Search size={14} aria-hidden="true" />
               <input type="search" bind:value={shortcutQuery} placeholder={$t("settings.shortcuts.search")} />
             </label>
-            {#if anyCustomShortcut}
-              <button
-                class="ui-icon-button"
-                type="button"
-                aria-label={$t("settings.shortcuts.resetAll")}
-                use:tooltip={$t("settings.shortcuts.resetAll")}
-                onclick={() => (confirmingReset = true)}
-              >
-                <RotateCcw size={14} aria-hidden="true" />
+            {#if anyCustomShortcut || undoReset}
+              {@const label = $t(anyCustomShortcut ? "settings.shortcuts.resetAll" : "settings.shortcuts.undoReset")}
+              <button class="ui-icon-button" type="button" aria-label={label} use:tooltip={label} onclick={toggleReset}>
+                {#if anyCustomShortcut}<RotateCcw size={14} aria-hidden="true" />{:else}<Undo2 size={14} aria-hidden="true" />{/if}
               </button>
             {/if}
           </div>
@@ -543,20 +572,6 @@
     </div>
   </section>
 </dialog>
-
-{#if confirmingReset}
-  <ConfirmDialog
-    tone="warning"
-    title={$t("settings.shortcuts.resetAllTitle")}
-    message={$t("settings.shortcuts.resetAllMessage")}
-    confirmLabel={$t("settings.shortcuts.resetAllAction")}
-    onconfirm={() => {
-      confirmingReset = false;
-      resetAllShortcuts();
-    }}
-    oncancel={() => (confirmingReset = false)}
-  />
-{/if}
 
 <style>
   /* La fila a la que llevo el agente. La transicion es cero con movimiento

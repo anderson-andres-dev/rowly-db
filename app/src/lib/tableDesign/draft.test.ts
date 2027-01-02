@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { History, changes, fromWire, recoverColumn, addColumn, newIndex, fitColumns, newDraft, relate, removeColumn, setAutoNumber, toggleIndexColumn, toWire } from "./draft";
+import { History, changes, fromWire, recoverColumn, addColumn, newIndex, fitColumns, newDraft, relate, removeColumn, risks, setAutoNumber, toggleIndexColumn, toWire } from "./draft";
 
 const zones = { schema: "core", table: "zonas", columns: [{ name: "zona_codi", dataType: "int unsigned" }] };
 
@@ -102,6 +102,23 @@ describe("borrador de una tabla", () => {
     expect(texts.some((text) => text.startsWith("INDEX"))).toBe(false);
     draft.indexes[0].columns = [draft.columns[1].id];
     expect(changes(wire, toWire(draft)).map((change) => change.text)).toContain("INDEX ix");
+  });
+
+  it("se pregunta por lo que se quita, se convierte o se renombra, y por nada mas", () => {
+    const { wire, id } = server();
+    const after = (edit: (draft: ReturnType<typeof fromWire>) => void) => {
+      const draft = fromWire(wire);
+      edit(draft);
+      return risks(wire, toWire(draft));
+    };
+    const none = { removes: false, converted: [], renamed: [] };
+    expect(after((draft) => void addColumn(draft))).toEqual(none);
+    expect(after((draft) => void (draft.columns[1].comment = "x"))).toEqual(none);
+    expect(risks(null, wire)).toEqual(none);
+    expect(after((draft) => removeColumn(draft, id)).removes).toBe(true);
+    expect(after((draft) => void (draft.columns[1].dataType = "text")).converted).toEqual(["zona"]);
+    expect(after((draft) => void (draft.columns[1].name = "area")).renamed).toEqual(["zona"]);
+    expect(after((draft) => void (draft.name = "otra")).renamed).toEqual([wire.name]);
   });
 
   it("deshacer no se come el rehacer por el contador de ids", () => {

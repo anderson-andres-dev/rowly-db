@@ -13,22 +13,22 @@ test("findText encuentra un texto por su valor en espanol o en ingles, con linea
     const out = findText(orient, ROOT, query);
     assert.match(out, /`workspace\.guard\.run` — es "Ejecutar" · en "Run"/, query);
     assert.match(out, /defined: `app\/src\/lib\/i18n\/messages\/workspace\.ts` \(es L\d+, en L\d+\)/, query);
-    assert.match(out, /used by: .*ExecutionGuard\.svelte/, query);
+    assert.match(out, /used by: .*guardText\.ts/, query);
   }
 });
 
 test("las lineas que da findText apuntan de verdad a la clave en cada idioma", async () => {
   const { readFileSync } = await import("node:fs");
-  const out = findText(orient, ROOT, "Ejecutar en producción");
+  const out = findText(orient, ROOT, "La consulta no tiene WHERE");
   const [, es, en] = /workspace\.ts` \(es L(\d+), en L(\d+)\)/.exec(out);
   const lines = readFileSync(join(ROOT, "app/src/lib/i18n/messages/workspace.ts"), "utf8").split("\n");
-  assert.match(lines[es - 1], /"guard\.runInProduction": "Ejecutar en producción"/);
-  assert.match(lines[en - 1], /"guard\.runInProduction": "Run in production"/);
+  assert.match(lines[es - 1], /"guard\.noWhere": "La consulta no tiene WHERE\."/);
+  assert.match(lines[en - 1], /"guard\.noWhere": "The query has no WHERE\."/);
 });
 
 test("findText: una clave, una parte de la clave, sin acentos y sin resultados", () => {
-  assert.match(findText(orient, ROOT, "guard.runInProduction"), /workspace\.guard\.runInProduction/);
-  assert.match(findText(orient, ROOT, "ejecutar en produccion"), /workspace\.guard\.runInProduction/);
+  assert.match(findText(orient, ROOT, "guard.noWhere"), /workspace\.guard\.noWhere/);
+  assert.match(findText(orient, ROOT, "la consulta no tiene where"), /workspace\.guard\.noWhere/);
   assert.match(findText(orient, ROOT, "zzzz-no-existe-xyz"), /No interface text or key contains/);
   assert.throws(() => findText(orient, ROOT, "a"), /al menos 2/);
   const many = findText(orient, ROOT, "ar", { limit: 2 });

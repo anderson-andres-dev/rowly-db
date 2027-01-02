@@ -14,6 +14,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     unparsed_writes: mysql::UNPARSED_WRITES,
     side_effect_functions: mysql::SIDE_EFFECT_FUNCTIONS,
     read_only_error: "1792",
+    denied_errors: mysql::DENIED_ERRORS,
     statement_errors: mysql::STATEMENT_ERRORS,
     system_tables: &["DUAL"],
     system_table_prefixes: &[],
@@ -35,6 +36,8 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         routine_privilege: "SHOW CREATE ROUTINE",
         routine_privilege_since: &[11, 3],
         older_routine_privilege: "SELECT ON mysql.proc",
+        renames_routines: false,
+        cuts_names_at: None,
     },
     lines: include_str!("../../../../support/mariadb.json"),
     cli_client: CliClient {

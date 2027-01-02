@@ -1,10 +1,12 @@
-//! Ver y cambiar el codigo de una rutina, un trigger o una vista.
+//! Ver y cambiar el codigo de una rutina, un trigger o una vista, y las
+//! acciones del explorador sobre un objeto.
 
 use crate::commands::results::production_write_allowed;
-use crate::services::object_source;
+use crate::services::{object_actions, object_source};
 use crate::state::{AppState, Wanted, with_connection};
 use khipu_driver_core::{DbConnector, Message};
 use khipu_engine::Dialect;
+use khipu_engine::object_actions::{ActionPlan, ObjectAction};
 use khipu_engine::object_source::{ObjectRef, ObjectSource};
 use std::sync::Arc;
 
@@ -77,4 +79,40 @@ pub async fn apply_object_source(
 ) -> Result<object_source::Outcome, Message> {
     let (connector, dialect, escapes) = target(connection, Some(confirmed), &window, &state)?;
     object_source::apply(connector.as_ref(), dialect, escapes, &reviewed, &draft).await
+}
+
+/// Lo que haria una accion del explorador. No cambia nada.
+#[tauri::command]
+pub async fn review_object_action(
+    connection: Option<u64>,
+    object: ObjectRef,
+    action: ObjectAction,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<ActionPlan, Message> {
+    let (connector, dialect, escapes) = target(connection, None, &window, &state)?;
+    object_actions::review(connector.as_ref(), dialect, escapes, &object, &action).await
+}
+
+/// `statements`: las revisadas. `confirmed`: el usuario las vio.
+#[tauri::command]
+pub async fn apply_object_action(
+    connection: Option<u64>,
+    object: ObjectRef,
+    action: ObjectAction,
+    statements: Vec<String>,
+    confirmed: bool,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<object_actions::ActionOutcome, Message> {
+    let (connector, dialect, escapes) = target(connection, Some(confirmed), &window, &state)?;
+    object_actions::apply(
+        connector.as_ref(),
+        dialect,
+        escapes,
+        &object,
+        &action,
+        &statements,
+    )
+    .await
 }

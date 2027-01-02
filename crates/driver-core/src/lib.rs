@@ -712,6 +712,15 @@ pub struct ScriptError {
 }
 
 impl ScriptError {
+    /// What the server said, or that the user lacks permission (one of the
+    /// `denied` codes), which reads the same on every engine.
+    pub fn explained(self, denied: &[&str]) -> Message {
+        match self.code.as_deref() {
+            Some(code) if denied.contains(&code) => Message::key("source.denied"),
+            _ => self.message,
+        }
+    }
+
     /// From a driver `QueryExecutionResult::Error` (anything else becomes a
     /// generic message).
     pub fn from_result(statement_index: Option<usize>, result: QueryExecutionResult) -> Self {

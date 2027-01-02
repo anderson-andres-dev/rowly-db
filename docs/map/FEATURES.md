@@ -29,7 +29,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`i18n`](#i18n): Interface languages: the message catalogs by area, the locale, and the translation of backend error keys.
 - [`keyboard-shortcuts`](#keyboard-shortcuts): Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.
 - [`language-server`](#language-server): The engine language server, a stub for now: it answers initialize and shutdown only.
-- [`object-source`](#object-source): Code of routines, triggers and views: read it from the server, review the exact SQL and apply it without losing the previous version.
+- [`object-source`](#object-source): Code of routines, triggers and views: read, review and apply it; rename, duplicate, truncate and drop from the tree.
 - [`query-history`](#query-history): History of executed queries: the panel, search and reuse.
 - [`query-parameters`](#query-parameters): Parameters in a query (named and positional): the dialog, type hints and remembered values.
 - [`real-server-tests`](#real-server-tests): Tests against real servers: the harness, the disposable MySQL, MariaDB and PostgreSQL containers and the SQL corpus.
@@ -73,8 +73,8 @@ The AI agent: an official CLI in a terminal session, its local MCP server and it
 - Domain: `backend`
 - Terms (es): agente de IA, agente, Claude Code, Codex, MCP, herramientas del agente, puente
 - Terms (en): AI agent, agent, Claude Code, Codex, MCP server, agent tools, bridge
-- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_usage.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_files.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/shellControls.ts`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPanel.svelte`, `app/src/lib/components/AgentUsage.svelte`, `app/src/lib/components/AgentChooser.svelte`, `app/src/lib/stores/agentPanel.ts`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentRowsDialog.svelte`, `app/src/lib/components/AgentFilesDialog.svelte`, `app/src/lib/components/Loader.svelte`
-- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_files.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_usage.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/dataActions.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/target.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`, `app/src/lib/data/liveData.test.ts`, `app/src/lib/data/liveSql.test.ts`, `app/src/lib/data/motion.test.ts`, `app/src/lib/data/transition.test.ts`, `app/src/lib/stores/agentPanel.test.ts`
+- Files: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_usage.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_files.rs`, `app/src-tauri/src/services/agent_audit.rs`, `app/src-tauri/src/commands/agent.rs`, `app/src/lib/agent/`, `app/src/lib/data/`, `app/src/lib/shellControls.ts`, `app/src/lib/components/results/DataTrail.svelte`, `app/src/lib/components/AgentPanel.svelte`, `app/src/lib/components/AgentUsage.svelte`, `app/src/lib/components/AgentChooser.svelte`, `app/src/lib/stores/agentPanel.ts`, `app/src/lib/components/AgentLogo.svelte`, `app/src/lib/components/AgentWriteDialog.svelte`, `app/src/lib/components/AgentPermissionDialog.svelte`, `app/src/lib/components/Loader.svelte`
+- Tests: `app/src-tauri/src/services/agent_bridge.rs`, `app/src-tauri/src/services/agent_files.rs`, `app/src-tauri/src/services/agent_launch.rs`, `app/src-tauri/src/services/agent_privacy.rs`, `app/src-tauri/src/services/agent_query.rs`, `app/src-tauri/src/services/agent_tools.rs`, `app/src-tauri/src/services/agent_usage.rs`, `app/src/lib/agent/actions.test.ts`, `app/src/lib/agent/appActions.test.ts`, `app/src/lib/agent/bridge.test.ts`, `app/src/lib/agent/dataActions.test.ts`, `app/src/lib/agent/prompts.dom.test.ts`, `app/src/lib/agent/surfaceActions.test.ts`, `app/src/lib/agent/target.test.ts`, `app/src/lib/agent/tasks.test.ts`, `app/src/lib/agent/workspace.test.ts`, `app/src/lib/agent/writeText.test.ts`, `app/src/lib/data/liveData.test.ts`, `app/src/lib/data/liveSql.test.ts`, `app/src/lib/data/motion.test.ts`, `app/src/lib/data/transition.test.ts`, `app/src/lib/stores/agentPanel.test.ts`
 - Related: [`terminal`](#terminal), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -247,8 +247,8 @@ Guard that confirms destructive statements: classifies each one and asks first; 
 - Domain: `engine`
 - Terms (es): sentencia destructiva, confirmación, producción, DELETE sin WHERE, guarda, modo seguro, confirmar
 - Terms (en): destructive statement, confirmation, production, DELETE without WHERE, guard, safe mode
-- Files: `crates/engine/src/execution_guard.rs`, `crates/engine/src/proposed_sql.rs`, `app/src/lib/components/ExecutionGuard.svelte`
-- Tests: `app/tests/e2e/run.mjs`, `crates/engine/src/execution_guard.rs`, `crates/engine/src/proposed_sql.rs`, `crates/server-tests/tests/safety.rs`
+- Files: `crates/engine/src/execution_guard.rs`, `crates/engine/src/proposed_sql.rs`, `app/src/lib/components/ExecutionGuard.svelte`, `app/src/lib/workspace/guardText.ts`
+- Tests: `app/src/lib/workspace/guardText.test.ts`, `app/tests/e2e/run.mjs`, `crates/engine/src/execution_guard.rs`, `crates/engine/src/proposed_sql.rs`, `crates/server-tests/tests/safety.rs`
 - Related: [`statement-execution`](#statement-execution), [`results-editing`](#results-editing)
 - Docs: [docs/ARCHITECTURE.md#how-sql-flows](../../docs/ARCHITECTURE.md#how-sql-flows)
 
@@ -282,7 +282,7 @@ Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog 
 - Terms (es): atajos, teclado, vim, foco, zona, hoja de atajos, teclas
 - Terms (en): shortcuts, keyboard, vim mode, focus, focus zones, shortcut sheet, menu bar, app menu, keys
 - Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/workspace/appMenu.ts`, `app/src/lib/components/AppMenu.svelte`, `app/src/lib/dialogKeys.ts`
-- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
+- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/stores/shortcuts.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles), [`ui-components`](#ui-components)
 - Docs: [docs/specs/atajos-de-teclado.md](../../docs/specs/atajos-de-teclado.md)
 
@@ -300,13 +300,13 @@ The engine language server, a stub for now: it answers initialize and shutdown o
 
 ## object-source
 
-Code of routines, triggers and views: read it from the server, review the exact SQL and apply it without losing the previous version.
+Code of routines, triggers and views: read, review and apply it; rename, duplicate, truncate and drop from the tree.
 
 - Domain: `frontend`
-- Terms (es): ver código, rutina, función, procedimiento, trigger, disparador, aplicar cambios de una rutina, código de una vista, editar vista
-- Terms (en): view code, routine, function, stored procedure, trigger, edit routine, routine source, view source, edit view
-- Files: `app/src/lib/components/objectSource/`, `app/src/lib/objectSource/`, `app/src-tauri/src/commands/object_source.rs`, `app/src-tauri/src/services/object_source.rs`, `crates/engine/src/object_source.rs`
-- Tests: `app/src/lib/objectSource/sourceTabs.test.ts`, `app/src/lib/objectSource/sources.test.ts`, `app/src/lib/objectSource/viewText.test.ts`, `crates/engine/src/object_source.rs`
+- Terms (es): ver código, rutina, función, procedimiento, trigger, disparador, aplicar cambios de una rutina, código de una vista, editar vista, renombrar tabla, duplicar tabla, vaciar tabla, eliminar tabla, acciones del árbol
+- Terms (en): view code, routine, function, stored procedure, trigger, edit routine, routine source, view source, edit view, rename table, duplicate table, truncate table, drop table, tree actions
+- Files: `app/src/lib/components/objectSource/`, `app/src/lib/objectSource/`, `app/src-tauri/src/commands/object_source.rs`, `app/src-tauri/src/services/object_source.rs`, `crates/engine/src/object_source.rs`, `app/src/lib/components/objectActions/`, `app/src/lib/objectActions/`, `app/src-tauri/src/services/object_actions.rs`, `crates/engine/src/object_actions.rs`
+- Tests: `app/src/lib/objectActions/objectActions.test.ts`, `app/src/lib/objectSource/sourceTabs.test.ts`, `app/src/lib/objectSource/sources.test.ts`, `app/src/lib/objectSource/viewText.test.ts`, `crates/engine/src/object_actions.rs`, `crates/engine/src/object_source.rs`
 - Related: [`explorer-tree`](#explorer-tree), [`workspace-tiles`](#workspace-tiles), [`sql-editor`](#sql-editor), [`engine-core`](#engine-core)
 
 ## query-history
@@ -339,7 +339,7 @@ Tests against real servers: the harness, the disposable MySQL, MariaDB and Postg
 - Terms (es): pruebas con servidor real, contrato, Sakila, Pagila, corpus SQL, matriz de pruebas
 - Terms (en): real-server tests, contract, Sakila, Pagila, SQL corpus, test matrix
 - Files: `crates/server-tests/`, `tools/test-dbs/`, `tests/sql/`
-- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/object_source.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/version_lines.rs`
+- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/object_actions.rs`, `crates/server-tests/tests/object_source.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/version_lines.rs`
 - Related: [`version-lines`](#version-lines), [`driver-core`](#driver-core)
 - Docs: [SQL_ENGINE.md](../../SQL_ENGINE.md)
 

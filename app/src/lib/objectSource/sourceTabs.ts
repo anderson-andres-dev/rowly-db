@@ -39,7 +39,8 @@ export type Outcome =
 export interface SourceBackend {
   load(connection: number, object: ObjectRef): Promise<ObjectSource>;
   review(connection: number, original: ObjectSource, draft: string, recreate: boolean): Promise<Review>;
-  apply(connection: number, reviewed: ObjectSource, draft: string): Promise<Outcome>;
+  // `confirmed`: el usuario lo confirmo; sin eso, produccion no lo acepta.
+  apply(connection: number, reviewed: ObjectSource, draft: string, confirmed: boolean): Promise<Outcome>;
 }
 
 export type SourceNotice =
@@ -66,6 +67,8 @@ export const EMPTY_SOURCE: SourceState = { server: null, busy: null, applied: fa
 export interface SourceHost {
   tab(id: string): { object: ObjectRef; text: string; saved: string } | null;
   write(id: string, patch: { object?: ObjectRef; text?: string; saved?: string }): void;
+  // Es produccion: se confirma siempre.
+  production(id: string): boolean;
   // null: sin conexion.
   connection(id: string): number | null;
   offline(): string;
@@ -85,6 +88,9 @@ function editorPosition(sent: string, position: number | null): number | undefin
   const before = [...sent].slice(0, position - 1);
   return position - before.filter((char) => char === "\r").length;
 }
+
+// Reemplazarlo no quita nada ni deja de servir a nadie.
+const harmless = (source: ObjectSource) => !source.recreated && source.dependents.length === 0;
 
 export type SourceTabs = ReturnType<typeof createSourceTabs>;
 
@@ -137,27 +143,38 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
 
   // Que se ejecutaria. Sin cambios no hay nada que revisar. `recreate`: borrar
   // y volver a crear una vista que el servidor no reemplaza.
-  async function review(id: string, recreate = false) {
+  // `over`: se pisa lo que otro cambio en el servidor, asi que se pregunta.
+  async function review(id: string, { recreate = false, over = false } = {}) {
     const tab = host.tab(id);
     const server = stateOf(id).server;
     if (!tab || !server || server.source === null || tab.text === tab.saved) return;
     const draft = tab.text;
+    let direct: SourceState["review"] = null;
     await ask(id, "reviewing", async (connection) => {
       const answer = await backend.review(connection, server, toServer(server, draft), recreate);
-      if (answer.status === "ready") return { review: { source: answer.source, statements: answer.statements, draft } };
+      if (answer.status === "ready") {
+        const reviewed = { source: answer.source, statements: answer.statements, draft };
+        if (over || host.production(id) || !harmless(answer.source)) return { review: reviewed };
+        direct = reviewed;
+        return {};
+      }
       if (answer.status === "stale") return { notice: { kind: "stale", source: answer.source } };
       if (answer.status === "signature") return { notice: { kind: "signature", expected: answer.expected } };
       return { notice: { kind: "failed", message: backendText(answer.message), left: "intact" } };
     });
+    if (direct) await send(id, direct, false);
   }
 
   // Confirmado en el dialogo.
   async function apply(id: string) {
     const reviewed = stateOf(id).review;
-    if (!reviewed) return;
+    if (reviewed) await send(id, reviewed, true);
+  }
+
+  async function send(id: string, reviewed: NonNullable<SourceState["review"]>, confirmed: boolean) {
     const sent = toServer(reviewed.source, reviewed.draft);
     await ask(id, "applying", async (connection) => {
-      const outcome = await backend.apply(connection, reviewed.source, sent);
+      const outcome = await backend.apply(connection, reviewed.source, sent, confirmed);
       if (outcome.status === "stale") return { notice: { kind: "stale", source: outcome.source } };
       if (outcome.status === "failed") {
         if (outcome.left === "lost") {
@@ -183,7 +200,7 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
     subscribe: states.subscribe as Readable<Record<string, SourceState>>["subscribe"],
     read,
     review: (id: string) => review(id),
-    recreate: (id: string) => review(id, true),
+    recreate: (id: string) => review(id, { recreate: true }),
     apply,
     cancelReview: (id: string) => patch(id, { review: null }),
 
@@ -206,7 +223,7 @@ export function createSourceTabs(backend: SourceBackend, host: SourceHost) {
       if (busy || notice?.kind !== "stale") return;
       patch(id, { server: notice.source, notice: null });
       host.write(id, { saved: shown(notice.source) });
-      await review(id);
+      await review(id, { over: true });
     },
 
     forget: (id: string) =>

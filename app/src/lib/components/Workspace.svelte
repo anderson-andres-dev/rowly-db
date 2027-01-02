@@ -13,7 +13,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { ArrowUpFromLine, CircleCheck, FileCode, Pencil, Plus, Save, SaveAll, TriangleAlert, X } from "@lucide/svelte";
+  import { ArrowUpFromLine, CircleCheck, FileCode, FileWarning, Pencil, Plus, Save, SaveAll, TriangleAlert, Undo2, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -68,8 +68,7 @@
   import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
-  import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
-  import AgentFilesDialog from "$lib/components/AgentFilesDialog.svelte";
+  import AgentPermissionDialog from "$lib/components/AgentPermissionDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
   import { extractFromContext } from "$lib/editor/completionSource";
@@ -139,6 +138,7 @@
     reorderQueryConsoles,
     setTableFilters,
     tableOpened,
+    tablesChanged,
     type QueryConsole,
     type TableTab,
     updateQueryConsoleSql,
@@ -575,27 +575,12 @@
     profileId: () => spaceId,
     displayTitle: (title) => consoleDisplayTitle(title, $t),
     fallbackTitle: () => $t("workspace.consoleFallback"),
-    confirmDiscard: (key) => confirmDiscardPending(key),
+    hasEdits: (key) => pendingCount(editStateFor($resultEdits, key).edits) > 0,
     forgetResults: forgetConsole,
     releaseSession: (id) => void releaseSession(id),
-    confirmRollback,
+    inTransaction: consoleInTransaction,
     notifyError,
   });
-
-  // Cerrar una consola con una transaccion abierta la revierte: se dice antes.
-  let rollbackPrompt = $state<{ title: string; resolve: (go: boolean) => void } | null>(null);
-  async function confirmRollback(id: string): Promise<boolean> {
-    if (!(await consoleInTransaction(id))) return true;
-    return new Promise((resolve) => {
-      rollbackPrompt = {
-        title: consoleLabel(id),
-        resolve: (go) => {
-          rollbackPrompt = null;
-          resolve(go);
-        },
-      };
-    });
-  }
 
   // Al cerrar una consola, tambien lo que esta vista guarda por su id. Un
   // $state indexado por id crea una fuente por cada clave que se lee, aunque
@@ -1177,6 +1162,16 @@
       tableLoadAttempted.add(item.id);
       void runTableQuery(item.id);
     }
+  });
+
+  // Renombrada o vaciada desde el explorador. Las que no se abrieron todavia se
+  // leeran al verse.
+  $effect(() => {
+    const changed = $tablesChanged;
+    if (!changed) return;
+    untrack(() => {
+      for (const id of changed.ids) if (tableLoadAttempted.has(id)) void runTableQuery(id);
+    });
   });
 
   // --- Buscar segun la zona activa ------------------------------------------
@@ -2420,11 +2415,11 @@
       <!-- Cada confirmacion nueva abre su propio modal. -->
       {#key liveExecution.pendingConfirmation}
         <ExecutionGuard
-          count={liveExecution.pendingConfirmation.script?.statements.length ?? 1}
-          statement={liveExecution.pendingConfirmation.statement}
-          sql={liveExecution.pendingConfirmation.script?.statements.join("\n") ?? liveExecution.pendingConfirmation.sql}
+          confirmations={liveExecution.pendingConfirmation.script?.confirmations ?? [liveExecution.pendingConfirmation.statement]}
+          subject={liveExecution.pendingConfirmation.subject}
+          statements={liveExecution.pendingConfirmation.script?.statements ?? [liveExecution.pendingConfirmation.sql]}
           profile={profileFor(profileOfResult(liveExecution.pendingConfirmation.connection)) ?? null}
-          server={openFor(profileOfResult(liveExecution.pendingConfirmation.connection))?.explorer?.context.server.label ?? null}
+          schema={openFor(profileOfResult(liveExecution.pendingConfirmation.connection))?.explorer?.defaultSchema ?? null}
           oncancel={() => cancelPendingExecution(resultConsole.id)}
           onconfirm={() => confirmPendingExecution(resultConsole.id)}
         />
@@ -2691,10 +2686,8 @@
   {#key prompt}
     {#if prompt.kind === "write"}
       <AgentWriteDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
-    {:else if prompt.kind === "files"}
-      <AgentFilesDialog {prompt} />
     {:else}
-      <AgentRowsDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
+      <AgentPermissionDialog {prompt} />
     {/if}
   {/key}
 {/if}
@@ -2731,6 +2724,7 @@
 {#if $discardPrompt}
   {@const prompt = $discardPrompt}
   <ConfirmDialog
+    icon={Undo2}
     title={$t("workspace.discard.title")}
     message={$t("workspace.discard.message")}
     confirmLabel={$t("common.discard")}
@@ -2778,7 +2772,6 @@
     applying={$applyingChanges || current.dismiss === true}
     error={$applyError}
     dismiss={current.dismiss}
-    production={target?.environment === "production"}
     {proposal}
     onapply={() => void submitChanges(current.consoleId, true)}
     onrevert={(kind, index) => void resultChanges.revert(kind, index)}
@@ -2818,22 +2811,11 @@
   </div>
 {/if}
 
-{#if rollbackPrompt}
-  {@const prompt = rollbackPrompt}
-  <ConfirmDialog
-    tone="warning"
-    title={$t("connections.rollback.title", { title: prompt.title })}
-    message={$t("connections.rollback.message")}
-    confirmLabel={$t("connections.rollback.confirm")}
-    onconfirm={() => prompt.resolve(true)}
-    oncancel={() => prompt.resolve(false)}
-  />
-{/if}
-
 {#if $overwritePrompt}
   {@const prompt = $overwritePrompt}
   <ConfirmDialog
     tone="warning"
+    icon={FileWarning}
     title={$t("workspace.overwrite.title", { name: prompt.name })}
     message={$t("workspace.overwrite.message")}
     confirmLabel={$t("workspace.overwrite.reload")}
@@ -2844,25 +2826,38 @@
   />
 {/if}
 
-{#if $pendingClose && consoles.some((item) => item.id === $pendingClose.id && item.object)}
-  <ConfirmDialog
-    title={$t("workspace.discard.title")}
-    message={$t("source.close", { name: $pendingClose.title })}
-    confirmLabel={$t("common.discard")}
-    onconfirm={files.discardAndClose}
-    oncancel={files.cancelClose}
-  />
-{:else if $pendingClose}
-  <ConfirmDialog
-    tone="warning"
-    title={$t("workspace.close.title", { title: $pendingClose.title })}
-    message={$t("workspace.close.message")}
-    confirmLabel={$t("common.save")}
-    alternateLabel={$t("common.discard")}
-    onconfirm={() => void files.saveAndClose()}
-    onalternate={files.discardAndClose}
-    oncancel={files.cancelClose}
-  />
+{#if $pendingClose}
+  {@const closing = $pendingClose}
+  {@const isObject = consoles.some((item) => item.id === closing.id && item.object)}
+  {@const lost = [
+    closing.text && $t(isObject ? "source.close.message" : "workspace.close.message"),
+    closing.edits && $t(closing.text ? "workspace.close.edits" : "connections.remove.pending"),
+    closing.rollback && $t("connections.rollback.message"),
+  ]
+    .filter(Boolean)
+    .join(" ")}
+  {#if closing.text && !isObject}
+    <ConfirmDialog
+      tone="accent"
+      icon={Save}
+      title={$t("workspace.close.title", { title: closing.title })}
+      message={lost}
+      confirmLabel={$t("common.save")}
+      alternateLabel={$t("workspace.close.without")}
+      onconfirm={() => void files.saveAndClose()}
+      onalternate={files.discardAndClose}
+      oncancel={files.cancelClose}
+    />
+  {:else}
+    <ConfirmDialog
+      tone={closing.text || closing.edits ? "danger" : "warning"}
+      title={closing.text ? $t("source.closeAsk", { name: closing.title }) : $t("connections.rollback.title", { title: closing.title })}
+      message={lost}
+      confirmLabel={$t(closing.text ? "source.close" : "common.close")}
+      onconfirm={files.discardAndClose}
+      oncancel={files.cancelClose}
+    />
+  {/if}
 {/if}
 
 <style>

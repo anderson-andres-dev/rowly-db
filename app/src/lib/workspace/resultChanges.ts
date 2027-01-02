@@ -169,12 +169,17 @@ export function createResultChanges(
     );
   };
 
-  // Pasa por la misma confirmacion: devolver tambien es escribir.
+  // Quien pulsa Deshacer ya lo pidio: va directo. En produccion se confirma,
+  // como cualquier cambio.
   async function openRestore(key: string): Promise<boolean> {
     const kept = inverses.get(key);
     if (!kept || count(key) > 0 || get(preview)) return false;
     const inverse = { ...kept, connection: session(kept.connection) };
     try {
+      if (!view.production(inverse.connection)) {
+        await write(key, inverse, true, false);
+        return true;
+      }
       const statements = await readable(inverse);
       error.set(null);
       preview.set({ consoleId: key, ...inverse, statements, restore: true, dismiss: false });
@@ -220,17 +225,89 @@ export function createResultChanges(
 
   // El SQL se pide ANTES de abrir: el modal aparece ya completo, sin un
   // instante vacio ni contenido que salta al llegar.
-  async function openPreview(key: string, failure: ChangeError | null = null) {
+  async function openPreview(key: string, failure: ChangeError | null = null, restore: Draft | null = null) {
     if (!failure && blockedByInvalidValues(key)) return;
-    const current = currentChanges(key);
+    const current = restore ?? currentChanges(key);
     if (!current) return;
     try {
       const statements = await readable(current);
       error.set(failure);
-      preview.set({ consoleId: key, ...current, statements, restore: false, dismiss: false });
+      preview.set({ consoleId: key, connection: current.connection, target: current.target, changes: current.changes, statements, restore: restore !== null, dismiss: false });
     } catch (cause) {
       view.notifyError(cause);
     }
+  }
+
+  // Escribe un borrador, o lo contrario de lo ultimo guardado (`restoring`).
+  async function write(key: string, current: Draft | null, restoring: boolean, confirmed: boolean) {
+    const consoleId = consoleOfKey(key);
+    if (!current || get(applying) || saving.has(key)) return;
+    applying.set(true);
+    // El error anterior sigue a la vista mientras se reintenta: si vuelve a
+    // fallar, la vista previa lo "golpea" en vez de borrarlo y redibujarlo.
+    // Las mismas sentencias que muestra la vista previa, para la Salida.
+    const statements = await backend.preview(current.connection, current.target, current.changes).catch(() => [] as string[]);
+    const startedAt = Date.now();
+    const started = performance.now();
+    const logStatements = () => {
+      for (const statement of statements) {
+        appendLog(consoleId, { kind: "query", schema: view.schema(current.connection), text: statement, at: startedAt });
+      }
+    };
+    try {
+      const affected = await backend.apply(current.connection, current.target, current.changes, confirmed);
+      logStatements();
+      appendLog(consoleId, {
+        kind: "info",
+        text: view.text(affected === 1 ? "workspace.output.appliedOne" : "workspace.output.appliedOther", {
+          count: view.number(affected),
+          ms: formatMs(performance.now() - started, view.number),
+        }),
+      });
+      error.set(null);
+      view.applied?.(key, affected);
+      const inverse = inverseOf(current.changes);
+      remember(key, inverse && { connection: current.connection, target: current.target, changes: inverse });
+      const restore = inverse ? () => void openRestore(key) : null;
+      view.saved?.(affected, restore, restoring);
+      const { info } = editState(key);
+      // Lo guardado sigue a la vista hasta que llega de la base: sin esto
+      // reapareceria un instante el valor de antes.
+      const kept = editState(key).edits;
+      saving.add(key);
+      // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
+      preview.update((value) => (value ? { ...value, dismiss: true } : value));
+      const reloaded = Promise.resolve(view.reload(key)).finally(() => {
+        saving.delete(key);
+        if (editState(key).edits === kept) clearResultPendingEdits(key);
+      });
+      void reloaded.then(() => {
+        const result = shownResult(key);
+        if (!info || result?.type !== "resultSet") return;
+        const gone = rowsGone(current.changes.updates, info, result.rows);
+        const offset = executionForConsole(get(queryConsoles), key).page?.offset ?? 0;
+        if (gone > 0) view.saved?.(affected, restore, restoring, { gone, paged: result.truncated || offset > 0 });
+      });
+    } catch (cause) {
+      applying.set(false);
+      const changeError = asChangeError(cause);
+      logStatements();
+      appendLog(consoleId, {
+        kind: "error",
+        text:
+          changeError.statementIndex !== null
+            ? view.text("workspace.output.applyFailedAt", {
+                index: changeError.statementIndex + 1,
+                message: changeError.message,
+              })
+            : view.text("workspace.output.applyFailed", { message: changeError.message }),
+      });
+      if (get(preview)) error.set(changeError);
+      else void openPreview(key, changeError, restoring ? current : null);
+      view.failed?.(key, changeError);
+      return;
+    }
+    applying.set(false);
   }
 
   function analyze(key: string, sql: string, result: Extract<QueryExecutionResult, { type: "resultSet" }>) {
@@ -301,76 +378,9 @@ export function createResultChanges(
         await openPreview(key);
         return;
       }
-      const consoleId = consoleOfKey(key);
       const asked = get(preview);
-      const current = asked?.restore && asked.consoleId === key ? asked : currentChanges(key);
-      if (!current || get(applying) || saving.has(key)) return;
-      applying.set(true);
-      // El error anterior sigue a la vista mientras se reintenta: si vuelve a
-      // fallar, la vista previa lo "golpea" en vez de borrarlo y redibujarlo.
-      // Las mismas sentencias que muestra la vista previa, para la Salida.
-      const statements = await backend.preview(current.connection, current.target, current.changes).catch(() => [] as string[]);
-      const startedAt = Date.now();
-      const started = performance.now();
-      const logStatements = () => {
-        for (const statement of statements) {
-          appendLog(consoleId, { kind: "query", schema: view.schema(current.connection), text: statement, at: startedAt });
-        }
-      };
-      try {
-        const affected = await backend.apply(current.connection, current.target, current.changes, confirmed);
-        logStatements();
-        appendLog(consoleId, {
-          kind: "info",
-          text: view.text(affected === 1 ? "workspace.output.appliedOne" : "workspace.output.appliedOther", {
-            count: view.number(affected),
-            ms: formatMs(performance.now() - started, view.number),
-          }),
-        });
-        error.set(null);
-        view.applied?.(key, affected);
-        const inverse = inverseOf(current.changes);
-        remember(key, inverse && { connection: current.connection, target: current.target, changes: inverse });
-        const restore = inverse ? () => void openRestore(key) : null;
-        view.saved?.(affected, restore, asked?.restore === true);
-        const { info } = editState(key);
-        // Lo guardado sigue a la vista hasta que llega de la base: sin esto
-        // reapareceria un instante el valor de antes.
-        const kept = editState(key).edits;
-        saving.add(key);
-        // El modal (si estaba abierto) se cierra animado; lo quita su onclose.
-        preview.update((value) => (value ? { ...value, dismiss: true } : value));
-        const reloaded = Promise.resolve(view.reload(key)).finally(() => {
-          saving.delete(key);
-          if (editState(key).edits === kept) clearResultPendingEdits(key);
-        });
-        void reloaded.then(() => {
-          const result = shownResult(key);
-          if (!info || result?.type !== "resultSet") return;
-          const gone = rowsGone(current.changes.updates, info, result.rows);
-          const offset = executionForConsole(get(queryConsoles), key).page?.offset ?? 0;
-          if (gone > 0) view.saved?.(affected, restore, asked?.restore === true, { gone, paged: result.truncated || offset > 0 });
-        });
-      } catch (cause) {
-        applying.set(false);
-        const changeError = asChangeError(cause);
-        logStatements();
-        appendLog(consoleId, {
-          kind: "error",
-          text:
-            changeError.statementIndex !== null
-              ? view.text("workspace.output.applyFailedAt", {
-                  index: changeError.statementIndex + 1,
-                  message: changeError.message,
-                })
-              : view.text("workspace.output.applyFailed", { message: changeError.message }),
-        });
-        if (get(preview)) error.set(changeError);
-        else void openPreview(key, changeError);
-        view.failed?.(key, changeError);
-        return;
-      }
-      applying.set(false);
+      const restoring = asked?.restore === true && asked.consoleId === key;
+      await write(key, restoring ? asked : currentChanges(key), restoring, confirmed);
     },
 
     async revert(kind, index) {

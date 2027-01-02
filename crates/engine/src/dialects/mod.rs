@@ -41,6 +41,8 @@ pub struct EngineDefinition {
     /// El codigo con que el servidor rechaza modificar en una transaccion de
     /// solo lectura.
     pub read_only_error: &'static str,
+    /// Los codigos con que el servidor dice que al usuario le falta permiso.
+    pub denied_errors: &'static [&'static str],
     /// Los errores que hablan de la sentencia (sintaxis, una columna que no
     /// existe) y como se le explican a quien la propuso sin repetir el texto
     /// del servidor, que puede llevar valores: una rutina elige codigo y texto.

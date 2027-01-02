@@ -825,3 +825,21 @@ describe("destinos dentro de un espacio", () => {
     expect(targetOfFile(open())).toBe("");
   });
 });
+
+describe("un objeto renombrado desde el explorador", () => {
+  it("sus pestañas de datos y de codigo lo siguen, y las de otra conexion no", async () => {
+    const mod = await freshQueryConsoles();
+    const data = mod.openTableConsole("p1", "s", "t");
+    const other = mod.openTableConsole("p1", "s", "t", "otra");
+    const trigger = mod.openSourceConsole("p1", { kind: "trigger", schema: "s", name: "g", arguments: "", table: "t" }, "p1");
+    const same = mod.openSourceConsole("p1", { kind: "function", schema: "s", name: "t", arguments: "", table: "" }, "p1");
+    const reread = mod.followRenamed("p1", { kind: "table", schema: "s", name: "t", arguments: "", table: "" }, "nueva");
+    const tab = (id: string) => get(mod.queryConsoles).consoles.find((item) => item.id === id)!;
+    expect([tab(data).title, tab(data).table?.name]).toEqual(["nueva", "nueva"]);
+    expect(tab(other).table?.name).toBe("t");
+    expect(tab(trigger).object?.table).toBe("nueva");
+    expect(tab(same).object?.name).toBe("t");
+    expect(reread).toEqual([trigger]);
+    expect(get(mod.tablesChanged)).toEqual({ ids: [data] });
+  });
+});

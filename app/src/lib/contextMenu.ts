@@ -11,6 +11,8 @@ export interface ContextMenuItem {
   action: () => void | Promise<void>;
   disabled?: boolean;
   separatorBefore?: boolean;
+  // Lo que borra datos u objetos.
+  danger?: boolean;
   shortcut?: string;
   icon?: Component<any>;
   // Una opcion que se elige entre varias o se enciende: lleva su marca.

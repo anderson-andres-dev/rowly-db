@@ -5,6 +5,7 @@ pub mod editing;
 pub mod error_position;
 pub mod execution_guard;
 pub mod lines;
+pub mod object_actions;
 pub mod object_source;
 pub mod pagination;
 pub mod parser;
@@ -241,6 +242,7 @@ mod contract {
                     "identifierQuote": definition.identifier_quote.to_string(),
                     "backslashEscapes": definition.backslash_escapes,
                     "executableComments": definition.executable_comments,
+                    "renamesRoutines": definition.sources.renames_routines,
                 })
             })
             .collect();

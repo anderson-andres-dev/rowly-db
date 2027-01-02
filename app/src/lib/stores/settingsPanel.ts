@@ -3,7 +3,7 @@
 import { tick } from "svelte";
 import { get, writable } from "svelte/store";
 
-export const SETTINGS_SECTIONS = ["general", "appearance", "editor", "shortcuts", "updates"] as const;
+export const SETTINGS_SECTIONS = ["general", "appearance", "editor", "agent", "shortcuts", "updates"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export interface SettingsPanelState {

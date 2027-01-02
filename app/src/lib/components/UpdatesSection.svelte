@@ -295,6 +295,7 @@
   {@const target = pendingRollback}
   <ConfirmDialog
     tone="warning"
+    icon={RotateCcw}
     title={$t("updates.rollback.title", { version: `v${target.version}` })}
     message={$t("updates.rollback.message")}
     confirmLabel={$t("updates.rollback.confirm", { version: `v${target.version}` })}

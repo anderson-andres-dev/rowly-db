@@ -177,16 +177,39 @@ describe("createResultChanges", () => {
     expect(changes.errors).toEqual(Array(2).fill('results.invalidAt {"row":"1","column":"id","problem":"grid.type.integer"}'));
   });
 
-  it("what was saved can be put back, through the same confirmation", async () => {
+  it("what was saved is put back without asking again", async () => {
     const changes = fixture();
     await changes.controller.submit(changes.key);
     expect(changes.saves).toEqual([[1, true]]);
     expect(await changes.controller.openRestore(changes.key)).toBe(true);
+    expect(get(changes.controller.preview)).toBeNull();
+    expect(changes.applied).toEqual([false, false]);
+    const [first, second] = changes.sent.map(({ updates }) => updates[0]);
+    expect([second.key, second.set, second.was]).toEqual([first.key, first.was, first.set]);
+  });
+
+  it("in production, putting it back is confirmed too", async () => {
+    const changes = fixture({ production: true });
+    await changes.controller.submit(changes.key, true);
+    expect(await changes.controller.openRestore(changes.key)).toBe(true);
     expect(get(changes.controller.preview)).toMatchObject({ restore: true });
     expect(changes.sent).toHaveLength(1);
     await changes.controller.submit(changes.key, true);
-    const [first, second] = changes.sent.map(({ updates }) => updates[0]);
-    expect([second.key, second.set, second.was]).toEqual([first.key, first.was, first.set]);
+    expect(changes.sent[1].updates[0].set).toEqual(changes.sent[0].updates[0].was);
+  });
+
+  it("if putting it back fails, it is shown with its error and can be tried again", async () => {
+    let fails = false;
+    const changes = fixture({ apply: () => (fails ? Promise.reject({ statementIndex: 0, message: "locked", code: null }) : Promise.resolve(1)) });
+    await changes.controller.submit(changes.key);
+    fails = true;
+    await changes.controller.openRestore(changes.key);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(get(changes.controller.preview)).toMatchObject({ restore: true });
+    expect(get(changes.controller.error)?.message).toBe("locked");
+    fails = false;
+    await changes.controller.submit(changes.key, true);
+    expect(changes.sent[2]).toEqual(changes.sent[1]);
   });
 
   it("says when a saved row no longer matches the query, and keeps quiet when it does", async () => {
@@ -274,7 +297,6 @@ describe("la conexion del resultado", () => {
     finishQueryExecution(changes.key, SQL, RESULT, null, false, 2);
     changes.controller.prepare(changes.key, SQL, RESULT);
     expect(await changes.controller.openRestore(changes.key)).toBe(true);
-    await changes.controller.submit(changes.key, true);
     expect(changes.sentTo).toEqual([1, 1]);
   });
 

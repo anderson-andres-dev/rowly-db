@@ -1,9 +1,9 @@
-// Lo que el agente no puede decidir solo: modificar datos y recibir filas.
+// Lo que el agente no puede decidir solo: compartir informacion y modificar datos.
 // Rust es dueño de la decision (el ticket, el plazo, el permiso guardado) y
 // pide de a una; aqui solo se muestra y se devuelve lo que contesto el usuario.
 import { get, writable, type Readable } from "svelte/store";
-import type { AgentKind } from "$lib/agent/bridge";
-import type { DestructiveStatement } from "$lib/types";
+import type { AgentKind, AgentPermission } from "$lib/agent/bridge";
+import type { DestructiveStatement, StatementSubject } from "$lib/types";
 
 export interface WriteRequest {
   // El perfil de la conexion donde se ejecutaria.
@@ -11,35 +11,19 @@ export interface WriteRequest {
   sql: string;
   schema: string;
   statement: DestructiveStatement;
-  // null: no se sabe a que tabla o a cuantas filas alcanza.
-  table: string | null;
+  subject: StatementSubject;
+  // null: no se sabe a cuantas filas alcanza.
   rows: number | null;
-  // Con permiso de filas, tambien sale lo que devuelva la modificacion.
-  sharesRows: boolean;
-  timeoutMs: number;
   expiresInMs: number;
 }
 
 export type WriteAnswer = { decision: "approve" | "cancel" | "renew" };
 
-export interface RowsRequest {
-  connection?: string | null;
-  columns: string[];
-  // Exactamente las que saldrian.
-  rows: (string | null)[][];
-  maxRows: number;
-  maxBytes: number;
-  canRemember: boolean;
+export interface PermissionRequest {
+  permission: AgentPermission;
 }
 
-export type RowsAnswer = { share: boolean; remember: boolean };
-
-export interface FilesRequest {
-  // La carpeta del espacio, para que el usuario sepa cual es.
-  folder: string;
-}
-
-export type FilesAnswer = { share: boolean };
+export type PermissionAnswer = { allow: boolean };
 
 interface Prompt<Kind extends string, Request, Answer> {
   kind: Kind;
@@ -53,15 +37,13 @@ interface Prompt<Kind extends string, Request, Answer> {
 }
 
 export type WritePrompt = Prompt<"write", WriteRequest, WriteAnswer>;
-export type RowsPrompt = Prompt<"rows", RowsRequest, RowsAnswer>;
-export type FilesPrompt = Prompt<"files", FilesRequest, FilesAnswer>;
-export type AgentPrompt = WritePrompt | RowsPrompt | FilesPrompt;
+export type PermissionPrompt = Prompt<"permission", PermissionRequest, PermissionAnswer>;
+export type AgentPrompt = WritePrompt | PermissionPrompt;
 
 export interface AgentPrompts {
   current: Readable<AgentPrompt | null>;
   confirmWrite(agent: AgentKind, request: WriteRequest, signal: AbortSignal): Promise<WriteAnswer>;
-  shareRows(agent: AgentKind, request: RowsRequest, signal: AbortSignal): Promise<RowsAnswer>;
-  shareFiles(agent: AgentKind, request: FilesRequest, signal: AbortSignal): Promise<FilesAnswer>;
+  askPermission(agent: AgentKind, request: PermissionRequest, signal: AbortSignal): Promise<PermissionAnswer>;
 }
 
 export function createAgentPrompts(): AgentPrompts {
@@ -87,9 +69,7 @@ export function createAgentPrompts(): AgentPrompts {
     current,
     confirmWrite: (agent, request, signal) =>
       show<WriteAnswer>((answer, done) => ({ kind: "write", agent, request, signal, answer, done })),
-    shareRows: (agent, request, signal) =>
-      show<RowsAnswer>((answer, done) => ({ kind: "rows", agent, request, signal, answer, done })),
-    shareFiles: (agent, request, signal) =>
-      show<FilesAnswer>((answer, done) => ({ kind: "files", agent, request, signal, answer, done })),
+    askPermission: (agent, request, signal) =>
+      show<PermissionAnswer>((answer, done) => ({ kind: "permission", agent, request, signal, answer, done })),
   };
 }

@@ -354,6 +354,21 @@ export function changes(original: WireDraft | null, now: WireDraft): Change[] {
   return out;
 }
 
+// Lo que se pregunta antes de aplicar: lo que se quita, las columnas cuyos datos
+// se convierten a otro tipo y los nombres que alguien mas puede estar usando.
+export function risks(original: WireDraft | null, now: WireDraft): { removes: boolean; converted: string[]; renamed: string[] } {
+  if (!original) return { removes: false, converted: [], renamed: [] };
+  const kept = now.columns.flatMap((item) => {
+    const old = original.columns.find((other) => item.origin && other.origin === item.origin);
+    return old ? [{ old, item }] : [];
+  });
+  return {
+    removes: changes(original, now).some(({ tone }) => tone === "del"),
+    converted: kept.filter(({ old, item }) => old.dataType !== item.dataType || old.unsigned !== item.unsigned).map(({ item }) => item.name),
+    renamed: [...(original.name === now.name ? [] : [original.name]), ...kept.filter(({ old, item }) => old.name !== item.name).map(({ old }) => old.name)],
+  };
+}
+
 // Deshacer y rehacer: copias del borrador. `record` se llama cuando los
 // cambios se asientan, asi escribir un nombre es un solo paso.
 export class History {

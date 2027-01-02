@@ -121,6 +121,7 @@ export const postgres: EngineProfile = {
   locateError: firstLocated(byServerPosition, byAnalyzerLocation, byQuotedName('"')),
   // Los de entrada; en un CALL tambien los OUT (se pasan como NULL, desde
   // PostgreSQL 14).
+  renamesRoutines: true,
   passedInCall: (mode, kind) => mode !== "out" || kind === "procedure",
   connectionUrl: { scheme: "postgresql", aliases: ["postgres"], tlsParameter: (mode) => `sslmode=${TLS[mode]}` },
 };

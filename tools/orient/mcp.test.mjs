@@ -97,7 +97,7 @@ test("start junta el procedimiento y la tarjeta en una llamada, y sin procedimie
   assert.match(both, /Stop rule:/);
   assert.match(callTool("playbook", { request: "arregla el bug de la grilla" }), /^(?![\s\S]*Stop rule)/, "el playbook solo no lleva la regla");
   const hinted = callTool("start", { request: "Cambia el texto del botón «Ejecutar» del diálogo de confirmación" });
-  assert.match(hinted, /## Interface text `Ejecutar`[\s\S]*workspace\.guard\.run[\s\S]*ExecutionGuard\.svelte/);
+  assert.match(hinted, /## Interface text `Ejecutar`[\s\S]*workspace\.guard\.run[\s\S]*guardText\.ts/);
   assert.match(callTool("start", { request: "Dónde se registra export_query_to_file y quién es su dueño" }), /## export_query_to_file[\s\S]*lib\.rs:\d+/);
   assert.doesNotMatch(both, /## Interface text/);
   const card = callTool("start", { request: "xyzzy plugh" });
