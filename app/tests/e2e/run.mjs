@@ -326,7 +326,16 @@ flow("codigo de una rutina: se abre desde el arbol, se edita y se aplica solo tr
   await session.keys({ chord: [KEYS.control, "s"] });
   await session.find("dialog.source-review[open]");
   await session.keys(KEYS.tab, KEYS.enter);
-  await session.waitFor("el cambio aplicado", async () => twice() === "15");
+  // MySQL la reemplaza con DROP y CREATE: entre los dos no existe.
+  const applied = () => {
+    try {
+      return twice() === "15";
+    } catch (error) {
+      if (/does not exist/.test(String(error.stderr))) return false;
+      throw error;
+    }
+  };
+  await session.waitFor("el cambio aplicado", async () => applied());
 });
 
 flow("codigo de una vista: F12 la abre desde la consola y se reemplaza sin preguntar", async (session) => {
