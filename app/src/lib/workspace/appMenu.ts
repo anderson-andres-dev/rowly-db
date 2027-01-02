@@ -55,6 +55,7 @@ export const appMenus: AppMenu[] = [
         focused: { results: "find", explorer: "find", files: "find" },
         separatorBefore: true,
       },
+      { label: "shell.menu.findObject", command: "find-object" },
       { label: "shell.menu.replace", command: "replace", zone: "editor" },
       { label: "shell.menu.format", command: "format-sql", zone: "editor", separatorBefore: true },
     ],

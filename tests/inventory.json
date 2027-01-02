@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 248,
-    "tests": 2255,
+    "files": 251,
+    "tests": 2270,
     "ignored": 66,
     "byDecision": {
-      "keep": 247,
+      "keep": 251,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 236,
+      "pr": 240,
       "engine-pr": 11,
       "manual": 0,
       "release": 0
@@ -2447,6 +2447,46 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/objectFinder/names.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/objectFinder/names.ts",
+      "property": "Los nombres de todos los schemas se leen al buscar, sin repetir ni guardar los de una conexión cerrada",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/objectFinder/search.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/objectFinder/search.ts",
+      "property": "Qué objetos se encuentran al escribir y en qué orden",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 10,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "search",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/objectSource/sourceTabs.test.ts",
       "domain": "results",
       "owner": "app/src/lib/objectSource/sourceTabs.ts",
@@ -3725,6 +3765,27 @@
       "durationMs": 16
     },
     {
+      "path": "app/src/lib/stores/recentObjects.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/stores/recentObjects.ts",
+      "property": "Lo último abierto en cada conexión",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "recentObjects"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/stores/resultEdits.test.ts",
       "domain": "results",
       "owner": "app/src/lib/stores/resultEdits.ts",
@@ -4466,7 +4527,7 @@
         "S7"
       ],
       "kind": "e2e",
-      "tests": 10,
+      "tests": 11,
       "ignored": 0,
       "environment": "app+webdriver+mysql",
       "durationMs": null

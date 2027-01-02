@@ -107,6 +107,15 @@ export interface ObjectRef {
   table: string;
 }
 
+// Lo que se puede abrir por su nombre, de cualquier schema (list_names).
+export interface NamedObject {
+  schema: string;
+  name: string;
+  kind: RelationKind | "procedure" | "function";
+  arguments: string;
+  columns: string[];
+}
+
 export interface ExplorerRoutine {
   name: string;
   kind: "procedure" | "function";

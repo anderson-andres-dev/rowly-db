@@ -20,6 +20,7 @@ import { connectionProfiles, followStoredProfiles, removeConnectionProfile, type
 import { forgetProfileConsoles } from "./queryConsoles";
 import { closeSqlFolder } from "./sqlFolders";
 import { forgetPinnedTables } from "./pinnedTables";
+import { forgetRecentObjects } from "./recentObjects";
 
 // La ventana trabaja con varias conexiones a la vez. Cada una es una raiz del
 // explorador (`spaceConnections`) y el destino de algunas consolas; lo que
@@ -636,6 +637,7 @@ export async function deleteConnectionProfile(profileId: string): Promise<void> 
   closeSqlFolder(profileId);
   forgetProfileConsoles(profileId);
   forgetPinnedTables(profileId);
+  forgetRecentObjects(profileId);
   forgetQueryHistory(profileId);
   removeConnectionProfile(profileId);
 }

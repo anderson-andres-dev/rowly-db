@@ -637,6 +637,7 @@
             "objetos",
             "fijar",
             "filtrar objetos",
+            "buscar un objeto",
             "definición de tabla",
             "selector de base"
           ],
@@ -647,11 +648,15 @@
             "views",
             "pin",
             "filter objects",
+            "find object",
             "table definition"
           ]
         },
         "entry": [
           "app/src/lib/components/SchemaTree.svelte",
+          "app/src/lib/components/ObjectFinder.svelte",
+          "app/src/lib/objectFinder/",
+          "app/src/lib/stores/recentObjects.ts",
           "app/src/lib/components/TableCard.svelte",
           "app/src/lib/components/RoutineCard.svelte",
           "app/src/lib/components/ConnectionCard.svelte",

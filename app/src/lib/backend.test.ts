@@ -122,6 +122,7 @@ const OWNERS: Record<string, string> = {
   set_window_shared: "lib/stores/spaces.ts",
   start_agent_session: "lib/agent/bridge.ts",
   support_lines: "lib/stores/supportPackages.ts",
+  object_names: "lib/objectFinder/names.ts",
   table_definition: "lib/tableDefinition.ts",
   terminal_shells: "lib/terminal.ts",
   test_connection: "lib/stores/connection.ts",

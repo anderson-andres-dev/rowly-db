@@ -12,8 +12,9 @@
 use crate::version::Capabilities;
 use khipu_driver_core::assembly::{IndexColumnRow, KeyColumnRow, TableSet, TriggerEventRow};
 use khipu_driver_core::{
-    CheckInfo, ColumnInfo, ColumnLock, DriverError, ForeignKeyInfo, Message, ParameterMode,
-    RelationKind, RoutineInfo, RoutineKind, RoutineParameter, SchemaObjects, SequenceInfo,
+    CheckInfo, ColumnInfo, ColumnLock, DriverError, ForeignKeyInfo, Message, NamedKind,
+    NamedObject, ParameterMode, RelationKind, RoutineInfo, RoutineKind, RoutineParameter,
+    SchemaObjects, SequenceInfo,
 };
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
@@ -38,6 +39,14 @@ async fn fetch(pool: &PgPool, sql: &str, schema: &str) -> Result<Vec<PgRow>, Dri
         .map_err(query_error)
 }
 
+async fn fetch_all(pool: &PgPool, sql: &str) -> Result<Vec<PgRow>, DriverError> {
+    let mut conn = crate::acquire_for_catalog(pool).await?;
+    sqlx::query(sql)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(query_error)
+}
+
 /// Runs a secondary category: on failure the category stays empty and a
 /// note goes to `warnings` (see `SchemaObjects`).
 /// `what` is the category ("keys", "indexes"...): the frontend translates
@@ -56,16 +65,79 @@ fn map_rows<T>(
     rows?.iter().map(map).collect()
 }
 
+// The `pg_` prefix is reserved for the server.
+const NAMES_SQL: &str = "\
+    SELECT n.nspname::text, c.relname::text, c.relkind::text, \
+           ARRAY(SELECT a.attname::text FROM pg_attribute a \
+                 WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+                 ORDER BY a.attnum) \
+    FROM pg_class c \
+    JOIN pg_namespace n ON n.oid = c.relnamespace \
+    WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' \
+      AND has_schema_privilege(n.oid, 'USAGE') \
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f') {partitions}";
+
+pub async fn list_names(
+    pool: &PgPool,
+    capabilities: Capabilities,
+) -> Result<Vec<NamedObject>, DriverError> {
+    let relations_sql = NAMES_SQL.replace("{partitions}", partitions(capabilities));
+    let (kind, filter) = routine_kind(capabilities);
+    let routines_sql = format!(
+        "SELECT n.nspname::text, p.proname::text, {kind}, pg_get_function_arguments(p.oid) \
+         FROM pg_proc p \
+         JOIN pg_namespace n ON n.oid = p.pronamespace \
+         WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' \
+           AND has_schema_privilege(n.oid, 'USAGE') AND {filter} AND {NOT_FROM_EXTENSION}"
+    );
+    let (relations, routines) = futures_util::try_join!(
+        fetch_all(pool, &relations_sql),
+        fetch_all(pool, &routines_sql)
+    )?;
+    let mut names = Vec::with_capacity(relations.len() + routines.len());
+    for row in &relations {
+        names.push(NamedObject {
+            schema: get(row, 0)?,
+            name: get(row, 1)?,
+            kind: match get::<String>(row, 2)?.as_str() {
+                "v" => NamedKind::View,
+                "m" => NamedKind::MaterializedView,
+                _ => NamedKind::Table,
+            },
+            arguments: String::new(),
+            columns: get(row, 3)?,
+        });
+    }
+    for row in &routines {
+        names.push(NamedObject {
+            schema: get(row, 0)?,
+            name: get(row, 1)?,
+            kind: if get::<String>(row, 2)? == "p" {
+                NamedKind::Procedure
+            } else {
+                NamedKind::Function
+            },
+            arguments: get::<Option<String>>(row, 3)?.unwrap_or_default(),
+            columns: Vec::new(),
+        });
+    }
+    Ok(names)
+}
+
+fn partitions(capabilities: Capabilities) -> &'static str {
+    if capabilities.catalog_v10 {
+        "AND NOT c.relispartition"
+    } else {
+        ""
+    }
+}
+
 pub async fn introspect_schema(
     pool: &PgPool,
     schema: &str,
     capabilities: Capabilities,
 ) -> Result<SchemaObjects, DriverError> {
-    let partitions = if capabilities.catalog_v10 {
-        "AND NOT c.relispartition"
-    } else {
-        ""
-    };
+    let partitions = partitions(capabilities);
     let relations_sql = RELATIONS_SQL.replace("{partitions}", partitions);
     let columns_sql = COLUMNS_SQL.replace("{partitions}", partitions);
     let indexes_sql = indexes_sql(capabilities);
@@ -408,12 +480,19 @@ fn decode_trigger_type(tgtype: i32) -> (&'static str, Vec<&'static str>) {
 // Functions that belong to an extension (pg_depend deptype 'e') are left
 // out: installing e.g. pgcrypto or PostGIS in public would otherwise bury
 // the user's own routines under hundreds of entries.
-fn routines_sql(capabilities: Capabilities) -> String {
-    let (kind, filter) = if capabilities.prokind {
+const NOT_FROM_EXTENSION: &str = "NOT EXISTS (SELECT 1 FROM pg_depend d \
+    WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')";
+
+fn routine_kind(capabilities: Capabilities) -> (&'static str, &'static str) {
+    if capabilities.prokind {
         ("p.prokind::text", "p.prokind IN ('f', 'p')")
     } else {
         ("'f'::text", "NOT p.proisagg AND NOT p.proiswindow")
-    };
+    }
+}
+
+fn routines_sql(capabilities: Capabilities) -> String {
+    let (kind, filter) = routine_kind(capabilities);
     format!(
         "SELECT p.proname::text, {kind}, pg_get_function_arguments(p.oid), \
                 pg_get_function_result(p.oid), \
@@ -424,10 +503,7 @@ fn routines_sql(capabilities: Capabilities) -> String {
                 p.pronargdefaults::int4 \
          FROM pg_proc p \
          JOIN pg_namespace n ON n.oid = p.pronamespace \
-         WHERE n.nspname = $1 AND {filter} \
-           AND NOT EXISTS (SELECT 1 FROM pg_depend d \
-                           WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid \
-                             AND d.deptype = 'e') \
+         WHERE n.nspname = $1 AND {filter} AND {NOT_FROM_EXTENSION} \
          ORDER BY p.proname, pg_get_function_arguments(p.oid)"
     )
 }

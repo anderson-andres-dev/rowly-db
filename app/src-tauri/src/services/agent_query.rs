@@ -848,8 +848,8 @@ pub(crate) mod tests {
     use crate::services::agent_bridge::Outcome;
     use crate::services::agent_bridge::tests::{TestHost, session};
     use khipu_driver_core::{
-        ConnectionConfig, DbConnector, DriverError, RowSink, SchemaObjects, ServerIdentity,
-        TlsStatus, TransactionError, TransactionStatement,
+        ConnectionConfig, DbConnector, DriverError, NamedObject, RowSink, SchemaObjects,
+        ServerIdentity, TlsStatus, TransactionError, TransactionStatement,
     };
     use std::pin::Pin;
     use std::sync::Mutex;
@@ -875,6 +875,9 @@ pub(crate) mod tests {
             unimplemented!()
         }
         async fn current_schema(&self) -> Result<String, DriverError> {
+            unimplemented!()
+        }
+        async fn list_names(&self) -> Result<Vec<NamedObject>, DriverError> {
             unimplemented!()
         }
         async fn introspect_schema(&self, _: &str) -> Result<SchemaObjects, DriverError> {

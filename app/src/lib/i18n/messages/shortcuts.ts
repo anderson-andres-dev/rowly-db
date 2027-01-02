@@ -115,6 +115,8 @@ export default defineMessages({
     "cancel-query.description": "Interrumpe la consulta que se está ejecutando.",
     "query-history.label": "Historial de consultas",
     "query-history.description": "Abre las consultas ejecutadas en esta conexión para insertarlas o volver a ejecutarlas.",
+    "find-object.label": "Buscar un objeto",
+    "find-object.description": "Busca tablas, vistas, rutinas y columnas en todos los schemas.",
   },
   en: {
     "undo.label": "Undo",
@@ -229,6 +231,8 @@ export default defineMessages({
     "cancel-query.description": "Stops the query that is running.",
     "query-history.label": "Query history",
     "query-history.description": "Opens the queries run on this connection to insert or run them again.",
+    "find-object.label": "Find an object",
+    "find-object.description": "Finds tables, views, routines and columns in every schema.",
   },
   "pt-BR": {
     "undo.label": "Desfazer",
@@ -343,6 +347,8 @@ export default defineMessages({
     "cancel-query.description": "Interrompe a consulta em execução.",
     "query-history.label": "Histórico de consultas",
     "query-history.description": "Abre as consultas executadas nesta conexão para inseri-las ou executá-las de novo.",
+    "find-object.label": "Buscar um objeto",
+    "find-object.description": "Busca tabelas, visões, rotinas e colunas em todos os schemas.",
   },
   fr: {
     "undo.label": "Annuler",
@@ -457,6 +463,8 @@ export default defineMessages({
     "cancel-query.description": "Interrompt la requête en cours d’exécution.",
     "query-history.label": "Historique des requêtes",
     "query-history.description": "Ouvre les requêtes exécutées sur cette connexion pour les insérer ou les relancer.",
+    "find-object.label": "Rechercher un objet",
+    "find-object.description": "Recherche tables, vues, routines et colonnes dans tous les schémas.",
   },
   de: {
     "undo.label": "Rückgängig",
@@ -571,5 +579,7 @@ export default defineMessages({
     "cancel-query.description": "Bricht die laufende Abfrage ab.",
     "query-history.label": "Abfrageverlauf",
     "query-history.description": "Öffnet die auf dieser Verbindung ausgeführten Abfragen zum Einfügen oder erneuten Ausführen.",
+    "find-object.label": "Objekt suchen",
+    "find-object.description": "Sucht Tabellen, Sichten, Routinen und Spalten in allen Schemas.",
   },
 });

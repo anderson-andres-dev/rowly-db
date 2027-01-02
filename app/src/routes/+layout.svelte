@@ -95,11 +95,15 @@
   import AppMenu from "$lib/components/AppMenu.svelte";
   import { answerSpaceFocus, openNewWindow, openSpaceWindow } from "$lib/connectionWindow";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import ObjectFinder from "$lib/components/ObjectFinder.svelte";
+  import type { ObjectRef } from "$lib/types";
   import SchemaTree from "$lib/components/SchemaTree.svelte";
+  import { holderOf, isRoutine, objectKey, sourceOf, type FoundObject } from "$lib/objectFinder/search";
+  import { rememberObject } from "$lib/stores/recentObjects";
   import FileTree from "$lib/components/FileTree.svelte";
   import SavedReports from "$lib/components/report/SavedReports.svelte";
   import { installDialogMotion } from "$lib/dialogMotion";
-  import { closeQueryConsole, createQueryConsole, followRenamed, tablesChanged, tableTabs, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, hasUnappliedSource, openSourceConsole, openTableConsole, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
+  import { closeQueryConsole, createQueryConsole, followRenamed, tablesChanged, tableTabs, flushConsolePersistence, flushConsoleTexts, flushDiskTexts, hasUnappliedSource, openSourceConsole, openTableConsole, focusWanted, queryConsoles, targetOf, updateQueryConsoleSql, setOwnSpace, dropQueryConsoleTarget } from "$lib/stores/queryConsoles";
   import { forgetResultEdits } from "$lib/stores/resultEdits";
   import { flushQueryHistory } from "$lib/stores/queryHistory";
   import { openSqlFileWithDialog, pickSqlFolder } from "$lib/sqlFiles";
@@ -235,6 +239,7 @@
     return registerCommands("global", {
       "toggle-sidebar": toggleSidebar,
       "open-sql-folder": () => void handleOpenFolder(),
+      "find-object": () => void (finding = ""),
     });
   });
 
@@ -389,6 +394,52 @@
     return true;
   }
 
+
+  // --- Buscar un objeto en toda la conexion ----------------------------------
+  // Lo escrito al abrirlo; null: cerrado.
+  let finding = $state<string | null>(null);
+  let defining = $state<{ target: string; schema: string; table: string } | null>(null);
+
+  const openTable = (target: string, schema: string, name: string) => {
+    rememberObject(target, objectKey({ kind: "table", schema, name, arguments: "" }));
+    return openTableConsole(spaceId, schema, name, target);
+  };
+
+  function viewSource(target: string, object: ObjectRef) {
+    if (object.kind !== "trigger") rememberObject(target, objectKey({ ...object, kind: object.kind }));
+    return openSourceConsole(spaceId, object, target);
+  }
+
+  // Lo de un schema que no se ve tambien se edita y se completa: pasa a verse.
+  async function showSchema(target: string, schema: string) {
+    const shown = openConnection(target)?.explorer?.schemas.map((item) => item.schema) ?? [];
+    if (!shown.includes(schema)) await setVisibleSchemas([...shown, schema], target);
+  }
+
+  function openFound(found: FoundObject) {
+    const source = isRoutine(found) ? sourceOf(found) : null;
+    if (source) return focusWanted.set({ id: viewSource(found.profileId, source), column: null });
+    const { profileId, schema, name } = holderOf(found);
+    focusWanted.set({ id: openTable(profileId, schema, name), column: found.owner ? found.name : null });
+    void showSchema(profileId, schema).catch(notifyError);
+  }
+
+  function codeOfFound(found: FoundObject) {
+    const source = sourceOf(found);
+    if (source) focusWanted.set({ id: viewSource(found.profileId, source), column: null });
+    else defining = { target: found.profileId, schema: found.schema, table: found.name };
+  }
+
+  async function revealFound(found: FoundObject) {
+    const { profileId, kind, schema, name, arguments: args } = holderOf(found);
+    $sidebarCollapsed = false;
+    try {
+      await showSchema(profileId, schema);
+      await schemaTree?.show(profileId, { kind: kind as ObjectTarget["kind"], schema, name, arguments: args, table: "" });
+    } catch (error) {
+      notifyError(error);
+    }
+  }
 
   // La tabla que se esta diseñando (`table`: la que se modifica) y donde.
   let designing = $state<{ target: string; schema: string; table?: string } | null>(null);
@@ -550,7 +601,7 @@
     // Los atajos se apagan con cualquier modal abierto; en Ajustes, ademas,
     // se pueden estar capturando combinaciones nuevas.
     // Un menu abierto recibe sus teclas: Esc lo cierra, no cancela la consulta.
-    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || !!document.querySelector("dialog[open], .context-menu");
+    const shortcutsBlocked = () => $settingsPanel.open || menuOpen || $finder !== null || finding !== null || !!document.querySelector("dialog[open], .context-menu");
     // Antes que todo: el teclado numerico que llega como flechas no puede
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
@@ -732,9 +783,10 @@
           onhide={() => ($sidebarCollapsed = true)}
           onopenfile={() => void openSqlFileWithDialog(spaceId).catch(notifyError)}
           onopenfolder={() => void handleOpenFolder()}
-          onopentable={(target, schema, name) => openTableConsole(spaceId, schema, name, target)}
+          onopentable={openTable}
           onedittable={(target, schema, table) => (designing = { target, schema, table })}
-          onviewsource={(target, object) => openSourceConsole(spaceId, object, target)}
+          onviewsource={viewSource}
+          onsearch={(text) => (finding = text)}
           onnewtable={(target, schema) => (designing = { target, schema })}
           onask={(about) => agentQuestion.set(about)}
           onschemaschange={(target, schemas) => void setVisibleSchemas(schemas, target).catch(() => {})}
@@ -839,6 +891,22 @@
       }}
       oncancel={() => (leaving = null)}
     />
+  {/if}
+  {#if finding !== null && $connection.connected}
+    <ObjectFinder query={finding} onopen={openFound} oncode={codeOfFound} onreveal={(found) => void revealFound(found)} onclose={() => (finding = null)} />
+  {/if}
+  {#if defining}
+    {@const { target, schema, table } = defining}
+    {@const profile = profileOf(target)}
+    {#await import("$lib/components/TableDefinitionModal.svelte") then { default: TableDefinitionModal }}
+      <TableDefinitionModal
+        dataSource={profile ? `${profile.database || profile.name}@${profile.host}` : ""}
+        connection={connectionIdOf(target)}
+        {schema}
+        {table}
+        onclose={() => (defining = null)}
+      />
+    {/await}
   {/if}
   {#if designing}
     {@const { target, schema, table } = designing}

@@ -3,7 +3,7 @@
 
 use crate::drivers::with_current;
 use crate::state::{AppState, DatabaseExplorer, Wanted, connection_of, with_connection};
-use khipu_driver_core::{DriverError, Message, SchemaObjects};
+use khipu_driver_core::{DriverError, Message, NamedObject, SchemaObjects};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -137,6 +137,23 @@ pub async fn set_visible_schemas(
         }
     });
     Ok(active.explorer())
+}
+
+/// Los nombres de todos los schemas, para buscar un objeto tambien en los que
+/// el explorador no muestra.
+#[tauri::command]
+pub async fn object_names(
+    connection: Option<u64>,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<NamedObject>, Message> {
+    let connector = with_connection(&window, &state, Wanted::Connection(connection), |active| {
+        Ok(Arc::clone(&active.connector))
+    })?;
+    connector
+        .list_names()
+        .await
+        .map_err(|error| Message::key("introspect.schema").with("error", error))
 }
 
 #[tauri::command]

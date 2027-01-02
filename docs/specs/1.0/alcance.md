@@ -13,7 +13,7 @@ El número indica el orden de implementación. En «Referencia» figuran los com
 | 1 | Ver y editar procedimientos, funciones y disparadores | Hecho (#186): se abren en una pestaña y se aplican tras revisar el SQL | HeidiSQL, DataGrip | Medio |
 | 2 | Ver y editar vistas | Hecho (#187): en la misma pestaña que las rutinas, también las materializadas | HeidiSQL | Medio |
 | 3 | Renombrar, vaciar, duplicar y eliminar desde el árbol | Hecho (#188): desde el menú o con F2 y Supr, con el SQL a la vista | Sin verificar | Bajo |
-| 4 | Buscar un objeto por nombre en toda la conexión | Solo el filtro del árbol | Sin verificar | Bajo |
+| 4 | Buscar un objeto por nombre en toda la conexión | Hecho (#189): con Ctrl+P, en todos los schemas y conexiones del espacio | Sin verificar | Bajo |
 | 5 | Túnel SSH (#131) | No existe | DBeaver, TablePlus, Beekeeper Studio | Medio |
 | 6 | Certificado y clave de cliente para TLS | Solo el certificado de la autoridad | Sin verificar | Bajo |
 | 7 | Conexión en modo de solo lectura | El entorno de producción pide confirmación | TablePlus | Bajo |
@@ -63,7 +63,7 @@ La firma de instaladores y los canales de distribución (#125 a #130) se tratan 
 
 1. Terminar #172: quitar el pie del CLI y añadir la línea inicial.
 2. Proponer los atajos de teclado (#212) antes de implementar.
-3. Seguir con la función 4 (#189), con su maqueta aprobada antes.
+3. Seguir con la función 5 (#131), con su maqueta aprobada antes.
 
 ## Fuentes
 

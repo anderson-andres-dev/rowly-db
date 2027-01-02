@@ -89,6 +89,7 @@ pub fn run() {
             commands::query::cancel_query,
             commands::query::classify_statements,
             commands::query::analyze_sql,
+            commands::catalog::object_names,
             commands::catalog::table_definition,
             commands::connection::test_connection,
             commands::connection::save_connection_password,

@@ -53,6 +53,7 @@ export default defineMessages({
     contextMenu: "Menú contextual",
     showPassword: "Mostrar contraseña",
     hidePassword: "Ocultar contraseña",
+    "menu.findObject": "Buscar un objeto",
   },
   en: {
     "menu.label": "Menu",
@@ -105,6 +106,7 @@ export default defineMessages({
     contextMenu: "Context menu",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    "menu.findObject": "Find an object",
   },
   "pt-BR": {
     "menu.label": "Menu",
@@ -157,6 +159,7 @@ export default defineMessages({
     contextMenu: "Menu de contexto",
     showPassword: "Mostrar senha",
     hidePassword: "Ocultar senha",
+    "menu.findObject": "Buscar um objeto",
   },
   fr: {
     "menu.label": "Menu",
@@ -209,6 +212,7 @@ export default defineMessages({
     contextMenu: "Menu contextuel",
     showPassword: "Afficher le mot de passe",
     hidePassword: "Masquer le mot de passe",
+    "menu.findObject": "Rechercher un objet",
   },
   de: {
     "menu.label": "Menü",
@@ -261,5 +265,6 @@ export default defineMessages({
     contextMenu: "Kontextmenü",
     showPassword: "Passwort anzeigen",
     hidePassword: "Passwort verbergen",
+    "menu.findObject": "Objekt suchen",
   },
 });
