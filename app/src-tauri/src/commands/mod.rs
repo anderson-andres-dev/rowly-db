@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod connection;
 pub mod console;
 pub mod files;
+pub mod object_source;
 pub mod query;
 pub mod report;
 pub mod results;

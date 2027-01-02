@@ -124,6 +124,19 @@ describe("buildExplorerTree", () => {
     expect(routines[0].detail).toBe("(p int): int");
   });
 
+  it("rutinas y triggers llevan el objeto cuyo codigo abren", () => {
+    const [root] = buildExplorerTree(explorer(core), "");
+
+    expect(child(root, "routines")?.children?.[1].source).toEqual({ kind: "function", schema: root.label, name: "twice", arguments: "p bigint", table: "" });
+    expect(child(child(child(root, "tables"), "orders"), "triggers")?.children?.[0].source).toEqual({
+      kind: "trigger",
+      schema: root.label,
+      name: "audit",
+      arguments: "",
+      table: "orders",
+    });
+  });
+
   it("marca los eventos deshabilitados", () => {
     const [root] = buildExplorerTree(explorer(core), "");
 

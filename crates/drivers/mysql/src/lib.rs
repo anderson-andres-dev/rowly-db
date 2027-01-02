@@ -7,10 +7,10 @@ use futures_util::TryStreamExt;
 use khipu_driver_core::{
     ConnectionConfig, ConnectionErrorKind, ConsoleConnection, ConsoleSessions, DbConnector,
     DriverError, IsolatedAccess, Message, QueryCancel, QueryColumn, QueryExecutionOptions,
-    QueryExecutionResult, QueryRow, QueryValue, RowSink, SchemaObjects, ServerIdentity,
-    SpareSession, StatementShape, StreamStop, TlsMode, TlsStatus, TransactionError,
-    TransactionStatement, probe_tcp, row_bytes, sent_result, statement_shape, transaction_batches,
-    unless_refused,
+    QueryExecutionResult, QueryRow, QueryValue, RowSink, SCRIPT_LOCK_TIMEOUT_SECONDS,
+    SchemaObjects, ScriptError, ServerIdentity, SpareSession, StatementShape, StreamStop, TlsMode,
+    TlsStatus, TransactionError, TransactionStatement, probe_tcp, row_bytes, sent_result,
+    statement_shape, transaction_batches, unless_refused,
 };
 use sqlx::mysql::{
     MySqlConnectOptions, MySqlConnection, MySqlDatabaseError, MySqlPoolOptions, MySqlRow,
@@ -371,6 +371,34 @@ impl DbConnector for MySqlConnector {
         cancel: &'a QueryCancel,
     ) -> Pin<Box<dyn Future<Output = Result<u64, Message>> + Send + 'a>> {
         Box::pin(self.run_stream(sql, session, sink, cancel))
+    }
+
+    fn execute_script<'a>(
+        &'a self,
+        statements: &'a [String],
+    ) -> Pin<Box<dyn Future<Output = Result<(), ScriptError>> + Send + 'a>> {
+        Box::pin(async move {
+            let failed = |at, error| ScriptError::from_result(at, mysql_error_to_result(error));
+            // Fuera del pool: lo que cambie en la sesion se va con ella.
+            let mut conn = acquire(&self.pool)
+                .await
+                .map_err(|error| failed(None, error))?
+                .detach();
+            let wait = format!(
+                "SET SESSION lock_wait_timeout = {}",
+                SCRIPT_LOCK_TIMEOUT_SECONDS
+            );
+            Executor::execute(&mut conn, RawStatement(&wait))
+                .await
+                .map_err(|error| failed(None, error))?;
+            for (index, sql) in statements.iter().enumerate() {
+                Executor::execute(&mut conn, RawStatement(sql))
+                    .await
+                    .map_err(|error| failed(Some(index), error))?;
+            }
+            let _ = conn.close().await;
+            Ok(())
+        })
     }
 
     fn execute_in_transaction<'a>(

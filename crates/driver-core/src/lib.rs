@@ -656,6 +656,16 @@ pub trait DbConnector: Send + Sync {
         statements: &'a [TransactionStatement],
     ) -> Pin<Box<dyn Future<Output = Result<u64, TransactionError>> + Send + 'a>>;
 
+    /// Runs `statements` in order on a connection of its own, closed when it
+    /// ends, and stops at the first failure. No transaction unless the
+    /// statements open one (closing the connection rolls it back). It waits
+    /// for a lock `SCRIPT_LOCK_TIMEOUT_SECONDS` at most. For a change of the
+    /// user that is several statements, or that depends on session settings.
+    fn execute_script<'a>(
+        &'a self,
+        statements: &'a [String],
+    ) -> Pin<Box<dyn Future<Output = Result<(), ScriptError>> + Send + 'a>>;
+
     /// Runs a query that returns rows and hands every row to `sink` as it
     /// arrives, WITHOUT any row limit and without keeping them in memory:
     /// exporting millions of rows costs the same memory as exporting ten.
@@ -684,6 +694,42 @@ pub trait RowSink: Send {
     fn row(&mut self, row: &[QueryValue]) -> Result<(), Message>;
     /// Called once after the last row (not called if streaming failed).
     fn finish(&mut self) -> Result<(), Message>;
+}
+
+/// How long `DbConnector::execute_script` waits for another session.
+pub const SCRIPT_LOCK_TIMEOUT_SECONDS: u32 = 15;
+
+/// Where `DbConnector::execute_script` stopped.
+#[derive(Debug, Clone)]
+pub struct ScriptError {
+    /// Index of the statement that failed (None: it never started).
+    pub statement_index: Option<usize>,
+    pub message: Message,
+    /// None: the server did not answer, so the statement may have run.
+    pub code: Option<String>,
+    /// Character of the statement, from 1.
+    pub position: Option<u64>,
+}
+
+impl ScriptError {
+    /// From a driver `QueryExecutionResult::Error` (anything else becomes a
+    /// generic message).
+    pub fn from_result(statement_index: Option<usize>, result: QueryExecutionResult) -> Self {
+        let (message, code, position) = match result {
+            QueryExecutionResult::Error {
+                message,
+                code,
+                position,
+            } => (message, code, position),
+            _ => (Message::key("changes.unknownError"), None, None),
+        };
+        Self {
+            statement_index,
+            message,
+            code,
+            position,
+        }
+    }
 }
 
 /// One statement of `DbConnector::execute_in_transaction`.

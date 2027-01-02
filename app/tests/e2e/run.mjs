@@ -282,6 +282,49 @@ flow("contar el total: el backend lo clasifica y lo cuenta en la base", async (s
   );
 });
 
+flow("codigo de una rutina: se abre desde el arbol, se edita y se aplica solo tras confirmar", async (session) => {
+  sql("CREATE FUNCTION rowly_e2e.twice(n INT) RETURNS INT DETERMINISTIC RETURN n * 2;");
+  const twice = () => sql("SELECT rowly_e2e.twice(3)");
+  await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
+  await connect(session, "E2E local");
+  // Por teclado: el foco en la fila y Enter.
+  const row = (label) =>
+    session.waitFor(`la fila ${label}`, () =>
+      session.script(
+        `
+        const row = [...document.querySelectorAll('.schema-tree [role="treeitem"] .row')].find((row) => arguments[0].split("|").includes(row.querySelector(".label")?.textContent));
+        if (!row) return false;
+        if (row.tagName !== "BUTTON") row.tabIndex = -1;
+        row.focus();
+        return document.activeElement === row;
+      `,
+        label,
+      ),
+    );
+  // En el idioma del equipo.
+  await row("Rutinas|Routines");
+  await session.keys(KEYS.enter);
+  await row("twice");
+  await session.keys(KEYS.enter);
+  await session.waitFor("su codigo", async () => /n \* 2/.test(await session.script(`return document.querySelector(".object-source .cm-content")?.innerText ?? ""`)));
+
+  const change = async () => {
+    await (await session.find(".object-source .cm-content")).click();
+    await session.keys({ chord: [KEYS.control, "a"] }, "CREATE FUNCTION twice(n INT) RETURNS INT DETERMINISTIC RETURN n * 5");
+    await sleep(500);
+    await session.keys({ chord: [KEYS.control, "s"] });
+    await session.find("dialog.source-review[open]");
+  };
+  await change();
+  await session.keys(KEYS.escape);
+  await session.absent("dialog.source-review[open]");
+  if (twice() !== "6") throw new Error("se aplico sin confirmar");
+  await session.keys({ chord: [KEYS.control, "s"] });
+  await session.find("dialog.source-review[open]");
+  await session.keys(KEYS.tab, KEYS.enter);
+  await session.waitFor("el cambio aplicado", async () => twice() === "15");
+});
+
 flow("el texto de la consola sobrevive a reiniciar la app", async (session, restart) => {
   await seedProfiles(session, [profile("e2e-local", "E2E local", "local")]);
   await connect(session, "E2E local");

@@ -4,6 +4,10 @@ import { defineMessages } from "../define";
 // `Message` en driver-core): lo que dice la app, no la base de datos.
 export default defineMessages({
   es: {
+    "source.gone": "{name} ya no existe o no puedes verlo.",
+    "source.incomplete": "El CREATE está incompleto.",
+    "source.dataUse": "Falta DETERMINISTIC, NO SQL o READS SQL DATA.",
+    "source.grantsLost": "Aplicado, pero sin sus permisos: {error}",
     "design.tableUnnamed": "Falta el nombre de la tabla.",
     "design.semicolon": "No se permite «;» en el tipo ni en una Expression.",
     "design.foreignKeyNeedsIndex": "{name} necesita el index que se quita.",
@@ -162,6 +166,10 @@ export default defineMessages({
     "notEditable.notPlainTable": "La consulta no lee directamente de una tabla.",
   },
   en: {
+    "source.gone": "{name} no longer exists or you cannot see it.",
+    "source.incomplete": "The CREATE is incomplete.",
+    "source.dataUse": "Missing DETERMINISTIC, NO SQL or READS SQL DATA.",
+    "source.grantsLost": "Applied, but without its privileges: {error}",
     "design.tableUnnamed": "The table name is missing.",
     "design.semicolon": "“;” isn’t allowed in a type or an Expression.",
     "design.foreignKeyNeedsIndex": "{name} needs the index being removed.",
@@ -320,6 +328,10 @@ export default defineMessages({
     "notEditable.notPlainTable": "The query doesn’t read directly from a table.",
   },
   "pt-BR": {
+    "source.gone": "{name} não existe mais ou você não pode vê-lo.",
+    "source.incomplete": "O CREATE está incompleto.",
+    "source.dataUse": "Falta DETERMINISTIC, NO SQL ou READS SQL DATA.",
+    "source.grantsLost": "Aplicado, mas sem suas permissões: {error}",
     "design.tableUnnamed": "Falta o nome da tabela.",
     "design.semicolon": "Não é permitido “;” no tipo nem em uma Expression.",
     "design.foreignKeyNeedsIndex": "{name} precisa do index que será removido.",
@@ -478,6 +490,10 @@ export default defineMessages({
     "notEditable.notPlainTable": "A consulta não lê diretamente de uma tabela.",
   },
   fr: {
+    "source.gone": "{name} n'existe plus ou vous ne pouvez pas le voir.",
+    "source.incomplete": "Le CREATE est incomplet.",
+    "source.dataUse": "Il manque DETERMINISTIC, NO SQL ou READS SQL DATA.",
+    "source.grantsLost": "Appliqué, mais sans ses privilèges : {error}",
     "design.tableUnnamed": "Il manque le nom de la table.",
     "design.semicolon": "« ; » n’est pas permis dans un type ni dans une Expression.",
     "design.foreignKeyNeedsIndex": "{name} a besoin de l’index retiré.",
@@ -636,6 +652,10 @@ export default defineMessages({
     "notEditable.notPlainTable": "La requête ne lit pas directement une table.",
   },
   de: {
+    "source.gone": "{name} existiert nicht mehr oder du darfst es nicht sehen.",
+    "source.incomplete": "Das CREATE ist unvollständig.",
+    "source.dataUse": "Es fehlt DETERMINISTIC, NO SQL oder READS SQL DATA.",
+    "source.grantsLost": "Angewendet, aber ohne seine Rechte: {error}",
     "design.tableUnnamed": "Der Tabellenname fehlt.",
     "design.semicolon": "„;“ ist in einem Typ oder einer Expression nicht erlaubt.",
     "design.foreignKeyNeedsIndex": "{name} benötigt den entfernten index.",

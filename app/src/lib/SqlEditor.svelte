@@ -22,6 +22,7 @@
   import { registerConsoleTextFlush } from "$lib/stores/queryConsoles";
   import {
     addDiagnostics,
+    clearDiagnosticsIn,
     sqlDiagnostics,
     type SqlDiagnostic,
   } from "$lib/editor/diagnostics";
@@ -89,6 +90,8 @@
     tables: catalog = [],
     catalogState = "ready",
     onretrycatalog,
+    onsubmit,
+    openBodies = false,
   }: {
     value?: string;
     onchange?: (sql: string) => void;
@@ -109,6 +112,11 @@
     // Mientras se abre la conexion o si fallo, el autocompletado lo dice.
     catalogState?: CatalogStatus["state"];
     onretrycatalog?: () => void;
+    // El documento es una sola cosa (el codigo de una rutina): las teclas de
+    // ejecutar llaman a esto y no se ejecuta una parte.
+    onsubmit?: () => void;
+    // El cuerpo entre $$ es SQL y se ve como tal.
+    openBodies?: boolean;
   } = $props();
 
   let container: HTMLDivElement;
@@ -180,6 +188,7 @@
   // ejecucion superpuesta desde aqui; Workspace hace la misma comprobacion
   // otra vez del lado del store antes de invocar el backend.
   function executeCurrentSql(): boolean {
+    if (onsubmit) return submit();
     if (!view || executing) return true;
     const range = currentSqlRange(view.state);
     return range ? executeRange(range) : true;
@@ -187,7 +196,13 @@
 
   // "Ejecutar todo": el documento entero, como script (Workspace lo divide
   // en sentencias).
+  function submit(): boolean {
+    onsubmit?.();
+    return true;
+  }
+
   function executeAllSql(): boolean {
+    if (onsubmit) return submit();
     if (!view || executing) return true;
     return executeRange({ from: 0, to: view.state.doc.length });
   }
@@ -405,6 +420,32 @@
     return true;
   }
 
+  // El texto cambio fuera del editor. Solo se cambia lo distinto: el cursor y
+  // lo que se ve siguen en su sitio, y Ctrl+Z lo deshace.
+  export function syncText(text: string) {
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current === text) return;
+    const shorter = Math.min(current.length, text.length);
+    let from = 0;
+    while (from < shorter && current[from] === text[from]) from += 1;
+    let tail = 0;
+    while (tail < shorter - from && current[current.length - 1 - tail] === text[text.length - 1 - tail]) tail += 1;
+    view.dispatch({ changes: { from, to: current.length - tail, insert: text.slice(from, text.length - tail) } });
+    flushText();
+  }
+
+  // Lo que dijo el servidor del documento entero, marcado donde fallo. Si no
+  // se sabe donde, no se marca nada. null: se quita.
+  export function showFailure(failure: { message: string; position?: number } | null) {
+    if (!view) return;
+    const to = view.state.doc.length;
+    const located = failure && engine.locateError(view.state.doc.toString(), failure);
+    view.dispatch({
+      effects: [clearDiagnosticsIn.of({ from: 0, to }), addDiagnostics.of(located ? diagnosticFor(0, to, { type: "error", ...failure }) : [])],
+    });
+  }
+
   // El texto sale hacia `value`/onchange con un retraso, no en cada tecla:
   // convertir un documento de 30 MB a string cuesta ~100 ms. Antes de
   // guardar o cerrar, el store pide el texto ya (flushConsoleTexts).
@@ -471,7 +512,8 @@
         statementIndex,
         configured.hints,
         parameterHints,
-        activeStatementHighlight,
+        // Con una sola cosa en el documento no hay cual señalar.
+        onsubmit ? [] : activeStatementHighlight,
         executionMarker,
         statementRewrite(resetStatement),
         sqlDiagnostics,
@@ -593,7 +635,7 @@
       view.dispatch({ effects: configuration.lexical(nextEngine) });
     }
     engine = nextEngine;
-    sqlDialect = dialectFor(engine);
+    sqlDialect = dialectFor(engine, openBodies);
     // Las rutinas (y el motor) de los hints de parametros.
     routineIndex = buildRoutineIndex(explorer?.schemas ?? [], defaultSchema);
     view?.dispatch({ effects: configuration.hints() });

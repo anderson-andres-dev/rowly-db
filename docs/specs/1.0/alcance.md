@@ -10,7 +10,7 @@ El número indica el orden de implementación. En «Referencia» figuran los com
 
 | # | Función | Estado actual | Referencia | Trabajo |
 |---|---|---|---|---|
-| 1 | Ver y editar procedimientos, funciones y disparadores | Las rutinas se listan, sin acceso al código | HeidiSQL, DataGrip | Medio |
+| 1 | Ver y editar procedimientos, funciones y disparadores | Hecho (#186): se abren en una pestaña y se aplican tras revisar el SQL | HeidiSQL, DataGrip | Medio |
 | 2 | Ver y editar vistas | Solo se abren sus datos y su definición | HeidiSQL | Medio |
 | 3 | Renombrar, vaciar, duplicar y eliminar desde el árbol | Solo mediante SQL | Sin verificar | Bajo |
 | 4 | Buscar un objeto por nombre en toda la conexión | Solo el filtro del árbol | Sin verificar | Bajo |
@@ -63,7 +63,7 @@ La firma de instaladores y los canales de distribución (#125 a #130) se tratan 
 
 1. Terminar #172: quitar el pie del CLI y añadir la línea inicial.
 2. Proponer los atajos de teclado (#212) antes de implementar.
-3. Empezar la función 1 (#186), en una rama nueva desde `develop`.
+3. Seguir con la función 2 (#187), con su maqueta aprobada antes.
 
 ## Fuentes
 

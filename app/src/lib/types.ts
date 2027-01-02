@@ -97,6 +97,16 @@ export interface ExplorerTable {
   checks: ExplorerCheck[];
 }
 
+// Un objeto cuyo codigo se abre en una pestaña. `arguments` distingue las
+// sobrecargas de una rutina; `table`, la de un trigger.
+export interface ObjectRef {
+  kind: "procedure" | "function" | "trigger";
+  schema: string;
+  name: string;
+  arguments: string;
+  table: string;
+}
+
 export interface ExplorerRoutine {
   name: string;
   kind: "procedure" | "function";

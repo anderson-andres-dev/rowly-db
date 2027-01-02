@@ -3,6 +3,7 @@
 
 use super::mysql;
 use super::{CliClient, DoBlocks, EngineDefinition, InsertDefaults, RoutineBodies};
+use crate::object_source::SourceRules;
 use crate::table_design::TableRules;
 
 pub const DEFINITION: EngineDefinition = EngineDefinition {
@@ -29,6 +30,12 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     sql_mode_query: Some(mysql::SQL_MODE_QUERY),
     exact_text: mysql::EXACT_TEXT,
     tables: TABLES,
+    sources: SourceRules {
+        replaces: true,
+        routine_privilege: "SHOW CREATE ROUTINE",
+        routine_privilege_since: &[11, 3],
+        older_routine_privilege: "SELECT ON mysql.proc",
+    },
     lines: include_str!("../../../../support/mariadb.json"),
     cli_client: CliClient {
         // MariaDB instala `mariadb` desde la 10.4; un cliente mas viejo, solo `mysql`.

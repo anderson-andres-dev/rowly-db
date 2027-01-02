@@ -13,7 +13,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { CircleCheck, FileCode, Pencil, Plus, Save, SaveAll, TriangleAlert, X } from "@lucide/svelte";
+  import { ArrowUpFromLine, CircleCheck, FileCode, Pencil, Plus, Save, SaveAll, TriangleAlert, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -64,6 +64,8 @@
   import { TERMINAL_KEY, type TerminalTab } from "$lib/terminal";
   import { agentActivity, AGENT_HEIGHT, AGENT_WIDTH, agentPanelOpen, agentPlacement, agentQuestion, sideFor } from "$lib/stores/agentPanel";
   import ReportSurface from "$lib/components/report/ReportSurface.svelte";
+  import ObjectSourceTab from "$lib/components/objectSource/ObjectSourceTab.svelte";
+  import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
   import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
@@ -128,6 +130,7 @@
     isQueryConsoleDirty,
     hasOwnGrid,
     isSqlConsole,
+    openSourceConsole,
     openSurfaceConsole,
     queryConsoles,
     targetOf,
@@ -484,14 +487,30 @@
     if (!id) return [];
     const item = consoles.find((candidate) => candidate.id === id);
     if (!item) return [];
-    return [
+    const rename: ContextMenuItem[] = [
       {
         label: $t("workspace.rename"),
         icon: Pencil,
         shortcut: shortcutKeys("rename-query-console"),
         action: () => startRename(item.id, item.title),
       },
-      ...(item.surface
+    ];
+    return [
+      // El codigo de un objeto lleva el nombre del objeto.
+      ...(item.object
+        ? [
+            {
+              label: $t("source.apply"),
+              icon: ArrowUpFromLine,
+              shortcut: shortcutKeys("save-query-console"),
+              disabled: !isQueryConsoleDirty(item),
+              action: () => applySource(item.id),
+            },
+          ]
+        : rename),
+      ...(item.object
+        ? []
+        : item.surface
         ? [
             {
               label: $t("common.save"),
@@ -612,6 +631,10 @@
     renameInput?.focus();
     renameInput?.select();
   }
+
+  // Las pestañas de codigo a la vista.
+  const sourceTabs: Record<string, ReturnType<typeof ObjectSourceTab> | undefined> = $state({});
+  const applySource = (id: string) => sourceTabs[id]?.apply();
 
   function saveReport(id: string) {
     void saveSurface(id, agentTarget(id) ?? homeId).catch(notifyError);
@@ -1069,7 +1092,7 @@
       }),
       "rename-query-console": whenIdle(() => {
         const item = activeConsole;
-        if (!item) return false;
+        if (!item || item.object) return false;
         void startRename(item.id, item.title);
       }),
       "save-query-console-as": whenIdle(() => {
@@ -1079,6 +1102,7 @@
       }),
       "save-query-console": whenIdle(() => {
         const item = activeConsole;
+        if (item?.object) return applySource(item.id);
         if (item?.surface && item.surface !== "data") return saveReport(item.id);
         if (!item || !isSqlConsole(item)) return false;
         void files.save(item);
@@ -1688,8 +1712,9 @@
       if (holder) focusGroupContent(holder);
       return;
     }
-    if (editors[id]) {
-      editors[id]?.focus();
+    const shown = editors[id] ?? sourceTabs[id];
+    if (shown) {
+      shown.focus();
       return;
     }
     const group = get(editorGroups)[spaceId]?.member[id];
@@ -2258,6 +2283,8 @@
                   >
                     {#if item.surface && item.id !== chosen && ($surfaces[item.id]?.busy || $surfaces[item.id]?.pending)}
                       <Loader size={12} label={$t("report.querying")} />
+                    {:else if item.object}
+                      <ObjectIcon kind={item.object.kind} size={15} />
                     {:else if own}
                       <span class="tab-engine" use:tooltip={own.name}>
                         <DriverLogo driver={own.driver} color={own.color} size={15} tile />
@@ -2267,7 +2294,9 @@
                     {/if}
                     <span
                       class="console-tab-title"
-                      use:tooltip={{ label: item.filePath ?? title, whenCut: !item.filePath }}>{title}</span
+                      use:tooltip={item.object
+                        ? { label: `${item.object.schema}.${title}`, note: own?.name }
+                        : { label: item.filePath ?? title, whenCut: !item.filePath }}>{title}</span
                     >
                   </button>
                 {/if}
@@ -2276,7 +2305,7 @@
                   class="tab-close"
                   aria-label={$t(dirty ? "workspace.tabs.closeDirty" : "workspace.tabs.close", { title })}
                   use:tooltip={dirty
-                    ? $t(item.filePath ? "workspace.tabs.unsavedFile" : "workspace.tabs.unsavedConsole", {
+                    ? $t(item.object ? "source.unapplied" : item.filePath ? "workspace.tabs.unsavedFile" : "workspace.tabs.unsavedConsole", {
                         shortcut: shortcutKeys("save-query-console"),
                       })
                     : undefined}
@@ -2305,6 +2334,20 @@
         {@const item = editorConsoles.find((candidate) => candidate.id === id)}
         {#if !item}
           {@render emptyEditor()}
+        {:else if item.object}
+          {#key item.id}
+            {@const target = targetOf(item)}
+            <ObjectSourceTab
+              bind:this={sourceTabs[item.id]}
+              {item}
+              profile={profileFor(target)}
+              explorer={openFor(target)?.explorer}
+              tables={openFor(target)?.tables}
+              connect={() => ensureConnected(item.id)}
+              onopen={(object) => openSourceConsole(spaceId, object, target)}
+              onconsole={(sql) => openReportSql(sql, target)}
+            />
+          {/key}
         {:else if item.surface}
           {@const surface = $surfaces[item.id]}
           {#if surface}
@@ -2789,7 +2832,15 @@
   />
 {/if}
 
-{#if $pendingClose}
+{#if $pendingClose && consoles.some((item) => item.id === $pendingClose.id && item.object)}
+  <ConfirmDialog
+    title={$t("workspace.discard.title")}
+    message={$t("source.close", { name: $pendingClose.title })}
+    confirmLabel={$t("common.discard")}
+    onconfirm={files.discardAndClose}
+    oncancel={files.cancelClose}
+  />
+{:else if $pendingClose}
   <ConfirmDialog
     tone="warning"
     title={$t("workspace.close.title", { title: $pendingClose.title })}

@@ -2,18 +2,18 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 237,
-    "tests": 2192,
-    "ignored": 56,
+    "files": 241,
+    "tests": 2221,
+    "ignored": 60,
     "byDecision": {
-      "keep": 237,
+      "keep": 241,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 228,
-      "engine-pr": 9,
+      "pr": 231,
+      "engine-pr": 10,
       "manual": 0,
       "release": 0
     },
@@ -2402,6 +2402,51 @@
       "durationMs": 3
     },
     {
+      "path": "app/src/lib/objectSource/sourceTabs.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/objectSource/sourceTabs.ts",
+      "property": "El código de una rutina se aplica solo tras revisarlo; nada escrito se pierde al releer, fallar o cambiar el objeto en el servidor",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 13,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "sourceTabs",
+        "types"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/objectSource/sources.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/objectSource/sources.ts",
+      "property": "Una pestaña por objeto y conexión; salir con código sin aplicar pregunta antes",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "stores/queryConsoles",
+        "stores/resultEdits",
+        "types"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/onePerFrame.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/onePerFrame.ts",
@@ -4311,7 +4356,7 @@
         "S7"
       ],
       "kind": "e2e",
-      "tests": 7,
+      "tests": 8,
       "ignored": 0,
       "environment": "app+webdriver+mysql",
       "durationMs": null
@@ -4731,6 +4776,22 @@
       "durationMs": 300
     },
     {
+      "path": "crates/engine/src/object_source.rs",
+      "domain": "sql-engine",
+      "owner": "crates/engine/src/object_source.rs",
+      "property": "Qué se ejecuta para cambiar una rutina o un trigger en cada motor, y que la firma no cambie",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/engine",
+      "tests": 9,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "crates/engine/src/pagination.rs",
       "domain": "sql-engine",
       "owner": "crates/engine/src/pagination.rs",
@@ -4990,6 +5051,25 @@
       "crate": "crates/server-tests",
       "tests": 7,
       "ignored": 7,
+      "environment": "real-server",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/server-tests/tests/object_source.rs",
+      "domain": "sql-engine",
+      "owner": "crates/server-tests/tests/object_source.rs",
+      "property": "Leer y aplicar rutinas y triggers en servidores reales sin perder permisos, sql_mode, orden ni la versión anterior",
+      "risk": "P0",
+      "gate": "engine-pr",
+      "decision": "keep",
+      "sqlEngineRows": [
+        "G7"
+      ],
+      "kind": "rust",
+      "crate": "crates/server-tests",
+      "tests": 4,
+      "ignored": 4,
       "environment": "real-server",
       "env": [],
       "durationMs": null

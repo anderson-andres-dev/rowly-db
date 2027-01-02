@@ -1,6 +1,7 @@
 //! MySQL. MariaDB parte de estas mismas listas (dialects/mariadb.rs).
 
 use super::{CliClient, DoBlocks, EngineDefinition, ExactText, InsertDefaults, RoutineBodies};
+use crate::object_source::SourceRules;
 use crate::table_design::{AutoNumber, Catalog, TableRules};
 
 pub const DEFINITION: EngineDefinition = EngineDefinition {
@@ -26,6 +27,12 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     sql_mode_query: Some(SQL_MODE_QUERY),
     exact_text: EXACT_TEXT,
     tables: TABLES,
+    sources: SourceRules {
+        replaces: false,
+        routine_privilege: "SHOW_ROUTINE",
+        routine_privilege_since: &[8, 0, 20],
+        older_routine_privilege: "SELECT ON mysql.proc",
+    },
     lines: include_str!("../../../../support/mysql.json"),
     cli_client: CliClient {
         programs: &["mysql"],

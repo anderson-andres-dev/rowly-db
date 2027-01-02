@@ -1,6 +1,7 @@
 //! PostgreSQL.
 
 use super::{CliClient, DoBlocks, EngineDefinition, ExactText, InsertDefaults, RoutineBodies};
+use crate::object_source::SourceRules;
 use crate::table_design::{AutoNumber, Catalog, TableRules};
 
 pub const DEFINITION: EngineDefinition = EngineDefinition {
@@ -34,6 +35,12 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         as_is: &["bool", "boolean"],
     },
     tables: TABLES,
+    sources: SourceRules {
+        replaces: true,
+        routine_privilege: "",
+        routine_privilege_since: &[],
+        older_routine_privilege: "",
+    },
     lines: include_str!("../../../../support/postgres.json"),
     cli_client: CliClient {
         programs: &["psql"],

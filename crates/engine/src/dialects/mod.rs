@@ -13,6 +13,7 @@ pub mod mariadb;
 pub mod mysql;
 pub mod postgres;
 
+use crate::object_source::SourceRules;
 use crate::table_design::TableRules;
 
 /// Lo que define a un motor para el analisis, el guard y el SQL generado.
@@ -71,6 +72,8 @@ pub struct EngineDefinition {
     pub exact_text: ExactText,
     /// Lo que admite al crear una tabla (table_design.rs).
     pub tables: TableRules,
+    /// Como se cambia el codigo de una rutina o un trigger (object_source.rs).
+    pub sources: SourceRules,
     /// Sus lineas de version, como datos: `support/<motor>.json` (lines.rs).
     pub lines: &'static str,
     /// El cliente de linea de comandos que abre la terminal conectada.

@@ -1,4 +1,4 @@
-import type { DatabaseExplorer, ExplorerRoutine, ExplorerTable, SchemaObjects } from "$lib/types";
+import type { DatabaseExplorer, ExplorerRoutine, ExplorerTable, ObjectRef, SchemaObjects } from "$lib/types";
 
 // Arbol del explorador de base de datos (SchemaTree.svelte), armado de forma
 // pura a partir de lo que devuelve el backend para que el componente solo
@@ -53,6 +53,8 @@ export interface ExplorerNode {
   relation?: { schema: string; name: string };
   // Solo en rutinas: lo que muestra su ficha.
   routine?: ExplorerRoutine;
+  // Solo en rutinas y triggers: lo que abre su codigo.
+  source?: ObjectRef;
   // Tabla o vista fijada (se marca con un alfiler, y en la carpeta de
   // fijadas el mismo boton la quita).
   pinned?: boolean;
@@ -140,6 +142,7 @@ function buildTableNode(table: ExplorerTable, parentKey: string): ExplorerNode {
       label: trigger.name,
       icon: "trigger",
       detail: `${trigger.timing} ${trigger.events.join(" OR ")}`,
+      source: { kind: "trigger", schema: table.schema, name: trigger.name, arguments: "", table: table.name },
     }),
   );
 
@@ -200,6 +203,7 @@ function schemaNode(objects: SchemaObjects, isDefault: boolean, query: string, p
         icon: routine.kind,
         detail: signature,
         routine,
+        source: { kind: routine.kind, schema: objects.schema, name: routine.name, arguments: routine.arguments, table: "" },
       };
     });
 
