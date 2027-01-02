@@ -6,6 +6,8 @@
 </script>
 
 <script lang="ts">
+  import { radioKeys } from "$lib/radioKeys";
+  import { moveDialogActionFocus } from "$lib/dialogKeys";
   import { get } from "svelte/store";
   import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
@@ -415,57 +417,11 @@
   bind:this={dialogEl}
   class="ui-frame"
   aria-labelledby="connection-dialog-title"
+  onkeydown={moveDialogActionFocus}
   onclose={() => onclose(saved)}
   oncancel={handleCancel}
   onclick={handleDialogClick}
 >
-  <header class="dialog-header">
-    {#if picking && driver}
-      <button class="icon-action" type="button" aria-label={$t("connections.engine.back")} use:tooltip={$t("connections.engine.back")} onclick={() => (picking = false)}>
-        <ArrowLeft size={16} aria-hidden="true" />
-      </button>
-    {:else if driver && !picking}
-      <DriverLogo {driver} {color} size={31} tile />
-    {/if}
-    <div class="dialog-title">
-      <h1 id="connection-dialog-title">{$t(intent === "edit" ? "connections.landing.editTitle" : "connections.newConnection")}</h1>
-      {#if !picking}
-        <div class="address">
-          <code use:tooltip={{ label: connectionUrl, whenCut: true }}>{connectionUrl}</code>
-          <button
-            type="button"
-            class="icon-action"
-            aria-label={$t("connections.form.copyUrl")}
-            use:tooltip={copied === "url" ? $t("connections.form.urlCopied") : $t("connections.form.copyUrl")}
-            onclick={() => copy(connectionUrl, "url")}
-          >
-            {#if copied === "url"}
-              <Check size={14} aria-hidden="true" />
-            {:else}
-              <Copy size={14} aria-hidden="true" />
-            {/if}
-          </button>
-        </div>
-      {/if}
-    </div>
-    {#if driverDefinition && !picking && !profile}
-      <button
-        class="engine-button"
-        type="button"
-        aria-label={$t("connections.engine.change")}
-        use:tooltip={$t("connections.engine.change")}
-        disabled={busy}
-        onclick={() => (picking = true)}
-      >
-        {driverDefinition.name}
-        <ChevronDown size={14} aria-hidden="true" />
-      </button>
-    {/if}
-    <button class="close" type="button" aria-label={$t("common.close")} onclick={requestClose} disabled={busy}>
-      <X size={16} aria-hidden="true" />
-    </button>
-  </header>
-
   {#if picking}
     <EnginePicker onpick={pickEngine} onurl={pasteUrl} />
   {:else}
@@ -494,7 +450,7 @@
         <div class="pair">
         <div class="environment-row">
           <span class="row-label" id="environment-label"><Layers size={14} aria-hidden="true" />{$t("connections.environment.label")}</span>
-          <div class="ui-segmented environment-options" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-labelledby="environment-label">
+          <div class="ui-segmented environment-options" use:glide={'[aria-checked="true"]'} use:radioKeys role="radiogroup" aria-labelledby="environment-label">
             {#each CONNECTION_ENVIRONMENTS as option (option)}
               <button
                 class="environment-option {option}"
@@ -638,7 +594,7 @@
           </div>
 
           {#if sslEnabled && sslExpanded}
-            <div id="ssl-modes" class="ssl-modes" role="radiogroup" aria-labelledby="ssl-label" transition:unfold>
+            <div id="ssl-modes" class="ssl-modes" use:radioKeys role="radiogroup" aria-labelledby="ssl-label" transition:unfold>
               {#each SSL_MODES as mode (mode)}
                 <button
                   class="ssl-mode"
@@ -722,12 +678,25 @@
     </div>
 
     <footer>
-      <div class="test-area" bind:this={testArea}>
-        <button class="test-action" type="button" onclick={handleTest} disabled={busy}>
-          <PlugZap size={14} aria-hidden="true" />
-          {testing ? $t("connections.form.testing") : $t("connections.form.test")}
-        </button>
+      <button class="test-action" type="button" onclick={handleTest} disabled={busy}>
+        <PlugZap size={14} aria-hidden="true" />
+        {testing ? $t("connections.form.testing") : $t("connections.form.test")}
+      </button>
 
+      <div class="primary-actions" data-dialog-actions>
+        <Button type="button" variant="secondary" onclick={() => dialogEl?.close()} disabled={busy}>
+          {$t("common.cancel")}
+        </Button>
+        <Button type="submit" variant="primary" loading={$connection.connecting || saving} disabled={busy}>
+          {$connection.connecting
+            ? $t("connections.form.connecting")
+            : saving
+              ? $t("connections.form.saving")
+              : $t(intent === "edit" || intent === "save" ? "connections.form.save" : "connections.form.saveAndConnect")}
+        </Button>
+      </div>
+
+      <div class="test-area" bind:this={testArea}>
         {#if testSummary && !testing}
           <button
             type="button"
@@ -780,22 +749,55 @@
           </div>
         {/if}
       </div>
-
-      <div class="primary-actions" data-dialog-actions>
-        <Button type="button" variant="secondary" onclick={() => dialogEl?.close()} disabled={busy}>
-          {$t("common.cancel")}
-        </Button>
-        <Button type="submit" variant="primary" loading={$connection.connecting || saving} disabled={busy}>
-          {$connection.connecting
-            ? $t("connections.form.connecting")
-            : saving
-              ? $t("connections.form.saving")
-              : $t(intent === "edit" || intent === "save" ? "connections.form.save" : "connections.form.saveAndConnect")}
-        </Button>
-      </div>
     </footer>
   </form>
   {/if}
+  <header class="dialog-header">
+    {#if picking && driver}
+      <button class="icon-action" type="button" aria-label={$t("connections.engine.back")} use:tooltip={$t("connections.engine.back")} onclick={() => (picking = false)}>
+        <ArrowLeft size={16} aria-hidden="true" />
+      </button>
+    {:else if driver && !picking}
+      <DriverLogo {driver} {color} size={31} tile />
+    {/if}
+    <div class="dialog-title">
+      <h1 id="connection-dialog-title">{$t(intent === "edit" ? "connections.landing.editTitle" : "connections.newConnection")}</h1>
+      {#if !picking}
+        <div class="address">
+          <code use:tooltip={{ label: connectionUrl, whenCut: true }}>{connectionUrl}</code>
+          <button
+            type="button"
+            class="icon-action"
+            aria-label={$t("connections.form.copyUrl")}
+            use:tooltip={copied === "url" ? $t("connections.form.urlCopied") : $t("connections.form.copyUrl")}
+            onclick={() => copy(connectionUrl, "url")}
+          >
+            {#if copied === "url"}
+              <Check size={14} aria-hidden="true" />
+            {:else}
+              <Copy size={14} aria-hidden="true" />
+            {/if}
+          </button>
+        </div>
+      {/if}
+    </div>
+    {#if driverDefinition && !picking && !profile}
+      <button
+        class="engine-button"
+        type="button"
+        aria-label={$t("connections.engine.change")}
+        use:tooltip={$t("connections.engine.change")}
+        disabled={busy}
+        onclick={() => (picking = true)}
+      >
+        {driverDefinition.name}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+    {/if}
+    <button class="close" type="button" aria-label={$t("common.close")} onclick={requestClose} disabled={busy}>
+      <X size={16} aria-hidden="true" />
+    </button>
+  </header>
 </dialog>
 
 {#if confirmingDiscard}
@@ -821,7 +823,13 @@
     overflow: visible;
   }
 
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
   .dialog-header {
+    order: -1;
     display: flex;
     min-height: 2.25rem;
     align-items: center;
@@ -1221,7 +1229,6 @@
   footer {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-3) calc(var(--space-5) + var(--frame-gap));
   }
@@ -1381,6 +1388,8 @@
   }
 
   .primary-actions {
+    order: 1;
+    margin-inline-start: auto;
     display: flex;
     flex-shrink: 0;
     gap: var(--space-2);

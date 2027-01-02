@@ -1352,6 +1352,14 @@
       .join(","),
   );
 
+  const WIDTH_STEP = 16;
+  function setColumnWidth(columnIndex: number, width: number) {
+    if (!widthsLocked) return;
+    const next = [...columnWidths];
+    next[columnIndex] = Math.max(MIN_COLUMN_WIDTH, width);
+    keptWidths = { signature: columnSignature, widths: next };
+  }
+
   function beginColumnResize(event: PointerEvent, columnIndex: number) {
     event.preventDefault();
     event.stopPropagation();
@@ -1360,14 +1368,10 @@
     const startX = event.clientX;
     const startWidth = columnWidths[columnIndex];
     // A lo sumo un ancho nuevo por cuadro (ver onePerFrame).
-    const live = onePerFrame((width: number) => {
-      const next = [...columnWidths];
-      next[columnIndex] = width;
-      keptWidths = { signature: columnSignature, widths: next };
-    });
+    const live = onePerFrame((width: number) => setColumnWidth(columnIndex, width));
 
     pointerDrag(event, {
-      move: (moveEvent) => live.set(Math.round(Math.max(MIN_COLUMN_WIDTH, startWidth + (moveEvent.clientX - startX)))),
+      move: (moveEvent) => live.set(Math.round(startWidth + (moveEvent.clientX - startX))),
       end: () => live.flush(),
     });
   }
@@ -1471,6 +1475,14 @@
     if (onrowstep && (event.key === "ArrowDown" || event.key === "ArrowUp") && event.altKey && !mod && !event.shiftKey) {
       event.preventDefault();
       onrowstep(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    // La columna de la celda: Alt+← → su ancho, y con Shift su lugar.
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.altKey && !mod) {
+      event.preventDefault();
+      const step = event.key === "ArrowRight" ? 1 : -1;
+      if (!event.shiftKey) setColumnWidth(col, columnWidths[col] + step * WIDTH_STEP);
+      else if (widthsLocked && columns[col + step]) void moveColumn(col, col + step).then(() => moveTo({ row, col: col + step }, false));
       return;
     }
     // Alt+Abajo abre el menu de la columna, como en una planilla.

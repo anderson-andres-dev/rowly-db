@@ -26,7 +26,7 @@
   }
 </script>
 
-<button type="button" class="add" aria-haspopup="menu" aria-expanded={menu !== null} aria-label={$t("workspace.terminal.new")} use:tooltip={$t("workspace.terminal.new")} bind:this={button} onclick={toggle}>
+<button type="button" class="add" aria-haspopup="menu" aria-expanded={menu !== null} aria-label={$t("workspace.terminal.new")} use:tooltip={{ label: $t("workspace.terminal.new"), shortcut: keysOf("new-terminal-session") }} bind:this={button} onclick={toggle}>
   <Plus size={14} aria-hidden="true" />
 </button>
 {#if menu}

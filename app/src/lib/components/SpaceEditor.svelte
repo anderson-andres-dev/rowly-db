@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { open as pickPath } from "@tauri-apps/plugin-dialog";
   import { ArrowLeft, Check, FolderOpen, Plus, Search, X } from "@lucide/svelte";
   import Button from "$lib/components/Button.svelte";
@@ -31,6 +31,8 @@
   let folder = $state(untrack(() => initialFolder));
   let chosen = $state<string[]>(untrack(() => space?.connections.filter(known) ?? []));
   let query = $state("");
+  let searchInput = $state<HTMLInputElement>();
+  let list = $state<HTMLElement>();
   let nameInput = $state<HTMLInputElement>();
   // Las del espacio van primero; marcar no las cambia de lugar.
   let order = $state(untrack(() => [...chosen, ...profiles.map((profile) => profile.id).filter((id) => !chosen.includes(id))]));
@@ -75,15 +77,38 @@
 
   // En el buscador, Enter no envia el formulario.
   function onSearchKeydown(event: KeyboardEvent) {
-    if (event.key === "Enter") event.preventDefault();
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (shown[0]) toggle(shown[0].id);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      list?.querySelector("button")?.focus();
+    }
   }
 
   function onListKeydown(event: KeyboardEvent) {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    const rows = [...(list?.querySelectorAll("button") ?? [])];
+    const at = rows.indexOf(event.target as HTMLButtonElement);
+    if (at < 0) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const rows = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button")];
-    rows[rows.indexOf(event.target as HTMLButtonElement) + step]?.focus();
+    if (step || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : at + step!;
+      (rows[next] ?? (next < 0 ? searchInput : undefined))?.focus();
+    } else if (event.key.length === 1 && event.key !== " ") {
+      event.preventDefault();
+      if (searchInput) {
+        query += event.key;
+        searchInput.focus();
+        void tick().then(() => searchInput?.setSelectionRange(query.length, query.length));
+      } else {
+        const letter = event.key.toLocaleLowerCase();
+        const next = [...shown.slice(at + 1), ...shown.slice(0, at + 1)].find((profile) => profile.name.toLocaleLowerCase().startsWith(letter));
+        if (next) rows[shown.indexOf(next)]?.focus();
+      }
+    }
   }
 </script>
 
@@ -110,11 +135,11 @@
           {#if listed.length > SEARCHABLE}
             <div class="ui-field search">
               <Search size={14} aria-hidden="true" />
-              <input bind:value={query} type="text" placeholder={$t("connections.search.connection")} aria-label={$t("connections.search.connection")} autocomplete="off" spellcheck="false" onkeydown={onSearchKeydown} />
+              <input bind:this={searchInput} bind:value={query} type="text" placeholder={$t("connections.search.connection")} aria-label={$t("connections.search.connection")} autocomplete="off" spellcheck="false" onkeydown={onSearchKeydown} />
             </div>
           {/if}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <div class="list" role="group" aria-labelledby="space-connections" use:scrollFade onkeydown={onListKeydown}>
+          <div class="list" bind:this={list} role="group" aria-labelledby="space-connections" use:scrollFade onkeydown={onListKeydown}>
             {#each shown as profile (profile.id)}
               {@const checked = chosen.includes(profile.id)}
               <button type="button" class="ui-checkbox row" class:checked role="checkbox" aria-checked={checked} onclick={() => toggle(profile.id)}>

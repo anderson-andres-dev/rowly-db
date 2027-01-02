@@ -14,7 +14,8 @@
   import { onMount, onDestroy, tick, untrack } from "svelte";
   import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
-  import { focusZone, focusZoneAction, installFocusZones, setSidebarRevealer } from "$lib/focusZones";
+  import { installMenuKey } from "$lib/menuKey";
+  import { focusZone, focusZoneAction, installFocusZones, zoneOf, setSidebarRevealer } from "$lib/focusZones";
   import { registerCommands, runCommand } from "$lib/workspace/commands";
   import { AGENT_NAMES } from "$lib/agent/bridge";
   import { agentActivity, agentPanelOpen, agentQuestion } from "$lib/stores/agentPanel";
@@ -241,6 +242,11 @@
       "open-sql-folder": () => void handleOpenFolder(),
       "find-object": () => void (finding = ""),
       // El panel plegado se despliega; sin carpeta, se elige una.
+      // Otra vez, con el foco ya ahi, lo oculta.
+      "focus-explorer": () => {
+        if ($sidebarCollapsed || zoneOf(document.activeElement) !== "explorer") return void focusZone("explorer");
+        toggleSidebar();
+      },
       "focus-files": () => {
         if (!sqlFolder) return void handleOpenFolder();
         setFilePanelCollapsed(false);
@@ -515,11 +521,14 @@
 
   function toggleSidebar(): boolean {
     if (!$connection.connected) return false;
+    const inside = ["explorer", "files"].includes(zoneOf(document.activeElement) ?? "");
     $sidebarCollapsed = !$sidebarCollapsed;
+    // Lo que se oculta no se queda con el teclado.
+    if ($sidebarCollapsed && inside) void focusZone("editor");
     return true;
   }
 
-  // El colapso usa la misma transicion de width que Ctrl+B: al soltar por
+  // El colapso usa la misma transicion de width que Ctrl+Shift+B: al soltar por
   // debajo del minimo, .resizing (que la apaga) se quita en el mismo frame
   // en que el width pasa a 0, asi que el panel anima lo que le falta desde
   // donde lo dejo el mouse. $sidebarWidth no se toca: al reabrir vuelve al
@@ -579,6 +588,7 @@
 
   let cleanupFocusZones: (() => void) | undefined;
   let cleanupKeybindings: (() => void) | undefined;
+  let cleanupMenuKey: (() => void) | undefined;
   let cleanupNumpadFix: (() => void) | undefined;
   let cleanupScrollbars: (() => void) | undefined;
   let cleanupMiddleClick: (() => void) | undefined;
@@ -612,6 +622,7 @@
     // mover zonas ni disparar atajos.
     cleanupNumpadFix = installNumpadFix();
     cleanupFocusZones = installFocusZones(shortcutsBlocked);
+    cleanupMenuKey = installMenuKey();
     cleanupKeybindings = installKeybindings(shortcutsBlocked);
     const cleanupSidebarCommands = registerCommands("global", {
       "shortcut-sheet": toggleShortcutSheet,
@@ -621,7 +632,13 @@
       "report-problem": () => void openUrl(ISSUES_URL).catch(notifyError),
       quit: () => void quit().catch(notifyError),
     });
-    const cleanupExplorerFind = registerCommands("explorer", { find: findInSidebar });
+    const cleanupExplorerFind = registerCommands("explorer", {
+      find: findInSidebar,
+      refresh: () => {
+        if (!$activeProfile || refreshingTables) return false;
+        void handleRefreshTables();
+      },
+    });
     const cleanupFilesFind = registerCommands("files", { find: findInSidebar });
     cleanupCommands = () => {
       cleanupSidebarCommands();
@@ -651,6 +668,7 @@
     cleanupCommands?.();
     cleanupShellControls?.();
     cleanupKeybindings?.();
+    cleanupMenuKey?.();
     cleanupNumpadFix?.();
     cleanupScrollbars?.();
     cleanupMiddleClick?.();

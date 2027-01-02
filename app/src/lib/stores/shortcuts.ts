@@ -12,6 +12,14 @@ export const shortcutDefinitions: ShortcutDefinition[] = commandDefinitions;
 
 const STORAGE_KEY = "khipu:shortcut-overrides";
 
+// Las cuatro direcciones pasaron a ser siguiente y anterior.
+const RENAMED: Record<string, string> = {
+  "focus-zone-right": "next-part",
+  "focus-zone-down": "next-part",
+  "focus-zone-left": "previous-part",
+  "focus-zone-up": "previous-part",
+};
+
 function loadOverrides(): Record<string, string> {
   if (!browser) return {};
 
@@ -24,7 +32,7 @@ function loadOverrides(): Record<string, string> {
 
     const overrides: Record<string, string> = {};
     for (const [id, keys] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof keys === "string") overrides[id] = keys;
+      if (typeof keys === "string") overrides[RENAMED[id] ?? id] ??= keys;
     }
     return overrides;
   } catch {

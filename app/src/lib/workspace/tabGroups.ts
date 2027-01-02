@@ -148,3 +148,16 @@ export function parseGroups(value: unknown, parseTree: (raw: unknown) => Mosaic 
   const focus = typeof raw.focus === "string" && leaves(tree).includes(raw.focus) ? raw.focus : leaves(tree)[0];
   return { tree, member: strings(raw.member), selected: strings(raw.selected), focus };
 }
+
+// Un lugar a un lado con el teclado: dentro de su fila o, desde el borde, al
+// grupo vecino. null si no hay a donde.
+export function shiftTab(groups: TabGroups, key: string, step: 1 | -1, keys: readonly string[]): { group: string; from: number; to: number } | TabGroups | null {
+  const group = groups.member[key];
+  if (!group) return null;
+  const mine = groupTabs(groups, group, keys);
+  const from = mine.indexOf(key);
+  if (mine[from + step] !== undefined) return { group, from, to: from + step };
+  const all = leaves(groups.tree);
+  const next = all[all.indexOf(group) + step];
+  return next ? moveTab(groups, key, next, keys) : null;
+}

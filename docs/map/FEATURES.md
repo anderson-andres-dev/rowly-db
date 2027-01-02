@@ -62,7 +62,7 @@ Reports and explanations the AI agent creates: validated definition, datasets re
 - Terms (es): reporte, informe, explicación, gráfico, dibujo, reportes guardados, exportar HTML, imprimir, dataset, tendencia, ranking
 - Terms (en): report, explanation, chart, drawing, saved reports, export HTML, print, dataset, trend, ranking, ECharts
 - Files: `app/src/lib/report/`, `app/src/lib/components/report/`, `app/src-tauri/src/services/report_query.rs`, `app/src-tauri/src/services/report_schema.json`, `app/src-tauri/src/commands/report.rs`, `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/commands/artifacts.rs`
-- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/swap.test.ts`, `app/src/lib/report/validate.test.ts`
+- Tests: `app/src-tauri/src/services/artifacts.rs`, `app/src-tauri/src/services/report_query.rs`, `app/src/lib/components/report/datumKeys.test.ts`, `app/src/lib/report/charts/charts.test.ts`, `app/src/lib/report/data.test.ts`, `app/src/lib/report/drawing.dom.test.ts`, `app/src/lib/report/export.dom.test.ts`, `app/src/lib/report/labels.test.ts`, `app/src/lib/report/layout.test.ts`, `app/src/lib/report/saved.test.ts`, `app/src/lib/report/surfaces.test.ts`, `app/src/lib/report/swap.test.ts`, `app/src/lib/report/validate.test.ts`
 - Related: [`ai-agent`](#ai-agent), [`statement-execution`](#statement-execution)
 - Docs: [docs/ARCHITECTURE.md#the-ai-agent](../../docs/ARCHITECTURE.md#the-ai-agent)
 
@@ -281,8 +281,8 @@ Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys and dial
 - Domain: `frontend`
 - Terms (es): atajos, teclado, foco, zona, hoja de atajos, teclas
 - Terms (en): shortcuts, keyboard, focus, focus zones, shortcut sheet, menu bar, app menu, keys
-- Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/workspace/appMenu.ts`, `app/src/lib/components/AppMenu.svelte`, `app/src/lib/dialogKeys.ts`
-- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/stores/shortcuts.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
+- Files: `app/src/lib/keybindings.ts`, `app/src/lib/stores/shortcuts.ts`, `app/src/lib/components/ShortcutSheet.svelte`, `app/src/lib/focusZones.ts`, `app/src/lib/menuKey.ts`, `app/src/lib/numpadKeys.ts`, `app/src/lib/workspace/commands.ts`, `app/src/lib/workspace/appMenu.ts`, `app/src/lib/components/AppMenu.svelte`, `app/src/lib/dialogKeys.ts`
+- Tests: `app/src/lib/dialogKeys.test.ts`, `app/src/lib/focusZones.keys.test.ts`, `app/src/lib/focusZones.test.ts`, `app/src/lib/menuKey.dom.test.ts`, `app/src/lib/numpadKeys.test.ts`, `app/src/lib/stores/shortcuts.test.ts`, `app/src/lib/workspace/appMenu.test.ts`, `app/src/lib/workspace/commands.test.ts`
 - Related: [`workspace-tiles`](#workspace-tiles), [`ui-components`](#ui-components)
 - Docs: [docs/specs/atajos-de-teclado.md](../../docs/specs/atajos-de-teclado.md)
 
@@ -521,8 +521,8 @@ Shared UI pieces: buttons, checkboxes, selects, fields, context menus, dialogs, 
 - Domain: `frontend`
 - Terms (es): botón, casilla, selector, campo, menú contextual, tooltip, diálogo, notificación, confirmar diálogo
 - Terms (en): button, checkbox, select, field, context menu, dialog, tooltip, notification, toast
-- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/menuKeys.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`, `app/src/lib/pointerAway.ts`
-- Tests: `app/src/lib/components/icons/objectShapes.test.ts`, `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
+- Files: `app/src/lib/components/AllTabsButton.svelte`, `app/src/lib/components/Segmented.svelte`, `app/src/lib/components/icons/`, `app/src/lib/components/Button.svelte`, `app/src/lib/components/Checkbox.svelte`, `app/src/lib/components/ColorPicker.svelte`, `app/src/lib/components/ConfirmDialog.svelte`, `app/src/lib/components/ContextMenu.svelte`, `app/src/lib/components/Field.svelte`, `app/src/lib/components/NumberStepper.svelte`, `app/src/lib/components/RowlyMark.svelte`, `app/src/lib/components/Select.svelte`, `app/src/lib/closeWithoutDrag.ts`, `app/src/lib/contextMenu.ts`, `app/src/lib/menuKeys.ts`, `app/src/lib/radioKeys.ts`, `app/src/lib/dialogMotion.ts`, `app/src/lib/tooltip.ts`, `app/src/lib/stores/notifications.ts`, `app/src/lib/pointerAway.ts`
+- Tests: `app/src/lib/components/icons/objectShapes.test.ts`, `app/src/lib/dialogMotion.dom.test.ts`, `app/src/lib/dialogMotion.test.ts`, `app/src/lib/menuKeys.dom.test.ts`, `app/src/lib/pointerAway.dom.test.ts`, `app/src/lib/radioKeys.dom.test.ts`, `app/src/lib/tooltip.dom.test.ts`
 - Related: [`settings-theming`](#settings-theming), [`keyboard-shortcuts`](#keyboard-shortcuts)
 
 ## updates
@@ -567,7 +567,7 @@ The workspace: console tabs, tiled groups, drag to reorder and split, tab outlin
 - Terms (es): mosaico, pestañas, consola, grupos, arrastrar, reordenar, dividir, área de trabajo, ventana
 - Terms (en): tiles, tabs, groups, drag, reorder, split, workspace, mosaic
 - Files: `app/src/lib/stores/editorSplit.ts`, `app/src/lib/components/Workspace.svelte`, `app/src/lib/components/MosaicArea.svelte`, `app/src/lib/components/TilePicker.svelte`, `app/src/lib/workspace/mosaic.ts`, `app/src/lib/workspace/tabGroups.ts`, `app/src/lib/workspace/tabCommands.ts`, `app/src/lib/stores/consoleMosaic.ts`, `app/src/lib/reorder.ts`, `app/src/lib/dragGhost.ts`, `app/src/lib/tabScroll.ts`, `app/src/lib/sessionMount.ts`, `app/src/lib/settleTransitions.ts`
-- Tests: `app/src/lib/dragGhost.dom.test.ts`, `app/src/lib/reorder.dom.test.ts`, `app/src/lib/sessionMount.dom.test.ts`, `app/src/lib/stores/editorSplit.test.ts`, `app/src/lib/tabScroll.dom.test.ts`, `app/src/lib/workspace/consoleLifecycle.test.ts`, `app/src/lib/workspace/mosaic.test.ts`, `app/src/lib/workspace/tabCommands.test.ts`, `app/src/lib/workspace/tabGroups.test.ts`, `app/tests/e2e/run.mjs`
+- Tests: `app/src/lib/dragGhost.dom.test.ts`, `app/src/lib/reorder.dom.test.ts`, `app/src/lib/sessionMount.dom.test.ts`, `app/src/lib/stores/editorSplit.test.ts`, `app/src/lib/tabScroll.dom.test.ts`, `app/src/lib/workspace/consoleLifecycle.test.ts`, `app/src/lib/workspace/mosaic.test.ts`, `app/src/lib/workspace/shiftTab.test.ts`, `app/src/lib/workspace/tabCommands.test.ts`, `app/src/lib/workspace/tabGroups.test.ts`, `app/tests/e2e/run.mjs`
 - Related: [`result-tabs`](#result-tabs), [`terminal`](#terminal), [`console-files`](#console-files)
 - Docs: [docs/ARCHITECTURE.md#tiled-tab-groups-consoles-and-results](../../docs/ARCHITECTURE.md#tiled-tab-groups-consoles-and-results)
 

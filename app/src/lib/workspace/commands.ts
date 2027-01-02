@@ -31,29 +31,31 @@ export const TAB_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 // El orden es el de Ajustes > Atajos dentro de cada grupo.
 export const commandDefinitions: CommandDefinition[] = [
   // Llevan el foco a una zona (focusZones.ts).
-  { id: "focus-explorer", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+E" },
+  { id: "focus-explorer", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+E", aliasKeys: ["Alt+1"] },
   { id: "focus-files", zone: "global", group: "general", defaultKeys: "Alt+4" },
   { id: "focus-editor", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+J" },
   { id: "focus-results", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+G" },
-  // Mueven el foco a la zona vecina (focusZones.ts). Valen tambien con el
-  // foco en la terminal.
-  { id: "focus-zone-left", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F5" },
-  { id: "focus-zone-right", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F8" },
-  { id: "focus-zone-up", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F6" },
-  { id: "focus-zone-down", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+F7" },
+  // Recorren todo lo que esta a la vista, tambien desde la terminal.
+  { id: "next-part", zone: "global", group: "general", defaultKeys: "F6" },
+  { id: "previous-part", zone: "global", group: "general", defaultKeys: "Shift+F6" },
   // Las pestañas de la fila del foco: consolas, panel inferior o sesiones de
   // la terminal (workspace/tabCommands.ts).
   { id: "next-tab", zone: "global", group: "general", defaultKeys: "Ctrl+Tab", aliasKeys: ["Ctrl+PageDown"] },
   { id: "previous-tab", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+Tab", aliasKeys: ["Ctrl+PageUp"] },
+  // En su fila y, desde el borde, al grupo vecino del mosaico.
+  { id: "move-tab-left", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+PageUp" },
+  { id: "move-tab-right", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+PageDown" },
   ...TAB_NUMBERS.map(
     (n): CommandDefinition => ({ id: `go-to-tab-${n}`, zone: "global", group: "general", defaultKeys: `Ctrl+${n}` }),
   ),
-  { id: "toggle-sidebar", zone: "global", group: "general", defaultKeys: "Ctrl+B" },
+  { id: "toggle-sidebar", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+B" },
   // Ctrl+Ñ: la tecla que VS Code usa con teclado español, donde ` es muerta.
   { id: "toggle-terminal", zone: "global", group: "general", defaultKeys: "Alt+F12", aliasKeys: ["Ctrl+`", "Ctrl+Ñ"] },
   // Busca en la zona activa: cada zona registra su propio handler.
   { id: "find-object", zone: "global", group: "general", defaultKeys: "Ctrl+P" },
   { id: "find", zone: "global", group: "general", defaultKeys: "Ctrl+F" },
+  // El resultado o el explorador, segun el foco.
+  { id: "refresh", zone: "global", group: "general", defaultKeys: "F5" },
   { id: "open-recent", zone: "global", group: "general", defaultKeys: "Ctrl+E" },
   { id: "find-next", zone: "global", group: "editor", defaultKeys: "F3" },
   { id: "find-previous", zone: "global", group: "editor", defaultKeys: "Shift+F3" },
@@ -67,7 +69,7 @@ export const commandDefinitions: CommandDefinition[] = [
   // En el arbol de archivos, crea un archivo (FileTree.svelte).
   { id: "new-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+N" },
   // Segun el foco: la consola, la sesion de la terminal o el archivo.
-  { id: "rename-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+R", aliasKeys: ["Shift+F6"] },
+  { id: "rename-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+R" },
   // En el resultado, con cambios pendientes, los aplica (ResultPane.svelte).
   { id: "save-query-console", zone: "global", group: "general", defaultKeys: "Ctrl+S" },
   { id: "save-query-console-as", zone: "global", group: "general", defaultKeys: "Ctrl+Shift+S" },
@@ -102,7 +104,7 @@ export const commandDefinitions: CommandDefinition[] = [
   { id: "diagnostic-details", zone: "editor", group: "editor", defaultKeys: "Ctrl+F1" },
   // Como en JetBrains.
   { id: "apply-quick-fix", zone: "editor", group: "editor", defaultKeys: "Alt+Enter", aliasKeys: ["Ctrl+."] },
-  { id: "open-table-definition", zone: "editor", group: "editor", defaultKeys: "F12" },
+  { id: "open-table-definition", zone: "editor", group: "editor", defaultKeys: "Ctrl+B", aliasKeys: ["F12"] },
   { id: "comment-line", zone: "editor", group: "editor", defaultKeys: "Ctrl+/", aliasKeys: ["Ctrl+Shift+/"] },
   { id: "duplicate-line", zone: "editor", group: "editor", defaultKeys: "Ctrl+D" },
   { id: "duplicate-line-up", zone: "editor", group: "editor", defaultKeys: "Alt+Shift+D" },

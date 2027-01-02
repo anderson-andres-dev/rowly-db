@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { treeKeys } from "./treeKeys";
+import { treeKeys, typedRow } from "./treeKeys";
 
 // Un arbol como el del explorador: una conexion abierta con una tabla
 // abierta (con una columna, hoja) y otra cerrada. Abrir o cerrar es un clic
@@ -110,5 +110,24 @@ describe("teclado del arbol", () => {
     document.activeElement!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
     expect(focused()).toBe("conn");
+  });
+});
+
+describe("escribir en el arbol", () => {
+  it("lleva a la fila que empieza asi, sin acentos ni mayusculas", () => {
+    const { action } = mountTree();
+    cleanup = action.destroy;
+    document.getElementById("conn")!.focus();
+    expect(press("F")).toBe(true);
+    expect(focused()).toBe("facturas");
+  });
+
+  it("repetir la letra pasa a la siguiente y da la vuelta", () => {
+    const names = ["Ámbar", "ajo", "col"];
+    expect(typedRow(names, 2, "a")).toBe(0);
+    expect(typedRow(names, 0, "aa")).toBe(1);
+    expect(typedRow(names, 1, "aaa")).toBe(0);
+    expect(typedRow(names, 0, "co")).toBe(2);
+    expect(typedRow(names, 0, "zz")).toBe(-1);
   });
 });

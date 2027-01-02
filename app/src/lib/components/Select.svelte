@@ -47,6 +47,8 @@
     onchange?: (value: string) => void;
   } = $props();
 
+  const canSearch = $derived(searchable || options.length > 8);
+
   let open = $state(false);
   let up = $state(false);
   // Se abre alineado a la izquierda del disparador; a la derecha solo si
@@ -61,7 +63,7 @@
 
   const visible = $derived.by(() => {
     const needle = query.trim().toLowerCase();
-    return searchable && needle ? options.filter((option) => option.label.toLowerCase().includes(needle)) : options;
+    return canSearch && needle ? options.filter((option) => option.label.toLowerCase().includes(needle)) : options;
   });
 
   // La opcion activa siempre a la vista al moverse con el teclado.
@@ -84,7 +86,7 @@
         break;
       }
     }
-    const menuHeight = Math.min(options.length * 30, 256) + (searchable ? 40 : 10);
+    const menuHeight = Math.min(options.length * 30, 256) + (canSearch ? 40 : 10);
     return bottom - trigger.bottom < menuHeight && trigger.top - top > bottom - trigger.bottom;
   }
 
@@ -96,7 +98,7 @@
     const rect = root?.getBoundingClientRect();
     alignRight = !!rect && rect.left + 256 > window.innerWidth;
     open = true;
-    if (searchable) {
+    if (canSearch) {
       await tick();
       searchInput?.focus();
     }
@@ -116,8 +118,9 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     // Con el select cerrado, escribir una letra lo abre ya buscando.
-    if (searchable && !open && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (canSearch && !open && event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       void openMenu(event.key);
       return;
@@ -127,13 +130,13 @@
       if (!open) return void openMenu();
       const step = event.key === "ArrowDown" ? 1 : -1;
       active = Math.min(visible.length - 1, Math.max(0, active + step));
-    } else if (event.key === "Home" && open) {
+    } else if (event.key === "Home" && open && (event.target !== searchInput || !query)) {
       event.preventDefault();
       active = 0;
-    } else if (event.key === "End" && open) {
+    } else if (event.key === "End" && open && (event.target !== searchInput || !query)) {
       event.preventDefault();
       active = visible.length - 1;
-    } else if ((event.key === "Enter" || (event.key === " " && !searchable)) && open) {
+    } else if ((event.key === "Enter" || (event.key === " " && !canSearch)) && open) {
       event.preventDefault();
       event.stopPropagation();
       choose(visible[active]);
@@ -174,7 +177,7 @@
   </button>
   {#if open}
     <div class="ui-menu menu" class:up class:align-right={alignRight}>
-      {#if searchable}
+      {#if canSearch}
         <label class="ui-menu-head">
           <Search size={14} aria-hidden="true" />
           <input

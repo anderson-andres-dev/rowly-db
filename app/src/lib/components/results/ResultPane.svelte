@@ -745,7 +745,7 @@
 
   function closeColumnFilter() {
     filterPopover = null;
-    void tick().then(() => gridScroll?.querySelector<HTMLElement>('[role="grid"]')?.focus({ preventScroll: true }));
+    void tick().then(() => grid?.focusCell());
   }
 
   // --- Menus --------------------------------------------------------------
@@ -782,15 +782,17 @@
     copiedTimer = setTimeout(() => (copied = false), 1100);
   }
 
-  async function openCopyMenu(button: HTMLElement) {
-    const box = button.getBoundingClientRect();
+  // Bajo su boton o, desde el menu de una celda, donde estaba ese menu.
+  async function openCopyMenu(from: HTMLElement | { x: number; y: number }) {
+    const button = from instanceof HTMLElement ? from : null;
+    const box = button?.getBoundingClientRect();
     // El pointerdown de un menu abierto ya lo cerro.
     await tick();
     const several = selectionSummary && selectionSummary.cells > 1;
     menu = {
-      x: box.right,
-      y: box.bottom + 4,
-      align: "end",
+      x: box ? box.right : (from as { x: number }).x,
+      y: box ? box.bottom + 4 : (from as { y: number }).y,
+      align: box ? "end" : "start",
       from: button,
       head: {
         title: $t("results.copyFormat.heading"),
@@ -825,6 +827,8 @@
       head: { icon: iconOf(cell.col), title: name, code: true, detail: text === "" ? $t("grid.filter.empty") : text.slice(0, 80) },
       items: [
         { icon: Copy, label: $t("grid.cell.copy"), shortcut: "Ctrl+C", action: () => grid?.copy() },
+        { icon: Copy, label: `${$t("results.actions.copyAs")}…`, action: () => void openCopyMenu(at) },
+        ...(onexport ? [{ icon: Download, label: `${$t("results.export.title")}…`, disabled: isExecuting, action: () => onexport?.() }] : []),
         ...(stored
           ? [{ icon: Funnel, label: $t("grid.cell.filter"), disabled: isExecuting, action: () => setColumnFilters(withColumnFilter(columnFilters, cell.col, onlyThese([valueKey(rows[cell.row][cell.col] ?? null)]))) }]
           : []),
@@ -879,6 +883,7 @@
         icon: RotateCw,
         label: watching ? watchLabel(watching) : $t("results.rerun"),
         disabled: isExecuting,
+        shortcut: shortcutKeys("refresh"),
         run: onreload,
         forced: watching !== null,
         // `production` se lee solo al abrir el menu: leida aqui, cada consola

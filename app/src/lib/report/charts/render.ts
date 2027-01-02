@@ -114,7 +114,7 @@ const LEGEND_PX = 22;
 // Lo que puede fallar la punteria al elegir un mes.
 const REACH_PX = 28;
 
-export function mountChart(element: HTMLElement, first: ChartInput, onpick: (month: string) => void, onnote: (note: Note | null) => void, onbuilt: (built: Pick<Built, "height" | "shown">) => void = () => {}) {
+export function mountChart(element: HTMLElement, first: ChartInput, onpick: (month: string) => void, onnote: (note: Note | null) => void, onbuilt: (built: Partial<Built>) => void = () => {}) {
   const chart = init(element, null, { renderer: "svg" });
   let input = first;
   let built: Built | null = null;
@@ -141,7 +141,7 @@ export function mountChart(element: HTMLElement, first: ChartInput, onpick: (mon
       return;
     }
     onnote(null);
-    onbuilt({ height: next.height, shown: next.shown });
+    onbuilt(next);
     built = next;
     if (next.map) map ??= takeMap();
     apply(chart, next, map, same);

@@ -10,7 +10,7 @@
 // (desmontar el componente, limpiar estado) lo hace con la animacion ya
 // terminada.
 //
-// Esc tambien pasa por aca: el "cancel" nativo cerraria de golpe, asi que se
+// Esc tambien pasa por aca: el "cancel" cerraria de golpe, asi que se
 // cancela y se llama a close(), salvo que el oncancel del componente lo cancele
 // tambien.
 //
@@ -51,6 +51,22 @@ export function isBackdropClick(click: {
   if (click.detail === 0 || !click.down) return false;
   if (click.openFor < OPEN_GRACE_MS) return false;
   return outside(click.box, click.down.x, click.down.y) && outside(click.box, click.up.x, click.up.y);
+}
+
+// Del ultimo control al primero y al reves: el navegador pasaba antes por la
+// pagina y por el propio dialogo, dos paradas donde no hay nada.
+const STOPS = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
+
+function wrapTab(event: KeyboardEvent) {
+  const dialog = event.target instanceof Element ? event.target.closest("dialog[open]") : null;
+  if (!dialog || event.ctrlKey || event.altKey || event.metaKey) return;
+  const stops = [...dialog.querySelectorAll<HTMLElement>(STOPS)].filter(
+    (stop) => stop.tabIndex >= 0 && !stop.matches(":disabled") && stop.getClientRects().length > 0 && getComputedStyle(stop).visibility !== "hidden",
+  );
+  const [edge, next] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]];
+  if (!next || (event.target !== edge && !(event.shiftKey && event.target === dialog))) return;
+  event.preventDefault();
+  next.focus();
 }
 
 let installed = false;
@@ -132,6 +148,19 @@ export function installDialogMotion(): void {
     },
     true,
   );
+
+  // El navegador solo deja cancelar un Esc; el siguiente cierra el dialogo sin
+  // preguntar. Esc se atiende aca y el dialogo recibe siempre un "cancel" que
+  // puede rechazar. En burbuja: un menu o una lista abiertos lo toman antes.
+  window.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (event.key === "Tab" || event.code === "Tab") return wrapTab(event);
+    if (event.key !== "Escape") return;
+    const dialog = (event.target instanceof Element && event.target.closest("dialog[open]")) || [...document.querySelectorAll("dialog[open]")].at(-1);
+    if (!dialog) return;
+    event.preventDefault();
+    if (!event.repeat && !dialog.classList.contains("is-closing")) dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+  });
 
   document.addEventListener(
     "keydown",

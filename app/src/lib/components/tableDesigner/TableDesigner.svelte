@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { radioKeys } from "$lib/radioKeys";
   import { tick, untrack } from "svelte";
   import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, Link, Pencil, Plus, Redo2, Trash2, TriangleAlert, Undo2 } from "@lucide/svelte";
   import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
+  import { recoverFocus } from "$lib/focusZones";
   import { pointerDrag } from "$lib/pointerDrag";
   import { locale, t } from "$lib/i18n";
   import { tooltip } from "$lib/tooltip";
@@ -154,14 +156,19 @@
     refreshSteps();
   }
 
-  let restoreFocus: (() => void) | null = null;
   $effect(() => {
-    void tick().then(() => {
-      restoreFocus = holdEditorFocus();
-      dialog?.showModal();
-      nameInput?.focus();
-    });
-    return () => restoreFocus?.();
+    const modal = dialog;
+    if (!modal) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const restoreEditor = holdEditorFocus();
+    modal.showModal();
+    untrack(() => nameInput?.focus());
+    return () => {
+      modal.close();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      restoreEditor();
+      if (!opener?.isConnected) void tick().then(recoverFocus);
+    };
   });
 
   const field = (id: number, name = "name") => dialog?.querySelector<HTMLInputElement>(`[data-column="${id}"][data-field="${name}"]`);
@@ -174,33 +181,40 @@
   }
 
   async function remove() {
+    if (tab === "options" || nothingToRemove) return;
     if (tab === "columns" && column !== null) {
       const at = draft.columns.findIndex((item) => item.id === column);
       removeColumn(draft, column);
       column = draft.columns[Math.min(at, draft.columns.length - 1)]?.id ?? null;
     } else if (tab === "foreignKeys") {
       draft.foreignKeys.splice(foreignKey, 1);
-      foreignKey = Math.max(0, foreignKey - 1);
+      foreignKey = Math.max(0, Math.min(foreignKey, draft.foreignKeys.length - 1));
     } else if (tab === "indexes") {
       draft.indexes.splice(index, 1);
-      index = Math.max(0, index - 1);
+      index = Math.max(0, Math.min(index, draft.indexes.length - 1));
     }
     // Quitar lo que tenia el foco no deja al teclado sin donde seguir.
     await tick();
-    if (dialog?.contains(document.activeElement) && document.activeElement !== dialog) return;
-    (tab === "columns" && column !== null ? field(column) : dialog?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
+    const neighbour = tab === "columns" && column !== null ? field(column) :
+      dialog?.querySelector<HTMLElement>('.pickrow[aria-current="true"]');
+    (neighbour ?? dialog?.querySelector<HTMLElement>('[data-designer-add]:not(:disabled)') ??
+      dialog?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
   }
 
   function move(delta: number) {
     if (movable && tab === "columns" && column !== null) moveColumn(draft, column, delta);
   }
 
-  function addForeignKey() {
+  async function addForeignKey() {
     foreignKey = draft.foreignKeys.push(emptyForeignKey(null, design?.rules.actions ?? [])) - 1;
+    await tick();
+    dialog?.querySelector<HTMLElement>("#designer-reference")?.focus();
   }
 
-  function addIndex() {
+  async function addIndex() {
     index = draft.indexes.push(newIndex()) - 1;
+    await tick();
+    dialog?.querySelector<HTMLElement>("#designer-index-first")?.focus();
   }
 
   // Enter pasa a la columna siguiente (o agrega una); las flechas, de fila.
@@ -218,14 +232,15 @@
   function keys(event: KeyboardEvent) {
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
-    // Lo que se teclea aqui no llega a los atajos del area de trabajo.
-    event.stopPropagation();
-    if (reviewing) return;
+    // Lo que se teclea aqui no llega a los atajos del area de trabajo; Esc lo
+    // atiende dialogMotion.ts.
+    if (event.key !== "Escape") event.stopPropagation();
+    if (reviewing || leaving || event.isComposing) return;
     if (event.altKey && event.key === "Insert") void add();
     else if (event.altKey && event.key === "Delete") void remove();
     else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) move(event.key === "ArrowUp" ? -1 : 1);
     else if (mod && key === "z") travel(event.shiftKey ? "redo" : "undo");
-    else if (mod && key === "s") {
+    else if (mod && (key === "s" || (key === "enter" && !event.shiftKey && !event.altKey && !event.repeat))) {
       if (ready) void submit();
     } else return;
     event.preventDefault();
@@ -334,7 +349,7 @@
       spellcheck="false"
       autocomplete="off"
       onkeydown={(event) => {
-        if (event.key === "Enter" && draft.columns[0]) field(draft.columns[0].id)?.focus();
+        if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && draft.columns[0]) field(draft.columns[0].id)?.focus();
       }}
     />
     <span class="grow"></span>
@@ -371,7 +386,7 @@
         {#if design?.rules.storageEngines.length}
           <div class="option">
             <span>ENGINE</span>
-            <div class="choices" role="radiogroup" aria-label="ENGINE">
+            <div class="choices" use:radioKeys role="radiogroup" aria-label="ENGINE">
               {#each design.rules.storageEngines as engine, position (engine)}
                 <button type="button" role="radio" aria-checked={draft.storageEngine ? draft.storageEngine.toLowerCase() === engine.toLowerCase() : position === 0} onclick={() => (draft.storageEngine = !table && position === 0 ? "" : engine)}>{engine}</button>
               {/each}
@@ -435,7 +450,7 @@
                 {/each}
               </tbody>
             </table>
-            <button type="button" class="addrow" onclick={() => void add()}><Plus size={14} aria-hidden="true" />{$t("tableDesign.column")}</button>
+            <button type="button" class="addrow" data-designer-add onclick={() => void add()}><Plus size={14} aria-hidden="true" />{$t("tableDesign.column")}</button>
           {:else if tab === "foreignKeys"}
             {#if draft.foreignKeys.length || goneForeignKeys.length}
               <table>
@@ -465,9 +480,9 @@
                   {/each}
                 </tbody>
               </table>
-              <button type="button" class="addrow" onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button>
+              <button type="button" class="addrow" data-designer-add onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button>
             {:else}
-              <div class="empty">{$t("tableDesign.noForeignKeys")}<button type="button" class="action-button secondary" disabled={!design?.keys.length} onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button></div>
+              <div class="empty">{$t("tableDesign.noForeignKeys")}<button type="button" class="action-button secondary" disabled={!design?.keys.length} data-designer-add onclick={addForeignKey}><Plus size={14} aria-hidden="true" />Foreign key</button></div>
             {/if}
           {:else if draft.indexes.length || goneIndexes.length}
             <table>
@@ -495,9 +510,9 @@
                 {/each}
               </tbody>
             </table>
-            <button type="button" class="addrow" onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button>
+            <button type="button" class="addrow" data-designer-add onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button>
           {:else}
-            <div class="empty">{$t("tableDesign.noIndexes")}<button type="button" class="action-button secondary" onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button></div>
+            <div class="empty">{$t("tableDesign.noIndexes")}<button type="button" class="action-button secondary" data-designer-add onclick={addIndex}><Plus size={14} aria-hidden="true" />Index</button></div>
           {/if}
         </div>
         <aside>
@@ -508,9 +523,11 @@
             {column}
             {foreignKey}
             {index}
-            onunlink={(at) => {
+            onunlink={async (at) => {
               draft.foreignKeys.splice(at, 1);
               foreignKey = 0;
+              await tick();
+              if (column !== null) field(column)?.focus();
             }}
           />
         </aside>

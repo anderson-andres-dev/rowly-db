@@ -3,7 +3,9 @@
   import type { ConnectionFailure } from "$lib/types";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
-  import { tooltip, type TooltipParams } from "$lib/tooltip";
+  import { scheduleTooltipFor, tooltip, type TooltipParams } from "$lib/tooltip";
+  import { focusZone } from "$lib/focusZones";
+  import { registerCommand } from "$lib/workspace/commands";
   import { focusRow, treeKeys } from "$lib/treeKeys";
   import {
     Bot,
@@ -263,13 +265,15 @@
 
   const nothingFound = $derived(filtering && roots.some(({ explorer }) => explorer) && [...trees.values()].every((nodes) => nodes.length === 0));
 
-  // Fijar / desfijar una tabla: el alfiler de la fila o la tecla P con la
+  // Fijar / desfijar una tabla: el alfiler de la fila o Alt+P con la
   // fila enfocada.
+  const PIN_KEYS = "Alt+P";
+
   function togglePin(profileId: string, node: ExplorerNode) {
     if (node.relation) togglePinnedTable(profileId, node.relation.schema, node.relation.name);
   }
 
-  // Con la fila de una tabla o vista enfocada: P la fija y Ctrl+Enter abre
+  // Con la fila de una tabla o vista enfocada: Alt+P la fija y Ctrl+Enter abre
   // sus datos (el SELECT, como el doble clic). Enter es el de la fila: abre
   // o cierra su estructura en el arbol. En una rutina o un trigger, abre su
   // codigo; el de una vista, con el atajo de ver una definicion.
@@ -304,14 +308,16 @@
       onviewsource(profileId, code);
       return;
     }
+    if (formatShortcutEvent(event) === PIN_KEYS) {
+      event.preventDefault();
+      togglePin(profileId, node);
+      return;
+    }
     if (event.altKey || event.shiftKey) return;
     const mod = event.ctrlKey || event.metaKey;
     if ((mod && event.key === "Enter") || (!mod && event.key === "F4")) {
       event.preventDefault();
       onopentable(profileId, node.relation.schema, node.relation.name);
-    } else if (!mod && event.key.toLowerCase() === "p") {
-      event.preventDefault();
-      togglePin(profileId, node);
     }
   }
 
@@ -334,6 +340,21 @@
     await tick();
     renameInput?.focus();
     renameInput?.select();
+  }
+
+  // Del filtro a lo encontrado, y Esc lo limpia.
+  function onFilterKeydown(event: KeyboardEvent) {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "ArrowDown" || event.key === "Enter") {
+      event.preventDefault();
+      const row = (filter && treeList?.querySelector<HTMLElement>(".row-wrap.relation > .row")) || treeList?.querySelector<HTMLElement>(".row");
+      focusRow(row || undefined);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (filter) filter = "";
+      else void focusZone("editor");
+    }
   }
 
   function rowOfKey(key: string): HTMLElement | undefined {
@@ -483,7 +504,7 @@
       ...(code ? [{ label: $t("source.view"), icon: FileCode, shortcut: codeKeys, action: () => onviewsource(profileId, code) }] : []),
       ...(node.icon === "table" ? [{ label: $t("tableDesign.editTitle"), icon: PencilRuler, shortcut: "Ctrl+F6", action: () => onedittable(profileId, schema, name) }] : []),
       { label: $t("explorer.menu.copyName"), icon: Copy, action: () => void writeClipboard(name) },
-      { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: "P", action: () => togglePin(profileId, node) },
+      { label: $t(node.pinned ? "explorer.menu.unpin" : "explorer.menu.pin"), icon: node.pinned ? PinOff : Pin, shortcut: PIN_KEYS, action: () => togglePin(profileId, node) },
       ...(onask && profileId === home ? [{ label: $t("grid.cell.ask"), icon: Bot, separatorBefore: true, action: () => onask($t("explorer.menu.about", { table: `${schema}.${name}` })) }] : []),
       ...actionItems(profileId, node),
     ];
@@ -539,6 +560,38 @@
     // Con una a la vista, la siguiente no espera.
     cardTimer = setTimeout(() => (card = { profileId, node, row }), card ? 120 : CARD_DELAY_MS);
   }
+
+  // Sin puntero, la ficha de la fila con el foco se pide con su atajo.
+  function toggleCard(): boolean {
+    const row = document.activeElement as HTMLElement | null;
+    if (!row || !treeList?.contains(row)) return false;
+    const profileId = row.closest<HTMLElement>("[data-profile]")?.dataset.profile;
+    if (card) hideCard();
+    else if (profileId) card = { profileId, node: null, row };
+    else {
+      for (const root of shownRoots) {
+        const node = findNode(trees.get(root.profile.id) ?? [], (candidate) => nodeKey(root.profile.id, candidate) === row.dataset.node);
+        if (!node) continue;
+        if (hasCard(node)) card = { profileId: root.profile.id, node, row };
+        else {
+          const hint = hintOf(node);
+          if (hint) scheduleTooltipFor(row, { ...hint, whenCut: false });
+        }
+        break;
+      }
+    }
+    return true;
+  }
+
+  function findNode(nodes: ExplorerNode[], matches: (node: ExplorerNode) => boolean): ExplorerNode | null {
+    for (const node of nodes) {
+      const found = matches(node) ? node : findNode(node.children ?? [], matches);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  $effect(() => registerCommand("diagnostic-details", "explorer", toggleCard));
 
   function leaveCard() {
     clearTimeout(cardTimer);
@@ -962,6 +1015,7 @@
       placeholder={$t("explorer.filter.placeholder")}
       aria-label={$t("explorer.filter.label")}
       bind:value={filter}
+      onkeydown={onFilterKeydown}
     />
     {#if filter}
       <button type="button" class="clear-filter" aria-label={$t("explorer.filter.clear")} onclick={() => (filter = "")}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { moveDialogActionFocus } from "$lib/dialogKeys";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { tick } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -121,6 +122,7 @@
     event.preventDefault();
     if (!busy) close();
   }}
+  onkeydown={moveDialogActionFocus}
   onclose={() => dismissUpdatePrompt(skip)}
 >
   {#if highlight}

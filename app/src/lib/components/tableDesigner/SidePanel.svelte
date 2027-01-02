@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { radioKeys } from "$lib/radioKeys";
+  import { tick } from "svelte";
   import { ArrowRight, Check, Plus, Trash2, TriangleAlert } from "@lucide/svelte";
   import { slide } from "svelte/transition";
   import { t } from "$lib/i18n";
@@ -74,14 +76,14 @@
   {/each}
 {/snippet}
 
-{#snippet flag(label: string, on: boolean, toggle: () => void)}
-  <button type="button" class="flag" aria-pressed={on} onclick={toggle}>
+{#snippet flag(label: string, on: boolean, toggle: () => void, onId?: string)}
+  <button id={onId} type="button" class="flag" aria-pressed={on} onclick={toggle}>
     {#if on}<Check size={12} aria-hidden="true" />{:else}<Plus size={12} aria-hidden="true" />{/if}{label}
   </button>
 {/snippet}
 
 {#snippet choices(label: string, value: string, items: readonly { value: string; label: string }[], wide: boolean, choose: (value: string) => void)}
-  <div class="choices" class:wide role="radiogroup" aria-label={label}>
+  <div class="choices" class:wide use:radioKeys role="radiogroup" aria-label={label}>
     {#each items as item (item.value)}
       <button type="button" role="radio" aria-checked={item.value === value} onclick={() => choose(item.value)}>{item.label}</button>
     {/each}
@@ -93,6 +95,7 @@
   {@const locked = key.columns.some((id) => columnById(draft, id)?.notNull)}
   <div class="relation">
     <Select
+      id="designer-reference"
       value={tableId(key.refSchema, key.refTable)}
       options={tables(from === null ? null : (design?.columns[at]?.references ?? []))}
       label="REFERENCES"
@@ -199,7 +202,12 @@
     {:else if options?.references.length}
       <!-- Sin una PRIMARY KEY o UNIQUE compatible no hay a donde apuntar. -->
       <section transition:open>
-        <button type="button" class="adder" disabled={!current.name} onclick={() => draft.foreignKeys.push(emptyForeignKey(column, actions))}><Plus size={14} aria-hidden="true" />Foreign key</button>
+        <button type="button" class="adder" disabled={!current.name} onclick={async (event) => {
+          const panel = event.currentTarget.closest("aside");
+          draft.foreignKeys.push(emptyForeignKey(column, actions));
+          await tick();
+          panel?.querySelector<HTMLElement>("#designer-reference")?.focus();
+        }}><Plus size={14} aria-hidden="true" />Foreign key</button>
       </section>
     {/if}
     <section>
@@ -236,7 +244,7 @@
     {#if item.locked}<p class="locked">{$t("tableDesign.locked")}</p>{/if}
     <fieldset disabled={item.locked}>
     <section>
-      <div class="flags">{@render flag("UNIQUE", item.unique, () => (item.unique = !item.unique))}</div>
+      <div class="flags">{@render flag("UNIQUE", item.unique, () => (item.unique = !item.unique), "designer-index-first")}</div>
     </section>
     <section>
       <h4>{$t("tableDesign.columns")}</h4>

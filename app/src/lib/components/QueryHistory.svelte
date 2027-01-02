@@ -76,7 +76,17 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     const mod = event.ctrlKey || event.metaKey;
+    const field = event.target;
+    const start = event.key === "Home";
+    if ((start || event.key === "End") && !mod && !event.shiftKey && !event.altKey &&
+        (!(field instanceof HTMLInputElement) ||
+          (field.selectionStart === field.selectionEnd && field.selectionStart === (start ? 0 : field.value.length)))) {
+      event.preventDefault();
+      void move(start ? -filtered.length : filtered.length);
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       void move(event.key === "ArrowDown" ? 1 : -1);

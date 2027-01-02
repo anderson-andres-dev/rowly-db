@@ -82,6 +82,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       void move(event.key === "ArrowDown" ? 1 : -1);

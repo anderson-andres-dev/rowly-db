@@ -78,8 +78,8 @@ beforeEach(async () => {
   // Por encima de los de focusZones (sin zonas registradas en Node): anota
   // la direccion.
   moves = [];
-  const spies = ["left", "right", "up", "down"].map((direction) =>
-    registerCommand(`focus-zone-${direction}`, "global", () => void moves.push(direction)),
+  const spies = ["next", "previous"].map((direction) =>
+    registerCommand(`${direction}-part`, "global", () => void moves.push(direction)),
   );
   cleanup = () => {
     spies.forEach((spy) => spy());
@@ -103,10 +103,11 @@ function press(key: string, init: KeyInit = {}): boolean {
 }
 
 describe("navegacion entre zonas", () => {
-  it("recorre los mosaicos y permite volver al editor desde la terminal", () => {
+  it("F6 recorre la ventana y permite volver al editor desde la terminal", () => {
     const chord = { ctrl: true, shift: true, inTerminal: true };
-    for (const key of ["F5", "F6", "F7", "F8"]) expect(press(key, chord)).toBe(true);
-    expect(moves).toEqual(["left", "up", "down", "right"]);
+    expect(press("F6", { inTerminal: true })).toBe(true);
+    expect(press("F6", { shift: true, inTerminal: true })).toBe(true);
+    expect(moves).toEqual(["next", "previous"]);
     const done = registerCommand("focus-editor", "global", () => void moves.push("editor"));
     expect(press("J", chord)).toBe(true);
     expect(moves.at(-1)).toBe("editor");
@@ -147,7 +148,7 @@ describe("navegacion entre zonas", () => {
 describe("la terminal", () => {
   it("solo deja pasar los atajos del panel y sus sesiones", () => {
     const allowed = new Set([
-      "focus-zone-left", "focus-zone-right", "focus-zone-up", "focus-zone-down", "focus-editor",
+      "next-part", "previous-part", "open-agent", "focus-editor",
       "toggle-terminal", "next-tab", "previous-tab", "new-terminal-session", "close-terminal-session",
       "rename-query-console", "tile-console", "untile-console", "shortcut-sheet",
       ...Array.from({ length: 9 }, (_, n) => `go-to-tab-${n + 1}`),
@@ -211,29 +212,6 @@ describe("alias de fabrica", () => {
     expect(press("Tab", { ctrl: true })).toBe(true);
     expect(calls).toEqual(["next-tab", "next-tab"]);
     done();
-  });
-});
-
-describe("zonas con piezas (consolas en mosaico)", () => {
-  it("el navegador de la zona va primero; en el borde, la zona vecina", async () => {
-    focus("editor");
-    const { moveFocus, setZoneNavigator } = await import("./focusZones");
-    const piece = {};
-    const asked: string[] = [];
-    let edge = false;
-    const done = setZoneNavigator("editor", (direction) => {
-      asked.push(direction);
-      return edge ? null : (piece as unknown as HTMLElement);
-    });
-    // Sin foco en ninguna zona se parte del editor.
-    moveFocus("left");
-    expect(asked).toEqual(["left"]);
-    edge = true;
-    moveFocus("right");
-    expect(asked).toEqual(["left", "right"]);
-    done();
-    moveFocus("left");
-    expect(asked).toEqual(["left", "right"]);
   });
 });
 

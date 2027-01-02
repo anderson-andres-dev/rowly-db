@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { ArrowLeft, Ellipsis, LoaderCircle, Pencil, Plus, Search, Trash2, PlugZap } from "@lucide/svelte";
+  import { tick, untrack } from "svelte";
+  import { ArrowLeft, Ellipsis, LoaderCircle, Plus, Search } from "@lucide/svelte";
   import Button from "$lib/components/Button.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import SpaceLogos from "$lib/components/SpaceLogos.svelte";
   import { itemDetail } from "$lib/connections/startText";
-  import type { ContextMenuItem } from "$lib/contextMenu";
+  import { startItemKey, startMenu } from "$lib/connections/startActions";
   import { t } from "$lib/i18n";
   import { matchesItem, type StartItem } from "$lib/stores/spaces";
 
@@ -21,6 +22,8 @@
   } = $props();
 
   let query = $state("");
+  let column = $state<HTMLElement>();
+  let deleting: { id: string; index: number } | null = null;
   let input = $state<HTMLInputElement>();
   let menu = $state<{ x: number; y: number; id: string; from: HTMLElement } | null>(null);
 
@@ -35,27 +38,20 @@
   $effect(() => input?.focus());
 
   const menuItem = $derived(items.find((item) => item.id === menu?.id));
-  const actions = $derived.by((): ContextMenuItem[] => {
-    const item = menuItem;
-    if (!item) return [];
-    return [
-      { label: $t("connections.row.open"), icon: PlugZap, action: () => onopen(item) },
-      { label: $t("connections.row.edit"), icon: Pencil, action: () => onedit(item) },
-      { label: $t("connections.row.delete"), icon: Trash2, separatorBefore: true, action: () => ondelete(item) },
-    ];
-  });
+  const actions = $derived(menuItem ? startMenu(menuItem, { onopen, onedit, ondelete: requestDelete }, $t) : []);
 
   function openMenu(event: MouseEvent, id: string, pointed: boolean) {
     event.preventDefault();
     event.stopPropagation();
     window.dispatchEvent(new Event("khipu:context-menu"));
-    const from = event.currentTarget as HTMLElement;
+    const target = event.currentTarget as HTMLElement;
+    const from = pointed ? target.querySelector<HTMLElement>(".row-main") ?? target : target;
     const box = from.getBoundingClientRect();
     menu = { x: pointed ? event.clientX : box.right, y: pointed ? event.clientY : box.bottom + 4, id, from };
   }
 
   function closeMenu() {
-    menu?.from.focus({ preventScroll: true });
+    if (menu) (menu.from.isConnected ? menu.from : input)?.focus({ preventScroll: true });
     menu = null;
   }
 
@@ -70,22 +66,57 @@
     if (!event.isComposing && event.key === "Enter" && sections[0] && !busy) onopen(sections[0].items[0]);
   }
 
-  // De una fila a la otra, con el campo antes de la primera.
+  const rows = () => [...(column?.querySelectorAll<HTMLButtonElement>(".row-main:not(:disabled)") ?? [])];
+
+  function requestDelete(item: StartItem) {
+    if (busy) return;
+    deleting = { id: item.id, index: rows().findIndex((row) => row.dataset.startItem === item.id) };
+    ondelete(item);
+  }
+
+  $effect(() => {
+    const remaining = items;
+    const pending = deleting;
+    if (!pending || remaining.some((item) => item.id === pending.id)) return;
+    deleting = null;
+    untrack(() => void tick().then(() => {
+      if (document.activeElement !== document.body && !column?.contains(document.activeElement)) return;
+      const available = rows();
+      (available[Math.min(pending.index, available.length - 1)] ?? input)?.focus();
+    }));
+  });
+
   function onRowsKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const stops = rows();
+    const row = target.closest(".row")?.querySelector(".row-main");
+    const at = stops.indexOf(row as HTMLButtonElement);
+    if (target !== input && at < 0) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step || event.isComposing) return;
-    const stops = [input, ...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".row-main")];
-    const at = stops.findIndex((stop) => stop === event.target || stop?.parentElement?.contains(event.target as Node));
-    if (at < 0) return;
-    event.preventDefault();
-    stops[at + step]?.focus();
+    if (step) {
+      event.preventDefault();
+      (stops[at + step] ?? (at === 0 && step < 0 ? input : undefined))?.focus();
+    } else if (at >= 0 && (event.key === "Home" || event.key === "End")) {
+      event.preventDefault();
+      stops[event.key === "Home" ? 0 : stops.length - 1]?.focus();
+    } else if (at >= 0 && (event.key === "F2" || event.key === "Delete")) {
+      const item = items.find((item) => item.id === stops[at].dataset.startItem);
+      if (item) startItemKey(event, item, { onopen, onedit, ondelete: requestDelete });
+    } else if (at >= 0 && event.key.length === 1 && event.key !== " ") {
+      event.preventDefault();
+      query += event.key;
+      input?.focus();
+      void tick().then(() => input?.setSelectionRange(query.length, query.length));
+    }
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="start-page ui-panel" aria-labelledby="all-title" onkeydown={onKeydown}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="column" onkeydown={onRowsKeydown}>
+  <div class="column" bind:this={column} onkeydown={onRowsKeydown}>
     <header>
       <button type="button" class="ui-icon-button start-back" aria-label={$t("connections.start.back")} onclick={onback}>
         <ArrowLeft size={16} aria-hidden="true" />

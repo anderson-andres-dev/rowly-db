@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { radioKeys } from "$lib/radioKeys";
   import { edgeFade } from "$lib/scrollFade";
   import { tick } from "svelte";
   import { flip } from "svelte/animate";
@@ -287,7 +288,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.altKey) return;
+    if (event.defaultPrevented || event.isComposing || event.altKey) return;
     const control = event.ctrlKey || event.metaKey;
     if (event.key === "Escape" && !control) {
       if (stoppable) surfaces.cancel(surface.id);
@@ -527,7 +528,7 @@
             </span>
           {/if}
           {#if definition.kind === "explanation" && definition.nodes.length > 1}
-            <div class="ui-segmented" use:glide={'[aria-checked="true"]'} role="radiogroup" aria-label={$t("report.view")}>
+            <div class="ui-segmented" use:glide={'[aria-checked="true"]'} use:radioKeys role="radiogroup" aria-label={$t("report.view")}>
               {#each definition.nodes as node, index (node.id)}
                 <button type="button" role="radio" aria-checked={node === shownNode} onclick={() => (view = index)}>{node.label}</button>
               {/each}

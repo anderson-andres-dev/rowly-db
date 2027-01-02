@@ -15,7 +15,7 @@
   import NewTerminalButton from "$lib/components/NewTerminalButton.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
   import { leaves, neighbor, place, WHOLE, type Mosaic, type Side } from "$lib/workspace/mosaic";
-  import { choose, emptyGroups, groupTabs, mergeGroup, moveTab, normalizeGroups, type TabGroups } from "$lib/workspace/tabGroups";
+  import { choose, emptyGroups, groupTabs, mergeGroup, moveTab, normalizeGroups, shiftTab, type TabGroups } from "$lib/workspace/tabGroups";
   import type { SessionTask } from "$lib/agent/tasks";
   import { TERMINAL_KEY, type TerminalInfo, type TerminalTab } from "$lib/terminal";
   import { registerCommands } from "$lib/workspace/commands";
@@ -92,15 +92,6 @@
 
   function focusGroup(group: string) {
     if (layout.focus !== group) layout = { ...layout, focus: group };
-  }
-
-  export function navigate(side: Side): HTMLElement | null {
-    if (!visible || !grouped) return null;
-    const next = neighbor(layout.tree, layout.focus, side);
-    if (!next) return null;
-    focusGroup(next);
-    focus();
-    return mosaic?.tileElement(next) ?? null;
   }
 
   // «bash», «bash (2)»...
@@ -226,7 +217,15 @@
       select: (key) => (leadKeys.includes(key) ? onlead?.(key) : select(key)),
       applies: focused,
     });
+    const shift = (step: 1 | -1) => () => {
+      if (!focused() || !active) return false;
+      const moved = shiftTab(layout, active, step, keys);
+      if (moved && "from" in moved) reorderSessions(moved.group, moved.from, moved.to);
+      else if (moved) arrange(moved);
+    };
     const cleanup = registerCommands("results", {
+      "move-tab-left": shift(-1),
+      "move-tab-right": shift(1),
       "rename-query-console": () => {
         const session = focused() && open.find(s => s.key === active);
         if (!session) return false;

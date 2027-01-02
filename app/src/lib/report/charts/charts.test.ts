@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { Window } from "happy-dom";
+import { chartData, datumKey } from "$lib/components/report/datumKeys";
 import { translator } from "$lib/i18n";
 import { STANDARD_LEXICAL } from "$lib/sqlStatements";
 import { chartPalettes, palettes } from "$lib/theming/palettes";
@@ -384,5 +386,59 @@ describe("pictograma y pendiente", () => {
   it("separa las etiquetas sin cambiar su orden", () => {
     expect(apart([50, 52, 51], 14, 0, 100)).toEqual([50, 78, 64]);
     expect(apart([95, 98], 14, 0, 100)).toEqual([86, 100]);
+  });
+});
+
+describe("datos del gráfico con el teclado", () => {
+  it("lee lo dibujado y usa el mismo periodo que el clic", () => {
+    const node = sampleNode("bar");
+    const built = buildChart({ ...input(node, SAMPLES.bar[1]), width: 640, height: 300 });
+    if ("note" in built) throw new Error(built.note);
+    const data = chartData(built, true);
+    expect(data.map(({ month }) => month)).toEqual(built.months?.filter(Boolean));
+    expect(data[0]).toMatchObject({ month: "2025-07", value: 4200 });
+    expect(chartData(built, false)[0]?.month).toBeUndefined();
+  });
+
+  it("conserva el nombre y valor de las categorías nombradas", () => {
+    const node = sampleNode("horizontalBar");
+    const built = buildChart({ ...input(node, SAMPLES.horizontalBar[1]), width: 640, height: 300 });
+    if ("note" in built) throw new Error(built.note);
+    expect(chartData(built, false)[0]).toEqual({ name: "Ana Lucía Paredes", value: 9800 });
+  });
+
+  it("recorre, elige y no propaga la acción a la pieza del informe", async () => {
+    const window = new Window();
+    const piece = window.document.createElement("section");
+    const chart = window.document.createElement("div");
+    chart.tabIndex = 0;
+    piece.append(chart);
+    window.document.body.append(piece);
+    const outer = vi.fn();
+    piece.addEventListener("keydown", outer);
+    const pick = vi.fn();
+    let active = 0;
+    chart.addEventListener("keydown", (event) => {
+      datumKey(event as unknown as KeyboardEvent, active, 3, (index) => (active = index), () => pick(active));
+    });
+    chart.focus();
+    const press = (key: string, repeat = false) => {
+      chart.dispatchEvent(new window.KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true }));
+    };
+
+    try {
+      press("ArrowRight");
+      press("Enter");
+      press("End");
+      press(" ");
+      press("Home");
+      press("Enter", true);
+      expect(active).toBe(0);
+      expect(pick.mock.calls).toEqual([[1], [2]]);
+      expect(outer).not.toHaveBeenCalled();
+      expect(window.document.activeElement).toBe(chart);
+    } finally {
+      await window.close();
+    }
   });
 });

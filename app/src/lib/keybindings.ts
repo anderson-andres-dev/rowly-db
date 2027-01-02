@@ -18,11 +18,10 @@ import { formatShortcutEvent, shortcutUses, shortcuts } from "$lib/stores/shortc
 // Ctrl+Enter...): solo pasan moverse entre zonas, mostrarla u ocultarla, la
 // capa Ctrl+Shift de sus sesiones, Ctrl+Tab y Ctrl+1..9.
 export const TERMINAL_COMMANDS = new Set([
-  "focus-zone-left",
-  "focus-zone-right",
-  "focus-zone-up",
-  "focus-zone-down",
+  "next-part",
+  "previous-part",
   "toggle-terminal",
+  "open-agent",
   "focus-editor",
   "next-tab",
   "previous-tab",

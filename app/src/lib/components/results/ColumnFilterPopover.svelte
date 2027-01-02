@@ -180,11 +180,18 @@
       onclose();
       return;
     }
+    // A su lado, «Solo».
+    const row = (event.target as Element).closest(".row");
+    if (row && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+      event.preventDefault();
+      row.querySelector<HTMLElement>(event.key === "ArrowRight" ? ".only" : ".ui-checkbox")?.focus();
+      return;
+    }
     if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
     event.preventDefault();
     const findStops = () => [...popover!.querySelectorAll<HTMLElement>("button:not(:disabled):not(.only), input")];
     let stops = findStops();
-    const at = stops.indexOf(document.activeElement as HTMLElement);
+    const at = stops.indexOf((row?.querySelector(".ui-checkbox") ?? document.activeElement) as HTMLElement);
     // Subir desde arriba da la vuelta al final: tiene que estar pintado.
     if (event.key === "ArrowUp" && at <= 0 && reached < MAX_SHOWN) {
       reached = MAX_SHOWN;
@@ -296,7 +303,7 @@
             >{before}{#if hit}<mark>{hit}</mark>{/if}{after}</span
           >
         </button>
-        <button type="button" class="only" onclick={() => only(item)}>{$t("grid.filter.only")}</button>
+        <button type="button" class="only" tabindex="-1" onclick={() => only(item)}>{$t("grid.filter.only")}</button>
         {#if !unique}<span class="count">{$numberFormat.format(item.count)}</span>{/if}
       </div>
     {:else}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmsOnEnter, moveDialogActionFocus } from "$lib/dialogKeys";
   import Checkbox from "$lib/components/Checkbox.svelte";
   import { tooltip } from "$lib/tooltip";
   import { tick, untrack } from "svelte";
@@ -101,6 +102,17 @@
     });
   });
 
+  async function formatKeys(event: KeyboardEvent) {
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const at = COPY_FORMATS.findIndex((item) => item.id === format);
+    format = COPY_FORMATS[(at + step + COPY_FORMATS.length) % COPY_FORMATS.length].id;
+    await tick();
+    dialog?.querySelector<HTMLButtonElement>(".formats .selected")?.focus();
+  }
+
   const toValues = (source: QueryRow[]) =>
     source.map((row) => row.map((value) => (value === null ? { kind: "null" as const } : { kind: "text" as const, value })));
 
@@ -190,6 +202,12 @@
   tabindex="-1"
   bind:this={dialog}
   onkeydown={(event) => {
+    if (event.defaultPrevented || moveDialogActionFocus(event)) return;
+    if (confirmsOnEnter(event) && event.target instanceof HTMLInputElement && event.target.type === "text") {
+      event.preventDefault();
+      if (!exporting) void exportToFile();
+      return;
+    }
     // Un segundo Esc cierra el dialogo aunque oncancel lo impida (Chromium).
     if (event.key !== "Escape" || !exporting) return;
     event.preventDefault();
@@ -212,12 +230,14 @@
 
       <div class="field">
         <span class="label">{$t("results.export.format")}</span>
-        <div class="formats" role="radiogroup" aria-label={$t("results.export.format")}>
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <div class="formats" role="radiogroup" tabindex="-1" onkeydown={formatKeys} aria-label={$t("results.export.format")}>
           {#each COPY_FORMATS as item (item.id)}
             <button
               type="button"
               role="radio"
               aria-checked={format === item.id}
+              tabindex={format === item.id ? 0 : -1}
               class="format"
               class:selected={format === item.id}
               onclick={() => (format = item.id)}>{item.label}</button
