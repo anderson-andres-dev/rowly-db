@@ -2,24 +2,25 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 256,
-    "tests": 2280,
-    "ignored": 66,
+    "files": 264,
+    "tests": 2322,
+    "ignored": 70,
     "byDecision": {
-      "keep": 256,
+      "keep": 264,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 245,
-      "engine-pr": 11,
+      "pr": 252,
+      "engine-pr": 12,
       "manual": 0,
       "release": 0
     },
     "sqlEngineRowsWithoutTest": [
       "S8",
-      "S9"
+      "S9",
+      "D11"
     ]
   },
   "tests": [
@@ -49,7 +50,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 1,
+      "tests": 2,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -989,6 +990,26 @@
       "durationMs": 18
     },
     {
+      "path": "app/src/lib/connections/sshAddress.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/connections/sshAddress.ts",
+      "property": "Lo que se pega en Servidor (usuario@host:puerto o la orden ssh entera) se reparte en sus campos; lo que no se entiende no se toca",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "sshAddress"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/connections/tableReferences.test.ts",
       "domain": "connections",
       "owner": "app/src/lib/connections/tableReferences.ts",
@@ -1008,6 +1029,27 @@
         "vitest"
       ],
       "durationMs": 5
+    },
+    {
+      "path": "app/src/lib/connections/tunnelDrafts.test.ts",
+      "domain": "connections",
+      "owner": "app/src/lib/connections/tunnelDrafts.svelte.ts",
+      "property": "Los tuneles SSH se guardan solo con el formulario y sus secretos solo en el llavero; un tunel que falta nunca se salta; la huella se pregunta una vez",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 12,
+      "ignored": 0,
+      "environment": "happy-dom",
+      "dependencies": [
+        "stores/connectionProfiles"
+      ],
+      "external": [
+        "svelte",
+        "vitest"
+      ],
+      "durationMs": null
     },
     {
       "path": "app/src/lib/data/liveData.test.ts",
@@ -5433,6 +5475,22 @@
       "durationMs": null
     },
     {
+      "path": "crates/server-tests/tests/tunnel.rs",
+      "domain": "connections",
+      "owner": "crates/ssh-tunnel/src/lib.rs",
+      "property": "Con contrasena, clave con frase y agente se llega a cada motor real por SSH sin dejar sesion ni puerto; una huella cambiada se rechaza; TLS va por dentro",
+      "risk": "P1",
+      "gate": "engine-pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/server-tests",
+      "tests": 4,
+      "ignored": 4,
+      "environment": "real-server",
+      "env": [],
+      "durationMs": null
+    },
+    {
       "path": "crates/server-tests/tests/version_lines.rs",
       "domain": "sql-engine",
       "owner": "crates/server-tests",
@@ -5452,6 +5510,86 @@
       "environment": "real-server",
       "env": [],
       "durationMs": 0
+    },
+    {
+      "path": "crates/ssh-tunnel/src/files.rs",
+      "domain": "connections",
+      "owner": "crates/ssh-tunnel/src/files.rs",
+      "property": "~ y %d son el directorio del usuario",
+      "risk": "P3",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/ssh-tunnel",
+      "tests": 1,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/ssh-tunnel/src/known_hosts.rs",
+      "domain": "connections",
+      "owner": "crates/ssh-tunnel/src/known_hosts.rs",
+      "property": "known_hosts se lee como ssh: patrones, hashes, revocadas y la linea exacta de la clave anotada",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/ssh-tunnel",
+      "tests": 3,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/ssh-tunnel/src/route.rs",
+      "domain": "connections",
+      "owner": "crates/ssh-tunnel/src/route.rs",
+      "property": "El tunel se completa con ~/.ssh/config, incluidos los saltos, y un circulo de saltos termina",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/ssh-tunnel",
+      "tests": 6,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/ssh-tunnel/src/ssh_config.rs",
+      "domain": "connections",
+      "owner": "crates/ssh-tunnel/src/ssh_config.rs",
+      "property": "~/.ssh/config se lee como ssh: la primera opcion gana, patrones e Include",
+      "risk": "P2",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/ssh-tunnel",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
+    },
+    {
+      "path": "crates/ssh-tunnel/src/tests.rs",
+      "domain": "connections",
+      "owner": "crates/ssh-tunnel/src/lib.rs",
+      "property": "Abrir, llevar datos, cerrar, reabrir tras un corte y decir que fallo, contra un servidor SSH en el proceso",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "rust",
+      "crate": "crates/ssh-tunnel",
+      "tests": 7,
+      "ignored": 0,
+      "environment": "none",
+      "env": [],
+      "durationMs": null
     }
   ]
 }

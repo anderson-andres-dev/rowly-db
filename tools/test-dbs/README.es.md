@@ -8,6 +8,8 @@ MySQL, MariaDB y PostgreSQL en Docker, cargadas con la base clásica **Sakila** 
 | MariaDB | 33307 | `sakila`, `rowly_test` |
 | PostgreSQL | 55432 | `pagila` (schema `rowly_test`) |
 
+Con ellas arranca siempre un servidor SSH (`ssh/Dockerfile`, puerto 32222, `rowly` / `rowly`): llega a las tres por el nombre de su servicio y es el salto de las pruebas del túnel (`crates/server-tests/tests/tunnel.rs`).
+
 Cada imagen es una versión de `verified` en `lines.json`, fijada por digest. Sin argumentos `up.sh` levanta la de por defecto de `docker-compose.yml` (`crates/server-tests` la compara con `lines.json`); `up.sh postgres=13.23` levanta cualquier otra verificada.
 
 Usuario y clave: `rowly` / `rowly` (clave de root en MySQL y MariaDB: `rowly`). Los puertos solo escuchan en `127.0.0.1`.

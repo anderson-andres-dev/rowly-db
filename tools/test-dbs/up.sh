@@ -26,7 +26,7 @@ for engine in "${services[@]}"; do
   image=$(./pull.sh "$(docker compose config --images "$engine")")
   export "ROWLY_$(echo "$engine" | tr a-z A-Z)_IMAGE=$image"
 done
-docker compose up -d "${services[@]}" ssh
+docker compose up -d --build "${services[@]}" ssh
 selected() { [[ " ${services[*]} " == *" $1 "* ]]; }
 
 for svc in "${services[@]}" ssh; do

@@ -18,7 +18,7 @@ The Rust workspace is split in three: `crates/engine` (parser, guard and dialect
 
 Install the tools, then the system packages for your OS, then run the app.
 
-You need Rust 1.85+ ([rustup](https://rustup.rs/)) and Node.js 20.19+ with npm. `app/package-lock.json` is committed: use `npm install`, not another package manager.
+You need Rust 1.89+ ([rustup](https://rustup.rs/)) and Node.js 20.19+ with npm. `app/package-lock.json` is committed: use `npm install`, not another package manager.
 
 ### System packages
 

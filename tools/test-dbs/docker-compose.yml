@@ -70,7 +70,6 @@ services:
   # sus nombres en esta red.
   ssh:
     build: ./ssh
-    image: rowly-test-ssh
     container_name: rowly-test-ssh
     restart: "no"
     ports: ["127.0.0.1:32222:22"]

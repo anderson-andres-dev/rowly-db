@@ -15,7 +15,7 @@
 // Completa quiere decir: la produjo el commit `--commit` (por defecto el
 // HEAD del checkout), el servidor que corrio es el que lines.json declara
 // (version y digest) y pasaron todas las pruebas de safety.rs, analysis.rs,
-// generated.rs y contract.rs, o de version_lines.rs, sin ninguna ignorada.
+// generated.rs, contract.rs y tunnel.rs, o de version_lines.rs, sin ninguna ignorada.
 // Cada `--gate` (Quality, E2E) tiene que ser `success`. Lo que una version
 // no tiene sale como N/A, con su prueba. Con GITHUB_STEP_SUMMARY el resumen
 // va ahi; con --out, la verificacion que acompana a la release.

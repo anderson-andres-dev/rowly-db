@@ -148,6 +148,7 @@
         "crates/engine/**",
         "crates/driver-core/**",
         "crates/drivers/**",
+        "crates/ssh-tunnel/**",
         "support/**",
         "tools/test-dbs/lines.json",
         "tools/support/vendor-support.json"
@@ -251,6 +252,9 @@
         "app/src-tauri/src/credentials.rs",
         "crates/driver-core/**",
         "crates/drivers/**",
+        "crates/ssh-tunnel/**",
+        "app/src-tauri/src/services/tunnel.rs",
+        "app/src/lib/stores/sshTunnels.ts",
         "app/src/lib/connections/**",
         "app/src/lib/connections.ts",
         "app/src/lib/stores/connection*.ts",
@@ -344,6 +348,7 @@
       "paths": [
         "crates/engine/**",
         "crates/driver-core/**",
+        "crates/ssh-tunnel/**",
         "crates/server-tests/**",
         "tests/sql/**",
         "tests/engines/**",

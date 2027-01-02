@@ -2,7 +2,7 @@
 
 Rowly DB: a desktop SQL client (Tauri 2, Svelte, a Rust workspace) for MySQL, MariaDB and PostgreSQL. Khipu is the internal name of its engine; crates, identifiers and settings keys start with `khipu`, and everything the user sees says Rowly DB.
 
-This file is the entry point for any coding agent. It is a map of where the context is, not the context: **read it before exploring anything**. [docs/AI.md](docs/AI.md) explains how the pieces fit.
+This file is the entry point for any coding agent. A map, not the context: **read it before exploring anything**. [docs/AI.md](docs/AI.md) explains how the pieces fit.
 
 ## How this repo works with you
 
@@ -50,14 +50,15 @@ Do not start by scanning. First `start` (or `orient --playbook "<the request>"`)
 | "Where is X / what does X do" | Find X in the map below, then `orient --expand <feature>`. | `find`, `ls -R`, broad greps. |
 | "Refactor / review" | `orient --impact <file or feature>`: who uses it, whom it uses, the tests of both. | Edit before knowing the dependants. |
 
-Budget: have a plan after about five files. If the map and the card do not answer, widen one step (`--expand`, then a targeted `grep` inside the folder they name), not the whole repository. The card is a hint (its first five files hold about half of what a change touched): verify. `LIKELY` means probably the right area; `PARTIAL`, `AMBIGUOUS` and `NO MATCH` say what to do next. Limits and measurements: [tools/orient/README.md](tools/orient/README.md). For a visible text or a backend command use `ui_text` / `ipc` (CLI: `orient --text`, `--ipc`).
+Budget: have a plan after about five files. If the map and the card do not answer, widen one step (`--expand`, then a targeted `grep` inside the folder they name), not the whole repository. The card is a hint (its first five files hold about half of what a change touched): verify. `LIKELY` means probably the right area; `PARTIAL`, `AMBIGUOUS` and `NO MATCH` say what to do next. Limits: [tools/orient/README.md](tools/orient/README.md). Visible text or backend command: `ui_text` / `ipc` (CLI: `orient --text`, `--ipc`).
 
 ## Map of features
 
-Each line is `feature` — what it is → its main file or folder. The full table with terms, tests and neighbours is [docs/map/FEATURES.md](docs/map/FEATURES.md) (read its index only).
+Each line is `feature` — what it is → its main file or folder. Terms, tests and neighbours: [docs/map/FEATURES.md](docs/map/FEATURES.md) (index only).
 
 <!-- generated: map (tools/orient/blocks.mjs) -->
 - `connection-profiles` — Saved connections → `app/src/lib/components/ConnectionForm.svelte`
+- `ssh-tunnel` — SSH tunnel of a connection → `app/src/lib/components/TunnelForm.svelte`
 - `spaces` — Workspaces → `app/src/lib/stores/spaces.ts`
 - `explorer-tree` — Database explorer → `app/src/lib/components/SchemaTree.svelte`
 - `table-design` — Table design → `app/src/lib/components/tableDesigner/`

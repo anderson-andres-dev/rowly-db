@@ -74,7 +74,7 @@ test("evidencia ausente: rechazada", (t) => {
   rmSync(join(dir, "real-mysql-8.4.11"), { recursive: true });
   rmSync(join(dir, "lines-postgres", "origin.json"));
   const { problems } = check(dir);
-  assert.match(problems[0], /^mysql 8\.4\.11: sin origin\.json.*sin registro del servidor; sin el resultado de las 6 suites/);
+  assert.match(problems[0], /^mysql 8\.4\.11: sin origin\.json.*sin registro del servidor; sin el resultado de las 7 suites/);
   assert.match(problems[1], /^lineas postgres: sin origin\.json/);
   assert.equal(problems.length, 2);
 });

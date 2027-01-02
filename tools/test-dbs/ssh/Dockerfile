@@ -7,4 +7,6 @@ RUN apk add --no-cache openssh-server \
   && adduser -D rowly \
   && echo rowly:rowly | chpasswd \
   && install -d -o rowly -g rowly -m 700 /home/rowly/.ssh
-CMD ["/usr/sbin/sshd", "-D", "-e", "-o", "HostKey=/etc/ssh/ssh_host_ed25519_key", "-o", "AllowTcpForwarding=yes", "-o", "PermitRootLogin=no"]
+# Las pruebas fallan a proposito muchas veces seguidas: sin el castigo de
+# OpenSSH 9.8, que deja de contestar a quien lo hace.
+CMD ["/usr/sbin/sshd", "-D", "-e", "-o", "HostKey=/etc/ssh/ssh_host_ed25519_key", "-o", "AllowTcpForwarding=yes", "-o", "PermitRootLogin=no", "-o", "PerSourcePenalties=no"]

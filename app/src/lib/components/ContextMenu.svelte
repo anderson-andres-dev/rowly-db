@@ -142,6 +142,12 @@
 
   onMount(() => {
     let release: (() => void) | undefined;
+    // Un dialogo es la referencia de lo que lleva dentro y lo recorta: el menu
+    // va en la capa de arriba, donde cuenta la ventana.
+    if (menu.closest("dialog") && menu.showPopover) {
+      menu.setAttribute("popover", "manual");
+      menu.showPopover();
+    }
     const close = () => onclose();
     const outside = (event: PointerEvent) => {
       closeWithoutDrag(event);
@@ -210,7 +216,7 @@
   {#each shown as item}
     {@const Icon = item.icon}
     {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
-    {#if item.section}<div class="section" role="presentation">{item.section}</div>{/if}
+    {#if item.section}<div class="menu-section" role="presentation">{item.section}</div>{/if}
     <button
       type="button"
       class="ui-menu-item"
@@ -238,7 +244,14 @@
     min-width: 12rem;
   }
 
-  .section {
+  .context-menu:global([popover]) {
+    right: auto;
+    bottom: auto;
+    margin: 0;
+    color: var(--text-primary);
+  }
+
+  .menu-section {
     padding: var(--space-2) var(--space-2) var(--space-1);
     color: var(--text-secondary);
     font-size: 0.75rem;

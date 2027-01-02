@@ -44,7 +44,7 @@ impl Home {
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(path.join(".ssh")).unwrap();
         // SAFETY: las suites corren con --test-threads=1 y el runtime de
-        // #[tokio::test] no tiene mas hilos.
+        // cada prueba no tiene mas hilos.
         unsafe {
             std::env::set_var("HOME", &path);
             std::env::remove_var("SSH_AUTH_SOCK");
@@ -143,6 +143,13 @@ async fn open(server: &SshServer, target: &ConnectionConfig) -> Result<Tunnel, T
     Tunnel::open(config, &target.host, target.port, None).await
 }
 
+fn refused(result: Result<Tunnel, TunnelError>, accepted: &str) -> TunnelError {
+    match result {
+        Ok(_) => panic!("{accepted}"),
+        Err(error) => error,
+    }
+}
+
 fn through(tunnel: &Tunnel, target: &ConnectionConfig) -> ConnectionConfig {
     ConnectionConfig {
         host: "127.0.0.1".into(),
@@ -153,10 +160,7 @@ fn through(tunnel: &Tunnel, target: &ConnectionConfig) -> ConnectionConfig {
 
 /// Confia en el servidor como al aceptar la pregunta de la app.
 async fn trusted(server: &SshServer, target: &ConnectionConfig) {
-    let asked = open(server, target)
-        .await
-        .err()
-        .expect("no pregunto por la huella");
+    let asked = refused(open(server, target).await, "no pregunto por la huella");
     assert_eq!(asked.kind, TunnelErrorKind::HostKeyUnknown, "{asked:?}");
     let key = asked.host_key.expect("sin la huella que preguntar");
     assert_eq!(key.algorithm, "ED25519");
@@ -216,10 +220,7 @@ async fn every_access_reaches_the_database_and_leaves_nothing_open() {
         ),
         (server(SshAuth::Agent, "", ""), TunnelErrorKind::NoAgent),
     ] {
-        let error = open(&wrong, &target)
-            .await
-            .err()
-            .expect("entro con un acceso malo");
+        let error = refused(open(&wrong, &target).await, "entro con un acceso malo");
         assert_eq!(error.kind, kind, "{error:?}");
         assert!(!format!("{error:?}").contains("otra-"), "{error:?}");
     }
@@ -279,10 +280,7 @@ async fn a_changed_host_key_is_refused() {
             host_key: policy,
             ..server(SshAuth::Password, "", "rowly")
         };
-        let error = open(&server, &target)
-            .await
-            .err()
-            .expect("acepto otra huella");
+        let error = refused(open(&server, &target).await, "acepto otra huella");
         assert_eq!(error.kind, TunnelErrorKind::HostKeyChanged, "{error:?}");
         let recorded = error
             .host_key
@@ -301,10 +299,7 @@ async fn a_database_that_does_not_answer_is_told_apart() {
     let mut target = behind(selected(Engine::ALL)[0], TlsMode::Disabled);
     trusted(&server, &target).await;
     target.port = 1;
-    let error = open(&server, &target)
-        .await
-        .err()
-        .expect("llego a un puerto cerrado");
+    let error = refused(open(&server, &target).await, "llego a un puerto cerrado");
     assert_eq!(error.kind, TunnelErrorKind::Target, "{error:?}");
 }
 

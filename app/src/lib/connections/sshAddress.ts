@@ -19,7 +19,7 @@ function splitDestination(text: string): SshAddress | null {
   const match = text
     .replace(/^ssh:\/\//, "")
     .replace(/\/$/, "")
-    .match(/^(?:([^@\s]+)@)?(?:\[([^\]\s]+)\]|([^:\s]+)|([0-9a-f:]+))(?::(\d+))?$/i);
+    .match(/^(?:([^@\s]+)@)?(?:\[([^\]\s]+)\]|([^@:\s]+)|([0-9a-f:]+))(?::(\d+))?$/i);
   if (!match) return null;
   const [, username, bracketed, name, ipv6, port] = match;
   return { host: bracketed ?? name ?? ipv6, username, port: portOf(port) };

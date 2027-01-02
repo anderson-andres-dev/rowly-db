@@ -44,6 +44,7 @@ A trailing `/` is a folder. The terms are what a user or the interface calls it,
 - [`spaces`](#spaces): Workspaces: several connections opened together, their page, logos and the switcher.
 - [`sql-diagnostics`](#sql-diagnostics): Static analysis of SQL while typing: parser, diagnostics, error positions, popup and error help. Informs; never gates execution.
 - [`sql-editor`](#sql-editor): The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and editor settings.
+- [`ssh-tunnel`](#ssh-tunnel): SSH tunnel of a connection: the tunnel tab of its form, saved tunnels and their secrets, the host key question, and the crate that opens it.
 - [`statement-execution`](#statement-execution): Running SQL: splitting statements, executing the selection or the statement under the cursor, cancelling and the execution log.
 - [`support-packs`](#support-packs): Version support packs: downloading and verifying updated engine version lines.
 - [`table-design`](#table-design): Table design: columns, foreign keys, indexes and options per engine, with live SQL and checks before applying.
@@ -121,7 +122,7 @@ Saved connections: the form, the landing page, the switcher, colours, environmen
 - Terms (es): conexión, conexiones, perfil, base de datos, servidor, contraseña, entorno, producción, color, grupo, probar conexión
 - Terms (en): connection, profile, database, host, password, environment, production, test connection
 - Files: `app/src/lib/components/ConnectionForm.svelte`, `app/src/lib/components/ConnectionLanding.svelte`, `app/src/lib/components/AllConnections.svelte`, `app/src/lib/components/ConnectionFinder.svelte`, `app/src/lib/components/Drawing.svelte`, `app/src/lib/components/drawings/`, `app/src/lib/stores/connectionFlow.ts`, `app/src/lib/styles/start.css`, `app/src/lib/components/TargetSelect.svelte`, `app/src/lib/workspace/consoleTarget.ts`, `app/src/lib/components/EnginePicker.svelte`, `app/src/lib/components/DriverLogo.svelte`, `app/src/lib/components/EnvironmentBadge.svelte`, `app/src/lib/connections/`, `app/src/lib/stores/connectionProfiles.ts`, `app/src/lib/stores/connection.ts`, `app/src/lib/connectionColors.ts`, `app/src/lib/connectionWindow.ts`, `app/src/lib/credentials.ts`, `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`
-- Tests: `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`, `app/src/lib/connections/connectionErrors.test.ts`, `app/src/lib/connections/connectionTest.test.ts`, `app/src/lib/connections/connectionTone.test.ts`, `app/src/lib/connections/connectionUrl.test.ts`, `app/src/lib/connections/explorerTree.test.ts`, `app/src/lib/connections/tableReferences.test.ts`, `app/src/lib/stores/connectionCatalog.test.ts`, `app/src/lib/stores/connectionProfiles.test.ts`
+- Tests: `app/src-tauri/src/commands/connection.rs`, `app/src-tauri/src/credentials.rs`, `app/src/lib/connections/connectionErrors.test.ts`, `app/src/lib/connections/connectionTest.test.ts`, `app/src/lib/connections/connectionTone.test.ts`, `app/src/lib/connections/connectionUrl.test.ts`, `app/src/lib/connections/explorerTree.test.ts`, `app/src/lib/connections/sshAddress.test.ts`, `app/src/lib/connections/tableReferences.test.ts`, `app/src/lib/connections/tunnelDrafts.test.ts`, `app/src/lib/stores/connectionCatalog.test.ts`, `app/src/lib/stores/connectionProfiles.test.ts`
 - Related: [`explorer-tree`](#explorer-tree), [`engine-registration`](#engine-registration), [`driver-core`](#driver-core)
 - Docs: [docs/ARCHITECTURE.md#who-owns-each-piece-of-state](../../docs/ARCHITECTURE.md#who-owns-each-piece-of-state)
 
@@ -339,7 +340,7 @@ Tests against real servers: the harness, the disposable MySQL, MariaDB and Postg
 - Terms (es): pruebas con servidor real, contrato, Sakila, Pagila, corpus SQL, matriz de pruebas
 - Terms (en): real-server tests, contract, Sakila, Pagila, SQL corpus, test matrix
 - Files: `crates/server-tests/`, `tools/test-dbs/`, `tests/sql/`
-- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/object_actions.rs`, `crates/server-tests/tests/object_source.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/version_lines.rs`
+- Tests: `crates/server-tests/src/lib.rs`, `crates/server-tests/tests/analysis.rs`, `crates/server-tests/tests/contract.rs`, `crates/server-tests/tests/filters.rs`, `crates/server-tests/tests/generated.rs`, `crates/server-tests/tests/isolated.rs`, `crates/server-tests/tests/object_actions.rs`, `crates/server-tests/tests/object_source.rs`, `crates/server-tests/tests/safety.rs`, `crates/server-tests/tests/table_design.rs`, `crates/server-tests/tests/tunnel.rs`, `crates/server-tests/tests/version_lines.rs`
 - Related: [`version-lines`](#version-lines), [`driver-core`](#driver-core)
 - Docs: [SQL_ENGINE.md](../../SQL_ENGINE.md)
 
@@ -466,6 +467,18 @@ The SQL editor: CodeMirror setup, comments, indentation, highlighting, paste and
 - Files: `app/src/lib/SqlEditor.svelte`, `app/src/lib/editor/behavior.ts`, `app/src/lib/editor/commands.ts`, `app/src/lib/editor/commentEditing.ts`, `app/src/lib/editor/commentHighlight.ts`, `app/src/lib/editor/commentStyle.ts`, `app/src/lib/editor/configuration.ts`, `app/src/lib/editor/context.ts`, `app/src/lib/editor/dialogFocus.ts`, `app/src/lib/editor/highlight.ts`, `app/src/lib/editor/sqlRoles.ts`, `app/src/lib/editor/indentation.ts`, `app/src/lib/editor/paste.ts`, `app/src/lib/sqlComments.ts`, `app/src/lib/sqlIndentationConfig.ts`, `app/src/lib/sqlEditorIcons.css`, `app/src/lib/stores/editorSettings.ts`
 - Tests: `app/src/lib/editor/behavior.test.ts`, `app/src/lib/editor/commands.dom.test.ts`, `app/src/lib/editor/commentEditing.dom.test.ts`, `app/src/lib/editor/commentHighlight.test.ts`, `app/src/lib/editor/commentStyle.dom.test.ts`, `app/src/lib/editor/configuration.dom.test.ts`, `app/src/lib/editor/context.test.ts`, `app/src/lib/editor/highlight.test.ts`, `app/src/lib/editor/indentation.dom.test.ts`, `app/src/lib/editor/paste.dom.test.ts`, `app/src/lib/editor/sqlRoles.dom.test.ts`, `app/src/lib/sqlComments.test.ts`, `app/src/lib/stores/editorSettings.dom.test.ts`
 - Related: [`editor-completion`](#editor-completion), [`sql-diagnostics`](#sql-diagnostics), [`editor-formatting`](#editor-formatting), [`editor-search`](#editor-search), [`statement-execution`](#statement-execution)
+
+## ssh-tunnel
+
+SSH tunnel of a connection: the tunnel tab of its form, saved tunnels and their secrets, the host key question, and the crate that opens it.
+
+- Domain: `ssh-tunnel`
+- Terms (es): túnel ssh, servidor ssh, bastión, huella del servidor, known_hosts, puerto local
+- Terms (en): ssh tunnel, ssh server, bastion, jump host, host key, known_hosts, port forwarding
+- Files: `app/src/lib/components/TunnelForm.svelte`, `app/src/lib/components/TrustHostDialog.svelte`, `app/src/lib/connections/tunnelDrafts.svelte.ts`, `app/src/lib/connections/hostTrust.ts`, `app/src/lib/connections/sshAddress.ts`, `app/src/lib/stores/sshTunnels.ts`, `app/src-tauri/src/services/tunnel.rs`, `crates/ssh-tunnel/src/`
+- Tests: `app/src/lib/connections/sshAddress.test.ts`, `app/src/lib/connections/tunnelDrafts.test.ts`, `crates/server-tests/tests/tunnel.rs`, `crates/ssh-tunnel/src/files.rs`, `crates/ssh-tunnel/src/known_hosts.rs`, `crates/ssh-tunnel/src/route.rs`, `crates/ssh-tunnel/src/ssh_config.rs`, `crates/ssh-tunnel/src/tests.rs`
+- Related: [`connection-profiles`](#connection-profiles), [`driver-core`](#driver-core), [`real-server-tests`](#real-server-tests)
+- Docs: [docs/ARCHITECTURE.md#the-ssh-tunnel](../../docs/ARCHITECTURE.md#the-ssh-tunnel)
 
 ## statement-execution
 

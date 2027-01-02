@@ -25,10 +25,11 @@ const metadata = {
     member("khipu-engine", "crates/engine"),
     member("khipu-lsp", "crates/engine-lsp", ["khipu-engine"]),
     member("khipu-driver-core", "crates/driver-core"),
+    member("khipu-ssh-tunnel", "crates/ssh-tunnel"),
     member("khipu-driver-mysql", "crates/drivers/mysql", ["khipu-driver-core", "khipu-engine"]),
     member("khipu-driver-postgres", "crates/drivers/postgres", ["khipu-driver-core", "khipu-engine"]),
-    member("rowly-server-tests", "crates/server-tests", ["khipu-engine", "khipu-driver-core", "khipu-driver-mysql", "khipu-driver-postgres"]),
-    member("khipu-desktop", "app/src-tauri", ["khipu-engine", "khipu-driver-core", "khipu-driver-mysql", "khipu-driver-postgres"]),
+    member("rowly-server-tests", "crates/server-tests", ["khipu-engine", "khipu-driver-core", "khipu-ssh-tunnel", "khipu-driver-mysql", "khipu-driver-postgres"]),
+    member("khipu-desktop", "app/src-tauri", ["khipu-engine", "khipu-driver-core", "khipu-ssh-tunnel", "khipu-driver-mysql", "khipu-driver-postgres"]),
     // Un paquete externo con el mismo nombre que uno del workspace no cuenta.
     { id: "registry+serde", name: "serde", manifest_path: "/registry/serde/Cargo.toml", dependencies: [] },
   ],

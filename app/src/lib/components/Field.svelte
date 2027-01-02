@@ -195,6 +195,7 @@
   }
 
   label.sub {
+    white-space: nowrap;
     padding-left: calc(14px + var(--space-2));
   }
 

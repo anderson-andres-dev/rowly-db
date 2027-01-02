@@ -8,6 +8,8 @@ MySQL, MariaDB and PostgreSQL in Docker, loaded with the classic **Sakila** data
 | MariaDB | 33307 | `sakila`, `rowly_test` |
 | PostgreSQL | 55432 | `pagila` (schema `rowly_test`) |
 
+An SSH server (`ssh/Dockerfile`, port 32222, `rowly` / `rowly`) always starts with them: it reaches the three by their service names, and is the hop of the tunnel tests (`crates/server-tests/tests/tunnel.rs`).
+
 Each image is a release in `verified` of `lines.json`, pinned by digest. Without arguments `up.sh` starts the default of `docker-compose.yml` (`crates/server-tests` checks it against `lines.json`); `up.sh postgres=13.23` starts any other verified release.
 
 User and password are `rowly` / `rowly` (root password of MySQL and MariaDB: `rowly`). Ports are bound to `127.0.0.1` only.

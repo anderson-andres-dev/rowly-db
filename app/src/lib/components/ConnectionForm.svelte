@@ -271,6 +271,8 @@
   }
 
   function showTab(next: typeof tab, focus = false) {
+    // Cada una prueba lo suyo: el resultado de la otra no va con su boton.
+    if (next !== tab) testResult = null;
     tab = next;
     testPopoverOpen = false;
     if (focus) void tick().then(() => document.getElementById(`${next}-tab`)?.focus());
@@ -469,6 +471,9 @@
     }
   }
 
+  // Con los campos desplazados, el aviso quedaria fuera de la vista.
+  const reveal = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
+
   async function copy(text: string, what: "test" | "url" | "detail") {
     if (!(await writeClipboard(text))) return;
     copied = what;
@@ -515,11 +520,11 @@
 
 {#snippet feedback()}
     {#if credentialError}
-      <div role="alert" class="feedback"><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
+      <div role="alert" class="feedback" use:reveal><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
     {/if}
 
     {#if persistenceError}
-      <div role="alert" class="feedback"><span>{$t("connections.form.error.savePassword", { error: persistenceError })}</span></div>
+      <div role="alert" class="feedback" use:reveal><span>{$t("connections.form.error.savePassword", { error: persistenceError })}</span></div>
     {/if}
 
     {#if attempted && (failure ?? $connection.error) && isTunnelFailure((failure ?? $connection.error)!) === (tab === "tunnel")}
@@ -529,7 +534,7 @@
         { host: host.trim(), port, database: database.trim() },
         $t,
       )}
-      <div role="alert" class="feedback with-action">
+      <div role="alert" class="feedback with-action" use:reveal>
         <div class="feedback-text">
           <strong>
             {explained.title ??
@@ -1079,12 +1084,14 @@
     border-radius: var(--card-radius);
     background: var(--surface-content);
     /* Las dos pestañas miden lo mismo: la ventana no salta. */
-    min-height: 23.75rem;
+    min-height: 24.125rem;
+    flex-shrink: 0;
     box-sizing: border-box;
   }
 
   .form-body :global(.row-label.sub) {
     padding-left: calc(14px + var(--space-2));
+    white-space: nowrap;
   }
 
   .tabs {
@@ -1337,6 +1344,7 @@
   }
 
   .feedback {
+    scroll-margin-bottom: var(--space-6);
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
