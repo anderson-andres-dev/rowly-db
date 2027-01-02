@@ -31,6 +31,14 @@ impl DatabaseKind {
             DatabaseKind::Postgres => Dialect::Postgres,
         }
     }
+
+    /// Como tiene que llamarse el socket de `ConnectionConfig::socket`.
+    pub fn socket_name(self, port: u16) -> String {
+        match self {
+            DatabaseKind::MySql | DatabaseKind::MariaDb => khipu_driver_mysql::socket_name(port),
+            DatabaseKind::Postgres => khipu_driver_postgres::socket_name(port),
+        }
+    }
 }
 
 /// A connector kept alive alongside what was introspected on connect, so

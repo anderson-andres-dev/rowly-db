@@ -13,6 +13,7 @@ use khipu_driver_core::{
 use khipu_engine::Dialect;
 use khipu_engine::catalog::SchemaCatalog;
 use khipu_engine::execution_guard::GuardOptions;
+use khipu_ssh_tunnel::Tunnel;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,6 +24,8 @@ use std::sync::{Arc, Mutex};
 /// explorer have something to work against.
 pub(crate) struct ActiveConnection {
     pub(crate) connector: Arc<dyn DbConnector>,
+    /// El tunel SSH por el que va, abierto mientras alguien lo use.
+    pub(crate) tunnel: Option<Arc<Tunnel>>,
     pub(crate) dialect: Dialect,
     /// The profile is marked as production: every write asks for
     /// confirmation (`DestructiveStatement::WriteInProduction`).
@@ -256,6 +259,7 @@ mod tests {
             let template = next.context.clone();
             let mut opened = ActiveConnection {
                 connector: Arc::clone(&next.connector),
+                tunnel: None,
                 dialect: next.dialect,
                 production: next.production,
                 destination: next.destination.clone(),
@@ -583,6 +587,18 @@ impl Connections {
 
     pub(crate) fn close_window(&mut self, window: &str) {
         self.0.remove(window);
+    }
+
+    /// Los tuneles abiertos en todas las ventanas, con el perfil que los usa.
+    pub(crate) fn tunnels(&self) -> Vec<(Option<String>, Arc<Tunnel>)> {
+        self.0
+            .values()
+            .flat_map(|entry| &entry.open)
+            .filter_map(|active| {
+                let tunnel = active.tunnel.as_ref()?;
+                Some((active.profile.clone(), Arc::clone(tunnel)))
+            })
+            .collect()
     }
 
     pub(crate) fn of_window(

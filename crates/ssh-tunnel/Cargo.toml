@@ -1,0 +1,22 @@
+[package]
+name = "khipu-ssh-tunnel"
+version.workspace = true
+description = "SSH tunnels to databases behind a bastion host"
+authors.workspace = true
+edition.workspace = true
+# russh pide 1.89.
+rust-version = "1.89"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Con ring, como el resto de la app: un solo motor criptografico.
+russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-cbc", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+serde.workspace = true
+tokio.workspace = true
+# Las dos ya las trae russh: para leer los hosts cifrados de known_hosts.
+ring = "0.17"
+base64 = "0.22"
+
+[dev-dependencies]
+rand = "0.10"

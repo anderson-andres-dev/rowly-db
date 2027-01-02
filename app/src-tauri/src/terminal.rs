@@ -270,6 +270,20 @@ pub struct ClientTarget {
     password: Option<String>,
 }
 
+impl ClientTarget {
+    /// Con tunel, el cliente entra por su puerto de este equipo.
+    fn through(self, tunnel: Option<u16>) -> Self {
+        match tunnel {
+            Some(port) => Self {
+                host: "127.0.0.1".into(),
+                port,
+                ..self
+            },
+            None => self,
+        }
+    }
+}
+
 /// El cliente del motor de la conexion (`cli_client` de su definicion),
 /// conectado a `target`: el primero de sus programas que este en el PATH.
 fn client_command(
@@ -595,9 +609,13 @@ pub async fn create_terminal(
         // El cliente es el del motor de la conexion de esta ventana.
         Some(target) => {
             let wanted = crate::state::Wanted::Connection(target.connection);
-            let dialect =
-                crate::state::with_connection(&window, &state, wanted, |active| Ok(active.dialect))
-                    .map_err(|_| Message::key("terminal.noConnection"))?;
+            let (dialect, tunnel) =
+                crate::state::with_connection(&window, &state, wanted, |active| {
+                    let tunnel = active.tunnel.as_ref().map(|tunnel| tunnel.port());
+                    Ok((active.dialect, tunnel))
+                })
+                .map_err(|_| Message::key("terminal.noConnection"))?;
+            let target = target.through(tunnel);
             let path = std::env::var_os("PATH");
             client_command(
                 dialect.definition().cli_client,

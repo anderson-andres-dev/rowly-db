@@ -2,15 +2,20 @@
   export interface SavedConnection {
     profile: ConnectionProfile;
     config: ConnectionConfig;
+    tunnel: TunnelConfig | null;
   }
 </script>
 
 <script lang="ts">
+  import TunnelForm from "$lib/components/TunnelForm.svelte";
+  import { TunnelDrafts } from "$lib/connections/tunnelDrafts.svelte";
+  import { testTunnel, type TunnelConfig } from "$lib/stores/sshTunnels";
+  import { withTrust } from "$lib/connections/hostTrust";
   import { radioKeys } from "$lib/radioKeys";
   import { moveDialogActionFocus } from "$lib/dialogKeys";
   import { get } from "svelte/store";
   import { scrollFade } from "$lib/scrollFade";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { engineFor } from "$lib/engines";
   import { tooltip } from "$lib/tooltip";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
@@ -23,7 +28,7 @@
   import { getDriver, type ConnectionDriver } from "$lib/connections";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import type { ConnectionUrl } from "$lib/connections/connectionUrl";
-  import { summarizeError, summarizeReport, summaryText, type TestSummary } from "$lib/connections/connectionTest";
+  import { summarizeError, summarizeReport, summarizeTunnel, summaryText, type TestSummary } from "$lib/connections/connectionTest";
   import { writeClipboard } from "$lib/clipboard";
   import { t, type MessageKey } from "$lib/i18n";
   import {
@@ -46,7 +51,7 @@
     type PasswordPolicy,
   } from "$lib/credentials";
   import type { ConnectionFailure, TestConnectionReport, TlsMode } from "$lib/types";
-  import { explainConnectionFailure, toConnectionFailure } from "$lib/connections/connectionErrors";
+  import { explainConnectionFailure, isTunnelFailure, toConnectionFailure } from "$lib/connections/connectionErrors";
 
   // Un solo modal para todo: sin motor empieza por elegirlo, y luego es el
   // formulario.
@@ -95,11 +100,15 @@
   let database = $state("");
   let tlsMode = $state<TlsMode>("auto");
   let caCertificatePath = $state("");
+  // El tunel SSH va en su pestaña (TunnelForm.svelte).
+  const tunnels = untrack(() => new TunnelDrafts(profile));
+  let tab = $state<"connection" | "tunnel">("connection");
   let initialized = $state(false);
   let attempted = $state(false);
   // Por que no conecto al comprobarla antes de cambiar; null, lo que diga
   // $connection.
   let failure = $state<ConnectionFailure | null>(null);
+  let tunnelAttempted = $state(false);
   let testing = $state(false);
   let credentialLoading = $state(false);
   let saving = $state(false);
@@ -111,20 +120,23 @@
   // Resultado de la ultima prueba: el resumen se arma con `$t` para que
   // cambie de idioma sin volver a probar.
   let testResult = $state<
-    | { kind: "report"; report: TestConnectionReport; signature: string }
+    | { kind: "report"; report: TestConnectionReport; tunnel: string | null; signature: string }
+    | { kind: "tunnel"; host: string; ms: number; signature: string }
     | { kind: "error"; failure: ConnectionFailure; target: { host: string; port: number; database: string }; signature: string }
     | null
   >(null);
   // Los datos con los que se conecta: un resultado solo vale mientras no cambien.
   const targetSignature = $derived(
-    JSON.stringify([driver, host, port, username, password, database, tlsMode, caCertificatePath]),
+    JSON.stringify([driver, host, port, username, password, database, tlsMode, caCertificatePath, tunnels.config()]),
   );
   const testSummary = $derived<TestSummary | null>(
     testResult === null || testResult.signature !== targetSignature
       ? null
       : testResult.kind === "report"
-        ? summarizeReport(testResult.report, $t)
-        : summarizeError(testResult.failure, testResult.target, $t),
+        ? summarizeReport(testResult.report, $t, testResult.tunnel)
+        : testResult.kind === "tunnel"
+          ? summarizeTunnel(testResult.host, testResult.ms, $t)
+          : summarizeError(testResult.failure, testResult.target, $t),
   );
   let testPopoverOpen = $state(false);
   let testArea = $state<HTMLElement>();
@@ -184,7 +196,10 @@
       caCertificatePath = profile?.caCertificatePath ?? "";
       if (url) fillFrom(url);
       initialized = true;
-      if (initialError) attempted = true;
+      if (initialError) {
+        attempted = true;
+        if (isTunnelFailure(initialError)) tab = "tunnel";
+      }
       baseline = untrack(() => formSnapshot());
 
       if (profile) void hydratePassword(profile.id, profile.passwordPolicy);
@@ -227,7 +242,7 @@
   let baseline = "";
   let confirmingDiscard = $state(false);
   function formSnapshot(): string {
-    return JSON.stringify([name, color, environment, passwordPolicy, host, port, username, password, database, tlsMode, caCertificatePath]);
+    return JSON.stringify([tunnels.snapshot(), name, color, environment, passwordPolicy, host, port, username, password, database, tlsMode, caCertificatePath]);
   }
 
   $effect(() => {
@@ -238,8 +253,49 @@
   // la contraseña, a ella. El de motores enfoca su buscador.
   const missingPassword = untrack(() => intent === "connect" && profile !== null && initialError === null);
   $effect(() => {
-    if (dialogEl && !picking) dialogEl.querySelector<HTMLInputElement>(missingPassword ? "#password" : "#connection-name")?.focus();
+    if (dialogEl && !picking) untrack(() => void focusFirst());
   });
+
+  async function focusFirst() {
+    let field = missingPassword ? "#password" : "#connection-name";
+    if (missingPassword && profile?.tunnelId) {
+      await tunnels.hydrate();
+      // La que falta es la del tunel.
+      if (tunnels.current.access === "password" && !tunnels.secret(tunnels.current.id)) {
+        tab = "tunnel";
+        field = "#ssh-secret";
+      }
+    } else if (tab === "tunnel") field = "#ssh-server";
+    await tick();
+    dialogEl?.querySelector<HTMLInputElement>(field)?.focus();
+  }
+
+  function showTab(next: typeof tab, focus = false) {
+    // Cada una prueba lo suyo: el resultado de la otra no va con su boton.
+    if (next !== tab) testResult = null;
+    tab = next;
+    testPopoverOpen = false;
+    if (focus) void tick().then(() => document.getElementById(`${next}-tab`)?.focus());
+  }
+
+  const otherTab = () => (tab === "connection" ? "tunnel" : "connection");
+
+  function tabKeys(event: KeyboardEvent) {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    showTab(otherTab(), true);
+  }
+
+  // Como en las pestañas de la app, desde cualquier campo.
+  function formKeys(event: KeyboardEvent) {
+    if (!picking && !busy && event.ctrlKey && !event.altKey && !event.shiftKey && ["PageUp", "PageDown"].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      showTab(otherTab(), true);
+      return;
+    }
+    moveDialogActionFocus(event);
+  }
 
   async function hydratePassword(id: string, policy: PasswordPolicy) {
     credentialLoading = true;
@@ -252,6 +308,16 @@
     } finally {
       credentialLoading = false;
     }
+  }
+
+  // Lo que falta puede estar en la pestaña que no se ve.
+  function ready(): ConnectionConfig | null {
+    const config = validatedConfig();
+    const validTunnel = tunnels.valid;
+    tunnelAttempted = !validTunnel;
+    if (!config && (tab === "connection" || validTunnel)) showTab("connection");
+    else if (!validTunnel) showTab("tunnel");
+    return validTunnel ? config : null;
   }
 
   function validatedConfig(): ConnectionConfig | null {
@@ -281,9 +347,32 @@
     };
   }
 
+  // En su pestaña se prueba solo el tunel, aunque la conexion este a medias.
+  const testsTunnel = $derived(tab === "tunnel" && tunnels.on);
+
+  async function handleTunnelTest() {
+    tunnelAttempted = !tunnels.valid;
+    const config = tunnels.config();
+    if (!config || tunnelAttempted) return;
+    const via = tunnels.host;
+    await runTest(async (signature) => ({ kind: "tunnel", host: via, ms: await withTrust(() => testTunnel(config)), signature }));
+  }
+
   async function handleTest() {
-    const config = validatedConfig();
+    if (testsTunnel) return handleTunnelTest();
+    const config = ready();
     if (!config || !driver) return;
+    const kind = driver;
+    const via = tunnels.host || null;
+    await runTest(async (signature) => ({
+      kind: "report",
+      report: await testConnection(kind, config, tunnels.config()),
+      tunnel: via,
+      signature,
+    }));
+  }
+
+  async function runTest(run: (signature: string) => Promise<NonNullable<typeof testResult>>) {
 
     attempted = false;
     persistenceError = null;
@@ -292,18 +381,25 @@
 
     const signature = targetSignature;
     try {
-      testResult = { kind: "report", report: await testConnection(driver, config), signature };
+      testResult = await run(signature);
+      testPopoverOpen = true;
     } catch (error) {
-      testResult = {
-        kind: "error",
-        signature,
-        failure: toConnectionFailure(error),
-        target: targetOf(config),
-      };
+      const failed = toConnectionFailure(error);
+      // No confio en el servidor: ya lo sabe.
+      if (isUntrusted(failed)) return;
+      testResult = { kind: "error", signature, failure: failed, target: { host: host.trim(), port, database: database.trim() } };
+      testPopoverOpen = true;
     } finally {
       testing = false;
-      testPopoverOpen = true;
     }
+  }
+
+  const isUntrusted = (failed: ConnectionFailure) => failed.kind === "sshHostKeyUnknown" && failed.hostKey !== undefined;
+
+  // Lo del tunel se cuenta donde se arregla.
+  function showFailure(failed: ConnectionFailure | null) {
+    attempted = failed !== null && !isUntrusted(failed);
+    if (attempted && failed) showTab(isTunnelFailure(failed) ? "tunnel" : "connection");
   }
 
   function targetOf(config: ConnectionConfig) {
@@ -311,8 +407,9 @@
   }
 
   async function handleSubmit() {
-    const config = validatedConfig();
+    const config = ready();
     if (!config || !driver) return;
+    const tunnel = tunnels.config();
     persistenceError = null;
     testPopoverOpen = false;
 
@@ -320,10 +417,10 @@
       // Aun no se suelta nada de lo abierto: solo se comprueba.
       testing = true;
       try {
-        await testConnection(driver, config);
+        await testConnection(driver, config, tunnel);
       } catch (error) {
         failure = toConnectionFailure(error);
-        attempted = true;
+        showFailure(failure);
         return;
       } finally {
         testing = false;
@@ -337,13 +434,17 @@
     if (intent === "connect") {
       attempted = true;
       failure = null;
-      tableCount = await connect(driver, config, environment === "production", profileId);
-      if (tableCount === null) return;
+      tableCount = await connect(driver, config, environment === "production", profileId, tunnel);
+      if (tableCount === null) {
+        showFailure($connection.error);
+        return;
+      }
     }
 
     saving = true;
     try {
       await saveConnectionPassword(profileId, config.password, passwordPolicy);
+      const through = await tunnels.save();
       const stored: ConnectionProfile = {
         // Lo que el formulario no muestra se conserva.
         ...profile,
@@ -357,9 +458,10 @@
         passwordPolicy,
         tlsMode,
         caCertificatePath: config.caCertificatePath,
+        ...through,
       };
       saveConnectionProfile(stored);
-      saved = { profile: stored, config };
+      saved = { profile: stored, config, tunnel };
       if (tableCount !== null) completeConnection(tableCount, profileId);
       if (intent !== "connect" || adding) dialogEl?.close();
     } catch (error) {
@@ -368,6 +470,9 @@
       saving = false;
     }
   }
+
+  // Con los campos desplazados, el aviso quedaria fuera de la vista.
+  const reveal = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
 
   async function copy(text: string, what: "test" | "url" | "detail") {
     if (!(await writeClipboard(text))) return;
@@ -413,11 +518,57 @@
   }
 </script>
 
+{#snippet feedback()}
+    {#if credentialError}
+      <div role="alert" class="feedback" use:reveal><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
+    {/if}
+
+    {#if persistenceError}
+      <div role="alert" class="feedback" use:reveal><span>{$t("connections.form.error.savePassword", { error: persistenceError })}</span></div>
+    {/if}
+
+    {#if attempted && (failure ?? $connection.error) && isTunnelFailure((failure ?? $connection.error)!) === (tab === "tunnel")}
+      <!-- Titulo corto y el texto del servidor (connections/connectionErrors.ts). -->
+      {@const explained = explainConnectionFailure(
+        (failure ?? $connection.error)!,
+        { host: host.trim(), port, database: database.trim() },
+        $t,
+      )}
+      <div role="alert" class="feedback with-action" use:reveal>
+        <div class="feedback-text">
+          <strong>
+            {explained.title ??
+              $t("connections.form.error.connect", {
+                host: host.trim() || $t("connections.form.error.theServer"),
+                port,
+              })}
+          </strong>
+          <span>{explained.detail}</span>
+        </div>
+        {#if explained.detail}
+          <button
+            type="button"
+            class="icon-action"
+            aria-label={$t("connections.form.copyDetail")}
+            use:tooltip={copied === "detail" ? $t("connections.form.detailCopied") : $t("connections.form.copyDetail")}
+            onclick={() => copy(explained.detail, "detail")}
+          >
+            {#if copied === "detail"}
+              <Check size={14} aria-hidden="true" />
+            {:else}
+              <Copy size={14} aria-hidden="true" />
+            {/if}
+          </button>
+        {/if}
+      </div>
+    {/if}
+{/snippet}
+
 <dialog
   bind:this={dialogEl}
   class="ui-frame"
   aria-labelledby="connection-dialog-title"
-  onkeydown={moveDialogActionFocus}
+  onkeydown={formKeys}
   onclose={() => onclose(saved)}
   oncancel={handleCancel}
   onclick={handleDialogClick}
@@ -431,8 +582,29 @@
       handleSubmit();
     }}
   >
+    <div class="tabs" role="tablist" aria-label={$t("connections.form.tabs")}>
+      {#each ["connection", "tunnel"] as const as name (name)}
+        <button
+          type="button"
+          class="result-tab"
+          class:active={tab === name}
+          role="tab"
+          id="{name}-tab"
+          aria-selected={tab === name}
+          aria-controls="{name}-panel"
+          tabindex={tab === name ? 0 : -1}
+          onclick={() => showTab(name)}
+          onkeydown={tabKeys}
+        >
+          {$t(name === "connection" ? "connections.form.tab" : "connections.form.tunnel")}
+        </button>
+      {/each}
+    </div>
     <div class="form-body" use:scrollFade>
-      <section class="section">
+      {#if tab === "tunnel"}
+        <TunnelForm {tunnels} policies={passwordPolicyOptions} attempted={tunnelAttempted} {busy}>{@render feedback()}</TunnelForm>
+      {:else}
+      <div class="section" id="connection-panel" role="tabpanel" aria-labelledby="connection-tab">
         <div class="block">
           <Field
             label={$t("connections.form.name")}
@@ -560,6 +732,9 @@
           />
         </div>
 
+        </div>
+
+        <div class="block">
         <div class="ssl-row">
           <span class="row-label" id="ssl-label"><ShieldCheck size={14} aria-hidden="true" />{$t("connections.form.ssl")}</span>
           <div class="ssl-controls">
@@ -630,57 +805,16 @@
         {/if}
         </div>
 
-        {#if credentialError}
-          <div role="alert" class="feedback"><span>{$t("connections.form.error.readPassword", { error: credentialError })}</span></div>
-        {/if}
-
-        {#if persistenceError}
-          <div role="alert" class="feedback"><span>{$t("connections.form.error.savePassword", { error: persistenceError })}</span></div>
-        {/if}
-
-        {#if attempted && (failure ?? $connection.error)}
-          <!-- Titulo corto y el texto del servidor (connections/connectionErrors.ts). -->
-          {@const explained = explainConnectionFailure(
-            (failure ?? $connection.error)!,
-            { host: host.trim(), port, database: database.trim() },
-            $t,
-          )}
-          <div role="alert" class="feedback with-action">
-            <div class="feedback-text">
-              <strong>
-                {explained.title ??
-                  $t("connections.form.error.connect", {
-                    host: host.trim() || $t("connections.form.error.theServer"),
-                    port,
-                  })}
-              </strong>
-              <span>{explained.detail}</span>
-            </div>
-            {#if explained.detail}
-              <button
-                type="button"
-                class="icon-action"
-                aria-label={$t("connections.form.copyDetail")}
-                use:tooltip={copied === "detail" ? $t("connections.form.detailCopied") : $t("connections.form.copyDetail")}
-                onclick={() => copy(explained.detail, "detail")}
-              >
-                {#if copied === "detail"}
-                  <Check size={14} aria-hidden="true" />
-                {:else}
-                  <Copy size={14} aria-hidden="true" />
-                {/if}
-              </button>
-            {/if}
-          </div>
-        {/if}
-      </section>
+        {@render feedback()}
+      </div>
+      {/if}
 
     </div>
 
     <footer>
       <button class="test-action" type="button" onclick={handleTest} disabled={busy}>
         <PlugZap size={14} aria-hidden="true" />
-        {testing ? $t("connections.form.testing") : $t("connections.form.test")}
+        {testing ? $t("connections.form.testing") : $t(testsTunnel ? "connections.form.testTunnel" : "connections.form.test")}
       </button>
 
       <div class="primary-actions" data-dialog-actions>
@@ -764,7 +898,7 @@
       <h1 id="connection-dialog-title">{$t(intent === "edit" ? "connections.landing.editTitle" : "connections.newConnection")}</h1>
       {#if !picking}
         <div class="address">
-          <code use:tooltip={{ label: connectionUrl, whenCut: true }}>{connectionUrl}</code>
+          <code use:tooltip={{ label: connectionUrl, whenCut: true }}>{connectionUrl}{#if tunnels.host}<span class="from">{$t("connections.form.from", { host: tunnels.host })}</span>{/if}</code>
           <button
             type="button"
             class="icon-action"
@@ -942,23 +1076,48 @@
     mask-image: none !important;
   }
 
-  .section {
+  .form-body :global(.section) {
     display: flex;
     flex-direction: column;
     gap: calc(var(--space-6) + var(--space-1));
     padding: var(--space-5);
     border-radius: var(--card-radius);
     background: var(--surface-content);
+    /* Las dos pestañas miden lo mismo: la ventana no salta. */
+    min-height: 24.125rem;
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+
+  .form-body :global(.row-label.sub) {
+    padding-left: calc(14px + var(--space-2));
+    white-space: nowrap;
+  }
+
+  .tabs {
+    display: flex;
+    gap: var(--space-1);
+    padding: 0 calc(var(--space-5) + var(--frame-gap)) var(--space-3);
+  }
+
+  .tabs .result-tab {
+    height: 2rem;
+    padding: 0 14px;
+    font-size: 0.8125rem;
+  }
+
+  .from {
+    margin-left: 1ch;
   }
 
   /* Que es, donde esta y con que cuenta se entra: lo separa el espacio. */
-  .block {
+  .form-body :global(.block) {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
   }
 
-  .environment-row {
+  .form-body :global(.environment-row) {
     display: grid;
     grid-template-columns: 7.5rem minmax(0, 1fr);
     align-items: center;
@@ -966,29 +1125,29 @@
     row-gap: var(--space-2);
   }
 
-  .environment-options {
+  .form-body :global(.environment-options) {
     display: flex;
     min-width: 0;
   }
 
-  .environment-option {
+  .form-body :global(.environment-option) {
     flex: 1 1 auto;
     justify-content: center;
   }
 
-  .environment-option.production.selected {
+  .form-body :global(.environment-option).production.selected {
     color: var(--danger);
   }
 
-  .environment-option.production.selected::before {
+  .form-body :global(.environment-option).production.selected::before {
     background: color-mix(in srgb, var(--danger) 16%, var(--surface));
   }
 
-  .environment-option:disabled {
+  .form-body :global(.environment-option):disabled {
     cursor: default;
   }
 
-  .ssl-row {
+  .form-body :global(.ssl-row) {
     display: grid;
     grid-template-columns: 7.5rem minmax(0, 1fr);
     align-items: center;
@@ -996,7 +1155,7 @@
     row-gap: var(--space-2);
   }
 
-  .ssl-controls {
+  .form-body :global(.ssl-controls) {
     display: flex;
     min-height: 2.125rem;
     align-items: center;
@@ -1044,7 +1203,7 @@
     transform: rotate(180deg);
   }
 
-  .ssl-off {
+  .form-body :global(.ssl-off) {
     color: var(--text-secondary);
     font-size: 0.8125rem;
   }
@@ -1114,7 +1273,7 @@
   }
 
   /* Mismo tamaño que las etiquetas de Field: una sola columna de rotulos. */
-  .row-label {
+  .form-body :global(.row-label) {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -1122,22 +1281,22 @@
     font-size: 0.8125rem;
   }
 
-  .row-label :global(svg) {
+  .form-body :global(.row-label svg) {
     flex-shrink: 0;
     color: var(--text-secondary);
   }
 
   /* Campo principal y, a su derecha, uno corto. Todas las filas comparten las
      dos columnas y sus rotulos. */
-  .pair {
+  .form-body :global(.pair) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 13.5rem;
     align-items: start;
     gap: var(--space-5);
   }
 
-  .side,
-  .pair > :global(.field.compact) {
+  .form-body :global(.side),
+  .form-body :global(.pair > .field.compact) {
     display: grid;
     grid-template-columns: 4.25rem minmax(0, 1fr);
     align-items: center;
@@ -1185,6 +1344,7 @@
   }
 
   .feedback {
+    scroll-margin-bottom: var(--space-6);
     display: flex;
     flex-direction: column;
     gap: var(--space-1);

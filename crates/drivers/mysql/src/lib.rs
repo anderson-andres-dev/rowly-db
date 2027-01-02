@@ -80,6 +80,11 @@ const SESSION_DEFAULTS: &str = "SET NAMES utf8mb4, sql_mode = IF( \
     @@session.sql_mode, \
     TRIM(BOTH ',' FROM REPLACE(CONCAT(',', @@session.sql_mode, ','), ',IGNORE_SPACE,', ',')))";
 
+/// The name of the socket `ConnectionConfig::socket` expects.
+pub fn socket_name(_port: u16) -> String {
+    "mysql.sock".into()
+}
+
 async fn open_pool(config: &ConnectionConfig, mode: TlsMode) -> Result<MySqlPool, sqlx::Error> {
     let mut options = MySqlConnectOptions::new()
         .host(&config.host)
@@ -90,6 +95,9 @@ async fn open_pool(config: &ConnectionConfig, mode: TlsMode) -> Result<MySqlPool
     // todas sus bases como schemas (#105; ver current_schema).
     if !config.database.trim().is_empty() {
         options = options.database(config.database.trim());
+    }
+    if let Some(socket) = &config.socket {
+        options = options.socket(socket);
     }
     let options = session_options(options);
     MySqlPoolOptions::new()
@@ -243,7 +251,10 @@ impl DbConnector for MySqlConnector {
         // ver tls::is_tls_failure) se reintenta sin cifrar. El pool entero
         // queda con esas opciones, asi que las conexiones que abra despues
         // no vuelven a intentar TLS.
-        probe_tcp(&config.host, config.port, CONNECT_TIMEOUT).await?;
+        // Por un tunel ya se comprobo que alguien responde.
+        if config.socket.is_none() {
+            probe_tcp(&config.host, config.port, CONNECT_TIMEOUT).await?;
+        }
         let (pool, fell_back) = match open_pool(config, config.tls_mode).await {
             Ok(pool) => (pool, false),
             Err(error) if config.tls_mode == TlsMode::Auto && tls::is_tls_failure(&error) => {

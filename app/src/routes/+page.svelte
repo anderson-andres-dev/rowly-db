@@ -26,6 +26,7 @@
   import ConnectionLanding from "$lib/components/ConnectionLanding.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
+  import TrustHostDialog from "$lib/components/TrustHostDialog.svelte";
   import SpaceEditor from "$lib/components/SpaceEditor.svelte";
   import Workspace from "$lib/components/Workspace.svelte";
   import { updatePrompt } from "$lib/stores/updates";
@@ -209,10 +210,10 @@
   }
 
   // Recien comprobada en el formulario: con su contraseña, aunque no se guarde.
-  async function openSaved({ profile, config }: SavedConnection) {
+  async function openSaved({ profile, config, tunnel }: SavedConnection) {
     requestedSpace.set(null);
     connectingId = profile.id;
-    const tables = await connect(profile.driver, config, profile.environment === "production", profile.id);
+    const tables = await connect(profile.driver, config, profile.environment === "production", profile.id, tunnel);
     connectingId = null;
     if (tables === null) openProfile(profile, get(connection).error);
     else completeConnection(tables, profile.id);
@@ -544,6 +545,7 @@
       onclose={closeForm}
     />
   {/if}
+  <TrustHostDialog />
 </div>
 
 <style>

@@ -34,7 +34,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  SUITES: safety analysis generated contract filters isolated
+  SUITES: safety analysis generated contract filters isolated tunnel
   LINE_SUITES: version_lines
 
 defaults:

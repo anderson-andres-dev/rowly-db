@@ -66,6 +66,19 @@ services:
       timeout: 3s
       retries: 40
 
+  # Por el se llega a las tres como desde fuera: mysql, mariadb y postgres son
+  # sus nombres en esta red.
+  ssh:
+    build: ./ssh
+    container_name: rowly-test-ssh
+    restart: "no"
+    ports: ["127.0.0.1:32222:22"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
 volumes:
   mysql-data:
   mariadb-data:

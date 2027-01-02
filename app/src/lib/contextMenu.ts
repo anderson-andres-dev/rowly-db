@@ -11,6 +11,10 @@ export interface ContextMenuItem {
   action: () => void | Promise<void>;
   disabled?: boolean;
   separatorBefore?: boolean;
+  // Encabeza lo que sigue, para quien mezcla dos listas.
+  section?: string;
+  // Lo que distingue a dos parecidas, tenue a la derecha.
+  detail?: string;
   // Lo que borra datos u objetos.
   danger?: boolean;
   shortcut?: string;

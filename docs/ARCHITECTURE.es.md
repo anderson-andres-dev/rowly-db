@@ -54,6 +54,7 @@ flowchart TB
   end
   subgraph Drivers
     driver_core["Driver contract (khipu-driver-core)"]:::common
+    ssh_tunnel["SSH tunnel (khipu-ssh-tunnel)"]:::common
     driver_mysql["MySQL protocol driver (MySQL, MariaDB)"]:::engine
     driver_postgres["PostgreSQL protocol driver"]:::engine
   end
@@ -67,6 +68,7 @@ flowchart TB
   backend --> driver_core
   backend --> engine
   backend --> registry
+  backend --> ssh_tunnel
   backend --> test_servers
   backend --> vendor
   definitions -.->|reads| line_data
@@ -94,7 +96,7 @@ flowchart TB
 <!-- generated: infrastructure (tools/architecture/graph.mjs) -->
 | Tests and tooling | Depend on |
 | :--- | :--- |
-| Real-server harness (crates/server-tests) | Driver contract (khipu-driver-core); Engine core (khipu-engine); Matrix, evidence, packs, inventory (tools/); MySQL protocol driver (MySQL, MariaDB); PostgreSQL protocol driver; support/*.json (version lines); tests/sql (corpus, coverage.json); tools/test-dbs/lines.json (test servers, verified) |
+| Real-server harness (crates/server-tests) | Driver contract (khipu-driver-core); Engine core (khipu-engine); Matrix, evidence, packs, inventory (tools/); MySQL protocol driver (MySQL, MariaDB); PostgreSQL protocol driver; SSH tunnel (khipu-ssh-tunnel); support/*.json (version lines); tests/sql (corpus, coverage.json); tools/test-dbs/lines.json (test servers, verified) |
 | Matrix, evidence, packs, inventory (tools/) | Frontend (Svelte); support/*.json (version lines); tests/engines/contract.json; tests/sql (corpus, coverage.json); tools/support/vendor-support.json (vendor dates); tools/test-dbs/lines.json (test servers, verified) |
 | CI (.github/workflows) | Matrix, evidence, packs, inventory (tools/); Real-server harness (crates/server-tests); support/*.json (version lines); tests/engines/contract.json; tests/sql (corpus, coverage.json); tools/test-dbs/lines.json (test servers, verified) |
 <!-- /generated: infrastructure -->
@@ -273,6 +275,8 @@ Cada dato tiene un dueño. Donde una copia es inevitable, un test la mantiene ig
 | Estado | Dueño | Se invalida |
 | :--- | :--- | :--- |
 | Conexión | `ActiveConnection` en el backend; `stores/connection.ts` en el frontend | Al volver a la lista (`disconnect`) o cerrar la ventana |
+| Túneles SSH: los guardados | `stores/sshTunnels.ts`; mientras se edita una conexión, su copia en `connections/tunnelDrafts.svelte.ts` | Al guardar el formulario |
+| Túneles SSH: los abiertos | `ActiveConnection.tunnel` en el backend | Con la última conexión que lo usa |
 | Motor, versión y modo | `ConnectionEngineContext` | Nunca cambia: reconectar crea una generación nueva |
 | Líneas activas y paquetes de soporte | `support.rs` (`Dialect::activate_lines`); `stores/supportPackages.ts` los llama (por ahora sin pantalla) | Al instalar, quitar o desactivar; cada conexión conserva las que tomó al conectar |
 | Catálogo | `ActiveConnection.catalog`; `catalogTables` y `databaseExplorer` en el frontend | Cada cambio de esquema sube `schemaEpoch` |
@@ -305,6 +309,16 @@ El editor y el resultado usan el mismo sistema, como los grupos de VS Code dentr
 - **Bordes que se desvanecen.** Donde sigue el contenido, el borde se desvanece en vez de cortarlo. `lib/scrollFade.ts` enmascara las listas (`scrollFade`) y pone velos cortos sobre las superficies grandes (`edgeFade`: cuadrícula, editor, Salida, reportes), sin tocar lo que se desplaza.
 - **Como una app, no una página** (`styles/native.css`). Con el ratón no se selecciona nada salvo lo que es texto para leer o copiar: campos, el texto del editor (no sus números de línea), los bloques de SQL, la Salida y los mensajes de un diagnóstico (`.selectable`). La Salida va en una fila por entrada, así que se selecciona de una a otra como texto corrido, con la hora; arriba a la derecha flota copiar las últimas N líneas (20, 50 —por defecto—, 100, otra cantidad o todas; se recuerda, `results/outputCopy.ts`). Mientras se arrastra, nada se selecciona en la ventana (`:root.dragging`). Imágenes y enlaces no se arrastran.
 - **Teclado; el foco decide el área.** `Ctrl+Shift+M` abre `TilePicker` con lo que no se ve (en el editor, también una consola nueva): pasa a un grupo nuevo, `Enter` a la derecha y `Shift+Enter` debajo; con `Ctrl`, de toda el área. `Ctrl+Shift+F10` junta el grupo enfocado con su hermano. `Ctrl+Tab` recorre las pestañas del grupo enfocado. `F6` y `Shift+F6` recorren todo lo visible: zonas, grupos y panel del agente (`data-focus-part`). `Ctrl+Shift+PageUp/PageDown` mueve la pestaña en su fila y, desde el borde, al grupo vecino. Si lo que tenía el foco desaparece, `recoverFocus` lo devuelve a la zona. `menuKey.ts` abre con la tecla Menú o `Shift+F10` el mismo menú que el clic derecho. Los saltos directos son `Ctrl+Shift+E` al explorador, `Alt+4` a archivos, `Ctrl+Shift+J` al editor y `Ctrl+Shift+G` a resultados. Como en el navegador, `Ctrl` sostenido con `Tab`, `Tab`… avanza y `Ctrl+Shift+Tab` retrocede: medido con el teclado real en WebKitGTK, Shift+Tab llega con `key` "Unidentified" (se lee su `code`, `eventKey` en `stores/shortcuts.ts`) y sus repeticiones, sin Ctrl ni Shift, así que `keybindings.ts` sigue los modificadores físicos por `code` (valen 3 s sin pulsaciones y se sueltan al perder la ventana). Partir nunca deja un grupo bajo su mínimo en píxeles (`MosaicArea.fits`); en un grupo angosto la fila de pestañas se desplaza, con `»` (`AllTabsButton.svelte`) para la lista completa, y la barra del resultado se compacta (`@container`).
+
+### El túnel SSH
+
+Lo abre `crates/ssh-tunnel`, con `russh`, sin saber de Tauri ni de ningún motor: entra a un servidor o a una cadena de ellos, escucha en `127.0.0.1` y lleva cada conexión hasta la base. Para el driver es un servidor local más; TLS va por dentro, de punta a punta.
+
+- **Vida.** Una `ActiveConnection` guarda su `Tunnel`; las que van por el mismo camino lo comparten. Al soltar la última se cierran la sesión SSH y el puerto. Una sesión cortada se abre de nuevo con la siguiente conexión, y la sentencia que corría lo dice (`query.tunnelCut`): nunca se repite sola.
+- **Huella.** Se compara con el `known_hosts` del usuario. Una desconocida falla con la clave que vio; la interfaz pregunta una vez (`connections/hostTrust.ts`), la anota y lo intenta otra vez. Una que cambió se rechaza siempre, con la línea donde está la anterior.
+- **«Verificar CA y host».** Los drivers comparan el certificado con el host al que se conectan, así que este modo va por un socket Unix privado y conserva el nombre real. Windows no lo tiene: ahí se rechaza, nunca se relaja.
+- **Lo que se guarda.** Los túneles son una lista propia (`stores/sshTunnels.ts`) y un perfil nombra uno, así que varios lo comparten. Contraseñas y frases van al llavero del sistema, nunca a esa lista. `~/.ssh/config` completa lo que el túnel deja vacío; `ProxyCommand` no se ejecuta.
+- **Pruebas.** Un servidor SSH dentro de las pruebas del crate, y `crates/server-tests/tests/tunnel.rs` contra el de verdad de `tools/test-dbs`.
 
 ### Terminal integrada
 

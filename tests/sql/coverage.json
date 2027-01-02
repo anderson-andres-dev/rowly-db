@@ -1494,6 +1494,51 @@
           ]
         }
       ]
+    },
+    "D11": {
+      "status": "covered",
+      "tests": [
+        {
+          "file": "crates/server-tests/tests/tunnel.rs",
+          "name": "every_access_reaches_the_database_and_leaves_nothing_open",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/tunnel.rs",
+          "name": "a_changed_host_key_is_refused",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/tunnel.rs",
+          "name": "a_database_that_does_not_answer_is_told_apart",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        },
+        {
+          "file": "crates/server-tests/tests/tunnel.rs",
+          "name": "tls_works_inside_the_tunnel",
+          "scope": "real",
+          "engines": [
+            "mysql",
+            "mariadb",
+            "postgres"
+          ]
+        }
+      ]
     }
   }
 }

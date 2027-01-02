@@ -14,6 +14,7 @@ khipu-engine.workspace = true
 khipu-driver-core.workspace = true
 khipu-driver-mysql.workspace = true
 khipu-driver-postgres.workspace = true
+khipu-ssh-tunnel.workspace = true
 tokio.workspace = true
 sqlx = { workspace = true, features = ["mysql", "postgres"] }
 serde.workspace = true

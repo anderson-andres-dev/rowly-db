@@ -149,7 +149,7 @@ To fix it, install the portal backend for your desktop (`xdg-desktop-portal-gnom
 <summary><strong>Build from source</strong></summary>
 <br>
 
-Requires Rust 1.85+, Node.js 20.19+ and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+Requires Rust 1.89+, Node.js 20.19+ and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```bash
 git clone https://github.com/anderson-andres-dev/rowly-db.git

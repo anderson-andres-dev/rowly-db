@@ -18,7 +18,7 @@ El workspace de Rust se divide en tres: `crates/engine` (parser, guarda y dialec
 
 Instala las herramientas, luego los paquetes del sistema para tu SO y después ejecuta la app.
 
-Necesitas Rust 1.85+ ([rustup](https://rustup.rs/)) y Node.js 20.19+ con npm. `app/package-lock.json` está versionado: usa `npm install`, no otro gestor de paquetes.
+Necesitas Rust 1.89+ ([rustup](https://rustup.rs/)) y Node.js 20.19+ con npm. `app/package-lock.json` está versionado: usa `npm install`, no otro gestor de paquetes.
 
 ### Paquetes del sistema
 

@@ -84,6 +84,16 @@
       "layer": "Drivers"
     },
     {
+      "id": "ssh-tunnel",
+      "label": "SSH tunnel (khipu-ssh-tunnel)",
+      "kind": "common",
+      "paths": [
+        "crates/ssh-tunnel/src/"
+      ],
+      "crate": "khipu_ssh_tunnel",
+      "layer": "Drivers"
+    },
+    {
       "id": "driver-mysql",
       "label": "MySQL protocol driver (MySQL, MariaDB)",
       "kind": "engine",
@@ -196,6 +206,7 @@
     "backend": [
       "engine",
       "driver-core",
+      "ssh-tunnel",
       "registry",
       "test-servers",
       "vendor"
@@ -214,6 +225,7 @@
       "line-data"
     ],
     "driver-core": [],
+    "ssh-tunnel": [],
     "driver-mysql": [
       "driver-core",
       "engine"
@@ -228,6 +240,7 @@
     "server-tests": [
       "engine",
       "driver-core",
+      "ssh-tunnel",
       "driver-mysql",
       "driver-postgres",
       "test-servers",
@@ -590,6 +603,48 @@
           "explorer-tree",
           "engine-registration",
           "driver-core"
+        ]
+      },
+      {
+        "id": "ssh-tunnel",
+        "summary": "SSH tunnel of a connection: the tunnel tab of its form, saved tunnels and their secrets, the host key question, and the crate that opens it.",
+        "domain": "ssh-tunnel",
+        "terms": {
+          "es": [
+            "túnel ssh",
+            "servidor ssh",
+            "bastión",
+            "huella del servidor",
+            "known_hosts",
+            "puerto local"
+          ],
+          "en": [
+            "ssh tunnel",
+            "ssh server",
+            "bastion",
+            "jump host",
+            "host key",
+            "known_hosts",
+            "port forwarding"
+          ]
+        },
+        "entry": [
+          "app/src/lib/components/TunnelForm.svelte",
+          "app/src/lib/components/TrustHostDialog.svelte",
+          "app/src/lib/connections/tunnelDrafts.svelte.ts",
+          "app/src/lib/connections/hostTrust.ts",
+          "app/src/lib/connections/sshAddress.ts",
+          "app/src/lib/stores/sshTunnels.ts",
+          "app/src-tauri/src/services/tunnel.rs",
+          "crates/ssh-tunnel/src/"
+        ],
+        "docs": [
+          "docs/ARCHITECTURE.md#the-ssh-tunnel"
+        ],
+        "related": [
+          "connection-profiles",
+          "driver-core",
+          "real-server-tests"
         ]
       },
       {

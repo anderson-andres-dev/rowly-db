@@ -102,6 +102,7 @@ impl Engine {
             password: "rowly".into(),
             tls_mode: TlsMode::Disabled,
             ca_certificate_path: None,
+            socket: None,
         }
     }
 }
@@ -195,6 +196,7 @@ impl Conn {
             password: "rowly".into(),
             tls_mode: TlsMode::Disabled,
             ca_certificate_path: None,
+            socket: None,
         };
         match engine {
             Engine::Postgres => PostgresConnector::connect(&config).await.map(Conn::Pg),

@@ -26,10 +26,10 @@ for engine in "${services[@]}"; do
   image=$(./pull.sh "$(docker compose config --images "$engine")")
   export "ROWLY_$(echo "$engine" | tr a-z A-Z)_IMAGE=$image"
 done
-docker compose up -d "${services[@]}"
+docker compose up -d --build "${services[@]}" ssh
 selected() { [[ " ${services[*]} " == *" $1 "* ]]; }
 
-for svc in "${services[@]}"; do
+for svc in "${services[@]}" ssh; do
   printf "esperando %s " "$svc"
   until [ "$(docker inspect -f '{{.State.Health.Status}}' "rowly-test-$svc")" = healthy ]; do printf .; sleep 2; done
   echo " listo"
@@ -73,4 +73,5 @@ Listo. Conexiones (usuario y clave: rowly / rowly):
   MySQL     127.0.0.1:33306  bases: sakila, rowly_test
   MariaDB   127.0.0.1:33307  bases: sakila, rowly_test
   Postgres  127.0.0.1:55432  base:  pagila (schema rowly_test)
+  SSH       127.0.0.1:32222  llega a mysql:3306, mariadb:3306 y postgres:5432
 MSG
