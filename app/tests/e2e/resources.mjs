@@ -497,6 +497,12 @@ const sessionCount = `document.querySelectorAll(".terminal-dock .session").lengt
 // Alt+F12, como lo recibe el despachador de atajos.
 const toggleTerminal = (page) => press(page, { key: "F12", code: "F12", alt: true }, "body");
 
+// Con el foco en la terminal, Ctrl+N es del shell: F6 sale de ella.
+async function leaveTerminal(page) {
+  await press(page, { key: "F6", code: "F6" }, "body");
+  await waitFor(page, "el foco fuera de la terminal", `!document.activeElement?.closest("[data-terminal]")`);
+}
+
 // Escribir en el shell: lo que xterm recibe de un metodo de entrada
 // (insertText) lo manda tal cual por onData, \r incluido.
 function typeInTerminal(page, text) {
@@ -605,6 +611,7 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   await waitFor(page, "la misma sesion", `${terminalShown} && ${terminalText}.includes("RWA${first}")`);
 
   // Una consola nueva no la tapa; ejecutar si muestra el resultado.
+  await leaveTerminal(page);
   await press(page, { key: "n", code: "KeyN", ctrl: true }, "body");
   await waitFor(page, "la consola", `document.querySelectorAll(".console-tab").length === 1 && !!document.querySelector(".cm-content")`);
   if (!(await page.evaluate(terminalShown))) throw new Error("crear una consola oculto la terminal");
@@ -629,6 +636,7 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   await waitFor(page, "la terminal de vuelta", `${terminalShown} && ${terminalText}.includes("RWA${first}")`);
 
   // Cambiar de consola con la terminal a la vista: sigue la terminal.
+  await leaveTerminal(page);
   await press(page, { key: "n", code: "KeyN", ctrl: true }, "body");
   await waitFor(page, "la segunda consola", `document.querySelectorAll(".console-tab").length === 2`);
   await page.evaluate(`document.querySelector(".console-tab .tab-select").click(), true`);
