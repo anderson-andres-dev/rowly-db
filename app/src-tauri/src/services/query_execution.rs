@@ -5,6 +5,7 @@
 //! lo que no sea una lectura necesita una aprobacion de ese texto exacto.
 
 use crate::engine_context::ConnectionEngineContext;
+use crate::services::tunnel;
 use crate::state::{
     AppState, ConsoleChange, RunningQuery, Unavailable, Wanted, connection_of, follow_console,
 };
@@ -256,7 +257,7 @@ pub(crate) async fn execute(
         return ExecuteQueryResponse::completed(failure(Message::key("query.empty"), None));
     }
 
-    let (connector, dialect, production, guard_options, generation, session) = {
+    let (connector, tunnel, dialect, production, guard_options, generation, session) = {
         let mut guard = state
             .connections
             .lock()
@@ -284,6 +285,8 @@ pub(crate) async fn execute(
         };
         (
             Arc::clone(&active.connector),
+            // Cerrar la conexion no corta lo que ya corre.
+            active.tunnel.clone(),
             active.dialect,
             active.production,
             options,
@@ -443,6 +446,7 @@ pub(crate) async fn execute(
     let final_sql = paged_sql.as_deref().unwrap_or(base_sql);
     let (Run::Console { execution_id, .. } | Run::Isolated { execution_id, .. }) = &run;
     let (query, _running) = RunningQuery::track(state, window, &connector, execution_id.as_deref());
+    let openings = tunnel.as_ref().map_or(0, |tunnel| tunnel.openings());
     let result = match &run {
         Run::Console { execution_id, .. } => {
             let mut options = QueryExecutionOptions::rows(page_size)
@@ -485,6 +489,8 @@ pub(crate) async fn execute(
             .await
         }
     };
+
+    let result = tunnel::explain_cut(result, tunnel.as_deref(), openings);
 
     // La posicion del error, referida al SQL del usuario y no al reescrito
     // para ordenar o paginar (error_position.rs).

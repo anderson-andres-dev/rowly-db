@@ -4,8 +4,8 @@ version.workspace = true
 description = "Rowly DB desktop shell (Tauri), built on the Khipu engine"
 authors.workspace = true
 edition.workspace = true
-# rmcp pide 1.88; el resto del workspace sigue en su minimo.
-rust-version = "1.88"
+# russh pide 1.89; el resto del workspace sigue en su minimo.
+rust-version = "1.89"
 license.workspace = true
 repository.workspace = true
 
@@ -29,6 +29,7 @@ khipu-engine.workspace = true
 khipu-driver-core.workspace = true
 khipu-driver-mysql.workspace = true
 khipu-driver-postgres.workspace = true
+khipu-ssh-tunnel.workspace = true
 tokio.workspace = true
 keyring = "4.2.0"
 tauri-plugin-dialog = "2"

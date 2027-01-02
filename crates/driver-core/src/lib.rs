@@ -9,6 +9,7 @@ mod transaction_batch;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 
 pub use connection_error::{
@@ -65,6 +66,11 @@ pub struct ConnectionConfig {
     /// doesn't include private CAs such as AWS RDS's or Azure's.
     #[serde(default)]
     pub ca_certificate_path: Option<String>,
+    /// A local socket that leads to the server (an SSH tunnel): the connection
+    /// goes through it, while `host` keeps the name the certificate must match.
+    /// Only the app sets it, never a saved profile.
+    #[serde(skip)]
+    pub socket: Option<PathBuf>,
 }
 
 /// The server as the driver detected it on connect, parsed once: the engine
@@ -109,6 +115,7 @@ impl std::fmt::Debug for ConnectionConfig {
             .field("password", &"***")
             .field("tls_mode", &self.tls_mode)
             .field("ca_certificate_path", &self.ca_certificate_path)
+            .field("socket", &self.socket)
             .finish()
     }
 }
@@ -899,6 +906,7 @@ mod tests {
             password: "supersecreto123".to_string(),
             tls_mode: TlsMode::Auto,
             ca_certificate_path: None,
+            socket: None,
         };
 
         let debug_output = format!("{config:?}");

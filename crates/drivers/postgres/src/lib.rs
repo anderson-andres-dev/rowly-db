@@ -21,6 +21,7 @@ use sqlx::{
     TypeInfo,
 };
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
@@ -81,17 +82,26 @@ const RESTORE_SERVER_TIME_ZONE: &str = "\
 /// creates, from which the explorer lists and switches to the others.
 const DEFAULT_DATABASE: &str = "postgres";
 
+/// The name of the socket `ConnectionConfig::socket` expects.
+pub fn socket_name(port: u16) -> String {
+    format!(".s.PGSQL.{port}")
+}
+
 async fn open_pool(config: &ConnectionConfig, mode: TlsMode) -> Result<PgPool, sqlx::Error> {
     let database = match config.database.trim() {
         "" => DEFAULT_DATABASE,
         name => name,
     };
-    let options = PgConnectOptions::new()
+    let mut options = PgConnectOptions::new()
         .host(&config.host)
         .port(config.port)
         .username(&config.username)
         .password(&config.password)
         .database(database);
+    // El protocolo pide la carpeta; el nombre lo pone el puerto (socket_name).
+    if let Some(dir) = config.socket.as_deref().and_then(Path::parent) {
+        options = options.socket(dir);
+    }
     PgPoolOptions::new()
         .acquire_timeout(CONNECT_TIMEOUT)
         // Un ping antes de cada uso es un viaje mas al servidor en cada
@@ -193,7 +203,10 @@ impl DbConnector for PostgresConnector {
         // ver tls::is_tls_failure) se reintenta sin cifrar. El pool entero
         // queda con esas opciones, asi que las conexiones que abra despues
         // no vuelven a intentar TLS.
-        probe_tcp(&config.host, config.port, CONNECT_TIMEOUT).await?;
+        // Por un tunel ya se comprobo que alguien responde.
+        if config.socket.is_none() {
+            probe_tcp(&config.host, config.port, CONNECT_TIMEOUT).await?;
+        }
         let (pool, fell_back) = match open_pool(config, config.tls_mode).await {
             Ok(pool) => (pool, false),
             Err(error) if config.tls_mode == TlsMode::Auto && tls::is_tls_failure(&error) => {

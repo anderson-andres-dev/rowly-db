@@ -19,6 +19,10 @@ export interface ConnectionProfile {
   tlsMode: TlsMode;
   // Solo tiene efecto con los modos que verifican el certificado.
   caCertificatePath?: string;
+  // El tunel SSH por el que se llega (stores/sshTunnels.ts) y el puerto de este
+  // equipo que ocupa; sin el, uno libre.
+  tunnelId?: string;
+  tunnelPort?: number;
   // De versiones anteriores a la 1.0: loadSpaces lo convierte en un espacio y
   // lo borra.
   group?: string;
@@ -62,6 +66,10 @@ function optionalText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function isPort(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535;
+}
+
 function isHexColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 }
@@ -99,6 +107,8 @@ export function parseProfile(value: unknown): ConnectionProfile | null {
     // que es lo que mas se parece a como conectaban (TLS si se podia).
     tlsMode: isTlsMode(profile.tlsMode) ? profile.tlsMode : "auto",
     caCertificatePath: optionalText(profile.caCertificatePath),
+    tunnelId: optionalText(profile.tunnelId),
+    tunnelPort: isPort(profile.tunnelPort) ? profile.tunnelPort : undefined,
     group: optionalText(profile.group),
     color: isHexColor(profile.color) ? profile.color.toLowerCase() : undefined,
     environment: parseEnvironment(profile.environment),

@@ -27,6 +27,8 @@
     max,
     orientation = "stacked",
     readonly = false,
+    sub = false,
+    onchange,
     trailing,
   }: {
     label: string;
@@ -46,6 +48,10 @@
     max?: number;
     orientation?: "stacked" | "horizontal" | "compact";
     readonly?: boolean;
+    // Depende del campo de arriba: su rotulo entra, sin icono.
+    sub?: boolean;
+    // Al terminar de escribir o pegar.
+    onchange?: () => void;
     // Contenido dentro del input, a la derecha (p.ej. el menu de color del
     // campo Nombre). El input reserva el espacio con padding.
     trailing?: Snippet;
@@ -69,7 +75,7 @@
   class:compact={orientation === "compact"}
   class="field"
 >
-  <label for={id}>{#if Icon}<Icon size={14} aria-hidden="true" />{/if}{label}</label>
+  <label for={id} class:sub>{#if Icon}<Icon size={14} aria-hidden="true" />{/if}{label}</label>
 
   {#if type === "select"}
     <!-- El mismo select de toda la app (Select.svelte). -->
@@ -95,6 +101,8 @@
         {readonly}
         {min}
         {max}
+        {onchange}
+        onpaste={onchange && (() => setTimeout(onchange))}
         aria-invalid={error ? "true" : undefined}
         aria-describedby={error ? errorId : undefined}
       />
@@ -184,6 +192,10 @@
 
   input:hover:not(:disabled, :focus-visible, [aria-invalid="true"]) {
     border-color: var(--control-hover-border);
+  }
+
+  label.sub {
+    padding-left: calc(14px + var(--space-2));
   }
 
   label :global(svg) {

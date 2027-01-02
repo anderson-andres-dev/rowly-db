@@ -181,11 +181,39 @@ export type ConnectionErrorKind =
   | "tlsUnavailable"
   | "tlsIncompatible"
   | "tlsCertificate"
-  | "other";
+  | "other"
+  // Del tunel SSH (TunnelErrorKind en crates/ssh-tunnel).
+  | "sshUnreachable"
+  | "sshAuth"
+  | "sshPassphrase"
+  | "sshKeyFile"
+  | "sshNoAgent"
+  | "sshHostKeyUnknown"
+  | "sshHostKeyChanged"
+  | "sshTarget"
+  | "sshLocalPort"
+  | "sshIdentity"
+  | "sshOther"
+  // El perfil usa un tunel que ya no existe.
+  | "sshMissing";
+
+// La clave de un servidor SSH: la que se pregunta la primera vez, o la que no
+// es la anotada.
+export interface SshHostKey {
+  host: string;
+  port: number;
+  algorithm: string;
+  fingerprint: string;
+  key: string;
+  recorded: { path: string; line: number } | null;
+}
 
 export interface ConnectionFailure {
   kind: ConnectionErrorKind;
   detail: string;
+  // El servidor SSH que fallo.
+  sshHost?: string;
+  hostKey?: SshHostKey;
 }
 
 // Lo que devuelve "Probar conexion" (test_connection en src-tauri).
@@ -194,6 +222,8 @@ export interface TestConnectionReport {
   defaultSchema: string | null;
   latencyMs: number | null;
   tls: TlsStatus;
+  // Lo que tardo en abrirse el tunel SSH, si lo hay.
+  tunnelMs?: number | null;
 }
 
 export type SupportStatus = "supported" | "grace" | "unsupported" | "newer";

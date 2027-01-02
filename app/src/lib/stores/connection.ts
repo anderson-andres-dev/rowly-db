@@ -14,6 +14,8 @@ import type {
 import { toConnectionFailure } from "$lib/connections/connectionErrors";
 import { forgetQueryHistory } from "./queryHistory";
 import { getDriver, type ConnectionDriver } from "$lib/connections";
+import { withTrust } from "$lib/connections/hostTrust";
+import { savedRoute, type TunnelConfig } from "$lib/stores/sshTunnels";
 import { forgetConnectionPassword, loadConnectionPassword } from "$lib/credentials";
 import type { ClientTarget } from "$lib/terminal";
 import { connectionProfiles, followStoredProfiles, removeConnectionProfile, type ConnectionProfile } from "./connectionProfiles";
@@ -403,6 +405,8 @@ export interface ConnectionConfig {
   caCertificatePath?: string;
 }
 
+export type { TunnelConfig };
+
 // `kind`: el motor tal cual (el backend decide que driver le habla). Con un
 // espacio abierto se suma a sus conexiones; sin el, la ventana empieza de cero.
 export async function connect(
@@ -410,6 +414,7 @@ export async function connect(
   config: ConnectionConfig,
   production = false,
   profileId: string | null = null,
+  tunnel: TunnelConfig | null = null,
 ): Promise<number | null> {
   const key = profileId ?? "default";
   const attempt = nextAttempt(key);
@@ -417,13 +422,16 @@ export async function connect(
   patch(key, () => ({ connecting: true, error: null, loading: false }));
 
   try {
-    const opened = await invoke<{ connection: number; tableCount: number }>("connect", {
-      kind,
-      config,
-      production,
-      profileId,
-      fresh: !get(connection).connected,
-    });
+    const opened = await withTrust(() =>
+      invoke<{ connection: number; tableCount: number }>("connect", {
+        kind,
+        config,
+        tunnel,
+        production,
+        profileId,
+        fresh: !get(connection).connected,
+      }),
+    );
     // Quitada o cerrada mientras abria: se suelta, o quedaria viva sin raiz.
     if (!isCurrent(key, attempt)) {
       void releaseBackendConnection(opened.connection);
@@ -505,9 +513,15 @@ async function openProfile(profile: ConnectionProfile): Promise<ConnectResult> {
     password = null;
   }
   if (!isCurrent(profile.id, before)) return { ok: false, reason: "cancelled" };
-  if (password === null) {
+  const route = password === null ? null : await savedRoute(profile);
+  if (!isCurrent(profile.id, before)) return { ok: false, reason: "cancelled" };
+  if (password === null || (route && !route.ok && route.reason === "no-password")) {
     patch(profile.id, () => ({ error: "no-password" }));
     return { ok: false, reason: "no-password" };
+  }
+  if (route && !route.ok) {
+    patch(profile.id, () => ({ error: route.error }));
+    return route;
   }
 
   const driver = getDriver(profile.driver);
@@ -519,7 +533,7 @@ async function openProfile(profile: ConnectionProfile): Promise<ConnectResult> {
     password,
     tlsMode: profile.tlsMode,
     caCertificatePath: profile.caCertificatePath,
-  }, profile.environment === "production", profile.id);
+  }, profile.environment === "production", profile.id, route?.tunnel);
   if (tableCount === null) {
     const error = get(connection).error;
     return error ? { ok: false, reason: "connect-failed", error } : { ok: false, reason: "cancelled" };
@@ -549,8 +563,9 @@ export const pendingEdit = writable<{ profile: ConnectionProfile; error: Connect
 export async function testConnection(
   kind: ConnectionDriver,
   config: ConnectionConfig,
+  tunnel: TunnelConfig | null = null,
 ): Promise<TestConnectionReport> {
-  return await invoke<TestConnectionReport>("test_connection", { kind, config });
+  return await withTrust(() => invoke<TestConnectionReport>("test_connection", { kind, config, tunnel }));
 }
 
 // El backend suelta el pool y el catalogo. Una consulta que todavia corre

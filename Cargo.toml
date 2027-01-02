@@ -6,6 +6,7 @@ members = [
     "crates/driver-core",
     "crates/drivers/mysql",
     "crates/drivers/postgres",
+    "crates/ssh-tunnel",
     "crates/server-tests",
     "app/src-tauri",
 ]
@@ -23,6 +24,7 @@ khipu-engine = { path = "crates/engine" }
 khipu-driver-core = { path = "crates/driver-core" }
 khipu-driver-mysql = { path = "crates/drivers/mysql" }
 khipu-driver-postgres = { path = "crates/drivers/postgres" }
+khipu-ssh-tunnel = { path = "crates/ssh-tunnel" }
 sqlparser = "0.56"
 tower-lsp = "0.20"
 tokio = { version = "1", features = ["full"] }

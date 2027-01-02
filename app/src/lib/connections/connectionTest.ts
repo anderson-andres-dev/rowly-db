@@ -1,5 +1,5 @@
 import { translate, type Translate } from "$lib/i18n";
-import { explainConnectionFailure, type ConnectionTarget } from "$lib/connections/connectionErrors";
+import { explainConnectionFailure, isTunnelFailure, type ConnectionTarget } from "$lib/connections/connectionErrors";
 import type { ConnectionFailure, TestConnectionReport, TlsStatus } from "$lib/types";
 
 // Resumen de "Probar conexión" para el popover del formulario
@@ -38,9 +38,11 @@ function describeTls(tls: TlsStatus, t: Translate): string {
   return t("connections.test.tls.unknown");
 }
 
-export function summarizeReport(report: TestConnectionReport, t: Translate = translate): TestSummary {
+// `tunnel`: el servidor SSH por el que se paso.
+export function summarizeReport(report: TestConnectionReport, t: Translate = translate, tunnel: string | null = null): TestSummary {
   const unencrypted = report.tls.encrypted === false;
   const lines: TestLine[] = [
+    ...(tunnel ? [{ label: t("connections.form.tunnel"), value: withTime(tunnel, report.tunnelMs, t) }] : []),
     { label: t("connections.test.server"), value: report.serverVersion },
     ...(report.defaultSchema ? [{ label: t("connections.test.schema"), value: report.defaultSchema }] : []),
     {
@@ -57,10 +59,31 @@ export function summarizeReport(report: TestConnectionReport, t: Translate = tra
   };
 }
 
+const withTime = (host: string, ms: number | null | undefined, t: Translate) =>
+  ms == null ? host : `${host} (${t("connections.test.latencyValue", { ms })})`;
+
+// Solo el tunel, sin llegar a la base.
+export function summarizeTunnel(host: string, ms: number, t: Translate = translate): TestSummary {
+  const latency = t("connections.test.latencyValue", { ms });
+  return {
+    outcome: "success",
+    title: t("connections.test.tunnelSuccess"),
+    badge: latency,
+    lines: [
+      { label: t("connections.test.server"), value: host },
+      { label: t("connections.test.latency"), value: latency },
+    ],
+  };
+}
+
 // La causa va de titulo y el detalle crudo del driver, al final (tambien entra en "Copiar").
 export function summarizeError(failure: ConnectionFailure, target: ConnectionTarget, t: Translate = translate): TestSummary {
   const explained = explainConnectionFailure(failure, target, t);
-  const lines: TestLine[] = [{ label: t("connections.test.target"), value: `${target.host}:${target.port}` }];
+  // Lo que fallo fue el servidor SSH, no la base.
+  const lines: TestLine[] =
+    isTunnelFailure(failure) && failure.sshHost
+      ? [{ label: t("connections.form.tunnel"), value: failure.sshHost }]
+      : [{ label: t("connections.test.target"), value: `${target.host}:${target.port}` }];
   lines.push({
     label: explained.title ? t("connections.test.detail") : t("connections.test.error"),
     value: explained.detail,

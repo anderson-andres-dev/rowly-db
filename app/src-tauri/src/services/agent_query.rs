@@ -999,6 +999,7 @@ pub(crate) mod tests {
         let mode = SessionMode::default();
         let connection = ActiveConnection {
             connector: Arc::new(Fake(Arc::clone(&ran))),
+            tunnel: None,
             dialect: Dialect::Postgres,
             production: false,
             destination: Destination::new(Some(profile.into()), "postgres", "db", 5432, "shop"),

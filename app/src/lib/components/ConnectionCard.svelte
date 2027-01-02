@@ -5,6 +5,7 @@
   import HoverCard from "$lib/components/HoverCard.svelte";
   import { t } from "$lib/i18n";
   import type { ConnectionProfile } from "$lib/stores/connectionProfiles";
+  import { sshTunnels, tunnelName } from "$lib/stores/sshTunnels";
   import type { TlsStatus } from "$lib/types";
 
   // La ficha de una conexion del explorador: a donde apunta y, si esta
@@ -17,6 +18,7 @@
     anchor,
   }: { profile: ConnectionProfile; database: string | null; server: string | null; tls: TlsStatus | null; anchor: HTMLElement } = $props();
 
+  const tunnel = $derived($sshTunnels.find((item) => item.id === profile.tunnelId));
   // El driver da protocolo y cifrado juntos: "TLSv1.3 · TLS_AES_256_GCM_SHA384".
   const cipher = $derived(tls?.detail?.split(" · ") ?? []);
 </script>
@@ -33,6 +35,10 @@
   <dl>
     <dt>{$t("connections.target.server")}</dt>
     <dd>{profile.host}:{profile.port}</dd>
+    {#if tunnel}
+      <dt>{$t("connections.form.tunnel")}</dt>
+      <dd>{tunnelName(tunnel)}</dd>
+    {/if}
     {#if database}
       <dt>{$t("connections.form.database")}</dt>
       <dd>{database}</dd>

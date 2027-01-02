@@ -22,3 +22,4 @@ pub(crate) mod result_editing;
 pub(crate) mod spaces;
 pub(crate) mod sql_files;
 pub(crate) mod table_design;
+pub(crate) mod tunnel;

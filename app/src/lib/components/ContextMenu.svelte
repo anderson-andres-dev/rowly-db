@@ -210,6 +210,7 @@
   {#each shown as item}
     {@const Icon = item.icon}
     {#if item.separatorBefore}<div class="ui-menu-separator" role="separator"></div>{/if}
+    {#if item.section}<div class="section" role="presentation">{item.section}</div>{/if}
     <button
       type="button"
       class="ui-menu-item"
@@ -222,6 +223,7 @@
       {#if item.engine}<DriverLogo driver={item.engine.driver} color={item.engine.color} size={13} tile />{:else if Icon}<Icon size={14} aria-hidden="true" />{/if}
       <span class="ui-menu-label">{item.label}</span>
       {#if item.environment}<span class="environment" class:production={item.environment === "production"}>{$t(`connections.environment.${item.environment}`)}</span>{/if}
+      {#if item.detail}<span class="ui-menu-hint">{item.detail}</span>{/if}
       {#if item.shortcut}<kbd class="ui-menu-hint">{item.shortcut}</kbd>{/if}
       {#if marks}<span class="ui-menu-check">{#if item.checked}<Check size={14} aria-hidden="true" />{/if}</span>{/if}
     </button>
@@ -234,6 +236,12 @@
     position: fixed;
     z-index: 1000;
     min-width: 12rem;
+  }
+
+  .section {
+    padding: var(--space-2) var(--space-2) var(--space-1);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
   }
 
   .context-menu.compact {
