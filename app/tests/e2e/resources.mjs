@@ -494,8 +494,14 @@ const terminalShown = `!!document.querySelector(".terminal-view:not(.hidden)")`;
 // dock para no confundir las pestañas de las consolas con las sesiones.
 const sessionCount = `document.querySelectorAll(".terminal-dock .session").length`;
 
-// Ctrl+T, como lo recibe el despachador de atajos.
-const toggleTerminal = (page) => press(page, { key: "t", code: "KeyT", ctrl: true }, "body");
+// Alt+F12, como lo recibe el despachador de atajos.
+const toggleTerminal = (page) => press(page, { key: "F12", code: "F12", alt: true }, "body");
+
+// Con el foco en la terminal, Ctrl+N es del shell: F6 sale de ella.
+async function leaveTerminal(page) {
+  await press(page, { key: "F6", code: "F6" }, "body");
+  await waitFor(page, "el foco fuera de la terminal", `!document.activeElement?.closest("[data-terminal]")`);
+}
 
 // Escribir en el shell: lo que xterm recibe de un metodo de entrada
 // (insertText) lo manda tal cual por onData, \r incluido.
@@ -589,12 +595,12 @@ async function closeConsoles(page) {
 
 const rect = (selector) => `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? [r.top, r.bottom, r.left, r.right].map(Math.round) : null; })()`;
 
-cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el grid, sin consola, al cambiar de consola, con Ctrl+T y con varias sesiones", async (page) => {
+cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el grid, sin consola, al cambiar de consola, con Alt+F12 y con varias sesiones", async (page) => {
   await seedProfiles(page, [MYSQL_PROFILE]);
   await open(page, MYSQL_PROFILE, SERVERS[MYSQL_PROFILE.id], "rowly");
   const separators = await page.evaluate(`document.querySelectorAll('[role="separator"][aria-orientation="horizontal"]').length`);
 
-  // Sin consola: Ctrl+T la abre igual, sin crear una consola.
+  // Sin consola: Alt+F12 la abre igual, sin crear una consola.
   await closeConsoles(page);
   await openTerminal(page);
   if (await page.evaluate(`document.querySelectorAll(".console-tab").length`)) throw new Error("abrir la terminal creo una consola");
@@ -605,6 +611,7 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   await waitFor(page, "la misma sesion", `${terminalShown} && ${terminalText}.includes("RWA${first}")`);
 
   // Una consola nueva no la tapa; ejecutar si muestra el resultado.
+  await leaveTerminal(page);
   await press(page, { key: "n", code: "KeyN", ctrl: true }, "body");
   await waitFor(page, "la consola", `document.querySelectorAll(".console-tab").length === 1 && !!document.querySelector(".cm-content")`);
   if (!(await page.evaluate(terminalShown))) throw new Error("crear una consola oculto la terminal");
@@ -613,7 +620,7 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   await waitFor(page, "el resultado", `!${terminalShown} && ${gridText}.includes("tres")`);
   const region = await page.evaluate(rect(".result-region"));
 
-  // Ctrl+T: la terminal en el mismo lugar del grid, sin otro panel ni otro
+  // Alt+F12: la terminal en el mismo lugar del grid, sin otro panel ni otro
   // splitter; y otra vez, de vuelta a la pestaña que estaba.
   await toggleTerminal(page);
   await waitFor(page, "la terminal sobre el grid", `${terminalShown} && ${terminalText}.includes("RWA${first}")`);
@@ -629,6 +636,7 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   await waitFor(page, "la terminal de vuelta", `${terminalShown} && ${terminalText}.includes("RWA${first}")`);
 
   // Cambiar de consola con la terminal a la vista: sigue la terminal.
+  await leaveTerminal(page);
   await press(page, { key: "n", code: "KeyN", ctrl: true }, "body");
   await waitFor(page, "la segunda consola", `document.querySelectorAll(".console-tab").length === 2`);
   await page.evaluate(`document.querySelector(".console-tab .tab-select").click(), true`);
@@ -649,7 +657,7 @@ cycle("terminal-ui", "pestaña Terminal en el panel inferior: mismo lugar que el
   await reaped([second]);
   await waitFor(page, "los datos tras cerrar la ultima", `!${terminalShown} && ${gridText}.includes("tres")`);
   await openTerminal(page);
-  console.log(`        sin consola, cambio de consola, Ctrl+T ida y vuelta, + y x por sesion; panel ${region}, terminal ${view}`);
+  console.log(`        sin consola, cambio de consola, Alt+F12 ida y vuelta, + y x por sesion; panel ${region}, terminal ${view}`);
 });
 
 cycle("terminal-cycles", `${TERMINAL_CYCLES} ciclos de sesion: abrir con + y cerrar con x, sin procesos ni memoria detras`, async (page, app) => {

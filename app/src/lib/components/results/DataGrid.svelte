@@ -1352,6 +1352,14 @@
       .join(","),
   );
 
+  const WIDTH_STEP = 16;
+  function setColumnWidth(columnIndex: number, width: number) {
+    if (!widthsLocked) return;
+    const next = [...columnWidths];
+    next[columnIndex] = Math.max(MIN_COLUMN_WIDTH, width);
+    keptWidths = { signature: columnSignature, widths: next };
+  }
+
   function beginColumnResize(event: PointerEvent, columnIndex: number) {
     event.preventDefault();
     event.stopPropagation();
@@ -1360,14 +1368,10 @@
     const startX = event.clientX;
     const startWidth = columnWidths[columnIndex];
     // A lo sumo un ancho nuevo por cuadro (ver onePerFrame).
-    const live = onePerFrame((width: number) => {
-      const next = [...columnWidths];
-      next[columnIndex] = width;
-      keptWidths = { signature: columnSignature, widths: next };
-    });
+    const live = onePerFrame((width: number) => setColumnWidth(columnIndex, width));
 
     pointerDrag(event, {
-      move: (moveEvent) => live.set(Math.round(Math.max(MIN_COLUMN_WIDTH, startWidth + (moveEvent.clientX - startX)))),
+      move: (moveEvent) => live.set(Math.round(startWidth + (moveEvent.clientX - startX))),
       end: () => live.flush(),
     });
   }
@@ -1473,6 +1477,14 @@
       onrowstep(event.key === "ArrowDown" ? 1 : -1);
       return;
     }
+    // La columna de la celda: Alt+← → su ancho, y con Shift su lugar.
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && event.altKey && !mod) {
+      event.preventDefault();
+      const step = event.key === "ArrowRight" ? 1 : -1;
+      if (!event.shiftKey) setColumnWidth(col, columnWidths[col] + step * WIDTH_STEP);
+      else if (widthsLocked && columns[col + step]) void moveColumn(col, col + step).then(() => moveTo({ row, col: col + step }, false));
+      return;
+    }
     // Alt+Abajo abre el menu de la columna, como en una planilla.
     if (event.key === "ArrowDown" && event.altKey && !mod && !event.shiftKey) {
       event.preventDefault();
@@ -1482,7 +1494,7 @@
     }
     // Enter o F2 entran a editar la celda (otro Enter sale, ver
     // onEditorKeydown).
-    if ((event.key === "Enter" || event.key === "F2") && !mod && !event.altKey) {
+    if (["Enter", "F2", "F4"].includes(event.key) && !mod && !event.altKey) {
       event.preventDefault();
       // Con varias celdas seleccionadas se conserva la seleccion: lo que se
       // escriba va a todas (ver startEditing).
@@ -1543,7 +1555,7 @@
     selectCell(row, col, event.shiftKey);
   }
 
-  // Con el foco en el grid y no en una celda (al llegar con Ctrl+Shift+W, o tras
+  // Con el foco en el grid y no en una celda (al llegar desde el editor, o tras
   // un clic en el encabezado), las teclas siguen como si estuviera en la
   // celda activa. Sin seleccion, la primera flecha elige la primera celda a
   // la vista.

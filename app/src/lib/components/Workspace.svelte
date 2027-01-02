@@ -3,7 +3,7 @@
   import { pointerDrag } from "$lib/pointerDrag";
   import { onePerFrame } from "$lib/onePerFrame";
   import { get } from "svelte/store";
-  import { focusZoneAction, setZoneNavigator } from "$lib/focusZones";
+  import { focusZone, focusZoneAction, recoverFocus } from "$lib/focusZones";
   import { registerCommand, registerCommands, registerToggle } from "$lib/workspace/commands";
   import { registerTabCommands, stepTab } from "$lib/workspace/tabCommands";
   import { tooltip } from "$lib/tooltip";
@@ -156,7 +156,7 @@
     emptyGroups,
     groupTabs,
     mergeGroup,
-    moveTab,
+    moveTab, shiftTab,
     normalizeGroups,
     renameTab,
     type TabGroups,
@@ -235,6 +235,8 @@
   });
   onDestroy(() => targetProfileId.set(null));
   // Lo que se tomo del disco, tambien en su editor.
+  // Recien conectado, a escribir.
+  onMount(() => void tick().then(() => requestAnimationFrame(recoverFocus)));
   onMount(() => reloadedFile.subscribe((file) => file && editors[file.id]?.replaceText(file.contents)));
   // Las conexiones que sus consolas recuerdan salen en el explorador, sin
   // conectar hasta que se use alguna.
@@ -670,6 +672,13 @@
     else files.rename(id, renameValue);
   }
 
+  // Terminado con el teclado, se sigue en lo que muestra la pestaña.
+  function endRename(save: boolean) {
+    const id = renamingId;
+    finishRename(save);
+    if (id) void tick().then(() => focusTab(id));
+  }
+
   function requestClose(id: string) {
     tabMenu = null;
     // Al cerrar una tabla se vuelve a lo que muestra el editor, no a la
@@ -680,7 +689,8 @@
     void files.requestClose(id).then(async () => {
       await tick();
       // El foco seguia en lo que se cerro: queda en lo que lo reemplaza.
-      if (!inResults || document.activeElement !== document.body || !resultRegion) return;
+      if (!inResults) return recoverFocus();
+      if (document.activeElement !== document.body || !resultRegion) return;
       if (!focusIn(resultRegion, '[role="grid"]')) focusSelf(resultRegion);
     });
   }
@@ -695,10 +705,10 @@
   // quien no la usa no los descarga ni crea un shell.
   let TerminalDock = $state<typeof import("$lib/components/Terminal.svelte").default | null>(null);
   let terminalView = $state<ReturnType<typeof import("$lib/components/Terminal.svelte").default>>();
-  // Donde estaba el foco al abrirla: ahi vuelve con el atajo (Ctrl+T).
+  // Donde estaba el foco al abrirla: ahi vuelve con el atajo (Alt+F12).
   let terminalReturnFocus: HTMLElement | null = null;
 
-  // Ctrl+T: abierta pero con el foco en otro lado, lleva a ella; con el foco
+  // Alt+F12: abierta pero con el foco en otro lado, lleva a ella; con el foco
   // dentro, la oculta.
   function toggleTerminal() {
     if (terminalActive && !document.activeElement?.closest("[data-terminal]")) {
@@ -786,6 +796,7 @@
   function hideAgent() {
     agentPanelOpen.set(false);
     if (agentReturnFocus?.isConnected) agentReturnFocus.focus({ preventScroll: true });
+    void tick().then(recoverFocus);
   }
 
   // Ctrl+Shift+A: lleva a el; con el foco dentro, lo oculta.
@@ -1072,6 +1083,9 @@
     if (!terminalActive) return;
     terminalActive = false;
     if (terminalReturnFocus?.isConnected) terminalReturnFocus.focus({ preventScroll: true });
+    // De donde se vino puede ya no verse: al editor.
+    const active = document.activeElement;
+    if (active === document.body || active?.closest("[data-terminal]")) void focusZone("editor", false);
   }
 
   $effect(() => registerToggle("toggle-terminal", { shown: () => terminalActive, hide: closeTerminal }));
@@ -1143,8 +1157,41 @@
         if (!item) return false;
         requestClose(item.id);
       }),
+      "move-tab-left": whenIdle(() => shiftConsole(-1)),
+      "move-tab-right": whenIdle(() => shiftConsole(1)),
     });
   });
+
+  // Con el foco en el resultado, lo mismo para sus pestañas.
+  $effect(() => {
+    const onResult = (run: (key: string) => boolean | void) => () =>
+      $pendingClose === null && !terminalActive && resultKeys.includes(selectedTab) && run(selectedTab) !== false;
+    return registerCommands("results", {
+      "close-query-console": onResult((key) => {
+        void closeResultTab(key).then(tick).then(recoverFocus);
+      }),
+      "move-tab-left": onResult((key) => shiftResult(key, -1)),
+      "move-tab-right": onResult((key) => shiftResult(key, 1)),
+      refresh: onResult((key) => {
+        if (executionForConsole($queryConsoles, key).isExecuting) return false;
+        void reloadResult(key);
+      }),
+    });
+  });
+
+  function shiftConsole(step: 1 | -1): boolean {
+    const id = editorLayout?.selected[editorLayout.focus];
+    const moved = id && editorLayout ? shiftTab(editorLayout, id, step, consoleIds) : null;
+    if (moved && "from" in moved) reorderGroupConsoles(moved.group, moved.from, moved.to);
+    else if (moved && id) void arrangeEditor(moved, id);
+    return true;
+  }
+
+  function shiftResult(key: string, step: 1 | -1) {
+    const moved = resultLayout ? shiftTab(resultLayout, key, step, resultKeys) : null;
+    if (moved && "from" in moved) reorderGroupTabs(moved.group, moved.from, moved.to);
+    else if (moved) void arrangeResults(moved);
+  }
 
   // --- Pestañas de tabla ----------------------------------------------------
   // Doble clic en una tabla del explorador: sus datos en el panel de abajo,
@@ -1271,7 +1318,7 @@
 
   const formatMs = (elapsedMs: number) => formatDuration(elapsedMs, (value) => $numberFormat.format(value));
 
-  // --- Historial (Ctrl+H) ---------------------------------------------------
+  // --- Historial (Ctrl+Shift+H) ---------------------------------------------------
   // Capa flotante sobre el editor; al cerrarla, el foco vuelve al editor en
   // la posicion exacta del cursor.
   let historyOpen = $state(false);
@@ -1819,7 +1866,7 @@
     void tick().then(() => focusTab(id));
   }
 
-  // Ctrl+Alt+M con el foco en el editor: una consola que no se ve pasa a un
+  // Ctrl+Shift+M con el foco en el editor: una consola que no se ve pasa a un
   // grupo nuevo junto al enfocado (o una nueva).
   let pickerOpen = $state(false);
   const pickerItems = $derived.by(() => {
@@ -1874,21 +1921,6 @@
     });
   });
 
-  // Ctrl+Shift+Alt+flechas recorren los grupos antes de salir del editor
-  // (focusZones.ts): en el borde, el foco pasa a la zona vecina.
-  $effect(() =>
-    setZoneNavigator("editor", (direction) => {
-      if (!editorGrouped || !editorLayout) return null;
-      const side: Side = direction === "up" ? "top" : direction === "down" ? "bottom" : direction;
-      const next = neighbor(editorLayout.tree, editorLayout.focus, side);
-      const id = next ? editorLayout.selected[next] : null;
-      if (!next || !id) return null;
-      activateQueryConsole(spaceId, id);
-      const element = editorMosaic?.tileElement(next) ?? null;
-      focusTab(id);
-      return element;
-    }),
-  );
   // Sin una consola a la vista, un reporte no tiene resultado debajo: se queda
   // con todo el alto y, del panel, solo su fila.
   const reading = $derived(
@@ -2072,7 +2104,7 @@
     if (key !== selectedTab || !active) choosePanelTab(key);
   }
 
-  // Ctrl+Alt+M con el foco en el resultado: una pestaña que no se ve pasa a
+  // Ctrl+Shift+M con el foco en el resultado: una pestaña que no se ve pasa a
   // un grupo nuevo junto al enfocado (sin la Salida, que no entra en el
   // mosaico, ni "nueva": las crea ejecutar).
   let resultPickerOpen = $state(false);
@@ -2116,18 +2148,6 @@
       }),
     });
   });
-
-  $effect(() =>
-    setZoneNavigator("results", (direction) => {
-      if (terminalActive) return terminalView?.navigate(direction === "up" ? "top" : direction === "down" ? "bottom" : direction) ?? null;
-      if (!resultGrouped || !resultLayout) return null;
-      const side: Side = direction === "up" ? "top" : direction === "down" ? "bottom" : direction;
-      const next = neighbor(resultLayout.tree, resultLayout.focus, side);
-      if (!next) return null;
-      focusGroup(next);
-      return focusGroupContent(next);
-    }),
-  );
 
   function startResize(event: PointerEvent) {
     event.preventDefault();
@@ -2299,8 +2319,8 @@
                     onclick={(event) => event.stopPropagation()}
                     onkeydown={(event) => {
                       event.stopPropagation();
-                      if (event.key === "Enter") finishRename(true);
-                      if (event.key === "Escape") finishRename(false);
+                      if (event.key === "Enter") endRename(true);
+                      if (event.key === "Escape") endRename(false);
                     }}
                     onblur={() => finishRename(true)}
                   />
@@ -2688,6 +2708,7 @@
     ></div>
     <div
       class="agent-card"
+      data-focus-part="agent"
       class:hidden={!$agentPanelOpen}
       bind:this={agentCard}
       style:flex-basis={`${agentSize}px`}
@@ -3274,9 +3295,14 @@
     visibility: hidden;
   }
 
-  /* Enfocada entera (sin grid), la marca es el destello de la zona. */
+  /* Enfocada entera (sin grid), con el contorno por dentro: lo de afuera se recorta. */
   .result-region:focus {
     outline: none;
+  }
+
+  .result-region:focus-visible {
+    outline: 1px solid var(--focus-ring);
+    outline-offset: -1px;
   }
 
   .notice {

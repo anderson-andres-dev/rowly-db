@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { datumKey } from "./datumKeys";
   import { locale, t } from "$lib/i18n";
   import { partsOf, ranking, topOf, type Dataset } from "$lib/report/data";
   import type { CategoryNode } from "$lib/report/schema";
@@ -27,6 +28,8 @@
   };
 
   let expanded = $state(false);
+  let active = $state(0);
+  let list = $state<HTMLElement>();
 
   const { all, old, share } = $derived(ranking(data, previous, node));
   const rows = $derived(expanded ? all : topOf(all));
@@ -36,16 +39,34 @@
   // Con la elegida fuera de la lista no se atenua nada.
   const present = $derived(chosen !== null && all.some((item) => item.name === chosen));
   const dimmed = (item: { name: string | null }) => present && item.name !== chosen;
+  const pickable = (item: { name: string | null; rest?: boolean }) => !item.rest && !!item.name?.trim();
+  const choices = $derived((node.type === "barList" ? rows : parts).filter(pickable));
+  const tabStop = $derived(Math.min(active, choices.length - 1));
+  const accessible = (item: { name: string | null; value: number }) =>
+    `${name(item)}: ${valueUnit(formatNumber(item.value, $locale, shown), node.unit)}`;
+
+  function keys(event: KeyboardEvent, item: { name: string | null }) {
+    const index = choices.indexOf(item as (typeof choices)[number]);
+    if (index < 0) return;
+    datumKey(event, index, choices.length, (next) => {
+      active = next;
+      list?.querySelectorAll<HTMLElement>(".pickable")[next]?.focus();
+    }, () => ondatum(item.name!));
+  }
 </script>
 
 {#if old}<span class="before"><i></i>{before}</span>{/if}
-<!-- Tocar una fila elige su dato. Con el teclado, en la cabecera. -->
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 {#if node.type === "barList"}
-  <div class="rank">
+  <div class="rank" bind:this={list}>
     {#each rows as item, index (index)}
-      <div class="row" class:pickable={!!item.name?.trim()} class:dimmed={dimmed(item)} onclick={(event) => pick(event, item)}>
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+      <div class="row" class:pickable={pickable(item)} class:dimmed={dimmed(item)}
+        role={pickable(item) ? "button" : undefined}
+        tabindex={pickable(item) ? (choices[tabStop] === item ? 0 : -1) : undefined}
+        aria-label={pickable(item) ? accessible(item) : undefined}
+        onfocus={() => { if (pickable(item)) active = choices.indexOf(item); }}
+        onkeydown={(event) => keys(event, item)}
+        onclick={(event) => { if (pickable(item)) pick(event, item); }}>
         <span class="name" use:tooltip={{ label: item.name?.trim() && hint ? hint(item.name) : name(item), focus: false }}>{name(item)}</span>
         <em>{valueUnit(formatNumber(item.value, $locale, shown), node.unit)}</em>
         <div
@@ -69,9 +90,16 @@
       <i style:flex-grow={item.value / (parts[0]?.value || 1)} style:opacity={item.opacity}></i>
     {/each}
   </div>
-  <div class="legend">
+  <div class="legend" bind:this={list}>
     {#each parts as item, index (index)}
-      <div class:pickable={!item.rest && !!item.name?.trim()} class:dimmed={dimmed(item)} onclick={(event) => pick(event, item)}>
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+      <div class:pickable={pickable(item)} class:dimmed={dimmed(item)}
+        role={pickable(item) ? "button" : undefined}
+        tabindex={pickable(item) ? (choices[tabStop] === item ? 0 : -1) : undefined}
+        aria-label={pickable(item) ? accessible(item) : undefined}
+        onfocus={() => { if (pickable(item)) active = choices.indexOf(item); }}
+        onkeydown={(event) => keys(event, item)}
+        onclick={(event) => { if (pickable(item)) pick(event, item); }}>
         <i style:opacity={item.opacity}></i>
         <span class="name">{item.rest ? $t("report.others") : name(item)}</span>
         <em>{valueUnit(formatNumber(item.value, $locale, shown), node.unit)}</em>
@@ -114,7 +142,12 @@
     transition: opacity var(--duration-fast);
   }
 
-  .dimmed:not(:hover) {
+  .pickable:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .dimmed:not(:hover, :focus-visible) {
     opacity: 0.45;
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shortcuts } from "$lib/stores/shortcuts";
   import { ChevronDown } from "@lucide/svelte";
   import { untrack } from "svelte";
   import { backendText } from "$lib/backend";
@@ -78,7 +79,7 @@
     bind:this={$switcher}
     aria-haspopup="dialog"
     aria-expanded={$finder?.mode === "switch"}
-    use:tooltip={$t("connections.finder.switch")}
+    use:tooltip={{ label: $t("connections.finder.switch"), shortcut: $shortcuts.find((shortcut) => shortcut.id === "switch-connection")?.keys }}
     onclick={() => ($finder ? finder.set(null) : void runCommand("open-recent", null))}
   >
     <SpaceLogos profiles={members} size={20} />

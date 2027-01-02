@@ -6,7 +6,7 @@
   import { highlightSql } from "$lib/editor/highlight";
   import { filterHistory, groupHistoryByDay, type HistoryDay, type HistoryEntry } from "$lib/stores/queryHistory";
 
-  // Historial de la conexion activa (Ctrl+H): capa flotante sobre el editor,
+  // Historial de la conexion activa (Ctrl+Shift+H): capa flotante sobre el editor,
   // bajo demanda. Todo con el teclado desde el filtro: flechas para elegir,
   // Enter inserta en el cursor, Ctrl+Enter ejecuta, Esc cierra. `onclose`
   // dice si hay que devolver el foco al editor (no, si se cerro porque el
@@ -76,7 +76,17 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     const mod = event.ctrlKey || event.metaKey;
+    const field = event.target;
+    const start = event.key === "Home";
+    if ((start || event.key === "End") && !mod && !event.shiftKey && !event.altKey &&
+        (!(field instanceof HTMLInputElement) ||
+          (field.selectionStart === field.selectionEnd && field.selectionStart === (start ? 0 : field.value.length)))) {
+      event.preventDefault();
+      void move(start ? -filtered.length : filtered.length);
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       void move(event.key === "ArrowDown" ? 1 : -1);

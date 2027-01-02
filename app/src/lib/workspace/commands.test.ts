@@ -52,4 +52,16 @@ describe("registro de comandos", () => {
       }
     }
   });
+
+  it("las teclas de fabrica funcionan sin AltGr ni atajos reservados", () => {
+    const reserved = new Set(["Alt+Tab", "Alt+Shift+Tab", "Alt+F4", "Alt+F7", "Alt+F8"]);
+    for (const { id, defaultKeys, aliasKeys = [] } of commandDefinitions) {
+      for (const keys of [defaultKeys, ...aliasKeys]) {
+        if (id === "toggle-terminal" && keys === "Ctrl+`" && keys !== defaultKeys) continue;
+        expect(keys, id).not.toMatch(/[\[\]{}\\@#`´^]|Meta|Super|\s/);
+        expect(keys, id).not.toMatch(/^Ctrl\+Alt\+(?:[A-Z]$|(?:Shift\+)?Arrow)/);
+        expect(reserved.has(keys), keys).toBe(false);
+      }
+    }
+  });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { moveDialogActionFocus } from "$lib/dialogKeys";
   import { ICON_STROKE_STRONG } from "$lib/iconStroke";
   import { scrollFade } from "$lib/scrollFade";
   import { tick, untrack } from "svelte";
@@ -121,7 +122,7 @@
   }
 
   function onInputKeydown(event: KeyboardEvent, index: number) {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.isComposing || event.repeat) return;
     event.preventDefault();
     const next = rows.findIndex((row, other) => other > index && !row.isNull);
     if (event.ctrlKey || event.metaKey || next === -1) {
@@ -142,6 +143,7 @@
     event.preventDefault();
     respond(false);
   }}
+  onkeydown={moveDialogActionFocus}
   onclose={onClosed}
 >
   <div class="alert-body">

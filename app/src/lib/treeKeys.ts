@@ -1,7 +1,8 @@
 // Teclado de los arboles del sidebar (explorador y archivos), como en un
 // explorador de archivos: ↑/↓ recorren las filas visibles, → abre la
 // carpeta o baja a su primer hijo, ← la cierra o sube al padre, e Inicio/Fin
-// van a la primera y a la ultima. Enter es el de cada fila (un boton).
+// van a la primera y a la ultima. Escribir lleva a la fila que empieza asi.
+// Enter es el de cada fila (un boton). El arbol es una sola parada de Tab.
 //
 // Las filas son `.row` dentro de `li[role="treeitem"]`; una carpeta lleva
 // aria-expanded en su li y se abre o cierra con un clic en su fila.
@@ -31,12 +32,49 @@ export function focusRow(row: HTMLElement | undefined, scroll = true) {
   if (scroll) row.scrollIntoView({ block: "nearest" });
 }
 
+// Lo escrito de corrido es un solo nombre.
+const TYPING_MS = 700;
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+
+// Desde la fila actual y dando la vuelta. Repetir una letra pasa a la siguiente.
+export function typedRow(names: string[], from: number, typed: string): number {
+  const text = plain(typed);
+  const same = [...text].every((letter) => letter === text[0]);
+  const start = same ? from + 1 : from;
+  for (const wanted of same && text.length > 1 ? [text, text[0]] : [text]) {
+    for (let step = 0; step < names.length; step++) {
+      const at = (start + step) % names.length;
+      if (plain(names[at]).startsWith(wanted)) return at;
+    }
+  }
+  return -1;
+}
+
 export function treeKeys(tree: HTMLElement) {
+  let typed = "";
+  let typedAt = 0;
+
   function onKeydown(event: KeyboardEvent) {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
     const row = (event.target as Element).closest<HTMLElement>(".row");
-    if (!row || !tree.contains(row)) return;
+    if (!row || event.target !== row || !tree.contains(row)) return;
     const all = rows(tree);
+    // Tab sale del arbol en vez de pasar por cada fila.
+    if (event.key === "Tab" || event.code === "Tab") {
+      const buttons = all.filter((other) => other !== row && other.tagName === "BUTTON" && !other.hasAttribute("tabindex"));
+      buttons.forEach((other) => (other.tabIndex = -1));
+      setTimeout(() => buttons.forEach((other) => other.removeAttribute("tabindex")));
+      return;
+    }
+    if (event.key.length === 1 && (event.key !== " " || (typed && event.timeStamp - typedAt < TYPING_MS))) {
+      typed = event.timeStamp - typedAt < TYPING_MS ? typed + event.key : event.key;
+      typedAt = event.timeStamp;
+      event.preventDefault();
+      const at = typedRow(all.map((other) => other.textContent ?? ""), all.indexOf(row), typed);
+      if (at >= 0) focusRow(all[at]);
+      return;
+    }
+    if (event.shiftKey) return;
     const index = all.indexOf(row);
     if (index < 0) return;
     const item = itemOf(row);

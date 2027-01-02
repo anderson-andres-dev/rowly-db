@@ -2,23 +2,27 @@
   import { Database, Ellipsis, Layers, LoaderCircle, Plus, Search } from "@lucide/svelte";
   import Button from "$lib/components/Button.svelte";
   import Drawing from "$lib/components/Drawing.svelte";
+  import ContextMenu from "$lib/components/ContextMenu.svelte";
   import DriverLogo from "$lib/components/DriverLogo.svelte";
   import SpaceLogos from "$lib/components/SpaceLogos.svelte";
   import { connectionDrivers, type ConnectionDriver } from "$lib/connections";
   import { parseConnectionUrl, type ConnectionUrl } from "$lib/connections/connectionUrl";
   import { engineFor } from "$lib/engines";
   import { t } from "$lib/i18n";
+  import { startItemKey, startMenu } from "$lib/connections/startActions";
   import { itemDetail } from "$lib/connections/startText";
   import { matchesItem, type StartItem } from "$lib/stores/spaces";
 
   // El inicio. Sin nada guardado ofrece la primera conexion; con algo, lo
   // ultimo que se uso, para volver con Enter.
-  let { items, connectingId = null, error = null, onopen, onnew, onurl, onall, onnewspace }: {
+  let { items, connectingId = null, error = null, onopen, onedit, ondelete, onnew, onurl, onall, onnewspace }: {
     // En orden de uso.
     items: StartItem[];
     connectingId?: string | null;
     error?: string | null;
     onopen: (item: StartItem) => void;
+    onedit: (item: StartItem) => void;
+    ondelete: (item: StartItem) => void;
     // Sin motor, el formulario empieza por elegirlo.
     onnew: (driver?: ConnectionDriver) => void;
     onurl: (url: ConnectionUrl) => void;
@@ -34,6 +38,22 @@
   let url = $state("");
   let urlRejected = $state(false);
   let urlInput = $state<HTMLInputElement>();
+  let searchInput = $state<HTMLInputElement>();
+  let tilesBox = $state<HTMLElement>();
+
+  // El mismo menu que en «Todas».
+  let menu = $state<{ x: number; y: number; item: StartItem; from: HTMLElement } | null>(null);
+  const itemActions = { onopen: (item: StartItem) => onopen(item), onedit: (item: StartItem) => onedit(item), ondelete: (item: StartItem) => ondelete(item) };
+  function openMenu(event: MouseEvent, item: StartItem) {
+    event.preventDefault();
+    event.stopPropagation();
+    window.dispatchEvent(new Event("khipu:context-menu"));
+    menu = { x: event.clientX, y: event.clientY, item, from: event.currentTarget as HTMLElement };
+  }
+  function closeMenu() {
+    menu?.from.focus({ preventScroll: true });
+    menu = null;
+  }
 
   const busy = $derived(connectingId !== null);
   const found = $derived(items.filter((item) => matchesItem(item, query)));
@@ -59,14 +79,23 @@
     if (event.isComposing) return;
     if (event.key === "Enter" && found[0] && !busy) onopen(found[0]);
     else if (event.key === "Escape") query = "";
+    else if (event.key === "ArrowDown" && tilesBox) {
+      event.preventDefault();
+      tilesBox.querySelector<HTMLElement>("button")?.focus();
+    }
   }
 
-  // Las flechas recorren la cuadricula; Tab sigue pasando por cada una.
-  function onTilesKeydown(event: KeyboardEvent) {
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[event.key];
-    if (!step) return;
-    const tiles = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button")];
-    const next = tiles[tiles.indexOf(event.target as HTMLButtonElement) + step];
+  // Las flechas recorren la cuadricula y salen por arriba al campo de buscar;
+  // Tab sigue pasando por cada una. Escribir sobre una tarjeta busca.
+  function onTilesKeydown(event: KeyboardEvent, columns: number) {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[event.key];
+    const typed = event.key.length === 1 && event.key !== " " && !!searchInput;
+    if (typed) searchInput?.focus();
+    if (typed || !step) return;
+    const tiles = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("button")];
+    const at = tiles.indexOf(event.target as HTMLElement) + step;
+    const next = tiles[at] ?? (event.key === "ArrowUp" ? searchInput : event.key === "ArrowDown" ? tiles.at(-1) : undefined);
     if (!next) return;
     event.preventDefault();
     next.focus();
@@ -82,9 +111,10 @@
         <p>{$t("connections.start.subtitle")}</p>
       </div>
       <div class="setup start-narrow">
-        <div class="engines">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="engines" onkeydown={(event) => onTilesKeydown(event, 4)}>
           {#each connectionDrivers.slice(0, FIRST_ENGINES) as driver (driver.id)}
-            <button type="button" class="start-tile engine" onclick={() => onnew(driver.id)}>
+            <button type="button" class="start-tile engine" use:focusFirst onclick={() => onnew(driver.id)}>
               <DriverLogo driver={driver.id} size={35} tile />
               <strong>{driver.name}</strong>
             </button>
@@ -122,6 +152,7 @@
           <Search size={14} aria-hidden="true" />
           <input
             type="text"
+            bind:this={searchInput}
             bind:value={query}
             placeholder={$t("connections.search.label")}
             aria-label={$t("connections.search.label")}
@@ -136,7 +167,7 @@
       </div>
       {#if error}<p class="error start-wide" role="alert">{error}</p>{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="tiles start-wide" onkeydown={onTilesKeydown}>
+      <div class="tiles start-wide" bind:this={tilesBox} onkeydown={(event) => onTilesKeydown(event, 3)}>
         {#each found.slice(0, TILES) as item, index (item.id)}
           <button
             type="button"
@@ -147,6 +178,8 @@
             disabled={busy}
             use:focusFirst
             onclick={() => onopen(item)}
+            oncontextmenu={(event) => openMenu(event, item)}
+            onkeydown={(event) => startItemKey(event, item, itemActions)}
           >
             {#if connectingId === item.id}
               <span class="other"><LoaderCircle size={22} class="spin" aria-label={$t("connections.connecting")} /></span>
@@ -167,6 +200,10 @@
     {/if}
   </div>
 </section>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={startMenu(menu.item, itemActions, $t)} onclose={closeMenu} />
+{/if}
 
 <style>
   .heading {

@@ -1,26 +1,58 @@
-import { describe, expect, it } from "vitest";
-import { neighborZone } from "./focusZones";
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { focusZone, focusZoneAction, installFocusZones, recoverFocus, stepPart } from "./focusZones";
 
-describe("neighborZone", () => {
-  it("cruza entre el sidebar y el lado derecho volviendo a la ultima zona de cada lado", () => {
-    expect(neighborZone("editor", "left", "explorer", "editor")).toBe("explorer");
-    expect(neighborZone("results", "left", "files", "results")).toBe("files");
-    expect(neighborZone("explorer", "right", "explorer", "results")).toBe("results");
-    expect(neighborZone("files", "right", "files", "editor")).toBe("editor");
-  });
+let cleanups: (() => void)[] = [];
 
-  it("sube y baja dentro de cada lado", () => {
-    expect(neighborZone("editor", "down", "explorer", "editor")).toBe("results");
-    expect(neighborZone("results", "up", "explorer", "results")).toBe("editor");
-    expect(neighborZone("explorer", "down", "explorer", "editor")).toBe("files");
-    expect(neighborZone("files", "up", "files", "editor")).toBe("explorer");
-  });
+// happy-dom no calcula cajas: todo lo montado cuenta como visible.
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  document.body.innerHTML = `
+    <div id="explorer"><button id="table">clientes</button></div>
+    <div id="editor">
+      <div data-tile-id="a"><div role="tablist"><button id="tab-a">1</button></div><div role="grid" tabindex="0" id="grid-a"></div></div>
+      <div data-tile-id="b"><div role="grid" tabindex="0" id="grid-b"></div></div>
+    </div>
+    <div id="results"><div role="toolbar"><button id="tool">x</button></div><div role="grid" tabindex="0" id="grid"></div></div>
+    <div data-focus-part="agent"><div data-terminal><textarea id="agent"></textarea></div></div>`;
+  cleanups = [installFocusZones(() => false)];
+  for (const zone of ["explorer", "editor", "results"] as const) {
+    const action = focusZoneAction(document.getElementById(zone)!, { zone });
+    cleanups.push(action.destroy);
+  }
+});
+afterEach(() => {
+  cleanups.forEach((cleanup) => cleanup());
+  vi.restoreAllMocks();
+});
 
-  it("en los bordes da la vuelta, asi se recorren todas las zonas", () => {
-    expect(neighborZone("explorer", "left", "explorer", "editor")).toBe("editor");
-    expect(neighborZone("editor", "right", "explorer", "editor")).toBe("explorer");
-    expect(neighborZone("editor", "up", "explorer", "editor")).toBe("results");
-    expect(neighborZone("results", "down", "explorer", "results")).toBe("editor");
-    expect(neighborZone("explorer", "up", "explorer", "editor")).toBe("files");
-  });
+const focused = () => document.activeElement?.id;
+
+it("F6 pasa por las zonas, los grupos del mosaico y el agente, y da la vuelta", async () => {
+  document.getElementById("table")!.focus();
+  const seen = [];
+  for (let step = 0; step < 5; step++) {
+    await stepPart(1);
+    seen.push(focused());
+  }
+  expect(seen).toEqual(["grid-a", "grid-b", "tool", "agent", "table"]);
+  await stepPart(-1);
+  expect(focused()).toBe("agent");
+});
+
+it("a una zona se vuelve a su contenido, no al ultimo boton de sus barras", async () => {
+  document.getElementById("grid")!.focus();
+  document.getElementById("tool")!.focus();
+  document.getElementById("table")!.focus();
+  await focusZone("results");
+  expect(focused()).toBe("grid");
+});
+
+it("si lo que tenia el foco se va, vuelve a la misma zona", () => {
+  document.getElementById("grid")!.focus();
+  document.getElementById("tool")!.focus();
+  document.getElementById("tool")!.remove();
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  recoverFocus();
+  expect(focused()).toBe("grid");
 });

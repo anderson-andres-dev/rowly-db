@@ -18,6 +18,7 @@ export const KEYS = {
   down: "\uE015",
   delete: "\uE017",
   f2: "\uE032",
+  f12: "\uE03C",
 };
 
 export class Session {

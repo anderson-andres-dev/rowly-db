@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { tooltip } from "$lib/tooltip";
   import { Menu } from "@lucide/svelte";
   import { tick } from "svelte";
   import { get } from "svelte/store";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
-  import { activeZone, focusZone, zoneOf, type Zone } from "$lib/focusZones";
+  import { currentZone, focusZone, zoneOf, type Zone } from "$lib/focusZones";
   import { closeWithoutDrag } from "$lib/closeWithoutDrag";
   import { t } from "$lib/i18n";
   import { agentPanelOpen } from "$lib/stores/agentPanel";
@@ -36,7 +37,7 @@
   function remember(active: Element | null = document.activeElement) {
     if (index !== null || bar.contains(active)) return;
     previous = active instanceof HTMLElement && active !== document.body ? active : null;
-    from = zoneOf(previous) ?? get(activeZone);
+    from = zoneOf(previous) ?? currentZone();
   }
 
   function show(next: number) {
@@ -167,7 +168,7 @@
   }}
   onkeydown={handleKeydown}
 >
-  <button type="button" class="fold" aria-label={$t("shell.menu.label")} aria-haspopup="menu" aria-expanded={unfolded} onclick={toggleBar}>
+  <button type="button" class="fold" use:tooltip={{ label: $t("shell.menu.label"), shortcut: $shortcuts.find((shortcut) => shortcut.id === "open-menu")?.keys }} aria-label={$t("shell.menu.label")} aria-haspopup="menu" aria-expanded={unfolded} onclick={toggleBar}>
     <Menu size={16} aria-hidden="true" />
   </button>
   <div class="names" role="menubar" tabindex="-1" aria-label={$t("shell.menu.label")}>

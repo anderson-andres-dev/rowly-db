@@ -333,6 +333,15 @@
     }),
   );
 
+  // Sin conexion no hay consolas: lo nuevo es una conexion.
+  $effect(() => {
+    if (connected) return;
+    return registerCommand("new-query-console", "global", () => {
+      if ($connection.connecting) return false;
+      startConnection();
+    });
+  });
+
   // --- Guardar, editar y borrar -----------------------------------------------
   async function storeSpace(existing: Space | null, data: { name: string; folder: string | null; connections: string[] }) {
     const { folder, ...rest } = data;
@@ -431,6 +440,8 @@
       {connectingId}
       error={startError}
       onopen={(item) => void openFromStart(item).catch(reportError)}
+      onedit={(item) => void edit(item).catch(reportError)}
+      ondelete={(item) => void askDelete(item).catch(reportError)}
       onnew={(driver) => startConnection({ driver })}
       onurl={(url) => startConnection({ url })}
       onall={() => show({ name: "all" })}

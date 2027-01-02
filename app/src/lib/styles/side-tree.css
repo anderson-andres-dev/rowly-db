@@ -123,7 +123,7 @@
 
 /* Seleccion de arbol clasico (treeKeys.ts): la fila con el foco lleva la
    barra de acento, por encima del gris del mouse; fuera del arbol, la
-   ultima queda en tono suave. Moviendose entre zonas (Ctrl+Shift), nada. */
+   ultima queda en tono suave. */
 .file-tree .row[data-selected] {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -133,9 +133,6 @@
   background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
-:root.zone-moving .file-tree .row:focus {
-  background: transparent;
-}
 
 .file-tree .row.leaf,
 .file-tree .row.editing {

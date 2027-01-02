@@ -150,7 +150,7 @@ const terminals = () => sessions.map((s) => tab(s.kind === "ai" ? I.bot : '<span
 const newButton = () => tool(I.plus + I.down, "Nueva terminal o agente", (b) => showMenu(b));
 function corner(count) {
   const s = el('<span class="split push"></span>');
-  s.append(tool(I.term + (count && sessions.length ? `<span>${sessions.length}</span>` : ""), "Terminal (Ctrl+T)", terminal, inTerminal() && variant === "b" ? "on" : ""), tool(I.down, "Elegir terminal", (b) => showMenu(b)));
+  s.append(tool(I.term + (count && sessions.length ? `<span>${sessions.length}</span>` : ""), "Terminal (Alt+F12)", terminal, inTerminal() && variant === "b" ? "on" : ""), tool(I.down, "Elegir terminal", (b) => showMenu(b)));
   return [s, tool(I.bot + "<span>IA</span>", "Agente (Ctrl+Shift+A)", (b) => showMenu(b, "ai"))];
 }
 
@@ -159,11 +159,11 @@ function render() {
   document.querySelectorAll("#choices button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === variant));
   const strip = el('<div class="strip"></div>');
   if (variant === "hoy") {
-    if (!inTerminal()) strip.append(...results(), tool(I.term, "Terminal (Ctrl+T)", terminal, "push"), tool(I.bot + "<span>IA</span>", "Agente", (b) => showMenu(b, "ai")));
-    else strip.append(...terminals(), tool(I.plus, "Nueva terminal", () => open("shell", "Local")), tool(I.db, "Terminal de la base de datos", () => open("db", "Base de datos")), tool(I.bot, "Agente", (b) => showMenu(b, "ai")), tool(I.back, "Volver (Ctrl+T)", () => { view = "clientes"; render(); }, "push"));
+    if (!inTerminal()) strip.append(...results(), tool(I.term, "Terminal (Alt+F12)", terminal, "push"), tool(I.bot + "<span>IA</span>", "Agente", (b) => showMenu(b, "ai")));
+    else strip.append(...terminals(), tool(I.plus, "Nueva terminal", () => open("shell", "Local")), tool(I.db, "Terminal de la base de datos", () => open("db", "Base de datos")), tool(I.bot, "Agente", (b) => showMenu(b, "ai")), tool(I.back, "Volver (Alt+F12)", () => { view = "clientes"; render(); }, "push"));
   } else if (variant === "a") {
     if (!inTerminal()) strip.append(...results(), ...corner(false));
-    else strip.append(...terminals(), newButton(), tool(I.back + "<span>Resultados</span>", "Volver (Ctrl+T)", () => { view = "clientes"; render(); }, "push"));
+    else strip.append(...terminals(), newButton(), tool(I.back + "<span>Resultados</span>", "Volver (Alt+F12)", () => { view = "clientes"; render(); }, "push"));
   } else if (variant === "b") {
     if (!inTerminal()) strip.append(...results(), ...corner(true));
     else strip.append(tab(I.table, "Resultados", false, () => { view = "clientes"; render(); }), el('<span class="divider"></span>'), ...terminals(), ...corner(true));

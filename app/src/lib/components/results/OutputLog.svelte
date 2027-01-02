@@ -125,7 +125,8 @@
 />
 
 <div class="output">
-  <div class="output-log selectable" role="log" aria-live="polite" use:edgeFade bind:this={scroller} onscroll={onScroll}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="output-log selectable" role="log" tabindex="0" aria-live="polite" use:edgeFade bind:this={scroller} onscroll={onScroll}>
     {#if shown.entries.length === 0 && !shown.running}
       <p class="empty">{$t("results.output.empty")}</p>
     {/if}
@@ -227,6 +228,11 @@
     position: relative;
     min-height: 0;
     height: 100%;
+  }
+
+  .output-log:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
 
   .output-log {

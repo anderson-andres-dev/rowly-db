@@ -1,11 +1,11 @@
 import { get } from "svelte/store";
 import { runFirstCommand, TAB_NUMBERS } from "$lib/workspace/commands";
-import { activeZone } from "$lib/focusZones";
+import { currentZone } from "$lib/focusZones";
 import { formatShortcutEvent, shortcutUses, shortcuts } from "$lib/stores/shortcuts";
 
 // Despachador unico de atajos: traduce la tecla a los comandos que la usan
 // (stores/shortcuts.ts) y los ejecuta en la zona activa (lib/workspace/commands.ts).
-// Ningun componente escucha teclas para sus acciones; registran comandos.
+// Las teclas de navegacion interna siguen en sus componentes.
 //
 // En captura, para llegar antes que CodeMirror y el grid: si un comando
 // toma la tecla, nadie mas la ve. Si ninguno aplica, sigue su camino normal
@@ -18,17 +18,15 @@ import { formatShortcutEvent, shortcutUses, shortcuts } from "$lib/stores/shortc
 // Ctrl+Enter...): solo pasan moverse entre zonas, mostrarla u ocultarla, la
 // capa Ctrl+Shift de sus sesiones, Ctrl+Tab y Ctrl+1..9.
 export const TERMINAL_COMMANDS = new Set([
-  "focus-zone-left",
-  "focus-zone-right",
-  "focus-zone-up",
-  "focus-zone-down",
+  "next-part",
+  "previous-part",
   "toggle-terminal",
+  "open-agent",
+  "focus-editor",
   "next-tab",
   "previous-tab",
   ...TAB_NUMBERS.map((n) => `go-to-tab-${n}`),
   "new-terminal-session",
-  "new-database-terminal",
-  "open-agent",
   "close-terminal-session",
   "rename-query-console",
   "tile-console",
@@ -101,14 +99,18 @@ export function installKeybindings(isBlocked: () => boolean): () => void {
   function onKeydown(event: KeyboardEvent) {
     track(event);
     if (event.defaultPrevented || event.isComposing || isBlocked()) return;
+    if (event.getModifierState?.("AltGraph")) return;
     const keys = formatShortcutEvent(withHeld(event));
     if (!keys) return;
-    let ids = get(shortcuts)
-      .filter((shortcut) => shortcutUses(shortcut, keys))
-      .map((shortcut) => shortcut.id);
-    if (inTerminal(event.target)) ids = ids.filter((id) => TERMINAL_COMMANDS.has(id));
-    if (ids.length === 0) return;
-    if (runFirstCommand(ids, get(activeZone)) === null) return;
+    const focused = document.activeElement ?? event.target;
+    const terminal = inTerminal(focused) || inTerminal(event.target);
+    const zone = currentZone();
+    const matches = get(shortcuts).filter((shortcut) =>
+      shortcutUses(shortcut, keys) && (!terminal || TERMINAL_COMMANDS.has(shortcut.id))
+    );
+    const custom = matches.filter((shortcut) => shortcut.isCustom).map((shortcut) => shortcut.id);
+    const defaults = matches.filter((shortcut) => !shortcut.isCustom).map((shortcut) => shortcut.id);
+    if (runFirstCommand(custom, zone) === null && runFirstCommand(defaults, zone) === null) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }

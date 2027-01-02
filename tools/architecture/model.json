@@ -1405,7 +1405,7 @@
           "es": [
             "historial",
             "consultas anteriores",
-            "Ctrl+H",
+            "Ctrl+Shift+H",
             "reutilizar consulta"
           ],
           "en": [
@@ -1569,13 +1569,12 @@
       },
       {
         "id": "keyboard-shortcuts",
-        "summary": "Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys, dialog keys and the vim mode foundations.",
+        "summary": "Keyboard first: shortcuts, the shortcut sheet, focus zones, numpad keys and dialog keys.",
         "domain": "frontend",
         "terms": {
           "es": [
             "atajos",
             "teclado",
-            "vim",
             "foco",
             "zona",
             "hoja de atajos",
@@ -1584,7 +1583,6 @@
           "en": [
             "shortcuts",
             "keyboard",
-            "vim mode",
             "focus",
             "focus zones",
             "shortcut sheet",
@@ -1598,6 +1596,7 @@
           "app/src/lib/stores/shortcuts.ts",
           "app/src/lib/components/ShortcutSheet.svelte",
           "app/src/lib/focusZones.ts",
+          "app/src/lib/menuKey.ts",
           "app/src/lib/numpadKeys.ts",
           "app/src/lib/workspace/commands.ts",
           "app/src/lib/workspace/appMenu.ts",
@@ -1798,6 +1797,7 @@
           "app/src/lib/closeWithoutDrag.ts",
           "app/src/lib/contextMenu.ts",
           "app/src/lib/menuKeys.ts",
+          "app/src/lib/radioKeys.ts",
           "app/src/lib/dialogMotion.ts",
           "app/src/lib/tooltip.ts",
           "app/src/lib/stores/notifications.ts",

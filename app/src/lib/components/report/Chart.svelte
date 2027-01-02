@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { chartData, datumKey } from "./datumKeys";
+  import { formatNumber } from "$lib/report/labels";
   import { onMount } from "svelte";
   import { locale, numberFormat, t } from "$lib/i18n";
   import type { mountChart } from "$lib/report/chart";
@@ -23,6 +25,12 @@
     ondatum: (name: string) => void;
   } = $props();
 
+  let active = $state(0);
+  let choices = $state.raw<ReturnType<typeof chartData>>([]);
+  const current = $derived(choices[Math.min(active, choices.length - 1)]);
+  const display = (value: unknown): string =>
+    Array.isArray(value) ? value.map(display).join(", ") : typeof value === "number" ? formatNumber(value, $locale) : String(value ?? "–");
+  const datumLabel = $derived(current ? `${current.name}: ${display(current.value)}` : "");
   let host = $state<HTMLElement>();
   let note = $state<Note | null>(null);
   // El que pide el dibujo, si depende del ancho.
@@ -49,6 +57,11 @@
   const partial = $derived(shown ? $t("charts.shown", { shown: $numberFormat.format(shown[0]), total: $numberFormat.format(shown[1]) }) : null);
   const spoken = $derived(note ? `${label}: ${$t(`charts.${note}`)}` : describeChart(node, data, label, $locale));
 
+  function pickCurrent() {
+    if (current?.month) onmonth(current.month);
+    else if (current) ondatum(current.name);
+  }
+
   onMount(() => {
     let gone = false;
     void import("$lib/report/chart").then((module) => {
@@ -56,6 +69,7 @@
       chart = module.mountChart(host, input, (picked) => onmonth(picked), (found) => (note = found), (built) => {
         fitted = built.height ?? null;
         shown = built.shown ?? null;
+        choices = chartData(built, input.pickable);
       });
     });
     return () => {
@@ -70,16 +84,21 @@
   });
 </script>
 
-<!-- El clic en un mes o en un dato lo elige; en el resto, señala la pieza. Con
-     el teclado, los dos se eligen en la cabecera. -->
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <div
   class="chart"
   style:height={`${fitted ?? height}px`}
-  role="img"
-  aria-label={spoken}
+  role={current ? "button" : "img"}
+  tabindex={current ? 0 : undefined}
+  aria-label={current ? `${label}: ${datumLabel}` : spoken}
+  onkeydown={(event) => datumKey(event, Math.min(active, choices.length - 1), choices.length,
+    (next) => (active = next), pickCurrent)}
   onclick={(event) => {
+    if (event.detail === 0 && current) {
+      event.stopPropagation();
+      pickCurrent();
+      return;
+    }
     const picked = chart?.pick(event);
     if (!picked?.taken && !picked?.name) return;
     event.stopPropagation();
@@ -87,11 +106,34 @@
   }}
 >
   <div class="canvas" class:hidden={note !== null} bind:this={host}></div>
+  {#if current}<span class="keyboard-datum" aria-hidden="true">{datumLabel}</span>{/if}
   {#if note}<span class="note">{$t(`charts.${note}`)}</span>{/if}
 </div>
 {#if partial}<p class="partial">{partial}</p>{/if}
 
 <style>
+  .chart:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .keyboard-datum {
+    display: none;
+    position: absolute;
+    inset: var(--space-2) var(--space-2) auto auto;
+    max-width: calc(100% - 2 * var(--space-2));
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    background: var(--surface-elevated);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+
+  .chart:focus-visible .keyboard-datum {
+    display: block;
+  }
+
   .chart {
     position: relative;
     width: 100%;

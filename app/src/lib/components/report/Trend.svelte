@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { datumKey } from "./datumKeys";
   import { onMount } from "svelte";
   import { locale } from "$lib/i18n";
   import type { LineChartView, mountLineChart } from "$lib/report/chart";
@@ -23,6 +24,10 @@
   const label = (point: { x: string; month: string | null }, style: "long" | "short") =>
     point.month ? monthName(point.month, $locale, style, years) : point.x;
 
+  let active = $state(0);
+  const choices = $derived(node.parameter === undefined ? [] : series.filter((point) => point.month && point.value !== null));
+  const current = $derived(choices[Math.min(active, choices.length - 1)]);
+  const datumLabel = $derived(current ? `${label(current, "long")}: ${formatNumber(current.value!, $locale)}` : "");
   let host = $state<HTMLElement>();
   let chart: ReturnType<typeof mountLineChart> | null = null;
 
@@ -41,6 +46,10 @@
       .map((point) => `${label(point, "long")} ${point.value === null ? "–" : formatNumber(point.value, $locale)}`)
       .join(", ")}`,
   );
+
+  function pickCurrent() {
+    if (current?.month) onmonth(current.month);
+  }
 
   onMount(() => {
     let gone = false;
@@ -63,22 +72,57 @@
   });
 </script>
 
-<!-- El clic en un punto cambia el mes; en el resto, señala la pieza. Con el
-     teclado, el mes se elige en la cabecera. -->
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <div
   class="chart"
-  bind:this={host}
-  role="img"
-  aria-label={spoken}
+  role={current ? "button" : "img"}
+  tabindex={current ? 0 : undefined}
+  aria-label={current ? `${title}: ${datumLabel}` : spoken}
+  onkeydown={(event) => datumKey(event, Math.min(active, choices.length - 1), choices.length,
+    (next) => (active = next), pickCurrent)}
   onclick={(event) => {
+    if (event.detail === 0 && current) {
+      event.stopPropagation();
+      pickCurrent();
+      return;
+    }
     if (chart?.pick(event)) event.stopPropagation();
   }}
-></div>
+>
+  <div class="canvas" bind:this={host}></div>
+  {#if current}<span class="keyboard-datum" aria-hidden="true">{datumLabel}</span>{/if}
+</div>
 
 <style>
+  .chart:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .keyboard-datum {
+    display: none;
+    position: absolute;
+    inset: var(--space-2) var(--space-2) auto auto;
+    max-width: calc(100% - 2 * var(--space-2));
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    background: var(--surface-elevated);
+    font-size: 0.75rem;
+    pointer-events: none;
+  }
+
+  .chart:focus-visible .keyboard-datum {
+    display: block;
+  }
+
+  .canvas {
+    width: 100%;
+    height: 100%;
+  }
+
   .chart {
+    position: relative;
     width: 100%;
     height: 220px;
   }

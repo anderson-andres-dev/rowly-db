@@ -59,12 +59,14 @@
     const step = { ArrowDown: COLUMNS, ArrowUp: -COLUMNS, ArrowRight: query ? 0 : 1, ArrowLeft: query ? 0 : -1 }[event.key];
     if (step && shown.length > 0) {
       event.preventDefault();
-      const next = marked < 0 ? 0 : marked + step;
-      if (next >= 0 && next < shown.length) marked = next;
+      marked = marked < 0
+        ? (step < 0 ? shown.length - 1 : 0)
+        : Math.max(0, Math.min(marked + step, shown.length - 1));
       list?.querySelectorAll("[data-engine]")[marked]?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (shown[marked]) onpick(shown[marked].id);
+      const selected = shown[marked] ?? shown[0];
+      if (selected) onpick(selected.id);
     }
   }
 </script>
@@ -77,6 +79,7 @@
     id={index === null ? undefined : `engine-${index}`}
     data-engine={index === null ? undefined : driver.id}
     role="option"
+    tabindex="-1"
     aria-selected={index !== null && index === marked}
     onclick={() => onpick(driver.id)}
   >

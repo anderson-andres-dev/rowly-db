@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { focusZone } from "$lib/focusZones";
   import { scrollFade } from "$lib/scrollFade";
   import { tooltip } from "$lib/tooltip";
   import { unfold } from "$lib/motion";
-  import { treeKeys } from "$lib/treeKeys";
+  import { focusRow, treeKeys } from "$lib/treeKeys";
   import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { ChevronRight, FileCode, FilePlus, Folder, FolderOpen, Pencil, RefreshCw, Trash2, TriangleAlert, X } from "@lucide/svelte";
@@ -86,8 +87,15 @@
     if (open && listings.get(path)?.status !== "ready") void loadDir(path);
   }
 
-  function openFile(path: string) {
-    void openSqlFileAtPath(profileId, path).catch(notifyError);
+  // Con Enter, el cursor pasa al archivo abierto.
+  function openFile(path: string, follow = false) {
+    void openSqlFileAtPath(profileId, path)
+      .then(async () => {
+        if (!follow) return;
+        await tick();
+        await focusZone("editor");
+      })
+      .catch(notifyError);
   }
 
   function parentOf(path: string): string {
@@ -101,6 +109,17 @@
   let editing = $state<{ kind: "create"; dir: string } | { kind: "rename"; path: string } | null>(null);
   let editValue = $state("");
   let editInput = $state<HTMLInputElement>();
+  let tree = $state<HTMLElement>();
+  let folderHeader = $state<HTMLButtonElement>();
+
+  async function focusEntry(...paths: string[]) {
+    await tick();
+    const focused = document.activeElement;
+    if (focused !== document.body && focused !== editInput && !tree?.contains(focused)) return;
+    const rows = [...(tree?.querySelectorAll<HTMLButtonElement>("[data-entry-path]") ?? [])];
+    const row = paths.map((path) => rows.find((item) => item.dataset.entryPath === path)).find(Boolean);
+    focusRow(row ?? folderHeader);
+  }
 
   async function startCreate(dir: string) {
     menu = null;
@@ -150,23 +169,34 @@
     const current = editing;
     const value = editValue.trim();
     editing = null;
-    if (!save || !current || !value) return;
+    if (!current) return;
+    const dir = current.kind === "create" ? current.dir : parentOf(current.path);
+    let path = current.kind === "rename" ? current.path : dir;
+    if (!save || !value) {
+      if (document.activeElement === editInput || document.activeElement === document.body) await focusEntry(path, dir);
+      return;
+    }
     try {
       if (current.kind === "create") {
-        const path = await createSqlFile(current.dir, value);
+        path = await createSqlFile(current.dir, value);
         await loadDir(current.dir);
-        openFile(path);
+        // Se creo para escribir en el.
+        openFile(path, true);
+        return;
       } else if (value !== fileNameFromPath(current.path)) {
-        await renameSqlFile(current.path, value);
-        await loadDir(parentOf(current.path));
+        path = await renameSqlFile(current.path, value);
+        await loadDir(dir);
       }
     } catch (error) {
       notifyError(error);
     }
+    await focusEntry(path, dir);
   }
 
   function onEditKeydown(event: KeyboardEvent) {
     event.stopPropagation();
+    if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+    event.preventDefault();
     if (event.key === "Enter") void finishEdit(true);
     if (event.key === "Escape") void finishEdit(false);
   }
@@ -175,23 +205,31 @@
   // Sin preguntar: de la papelera se recupera.
   async function trash(path: string) {
     menu = null;
+    const dir = parentOf(path);
+    const listing = listings.get(dir);
+    const entries = listing?.status === "ready" ? listing.entries : [];
+    const at = entries.findIndex((entry) => entry.path === path);
+    const neighbours = [entries[at + 1]?.path, entries[at - 1]?.path].filter((entry): entry is string => !!entry);
     try {
       await trashSqlFile(path);
       notifySuccess($t("workspace.files.trashed", { name: fileNameFromPath(path) }));
-      await loadDir(parentOf(path));
+      await loadDir(dir);
     } catch (error) {
       notifyError(error);
     }
+    await focusEntry(path, ...neighbours, dir);
   }
 
   // --- Menu contextual ----------------------------------------------------
-  let menu = $state<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  let menu = $state<{ x: number; y: number; from: HTMLElement | null; items: ContextMenuItem[] } | null>(null);
 
   function openMenu(event: MouseEvent, items: ContextMenuItem[]) {
     event.preventDefault();
     event.stopPropagation();
     window.dispatchEvent(new Event("khipu:context-menu"));
-    menu = { x: event.clientX, y: event.clientY, items };
+    const target = event.target;
+    const from = target instanceof Element ? target.closest<HTMLElement>(".row, .files-title") : null;
+    menu = { x: event.clientX, y: event.clientY, from, items };
   }
 
   function folderMenuItems(dir: string): ContextMenuItem[] {
@@ -274,7 +312,7 @@
             style:--depth={depth}
             data-entry-path={entry.path}
             use:tooltip={{ label: entry.path, focus: false }}
-            onclick={() => openFile(entry.path)}
+            onclick={(event) => openFile(entry.path, event.detail === 0)}
             oncontextmenu={(event) => openMenu(event, fileMenuItems(entry.path))}
             onkeydown={(event) => {
               if (event.key === "F2") {
@@ -306,12 +344,13 @@
   {/if}
 {/snippet}
 
-<section class="file-tree" aria-label={$t("workspace.files.aria")}>
+<section bind:this={tree} class="file-tree" aria-label={$t("workspace.files.aria")}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header class="files-header" oncontextmenu={(event) => openMenu(event, folderMenuItems(folder))}>
     <button
       type="button"
       class="files-title"
+      bind:this={folderHeader}
       use:tooltip={folder}
       aria-expanded={!collapsed}
       onclick={() => setFilePanelCollapsed(!collapsed)}
@@ -362,5 +401,8 @@
 </section>
 
 {#if menu}
-  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => (menu = null)} />
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} onclose={() => {
+    if (menu?.from?.isConnected) focusRow(menu.from, false);
+    menu = null;
+  }} />
 {/if}

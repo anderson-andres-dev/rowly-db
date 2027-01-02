@@ -5,7 +5,7 @@
   import { writeClipboard } from "$lib/clipboard";
   import type { QuickFix, SqlDiagnostic } from "$lib/editor/diagnostics";
 
-  // Ventana de detalle de un diagnostico (Ctrl+. o el mouse encima del
+  // Ventana de detalle de un diagnostico (Ctrl+F1 o el mouse encima del
   // subrayado): que paso en lenguaje humano, el codigo y el texto crudo del
   // servidor para copiar, y las correcciones rapidas. Abierta con el teclado,
   // el foco entra aca (flechas, Enter aplica, Esc vuelve al editor); abierta

@@ -18,7 +18,7 @@
   import WorkIcon from "$lib/components/icons/WorkIcon.svelte";
   import { t } from "$lib/i18n";
 
-  // Elegir que va en mosaico junto a lo enfocado (Ctrl+Alt+M): una consola en
+  // Elegir que va en mosaico junto a lo enfocado (Ctrl+Shift+M): una consola en
   // el editor o una pestaña en el resultado. Capa flotante como el
   // historial, todo con el teclado desde el filtro. Enter la pone a la
   // derecha, Shift+Enter debajo; con Ctrl, de toda el area (al lado de todo
@@ -82,6 +82,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       void move(event.key === "ArrowDown" ? 1 : -1);

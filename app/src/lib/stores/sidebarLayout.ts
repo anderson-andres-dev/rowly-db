@@ -9,7 +9,7 @@ export const DEFAULT_SIDEBAR_WIDTH = 220;
 export const MIN_SIDEBAR_WIDTH = 150;
 export const MAX_SIDEBAR_WIDTH = 520;
 
-// Plegado: lo cambian Ctrl+E, el arrastre y el agente.
+// Plegado: lo cambian Ctrl+Shift+B, el arrastre y el agente.
 export const sidebarCollapsed = writable(false);
 
 export function clampSidebarWidth(value: number): number {
@@ -17,7 +17,7 @@ export function clampSidebarWidth(value: number): number {
 }
 
 // Resultado de soltar el arrastre en `width`: o se colapsa (conservando
-// el ultimo ancho util para cuando se vuelva a abrir con Ctrl+E), o queda
+// el ultimo ancho util para cuando se vuelva a abrir con Ctrl+Shift+B), o queda
 // fijo en ese ancho, acotado al rango permitido.
 export function releaseSidebarDrag(width: number): { collapse: true } | { collapse: false; width: number } {
   if (width < MIN_SIDEBAR_WIDTH) return { collapse: true };

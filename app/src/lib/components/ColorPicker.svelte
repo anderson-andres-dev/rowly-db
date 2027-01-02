@@ -3,6 +3,7 @@
   import { CONNECTION_COLORS, colorLabel, isPaletteColor } from "$lib/connectionColors";
   import { connectionTone } from "$lib/connections/connectionTone";
   import { t } from "$lib/i18n";
+  import { typedRow } from "$lib/treeKeys";
   import { menuKeys } from "$lib/menuKeys";
   import { effectiveScheme } from "$lib/theming/theme";
 
@@ -32,6 +33,20 @@
     open = false;
   }
 
+  let typed = "";
+  let typedAt = -Infinity;
+
+  function typeAhead(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.key.length !== 1 || event.key === " ") return;
+    const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+    typed = event.timeStamp - typedAt < 700 ? typed + event.key : event.key;
+    typedAt = event.timeStamp;
+    const at = options.indexOf(event.target as HTMLButtonElement);
+    options[typedRow(options.map((option) => option.textContent ?? ""), Math.max(0, at), typed)]?.focus();
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function handleFocusOut(event: FocusEvent) {
     if (!root?.contains(event.relatedTarget as Node | null)) open = false;
   }
@@ -46,7 +61,7 @@
     aria-expanded={open}
     aria-label={$t("connections.color.buttonLabel", { color: colorLabel(value, $t) })}
     {disabled}
-    onclick={() => (open = !open)}
+    onclick={() => { typedAt = -Infinity; open = !open; }}
   >
     {#if value}
       <span class="dot" style:--dot={dot(value)}></span>
@@ -56,7 +71,8 @@
   </button>
 
   {#if open}
-    <div class="ui-menu menu" use:menuKeys={{ opener: trigger, onclose: () => (open = false) }} role="menu" aria-label={$t("connections.color.menu")}>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="ui-menu menu" onkeydown={typeAhead} tabindex="-1" use:menuKeys={{ opener: trigger, onclose: () => (open = false) }} role="menu" aria-label={$t("connections.color.menu")}>
       <button type="button" class="ui-menu-item" role="menuitemradio" aria-checked={!value} onclick={() => choose(undefined)}>
         <Ban size={14} aria-hidden="true" />
         <span class="ui-menu-label">{$t("connections.color.none")}</span>

@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import { sql } from "@codemirror/lang-sql";
+import { editingCommands, editorSetup } from "./configuration";
 import { getSearchQuery, searchPanelOpen } from "@codemirror/search";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { installFocusZones } from "$lib/focusZones";
+import { installKeybindings } from "$lib/keybindings";
+import { registerCommands } from "$lib/workspace/commands";
 import { editorSearch, openReplacePanel, toggleSearchPanel } from "./search";
 
 // El panel real montado en un EditorView real: lo que se ve (que filas
@@ -39,7 +44,10 @@ function click(selector: string) {
 }
 
 function key(target: HTMLElement, init: KeyboardEventInit) {
-  target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+  // Happy DOM toma cualquier Alt por AltGr.
+  Object.defineProperty(event, "getModifierState", { value: () => false });
+  target.dispatchEvent(event);
 }
 
 // Ocurrencias de "1" en DOC: lineas 3, 4 y 5.
@@ -304,15 +312,31 @@ describe("reemplazar: el alcance sigue a la seleccion", () => {
 });
 
 describe("teclado dentro del panel", () => {
-  it("Ctrl+F y Ctrl+R en los campos hacen lo mismo que los atajos", () => {
+  it("Ctrl+F, Ctrl+R y Ctrl+H en los campos pasan por el registro", () => {
     mount();
-    toggleSearchPanel(view);
-    key(findArea(), { key: "r", ctrlKey: true });
-    expect(replaceRow()).not.toBeNull();
-    key(replaceArea(), { key: "f", ctrlKey: true });
-    expect(replaceRow()).toBeNull();
-    key(findArea(), { key: "f", ctrlKey: true });
-    expect(searchPanelOpen(view.state)).toBe(false);
+    view.dom.dataset.focusZone = "editor";
+    const unregister = registerCommands("editor", {
+      find: () => toggleSearchPanel(view),
+      replace: () => openReplacePanel(view),
+    });
+    const uninstallZones = installFocusZones(() => false);
+    const uninstall = installKeybindings(() => false);
+    try {
+      toggleSearchPanel(view);
+      key(findArea(), { key: "r", ctrlKey: true });
+      expect(replaceRow()).not.toBeNull();
+      key(replaceArea(), { key: "f", ctrlKey: true });
+      expect(replaceRow()).toBeNull();
+      key(findArea(), { key: "h", ctrlKey: true });
+      expect(replaceRow()).not.toBeNull();
+      key(replaceArea(), { key: "f", ctrlKey: true });
+      key(findArea(), { key: "f", ctrlKey: true });
+      expect(searchPanelOpen(view.state)).toBe(false);
+    } finally {
+      uninstall();
+      uninstallZones();
+      unregister();
+    }
   });
 
   it("Esc cierra y devuelve el foco al editor", () => {
@@ -355,4 +379,66 @@ describe("cerrar termina la busqueda", () => {
       expect(findArea().value).toBe("");
     });
   }
+});
+
+describe("atajos de edicion SQL", () => {
+  function mountEditor() {
+    // Happy DOM emite selectionchange durante la actualizacion de CodeMirror.
+    const stopSelectionEvent = (event: Event) => event.stopImmediatePropagation();
+    document.addEventListener("selectionchange", stopSelectionEvent, true);
+    view = new EditorView({
+      doc: "select a;\nselect b;",
+      extensions: [editorSetup, editorSearch(), sql()],
+      parent: document.body,
+    });
+    view.dom.dataset.focusZone = "editor";
+    const uninstallZones = installFocusZones(() => false);
+    view.focus();
+    const uninstall = installKeybindings(() => false);
+    const unregister = registerCommands("editor", Object.fromEntries(
+      Object.entries(editingCommands).map(([id, run]) => [id, () => run(view)]),
+    ));
+    return () => {
+      uninstall();
+      uninstallZones();
+      unregister();
+      document.removeEventListener("selectionchange", stopSelectionEvent, true);
+    };
+  }
+
+  it("comenta con la barra del teclado español y conserva deshacer y rehacer", () => {
+    const cleanup = mountEditor();
+    try {
+      key(view.contentDOM, { key: "/", code: "Digit7", ctrlKey: true, shiftKey: true });
+      expect(view.state.doc.line(1).text).toBe("-- select a;");
+      key(view.contentDOM, { key: "z", ctrlKey: true });
+      expect(view.state.doc.line(1).text).toBe("select a;");
+      key(view.contentDOM, { key: "Z", ctrlKey: true, shiftKey: true });
+      expect(view.state.doc.line(1).text).toBe("-- select a;");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("distingue duplicar, mover, seleccionar coincidencias y borrar", () => {
+    const cleanup = mountEditor();
+    try {
+      key(view.contentDOM, { key: "d", ctrlKey: true });
+      expect(view.state.doc.toString()).toBe("select a;\nselect a;\nselect b;");
+      select(0, 6);
+      key(view.contentDOM, { key: "j", altKey: true });
+      expect(view.state.selection.ranges).toHaveLength(2);
+      select(0);
+      key(view.contentDOM, { key: "ArrowDown", altKey: true, shiftKey: true });
+      expect(view.state.selection.main.head).toBe(view.state.doc.line(2).from);
+      key(view.contentDOM, { key: "K", ctrlKey: true, shiftKey: true });
+      expect(view.state.doc.toString()).toBe("select a;\nselect b;");
+      // Ctrl+Y rehace; no borra otra linea.
+      key(view.contentDOM, { key: "z", ctrlKey: true });
+      key(view.contentDOM, { key: "y", ctrlKey: true });
+      expect(view.state.doc.toString()).toBe("select a;\nselect b;");
+    } finally {
+      cleanup();
+    }
+  });
 });

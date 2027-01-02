@@ -201,7 +201,7 @@
       moveField(0);
     } else if (event.key === "End") {
       moveField(fields.length - 1);
-    } else if (event.key === "Enter" || event.key === "F2") {
+    } else if (["Enter", "F2", "F4"].includes(event.key)) {
       beginEdit(field);
     } else if (event.key === "Delete" || event.key === "Backspace") {
       clearField(field);

@@ -30,8 +30,8 @@ const MENUS = () => [
     ["Ajustes", "Ctrl+,", "settings"], ["Cerrar espacio", "", "", "home", inSpace()], ["Salir"],
   ]],
   ["Editar", [["Deshacer", "Ctrl+Z", "undo-2", "", inSpace()], ["Rehacer", "Ctrl+Shift+Z", "redo-2", "", inSpace()], 0, ["Buscar", "Ctrl+F", "search", "", inSpace()], ["Reemplazar", "Ctrl+R", "", "", inSpace()], 0, ["Dar formato", "Ctrl+L", "", "", inSpace()]]],
-  ["Ver", [["Explorador", "Ctrl+E", "panel-left", "", inSpace()], ["Terminal", "Ctrl+T", "terminal", "", inSpace()], ["Agente", "Ctrl+Shift+A", "bot", "agent", inSpace()], ["Historial", "Ctrl+H", "clock", "", inSpace()], 0, [W?.split ? "Unir editores" : "Dividir editor", "Ctrl+Alt+M", "columns-2", "split", inSpace()]]],
-  ["Ejecutar", [["Sentencia", "Ctrl+Enter", "play", "run", inSpace()], ["Todo el archivo", "Ctrl+Shift+Enter", "", "run", inSpace()], ["Cancelar", "Esc", "", "", false], 0, ["Conexión de la consola…", "Ctrl+Shift+O", "plug", "target", inSpace()]]],
+  ["Ver", [["Explorador", "Ctrl+B", "panel-left", "", inSpace()], ["Terminal", "Alt+F12", "terminal", "", inSpace()], ["Agente", "Ctrl+Shift+A", "bot", "agent", inSpace()], ["Historial", "Ctrl+Shift+H", "clock", "", inSpace()], 0, [W?.split ? "Unir editores" : "Dividir editor", W?.split ? "Ctrl+Shift+F10" : "Ctrl+Shift+M", "columns-2", "split", inSpace()]]],
+  ["Ejecutar", [["Sentencia", "Ctrl+Enter", "play", "run", inSpace()], ["Todo el archivo", "Ctrl+Shift+Enter", "", "run", inSpace()], ["Cancelar", "Ctrl+F2", "", "", false], 0, ["Conexión de la consola…", "Ctrl+Shift+O", "plug", "target", inSpace()]]],
   ["Ayuda", [["Atajos de teclado", "F1"], ["Novedades"], ["Buscar actualizaciones"], 0, ["Informar de un problema"], ["Acerca de Rowly DB"]]],
 ];
 
