@@ -426,7 +426,7 @@
       if (profileOf(target)?.environment === "production" || plan.breaks.length > 0) return ask(plan);
       const outcome = await applyAction(connection, object, action, plan.statements);
       if (outcome.status === "changed") ask(outcome.plan);
-      else if (outcome.status === "failed") ask(plan, `${$t(outcome.unsure ? "actions.unsure" : "actions.failed")}\n${backendText(outcome.message)}`);
+      else if (outcome.status === "failed") ask(plan, outcome.unsure ? $t("actions.unsure") : backendText(outcome.message));
       else await actionApplied(target, object, kind, plan, to, outcome.warning === null ? "" : backendText(outcome.warning));
     } catch (error) {
       ask(plan, backendText(error));

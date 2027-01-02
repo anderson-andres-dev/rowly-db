@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Database, Ellipsis } from "@lucide/svelte";
+  import { Database, Ellipsis, Trash2 } from "@lucide/svelte";
   import { getAllWebviewWindows } from "@tauri-apps/api/webviewWindow";
   import { onMount, untrack } from "svelte";
   import { get } from "svelte/store";
@@ -360,17 +360,6 @@
     if (!(await openElsewhere(item.id))) deleting = item;
   }
 
-  // Los espacios que pierden una conexion, por su nombre si son pocos.
-  const NAMED_SPACES = 3;
-  function deleteMessage(item: StartItem): string {
-    if (!item.profile) return $t("connections.spaces.removeMessage");
-    const names = spacesWith(item.id, $spaces).flatMap((space) => ($connectionProfiles.some((profile) => profile.id === space.id) ? [] : `«${space.name}»`));
-    const message = $t("connections.delete.message");
-    if (names.length === 0) return message;
-    const list = names.length > NAMED_SPACES ? $t("connections.delete.spaceCount", { count: names.length }) : names.join(", ");
-    return `${message} ${$t("connections.delete.spaces", { spaces: list })}`;
-  }
-
   async function confirmDelete(item: StartItem) {
     deleting = null;
     startError = null;
@@ -452,8 +441,11 @@
   {#if deleting}
     {@const item = deleting}
     <ConfirmDialog
+      icon={Trash2}
       title={$t(item.profile ? "connections.delete.title" : "connections.spaces.removeTitle", { name: item.name })}
-      message={deleteMessage(item)}
+      message={$t(item.profile ? "connections.delete.message" : "connections.spaces.removeMessage")}
+      profile={item.profile}
+      place={item.profile ? `${item.profile.host}:${item.profile.port}` : ""}
       confirmLabel={$t("connections.delete.confirm")}
       onconfirm={() => void confirmDelete(item)}
       oncancel={() => (deleting = null)}

@@ -80,9 +80,9 @@ La simplificación visual no debilita las protecciones.
 
 - El CLI se lanza sin shell, archivos ni red propios. Verifica las restricciones reales de cada CLI.
 - Un `SELECT` puede tener efectos. No asumas que es inocuo.
-- Toda escritura pide confirmación con conexión, entorno, SQL exacto y efecto conocido. Aprobación de un solo uso, ligada al SQL y al contexto, con vencimiento. Se revalida antes de ejecutar.
+- El agente modifica datos con un permiso que se pide una vez. Eliminar, vaciar y todo cambio en producción se confirman siempre, con conexión, entorno y efecto conocido; el SQL exacto, plegado. Aprobación de un solo uso, ligada al SQL y al contexto, con vencimiento. Se revalida antes de ejecutar.
 - Ninguna acción destructiva viene preseleccionada.
-- Enviar filas es un permiso aparte. Muestra destino, columnas, volumen y alcance. Por sesión, o permanente solo por conexión, nunca global. Se puede revocar.
+- Compartir información es un permiso aparte, para todos los agentes. Los dos se quitan en Ajustes y el agente no puede cambiarlos.
 - No prometas garantías que la implementación no demuestra.
 
 ## Antes de dar por bueno un mockup

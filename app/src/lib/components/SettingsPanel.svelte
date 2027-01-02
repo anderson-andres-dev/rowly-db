@@ -3,8 +3,10 @@
   import { tick } from "svelte";
   import { tooltip } from "$lib/tooltip";
   import { glide } from "$lib/motion";
-  import { Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, X } from "@lucide/svelte";
+  import { Bot, Check, Code2, Keyboard, Monitor, Moon, Palette, RefreshCw, RotateCcw, Search, SlidersHorizontal, Sun, X } from "@lucide/svelte";
   import UpdatesSection from "$lib/components/UpdatesSection.svelte";
+  import { notifyError } from "$lib/stores/notifications";
+  import { agentPermissions, setAgentPermission, type AgentPermission } from "$lib/agent/bridge";
   import Select from "$lib/components/Select.svelte";
   import NumberStepper from "$lib/components/NumberStepper.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
@@ -47,9 +49,21 @@
     { id: "general", icon: SlidersHorizontal },
     { id: "appearance", icon: Palette },
     { id: "editor", icon: Code2 },
+    { id: "agent", icon: Bot },
     { id: "shortcuts", icon: Keyboard },
     { id: "updates", icon: RefreshCw },
   ] as const satisfies { id: SettingsSection; icon: typeof Palette }[];
+
+  // Los permisos son de Rust: se leen al entrar en su seccion.
+  let permissions = $state<Record<AgentPermission, boolean> | null>(null);
+  $effect(() => {
+    if (activeSection === "agent") agentPermissions().then((found) => (permissions = found), notifyError);
+  });
+
+  async function permit(permission: AgentPermission, allowed: boolean) {
+    await setAgentPermission(permission, allowed).catch(notifyError);
+    permissions = await agentPermissions();
+  }
 
   let scrollEl: HTMLElement | undefined = $state();
 
@@ -446,6 +460,18 @@
                 {@render toggle($t("settings.editor.tabNavigation"), $editorSettings.tabNavigatesCompletion, setTabNavigatesCompletion)}
               </div>
             </div>
+      {:else if activeSection === "agent"}
+        <div class="set-group">
+          {#each ["share", "change"] as const as permission (permission)}
+            <div class="set-row">
+              <div>
+                <span class="set-label">{$t(`settings.agent.${permission}`)}</span>
+                {#if permission === "change"}<span class="set-desc">{$t("settings.agent.changeNote")}</span>{/if}
+              </div>
+              {@render toggle($t(`settings.agent.${permission}`), permissions?.[permission] ?? false, (allowed) => void permit(permission, allowed), permissions === null)}
+            </div>
+          {/each}
+        </div>
       {:else if activeSection === "shortcuts"}
         <div class="ui-panel fill shortcuts">
           <div class="shortcut-tools">
@@ -547,6 +573,7 @@
 {#if confirmingReset}
   <ConfirmDialog
     tone="warning"
+    icon={RotateCcw}
     title={$t("settings.shortcuts.resetAllTitle")}
     message={$t("settings.shortcuts.resetAllMessage")}
     confirmLabel={$t("settings.shortcuts.resetAllAction")}

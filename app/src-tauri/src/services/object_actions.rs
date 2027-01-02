@@ -93,6 +93,6 @@ pub(crate) async fn apply(
     }
     Ok(ActionOutcome::Failed {
         unsure: error.code.is_none() && at.is_some(),
-        message: error.message,
+        message: error.explained(dialect.definition().denied_errors),
     })
 }

@@ -3,6 +3,7 @@
 import { codeOf, type ExplorerNode } from "$lib/connections/explorerTree";
 import { invoke, type BackendMessage } from "$lib/backend";
 import type { SqlProfile } from "$lib/engines/types";
+import type { Translate } from "$lib/i18n";
 import type { ObjectRef, SchemaObjects } from "$lib/types";
 
 export type TargetKind = ObjectRef["kind"] | "table";
@@ -73,5 +74,8 @@ export function copyName(name: string, suffix: string, taken: ReadonlySet<string
   }
 }
 
-// «activos, totales +3».
-export const someNames = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
+// «activos» y «totales»; con mas de tres, los primeros y cuantos faltan.
+export function someNames(names: string[], text: Translate, language: string): string {
+  const shown = names.slice(0, 3).map((name) => text("actions.quoted", { name }));
+  return names.length > 3 ? `${shown.join(", ")} +${names.length - 3}` : new Intl.ListFormat(language, { type: "conjunction" }).format(shown);
+}

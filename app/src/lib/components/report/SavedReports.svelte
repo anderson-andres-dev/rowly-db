@@ -1,7 +1,7 @@
 <script lang="ts">
   import { scrollFade } from "$lib/scrollFade";
   import { untrack } from "svelte";
-  import { ChartBar, ChevronRight, Workflow } from "@lucide/svelte";
+  import { ChartBar, ChevronRight, Trash2, Workflow } from "@lucide/svelte";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import type { ContextMenuItem } from "$lib/contextMenu";
@@ -105,9 +105,10 @@
 {#if pendingTrash}
   <ConfirmDialog
     tone="warning"
+    icon={Trash2}
     title={$t("workspace.files.trashTitle", { name: pendingTrash.title })}
     message={$t("workspace.files.trashMessage")}
-    confirmLabel={$t("workspace.files.trash")}
+    confirmLabel={$t("workspace.files.trashConfirm")}
     onconfirm={confirmTrash}
     oncancel={() => (pendingTrash = null)}
   />

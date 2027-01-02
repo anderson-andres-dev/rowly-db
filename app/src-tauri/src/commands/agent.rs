@@ -4,7 +4,8 @@
 
 use crate::services::agent_bridge::{self, AgentEvent, Host, Outcome};
 use crate::services::agent_launch::{Agent, AgentState, state as cli_state};
-use crate::state::{AppState, Wanted, with_connection};
+use crate::services::agent_privacy::{Permission, Permissions};
+use crate::state::AppState;
 use crate::terminal::{self, TerminalInfo};
 use khipu_driver_core::Message;
 use serde::{Deserialize, Serialize};
@@ -146,36 +147,25 @@ pub fn complete_agent_request(
         .complete(window.label(), session, request, &open, outcome)
 }
 
-/// Los agentes que reciben filas de `connection`.
+/// Lo que el usuario permite a los agentes.
 #[tauri::command]
-pub fn agent_row_access(
-    connection: Option<u64>,
-    window: tauri::Window,
-    state: tauri::State<'_, AppState>,
-) -> Result<Vec<Agent>, Message> {
-    let destination = with_connection(&window, &state, Wanted::Connection(connection), |active| {
-        Ok(active.destination.clone())
-    })?;
-    let dir = data_dir(window.app_handle());
-    Ok(state.agents.receiving(dir.as_deref(), &destination))
+pub fn agent_permissions(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Permissions {
+    state.agents.permissions.current(data_dir(&app).as_deref())
 }
 
-/// Ningun agente recibe mas filas de `connection`.
+/// Solo lo llama Ajustes: un agente no se da permisos.
 #[tauri::command]
-pub fn revoke_agent_rows(
-    connection: Option<u64>,
-    window: tauri::Window,
+pub fn set_agent_permission(
+    permission: Permission,
+    allowed: bool,
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Message> {
-    let destination = with_connection(&window, &state, Wanted::Connection(connection), |active| {
-        Ok(active.destination.clone())
-    })?;
-    let dir = data_dir(window.app_handle());
     state
         .agents
-        .consent
-        .revoke(dir.as_deref(), &destination)
-        .map_err(|e| Message::key("agent.revokeFailed").with("error", e))
+        .permissions
+        .set(data_dir(&app).as_deref(), permission, allowed)
+        .map_err(|e| Message::key("agent.permissionNotSaved").with("error", e))
 }
 
 #[derive(Serialize)]

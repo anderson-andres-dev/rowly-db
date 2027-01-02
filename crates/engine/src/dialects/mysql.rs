@@ -12,6 +12,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     unparsed_writes: UNPARSED_WRITES,
     side_effect_functions: SIDE_EFFECT_FUNCTIONS,
     read_only_error: "1792",
+    denied_errors: DENIED_ERRORS,
     statement_errors: STATEMENT_ERRORS,
     system_tables: &["DUAL"],
     system_table_prefixes: &[],
@@ -43,6 +44,9 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
         ask_password: &["-p"],
     },
 };
+
+/// Sobre una tabla, una columna, una base, un privilegio global o una rutina.
+pub(super) const DENIED_ERRORS: &[&str] = &["1142", "1143", "1044", "1227", "1370"];
 
 pub(super) const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("1064", "There is a syntax error."),

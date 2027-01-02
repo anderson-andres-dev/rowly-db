@@ -6,7 +6,7 @@ import { get, writable } from "svelte/store";
 import { translate, type Translate } from "$lib/i18n";
 import { invoke } from "$lib/backend";
 import { notifyError } from "$lib/stores/notifications";
-import type { DestructiveStatement, ObjectRef, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
+import type { DestructiveStatement, StatementSubject, ObjectRef, QueryExecutionResult, ResultPage, SortKey } from "$lib/types";
 
 // Una clave por espacio: cada ventana escribe solo el suyo. Con una para todos,
 // dos ventanas que guardaban a la vez se borraban lo ultimo escrito.
@@ -93,6 +93,7 @@ export interface PendingQueryConfirmation {
   connection: number | null;
   sql: string;
   statement: DestructiveStatement;
+  subject?: StatementSubject;
   // Un script: se confirma una sola vez antes de ejecutar nada. Cada
   // sentencia lleva su confirmacion (null = no la necesita).
   script?: { statements: string[]; confirmations: (DestructiveStatement | null)[] };

@@ -172,8 +172,7 @@ export function createAgentWorkspace(options: {
       });
     },
     confirmWrite: options.prompts.confirmWrite,
-    shareRows: options.prompts.shareRows,
-    shareFiles: options.prompts.shareFiles,
+    askPermission: options.prompts.askPermission,
     async proposeFile(path, contents, exists) {
       const open = tabs().find((item) => item.filePath === path);
       // Lo que el usuario escribio y no guardo no se pisa.

@@ -1,5 +1,5 @@
 //! Los archivos del espacio para el agente: solo los `.sql` de dentro de su
-//! carpeta, con un permiso propio de la sesion. El agente nombra rutas
+//! carpeta, con el permiso de compartir informacion. El agente nombra rutas
 //! relativas y nunca ve donde esta la carpeta. Proponer no escribe en disco:
 //! la ventana abre el texto sin guardar.
 
@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::services::agent_audit::{self, Entry};
 use crate::services::agent_bridge::{AgentError, Host, ask_window};
+use crate::services::agent_privacy::{Permission, permitted};
 use crate::services::sql_files;
 
 /// Lo mas que se lee o se propone de una vez.
@@ -19,7 +20,6 @@ pub(crate) const MAX_FILE: usize = 256 * 1024;
 const MAX_FILES: usize = 500;
 /// Carpetas que se miran al listar, para que un arbol enorme no cuelgue.
 const MAX_DIRS: usize = 500;
-const PERMISSION_WAIT: Duration = Duration::from_secs(180);
 const WINDOW_WAIT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -134,7 +134,7 @@ fn no_folder() -> AgentError {
     )
 }
 
-/// La carpeta del espacio, ya autorizada para esta sesion.
+/// La carpeta del espacio, ya autorizada.
 struct Folder<'a> {
     host: &'a dyn Host,
     session: u64,
@@ -159,33 +159,13 @@ impl<'a> Folder<'a> {
             root,
             cancel,
         };
-        if broker.may_use(session, &folder.root) {
-            return Ok(folder);
-        }
-        let turn = broker.dialog_turn(&window);
-        let _turn = tokio::select! {
-            turn = turn.lock() => turn,
-            () = cancel.cancelled() => return Err(refused("cancelled", "The action was cancelled.")),
-        };
-        // Mientras esperaba su turno, otra llamada pudo conseguirlo.
-        if broker.may_use(session, &folder.root) {
-            return Ok(folder);
-        }
-        let details = json!({ "folder": folder.root });
-        let answer = match folder.ask("share_files", details, PERMISSION_WAIT).await {
-            Ok(answer) => answer,
-            Err(error) if error.code == "timed_out" => Value::Null,
-            Err(error) => return Err(error),
-        };
-        let allowed = answer["share"] == json!(true);
-        folder.audit(json!({ "decision": if allowed { "session" } else { "denied" } }));
-        if !allowed {
+        if !permitted(host, session, None, Permission::Share, cancel).await? {
+            folder.audit(json!({ "decision": "denied" }));
             return Err(refused(
                 "denied",
-                "The user did not allow reading the folder. Do not retry unless asked.",
+                "The user did not allow sharing information. Do not retry unless asked.",
             ));
         }
-        broker.allow(session, folder.root.clone());
         Ok(folder)
     }
 

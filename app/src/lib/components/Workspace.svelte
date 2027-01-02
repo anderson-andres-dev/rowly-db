@@ -13,7 +13,7 @@
   import { editorPalette } from "$lib/theming/theme";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { ArrowUpFromLine, CircleCheck, FileCode, Pencil, Plus, Save, SaveAll, TriangleAlert, X } from "@lucide/svelte";
+  import { ArrowUpFromLine, CircleCheck, FileCode, FileWarning, Pencil, Plus, Save, SaveAll, TriangleAlert, Undo2, X } from "@lucide/svelte";
   import SqlEditor from "$lib/SqlEditor.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import TilePicker from "$lib/components/TilePicker.svelte";
@@ -68,8 +68,7 @@
   import ObjectIcon from "$lib/components/icons/ObjectIcon.svelte";
   import { readFrom, surfaces, typing } from "$lib/report/reports";
   import { saveSurface } from "$lib/report/saved";
-  import AgentRowsDialog from "$lib/components/AgentRowsDialog.svelte";
-  import AgentFilesDialog from "$lib/components/AgentFilesDialog.svelte";
+  import AgentPermissionDialog from "$lib/components/AgentPermissionDialog.svelte";
   import AgentWriteDialog from "$lib/components/AgentWriteDialog.svelte";
 
   import { extractFromContext } from "$lib/editor/completionSource";
@@ -2431,11 +2430,11 @@
       <!-- Cada confirmacion nueva abre su propio modal. -->
       {#key liveExecution.pendingConfirmation}
         <ExecutionGuard
-          count={liveExecution.pendingConfirmation.script?.statements.length ?? 1}
-          statement={liveExecution.pendingConfirmation.statement}
-          sql={liveExecution.pendingConfirmation.script?.statements.join("\n") ?? liveExecution.pendingConfirmation.sql}
+          confirmations={liveExecution.pendingConfirmation.script?.confirmations ?? [liveExecution.pendingConfirmation.statement]}
+          subject={liveExecution.pendingConfirmation.subject}
+          statements={liveExecution.pendingConfirmation.script?.statements ?? [liveExecution.pendingConfirmation.sql]}
           profile={profileFor(profileOfResult(liveExecution.pendingConfirmation.connection)) ?? null}
-          server={openFor(profileOfResult(liveExecution.pendingConfirmation.connection))?.explorer?.context.server.label ?? null}
+          schema={openFor(profileOfResult(liveExecution.pendingConfirmation.connection))?.explorer?.defaultSchema ?? null}
           oncancel={() => cancelPendingExecution(resultConsole.id)}
           onconfirm={() => confirmPendingExecution(resultConsole.id)}
         />
@@ -2702,10 +2701,8 @@
   {#key prompt}
     {#if prompt.kind === "write"}
       <AgentWriteDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
-    {:else if prompt.kind === "files"}
-      <AgentFilesDialog {prompt} />
     {:else}
-      <AgentRowsDialog {prompt} profile={profileFor(prompt.request.connection ?? homeId) ?? null} />
+      <AgentPermissionDialog {prompt} />
     {/if}
   {/key}
 {/if}
@@ -2742,6 +2739,7 @@
 {#if $discardPrompt}
   {@const prompt = $discardPrompt}
   <ConfirmDialog
+    icon={Undo2}
     title={$t("workspace.discard.title")}
     message={$t("workspace.discard.message")}
     confirmLabel={$t("common.discard")}
@@ -2789,7 +2787,6 @@
     applying={$applyingChanges || current.dismiss === true}
     error={$applyError}
     dismiss={current.dismiss}
-    production={target?.environment === "production"}
     {proposal}
     onapply={() => void submitChanges(current.consoleId, true)}
     onrevert={(kind, index) => void resultChanges.revert(kind, index)}
@@ -2845,6 +2842,7 @@
   {@const prompt = $overwritePrompt}
   <ConfirmDialog
     tone="warning"
+    icon={FileWarning}
     title={$t("workspace.overwrite.title", { name: prompt.name })}
     message={$t("workspace.overwrite.message")}
     confirmLabel={$t("workspace.overwrite.reload")}
@@ -2857,19 +2855,20 @@
 
 {#if $pendingClose && consoles.some((item) => item.id === $pendingClose.id && item.object)}
   <ConfirmDialog
-    title={$t("workspace.discard.title")}
-    message={$t("source.close", { name: $pendingClose.title })}
-    confirmLabel={$t("common.discard")}
+    title={$t("source.closeAsk", { name: $pendingClose.title })}
+    message={$t("source.close.message")}
+    confirmLabel={$t("source.close")}
     onconfirm={files.discardAndClose}
     oncancel={files.cancelClose}
   />
 {:else if $pendingClose}
   <ConfirmDialog
-    tone="warning"
+    tone="accent"
+    icon={Save}
     title={$t("workspace.close.title", { title: $pendingClose.title })}
     message={$t("workspace.close.message")}
     confirmLabel={$t("common.save")}
-    alternateLabel={$t("common.discard")}
+    alternateLabel={$t("workspace.close.without")}
     onconfirm={() => void files.saveAndClose()}
     onalternate={files.discardAndClose}
     oncancel={files.cancelClose}

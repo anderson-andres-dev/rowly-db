@@ -191,10 +191,10 @@ pub(crate) async fn apply(
     let (inserted, recreated) = (plan.inserted, &now);
     let failed = |error: ScriptError, left| Outcome::Failed {
         recreate: needs_recreating(recreated, error.code.as_deref()),
-        message: error.message,
         position: error
             .position
             .map(|position| position_in_draft(inserted, draft, position)),
+        message: error.explained(dialect.definition().denied_errors),
         left,
     };
 

@@ -10,7 +10,7 @@
 //! una conexion que ya cambio se descarta.
 
 use crate::services::agent_launch::Agent;
-use crate::services::agent_privacy::{Destination, RowConsent};
+use crate::services::agent_privacy::AgentPermissions;
 use crate::services::agent_tools::{self, Tool};
 use crate::services::agent_usage::{self, Usage};
 use crate::state::AppState;
@@ -25,8 +25,8 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::oneshot;
@@ -129,14 +129,12 @@ struct Session {
 pub(crate) struct AgentBroker {
     sessions: Mutex<HashMap<u64, Session>>,
     next: AtomicU64,
-    /// Que filas puede recibir cada una.
-    pub(crate) consent: RowConsent,
+    /// Lo que el usuario permite a todos.
+    pub(crate) permissions: AgentPermissions,
     /// El turno de los dialogos de cada ventana: de a uno.
     dialogs: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// La carpeta del espacio de cada ventana.
     folders: Mutex<HashMap<String, PathBuf>>,
-    /// Las carpetas que cada sesion puede leer.
-    files: Mutex<HashSet<(u64, PathBuf)>>,
 }
 
 /// Lo que necesita el proceso del CLI para llegar a su sesion. La capacidad no
@@ -176,24 +174,6 @@ impl AgentBroker {
             .map(|s| (s.window.clone(), s.agent, s.stop.clone()))
     }
 
-    /// Los agentes con permiso para recibir filas de `destination`.
-    pub(crate) fn receiving(
-        &self,
-        dir: Option<&std::path::Path>,
-        destination: &Destination,
-    ) -> Vec<Agent> {
-        let open: Vec<(u64, Agent)> = self.lock().iter().map(|(id, s)| (*id, s.agent)).collect();
-        [Agent::Claude, Agent::Codex]
-            .into_iter()
-            .filter(|&agent| {
-                // La sesion 0 no existe: solo mira lo recordado.
-                std::iter::once(0)
-                    .chain(open.iter().filter(|(_, a)| *a == agent).map(|(id, _)| *id))
-                    .any(|session| self.consent.allowed(dir, session, agent, destination))
-            })
-            .collect()
-    }
-
     /// El canal hacia la ventana de `session`, que la sobrevive.
     pub(crate) fn sender(&self, session: u64) -> Option<Send_> {
         self.lock().get(&session).map(|open| Arc::clone(&open.send))
@@ -218,27 +198,12 @@ impl AgentBroker {
         folders.get(window).cloned()
     }
 
-    pub(crate) fn may_use(&self, session: u64, folder: &Path) -> bool {
-        let files = self.files.lock().expect("agent files mutex poisoned");
-        files.contains(&(session, folder.to_path_buf()))
-    }
-
-    pub(crate) fn allow(&self, session: u64, folder: PathBuf) {
-        let mut files = self.files.lock().expect("agent files mutex poisoned");
-        files.insert((session, folder));
-    }
-
     /// Invalida la capacidad, corta el listener y resuelve lo pendiente.
     pub(crate) fn close(&self, session: u64) {
         let Some(closed) = self.lock().remove(&session) else {
             return;
         };
         closed.stop.cancel();
-        self.consent.forget(session);
-        self.files
-            .lock()
-            .expect("agent files mutex poisoned")
-            .retain(|(owner, _)| *owner != session);
         for (_, pending) in closed.pending {
             let _ = pending.reply.send(Err(session_closed()));
         }

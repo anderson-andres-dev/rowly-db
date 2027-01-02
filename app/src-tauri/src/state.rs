@@ -27,7 +27,7 @@ pub(crate) struct ActiveConnection {
     /// The profile is marked as production: every write asks for
     /// confirmation (`DestructiveStatement::WriteInProduction`).
     pub(crate) production: bool,
-    /// Que base es, para los permisos de enviar filas a un agente.
+    /// Que base es: con otra, lo de la anterior no vale.
     pub(crate) destination: Destination,
     /// Motor, servidor, modo de sesion, linea y generacion, armados una vez
     /// al conectar (engine_context.rs). Solo `schema_epoch` cambia despues.

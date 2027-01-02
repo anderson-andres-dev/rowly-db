@@ -14,6 +14,7 @@ pub const DEFINITION: EngineDefinition = EngineDefinition {
     unparsed_writes: mysql::UNPARSED_WRITES,
     side_effect_functions: mysql::SIDE_EFFECT_FUNCTIONS,
     read_only_error: "1792",
+    denied_errors: mysql::DENIED_ERRORS,
     statement_errors: mysql::STATEMENT_ERRORS,
     system_tables: &["DUAL"],
     system_table_prefixes: &[],

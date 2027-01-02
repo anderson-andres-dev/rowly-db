@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 245,
-    "tests": 2244,
+    "files": 247,
+    "tests": 2254,
     "ignored": 66,
     "byDecision": {
-      "keep": 245,
+      "keep": 247,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 234,
+      "pr": 236,
       "engine-pr": 11,
       "manual": 0,
       "release": 0
@@ -257,7 +257,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 4,
+      "tests": 3,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -273,7 +273,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "app/src-tauri",
-      "tests": 14,
+      "tests": 16,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -795,6 +795,28 @@
       ],
       "external": [
         "svelte",
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
+      "path": "app/src/lib/agent/writeText.test.ts",
+      "domain": "platform",
+      "owner": "app/src/lib/agent/writeText.ts",
+      "property": "La pregunta del agente nombra la acción, la tabla y los registros, y no afirma lo que no sabe",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "i18n",
+        "prompts",
+        "writeText"
+      ],
+      "external": [
         "vitest"
       ],
       "durationMs": null
@@ -2415,6 +2437,7 @@
       "environment": "node",
       "dependencies": [
         "engines",
+        "i18n",
         "objectActions",
         "types"
       ],
@@ -4160,6 +4183,28 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/workspace/guardText.test.ts",
+      "domain": "workspace",
+      "owner": "app/src/lib/workspace/guardText.ts",
+      "property": "La confirmación nombra lo que se ejecuta y lo que se pierde, también en un script",
+      "risk": "P0",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 5,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "guardText",
+        "i18n",
+        "types"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/workspace/mosaic.test.ts",
       "domain": "workspace",
       "owner": "app/src/lib/workspace/mosaic.ts",
@@ -4899,7 +4944,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "crates/engine",
-      "tests": 7,
+      "tests": 9,
       "ignored": 0,
       "environment": "none",
       "env": [],

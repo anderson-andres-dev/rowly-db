@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ENGINES } from "$lib/engines";
 import type { SchemaObjects } from "$lib/types";
+import { translator } from "$lib/i18n";
 import { actionsFor, copyName, someNames, takenNames, targetOfNode } from "./objectActions";
 
 describe("objectActions", () => {
@@ -33,7 +34,7 @@ describe("objectActions", () => {
   });
 
   it("una lista larga se resume", () => {
-    expect(someNames(["a", "b"])).toBe("a, b");
-    expect(someNames(["a", "b", "c", "d", "e"])).toBe("a, b, c +2");
+    expect(someNames(["a", "b"], translator("es"), "es")).toBe("«a» y «b»");
+    expect(someNames(["a", "b", "c", "d", "e"], translator("es"), "es")).toBe("«a», «b», «c» +2");
   });
 });

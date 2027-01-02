@@ -120,12 +120,18 @@
         <TriangleAlert size={14} aria-hidden="true" />
         <p>
           {#if notice.kind === "failed"}
-            {$t(`source.failed.${notice.left}`)}
-            <code class="selectable">{notice.message}</code>
+            {#if notice.recreate}
+              {$t("source.columns")}
+            {:else if notice.left === "unknown"}
+              {$t("source.failed.unknown")}
+            {:else}
+              <span class="selectable">{notice.message}</span>
+              {#if notice.left !== "intact"}{$t(`source.failed.${notice.left}`)}{/if}
+            {/if}
             {#if notice.recreate}{@render link($t("source.recreate"), () => void connected(sources.recreate))}{/if}
             {#if gone}{@render link($t("source.console"), () => onconsole(item.sql))}{/if}
           {:else if notice.kind === "stale"}
-            {$t("source.stale")}
+            {$t(`source.changed.${notice.source.object.kind}`)}
             {@render link($t("source.stale.take"), () => sources.takeServer(item.id))}
             {@render link($t("source.stale.over"), () => void connected(sources.applyOver))}
           {:else if notice.kind === "signature"}
@@ -304,11 +310,6 @@
     gap: 0 var(--space-3);
     margin: 0;
     overflow-wrap: anywhere;
-  }
-
-  .notice code {
-    white-space: pre-line;
-    font-family: var(--font-mono);
   }
 
   .code {

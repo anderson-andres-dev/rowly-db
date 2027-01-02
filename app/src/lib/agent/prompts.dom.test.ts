@@ -2,7 +2,7 @@
 import { get } from "svelte/store";
 import { describe, expect, it, vi } from "vitest";
 import { ignoresTyping } from "./promptDialog";
-import { createAgentPrompts, type RowsRequest, type WriteRequest } from "./prompts";
+import { createAgentPrompts, type WriteRequest } from "./prompts";
 
 const write = { sql: "DELETE FROM t" } as WriteRequest;
 
@@ -20,9 +20,9 @@ describe("preguntas del agente", () => {
     const button = document.body.appendChild(document.createElement("button"));
     button.focus();
     // La pregunta siguiente llega antes de que la primera termine de cerrarse.
-    void prompts.shareRows("claude", {} as RowsRequest, new AbortController().signal);
+    void prompts.askPermission("claude", { permission: "share" }, new AbortController().signal);
     first.done();
-    expect(get(prompts.current)?.kind).toBe("rows");
+    expect(get(prompts.current)?.kind).toBe("permission");
     get(prompts.current)!.done();
     expect(get(prompts.current)).toBeNull();
     // Y el foco vuelve a donde estaba antes de las dos.

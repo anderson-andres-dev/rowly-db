@@ -276,6 +276,13 @@ export type DestructiveStatement =
   // Cualquier escritura en una conexion marcada como Produccion.
   | "writeInProduction";
 
+// Que hace una sentencia y a que tabla, segun el backend.
+export interface StatementSubject {
+  action: "insert" | "update" | "delete" | "truncate" | "dropTable" | "dropColumn" | "addColumn" | "alterTable" | "createTable" | "drop" | "other";
+  table: string | null;
+  column: string | null;
+}
+
 // Como se ubican las filas devueltas dentro del resultado completo.
 // pageable: false -> la sentencia no se pudo paginar (SHOW, FOR UPDATE...),
 // solo existe la primera pagina.
@@ -297,7 +304,7 @@ export interface SortKey {
 }
 
 export type ExecuteQueryResponse =
-  | { type: "confirmationRequired"; statement: DestructiveStatement }
+  | { type: "confirmationRequired"; statement: DestructiveStatement; subject?: StatementSubject }
   | {
       type: "completed";
       result: QueryExecutionResult;

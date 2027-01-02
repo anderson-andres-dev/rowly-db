@@ -70,8 +70,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             window_background::remember_window_background,
             commands::agent::agent_status,
-            commands::agent::agent_row_access,
-            commands::agent::revoke_agent_rows,
+            commands::agent::agent_permissions,
+            commands::agent::set_agent_permission,
             commands::agent::complete_agent_request,
             commands::agent::start_agent_session,
             commands::catalog::database_explorer,

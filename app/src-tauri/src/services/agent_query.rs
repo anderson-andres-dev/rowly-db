@@ -8,7 +8,7 @@ use crate::services::agent_bridge::{
     session_closed,
 };
 use crate::services::agent_launch::Agent;
-use crate::services::agent_privacy::Destination;
+use crate::services::agent_privacy::{Destination, Permission, permitted};
 use crate::services::query_execution::{
     AGENT_LIMITS, Approval, CANCELLED, CONNECTION_CHANGED, DEFAULT_QUERY_ROW_LIMIT,
     ExecuteQueryResponse, Origin, PageRequest, TIMED_OUT, TOO_LARGE, UNREADABLE, execute, isolated,
@@ -20,7 +20,9 @@ use khipu_driver_core::{
 };
 use khipu_engine::Dialect;
 use khipu_engine::execution_guard::{DestructiveStatement, GuardOptions};
-use khipu_engine::proposed_sql::{BindError, EffectRows, TypedValue, bind, effect};
+use khipu_engine::proposed_sql::{
+    Action, BindError, EffectRows, TypedValue, bind, effect, ordinary_change,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -39,8 +41,6 @@ const MAX_SHARED_BYTES: usize = 64 * 1024;
 const APPROVAL_LIFETIME: Duration = Duration::from_secs(120);
 /// Tras vencer, lo que el dialogo sigue abierto para pedirla otra vez.
 const EXPIRED_GRACE: Duration = Duration::from_secs(60);
-/// Lo que se espera un permiso de filas.
-const ROWS_WAIT: Duration = Duration::from_secs(180);
 /// Con esto y la ejecucion, la llamada termina antes que el plazo del CLI
 /// (`agent_launch::TOOL_TIMEOUT_SECS`).
 const APPROVALS_BUDGET: Duration = Duration::from_secs(480);
@@ -100,6 +100,7 @@ struct Target {
     dialect: Dialect,
     options: GuardOptions,
     default_schema: String,
+    production: bool,
     destination: Destination,
 }
 
@@ -152,6 +153,7 @@ fn target(
         dialect: active.dialect,
         options: active.pool_options(),
         default_schema: active.default_schema.clone(),
+        production: active.production,
         destination: active.destination.clone(),
         window,
     })
@@ -463,7 +465,7 @@ impl Run<'_> {
         if modifies {
             response = self.step(sql, None, true).await?;
         }
-        let ExecuteQueryResponse::ConfirmationRequired { statement } = response else {
+        let ExecuteQueryResponse::ConfirmationRequired { statement, .. } = response else {
             return Ok((response, false));
         };
         let approval = self.approve(sql, statement).await?;
@@ -477,13 +479,26 @@ impl Run<'_> {
         sql: &str,
         statement: DestructiveStatement,
     ) -> Result<Approval, AgentError> {
+        let Target {
+            dialect, options, ..
+        } = self.target;
+        let new_approval = || {
+            Approval::new(
+                sql,
+                statement,
+                &self.target.window,
+                self.target.generation,
+                AGENT_LIMITS,
+                APPROVAL_LIFETIME,
+            )
+        };
+        let effect = effect(sql, dialect, options);
+        let subject = &effect.subject;
         // Cambiar filas de una tabla se ve primero en la grilla. El usuario
         // confirma igual en los dos caminos.
         if !self.skip_preview
-            && matches!(
-                effect(sql, self.target.dialect, self.target.options).rows,
-                EffectRows::Count(_)
-            )
+            && matches!(subject.action, Action::Update | Action::Delete)
+            && matches!(effect.rows, EffectRows::Count(_))
         {
             return Err(AgentError::new(
                 "preview_first",
@@ -493,6 +508,19 @@ impl Run<'_> {
                 true,
             ));
         }
+        if !self.target.production && ordinary_change(sql, dialect, options) {
+            let allowed = self.permitted(Permission::Change).await?;
+            let decision = if allowed { "allowed" } else { "cancel" };
+            self.audit(
+                "write",
+                json!({ "decision": decision, "kind": statement, "table": subject.table }),
+            );
+            return if allowed {
+                Ok(new_approval())
+            } else {
+                Err(denied())
+            };
+        }
         let started = Instant::now();
         // Un dialogo a la vez en cada ventana: el plazo corre a la vista.
         let turn = self.host.app().agents.dialog_turn(&self.target.window);
@@ -501,27 +529,17 @@ impl Run<'_> {
             () = self.cancel.cancelled() => return Err(cancelled()),
         };
         while started.elapsed() < APPROVALS_BUDGET {
-            let effect = effect(sql, self.target.dialect, self.target.options);
             let rows = self.count(&effect.rows).await;
-            let approval = Approval::new(
-                sql,
-                statement,
-                &self.target.window,
-                self.target.generation,
-                AGENT_LIMITS,
-                APPROVAL_LIFETIME,
-            );
+            let approval = new_approval();
             let details = json!({
                 "sql": sql,
                 "connection": self.target.destination.profile,
                 "schema": self.target.default_schema,
-                "table": effect.table,
+                "subject": subject,
                 "rows": rows,
-                "timeoutMs": AGENT_LIMITS.timeout.as_millis() as u64,
                 // Con un segundo menos, el reloj de la ventana nunca promete
                 // un plazo que aqui ya vencio.
                 "expiresInMs": (APPROVAL_LIFETIME.as_millis() - 1000) as u64,
-                "sharesRows": self.include_rows && self.rows_allowed(),
                 "statement": statement,
             });
             let answer = self
@@ -542,7 +560,7 @@ impl Run<'_> {
             };
             self.audit(
                 "write",
-                json!({ "decision": decision, "kind": statement, "table": effect.table }),
+                json!({ "decision": decision, "kind": statement, "table": subject.table }),
             );
             match decision {
                 "approve" => return Ok(approval),
@@ -554,13 +572,7 @@ impl Run<'_> {
                         false,
                     ));
                 }
-                _ => {
-                    return Err(AgentError::new(
-                        "denied",
-                        "The user did not approve it. Nothing was run. Do not retry unless asked.",
-                        false,
-                    ));
-                }
+                _ => return Err(denied()),
             }
         }
         Err(AgentError::new(
@@ -668,9 +680,7 @@ impl Run<'_> {
                 });
                 if self.include_rows && !rows.is_empty() {
                     let (sample, bytes) = shareable(&rows);
-                    let shared = self
-                        .may_share(&columns, sample, bytes, row_count, truncated)
-                        .await;
+                    let shared = self.may_share(&columns, sample, bytes).await;
                     // Una modificacion ya ocurrio: que falle la pregunta por
                     // sus filas no la convierte en un error que se repite.
                     if if approved {
@@ -691,13 +701,15 @@ impl Run<'_> {
         }
     }
 
-    fn rows_allowed(&self) -> bool {
-        self.host.app().agents.consent.allowed(
-            self.host.data_dir().as_deref(),
+    async fn permitted(&self, permission: Permission) -> Result<bool, AgentError> {
+        permitted(
+            self.host,
             self.session,
-            self.target.agent,
-            &self.target.destination,
+            Some(self.target.generation),
+            permission,
+            self.cancel,
         )
+        .await
     }
 
     async fn may_share(
@@ -705,52 +717,23 @@ impl Run<'_> {
         columns: &[QueryColumn],
         sample: &[QueryRow],
         bytes: usize,
-        row_count: u64,
-        truncated: bool,
     ) -> Result<bool, AgentError> {
-        let state = self.host.app();
-        let dir = self.host.data_dir();
-        let consent = &state.agents.consent;
-        let Target {
-            agent, destination, ..
-        } = &self.target;
         let sizes = json!({ "columns": names(columns), "rows": sample.len(), "bytes": bytes });
-        if !self.rows_allowed() {
-            let turn = state.agents.dialog_turn(&self.target.window);
-            let _turn = tokio::select! {
-                turn = turn.lock() => turn,
-                () = self.cancel.cancelled() => return Err(cancelled()),
-            };
-            let details = json!({
-                "connection": destination.profile,
-                "columns": names(columns),
-                "rows": sample,
-                "rowCount": row_count,
-                "moreRows": truncated,
-                "maxRows": MAX_SHARED_ROWS,
-                "maxBytes": MAX_SHARED_BYTES,
-                "canRemember": destination.profile.is_some() && dir.is_some(),
-            });
-            let answer = match self.ask("share_rows", details, ROWS_WAIT).await {
-                Ok(answer) => answer,
-                // Sin respuesta no hay permiso: la consulta ya corrio.
-                Err(error) if error.code == "timed_out" => Value::Null,
-                Err(error) => return Err(error),
-            };
-            if answer["share"] != json!(true) {
-                self.audit("rows", json!({ "decision": "denied", "asked": sizes }));
-                return Ok(false);
-            }
-            let remember = answer["remember"] == json!(true);
-            consent.grant(dir.as_deref(), self.session, *agent, destination, remember);
-            self.audit(
-                "rows",
-                json!({ "decision": if remember { "always" } else { "session" } }),
-            );
-        }
-        self.audit("rows", json!({ "decision": "sent", "sent": sizes }));
-        Ok(true)
+        let shared = self.permitted(Permission::Share).await?;
+        self.audit(
+            "rows",
+            json!({ "decision": if shared { "sent" } else { "denied" }, "sent": sizes }),
+        );
+        Ok(shared)
     }
+}
+
+fn denied() -> AgentError {
+    AgentError::new(
+        "denied",
+        "The user did not approve it. Nothing was run. Do not retry unless asked.",
+        false,
+    )
 }
 
 fn cancelled() -> AgentError {
@@ -1104,6 +1087,14 @@ pub(crate) mod tests {
     }
 
     const UPDATE: &str = "UPDATE shop.orders SET paid = true WHERE id = 4821";
+    /// Se pregunta siempre, con cualquier permiso.
+    const WIPE: &str = "DELETE FROM shop.orders";
+
+    fn mark_production(state: &AppState) {
+        let mut connections = state.connections.lock().unwrap();
+        let active = connection_of(&mut connections, "main", Wanted::Generation(1)).unwrap();
+        active.production = true;
+    }
 
     fn written(ran: &Ran) -> Vec<String> {
         ran.lock()
@@ -1131,8 +1122,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn rows_leave_only_when_the_user_says_so() {
         for (answer, shared) in [
-            (json!({ "share": true, "remember": false }), true),
-            (json!({ "share": false }), false),
+            (json!({ "allow": true }), true),
+            (json!({ "allow": false }), false),
             (json!({}), false),
         ] {
             let (result, asked, _) = play("SELECT name FROM shop.customers", true, |_, _| {
@@ -1142,7 +1133,10 @@ pub(crate) mod tests {
             let result = result.unwrap();
             assert_eq!(result["rowsShared"], shared);
             assert_eq!(result.to_string().contains("Emilia"), shared);
-            assert_eq!(asked.last().unwrap().0, "share_rows");
+            assert_eq!(
+                asked,
+                [("ask_permission", json!({ "permission": "share" }))]
+            );
         }
     }
 
@@ -1155,12 +1149,12 @@ pub(crate) mod tests {
                 json!({})
             })
         };
-        let (result, asked, ran) = play(UPDATE, false, approve).await;
+        let (result, asked, ran) = play(WIPE, false, approve).await;
         assert_eq!(result.unwrap()["affectedRows"], 1);
-        assert_eq!(written(&ran), [UPDATE]);
+        assert_eq!(written(&ran), [WIPE]);
         let (action, details) = &asked[0];
         assert_eq!(*action, "confirm_write");
-        assert_eq!(details["sql"], UPDATE);
+        assert_eq!(details["sql"], WIPE);
         assert_eq!(details["rows"], 1);
         assert_eq!(details["schema"], "shop");
 
@@ -1170,6 +1164,83 @@ pub(crate) mod tests {
         assert_eq!(asked[0].0, "confirm_write");
         assert!(asked[0].1["rows"].is_null());
         assert_eq!(written(&ran).len(), 1);
+    }
+
+    /// El permiso se pide una vez, sin preguntar despues por cada cambio.
+    #[tokio::test]
+    async fn an_ordinary_change_asks_for_the_permission_only_once() {
+        let host = Arc::new(TestHost::default());
+        let ran = connect(&host.0, 1);
+        let (access, mut events) = session(&host, "main").await;
+        let cancel = CancellationToken::new();
+        let asked = Mutex::new(Vec::new());
+        let args = |sql: &str| RunQuery {
+            sql: sql.into(),
+            params: BTreeMap::new(),
+            connection: None,
+            include_rows: false,
+            skip_preview: true,
+        };
+        let allow = std::sync::atomic::AtomicBool::new(false);
+        let all = async {
+            let run = |sql| run_query(&*host, access.session, args(sql), &cancel);
+            assert_eq!(run(UPDATE).await.unwrap_err().code, "denied");
+            assert!(written(&ran).is_empty());
+            allow.store(true, std::sync::atomic::Ordering::Relaxed);
+            for _ in 0..3 {
+                assert_eq!(run(UPDATE).await.unwrap()["affectedRows"], 1);
+            }
+            // Ni con permiso se vacia una tabla sin preguntar.
+            assert_eq!(run(WIPE).await.unwrap_err().code, "denied");
+        };
+        tokio::select! {
+            () = all => {}
+            () = window(&host, access.session, &mut events, &asked, |_, _| {
+                Some(json!({ "allow": allow.load(std::sync::atomic::Ordering::Relaxed) }))
+            }) => unreachable!(),
+        }
+        assert_eq!(written(&ran), [UPDATE; 3]);
+        let asked = asked.into_inner().unwrap();
+        let questions: Vec<_> = asked
+            .iter()
+            .filter(|(action, _)| *action != "finished")
+            .map(|(action, _)| *action)
+            .collect();
+        assert_eq!(
+            questions,
+            ["ask_permission", "ask_permission", "confirm_write"]
+        );
+    }
+
+    #[tokio::test]
+    async fn in_production_every_change_is_confirmed_whatever_the_permission() {
+        let host = Arc::new(TestHost::default());
+        let ran = connect(&host.0, 1);
+        let _ = host
+            .0
+            .agents
+            .permissions
+            .set(None, Permission::Change, true);
+        mark_production(&host.0);
+        let (access, mut events) = session(&host, "main").await;
+        let cancel = CancellationToken::new();
+        let asked = Mutex::new(Vec::new());
+        let args = RunQuery {
+            sql: UPDATE.into(),
+            params: BTreeMap::new(),
+            connection: None,
+            include_rows: false,
+            skip_preview: true,
+        };
+        let result = tokio::select! {
+            result = run_query(&*host, access.session, args, &cancel) => result,
+            () = window(&host, access.session, &mut events, &asked, |_, _| {
+                Some(json!({ "decision": "cancel" }))
+            }) => unreachable!(),
+        };
+        assert_eq!(result.unwrap_err().code, "denied");
+        assert_eq!(asked.into_inner().unwrap()[0].0, "confirm_write");
+        assert!(written(&ran).is_empty());
     }
 
     #[tokio::test]
@@ -1186,12 +1257,12 @@ pub(crate) mod tests {
             include_rows: true,
             skip_preview: true,
         };
-        let returning = format!("{UPDATE} RETURNING name");
+        let returning = format!("{WIPE} RETURNING name");
         let asked = Mutex::new(Vec::new());
         let result = tokio::select! {
             result = run_query(&*host, access.session, args(&returning), &cancel) => result,
             () = window(&host, access.session, &mut events, &asked, |action, _| {
-                if action == "share_rows" {
+                if action == "ask_permission" {
                     connect(&host.0, 2);
                     host.0.agents.close(access.session);
                 }
@@ -1217,7 +1288,7 @@ pub(crate) mod tests {
             json!({ "decision": true }),
             json!(null),
         ] {
-            let (result, _, ran) = play(UPDATE, false, |_, _| Some(answer.clone())).await;
+            let (result, _, ran) = play(WIPE, false, |_, _| Some(answer.clone())).await;
             assert_eq!(result.unwrap_err().code, "denied");
             assert!(written(&ran).is_empty());
         }
@@ -1226,11 +1297,11 @@ pub(crate) mod tests {
     #[tokio::test(start_paused = true)]
     async fn an_expired_confirmation_runs_nothing_and_can_be_asked_again() {
         // Nadie contesta.
-        let (result, _, ran) = play(UPDATE, false, |_, _| None).await;
+        let (result, _, ran) = play(WIPE, false, |_, _| None).await;
         assert_eq!(result.unwrap_err().code, "expired");
         assert!(written(&ran).is_empty());
         // La pide otra vez y ahora si.
-        let (result, asked, ran) = play(UPDATE, false, |action, times| {
+        let (result, asked, ran) = play(WIPE, false, |action, times| {
             Some(match (action, times) {
                 ("confirm_write", 0) => json!({ "decision": "renew" }),
                 ("confirm_write", _) => json!({ "decision": "approve" }),
@@ -1253,7 +1324,7 @@ pub(crate) mod tests {
         let (access, mut events) = session(&host, "main").await;
         let cancel = CancellationToken::new();
         let args = RunQuery {
-            sql: UPDATE.into(),
+            sql: WIPE.into(),
             connection: None,
             params: BTreeMap::new(),
             include_rows: false,

@@ -13,8 +13,8 @@ use crate::execution_guard::{
 use crate::pagination::{guarded, parse};
 use serde::{Deserialize, Serialize};
 use sqlparser::ast::{
-    Delete, Expr, FromTable, Insert, ObjectName, SetExpr, Statement, TableFactor, TableObject,
-    TableWithJoins,
+    AlterTableOperation, Delete, Expr, FromTable, Insert, ObjectName, ObjectType, SetExpr,
+    Statement, TableFactor, TableObject, TableWithJoins,
 };
 use sqlparser::parser::ParserError;
 use sqlparser::tokenizer::{Location, Token, Tokenizer};
@@ -230,12 +230,39 @@ fn is_time(text: &str) -> bool {
     }
 }
 
+/// Que hace una sentencia, y a que: lo que se le pregunta al usuario.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subject {
+    pub action: Action,
+    /// La tabla como la nombra la sentencia, sin comillas.
+    pub table: Option<String>,
+    pub column: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    Insert,
+    Update,
+    Delete,
+    Truncate,
+    DropTable,
+    DropColumn,
+    AddColumn,
+    AlterTable,
+    CreateTable,
+    /// Quita otra cosa: una vista, un schema, un index...
+    Drop,
+    #[default]
+    Other,
+}
+
 /// Lo que se puede saber de una modificacion antes de ejecutarla. Sin contar
 /// lo que hagan triggers ni claves en cascada.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effect {
-    /// La tabla como la nombra la sentencia.
-    pub table: Option<String>,
+    pub subject: Subject,
     pub rows: EffectRows,
 }
 
@@ -255,53 +282,201 @@ pub fn effect(sql: &str, dialect: Dialect, options: GuardOptions) -> Effect {
     let [statement] = statements.as_slice() else {
         return Effect::default();
     };
+    let all_of = |action, name: &ObjectName| Effect {
+        rows: count_of(format!("SELECT COUNT(*) FROM {name}"), dialect, options),
+        ..named(action, name)
+    };
     match statement {
         Statement::Update {
             table,
-            from: None,
+            from,
             selection,
             ..
-        } => counted(table, selection.as_ref(), dialect, options),
+        } => counted(
+            Action::Update,
+            table,
+            selection.as_ref(),
+            from.is_none(),
+            dialect,
+            options,
+        ),
         Statement::Delete(Delete {
             tables,
             from: FromTable::WithFromKeyword(from) | FromTable::WithoutKeyword(from),
-            using: None,
+            using,
             selection,
             order_by,
-            limit: None,
+            limit,
             ..
-        }) if tables.is_empty() && order_by.is_empty() && from.len() == 1 => {
-            counted(&from[0], selection.as_ref(), dialect, options)
-        }
+        }) if tables.is_empty() && from.len() == 1 => counted(
+            Action::Delete,
+            &from[0],
+            selection.as_ref(),
+            using.is_none() && order_by.is_empty() && limit.is_none(),
+            dialect,
+            options,
+        ),
         Statement::Insert(insert) => inserted(insert),
         Statement::Truncate { table_names, .. } if table_names.len() == 1 => {
-            named(&table_names[0].name)
+            all_of(Action::Truncate, &table_names[0].name)
         }
-        Statement::Drop { names, .. } if names.len() == 1 => named(&names[0]),
-        Statement::AlterTable { name, .. } => named(name),
-        Statement::CreateTable(create) => named(&create.name),
+        Statement::Drop {
+            object_type: ObjectType::Table,
+            names,
+            ..
+        } if names.len() == 1 => all_of(Action::DropTable, &names[0]),
+        Statement::Drop {
+            object_type, names, ..
+        } => {
+            let action = if *object_type == ObjectType::Table {
+                Action::DropTable
+            } else {
+                Action::Drop
+            };
+            let names: Vec<String> = names.iter().map(plain).collect();
+            Effect::of(action, Some(names.join(", ")), None)
+        }
+        Statement::AlterTable {
+            name, operations, ..
+        } => {
+            let (action, column) = match operations.as_slice() {
+                [AlterTableOperation::AddColumn { column_def, .. }] => {
+                    (Action::AddColumn, Some(&column_def.name))
+                }
+                [AlterTableOperation::DropColumn { column_name, .. }] => {
+                    (Action::DropColumn, Some(column_name))
+                }
+                _ => (Action::AlterTable, None),
+            };
+            Effect::of(
+                action,
+                Some(plain(name)),
+                column.map(|column| column.value.clone()),
+            )
+        }
+        Statement::CreateTable(create) => named(Action::CreateTable, &create.name),
         _ => Effect::default(),
     }
 }
 
-fn named(name: &ObjectName) -> Effect {
-    Effect {
-        table: Some(name.to_string()),
-        rows: EffectRows::Unknown,
+/// Si a una modificacion le basta el permiso general del usuario. Lo que quita
+/// algo, alcanza a toda una tabla o no se entiende del todo se pregunta
+/// siempre.
+pub fn ordinary_change(sql: &str, dialect: Dialect, options: GuardOptions) -> bool {
+    if access(sql, dialect, options) != Ok(Access::Write(DestructiveStatement::WriteInProduction))
+        || calls_side_effect(sql, dialect, options) != Ok(false)
+    {
+        return false;
+    }
+    // Lo que hay dentro de un comentario ejecutable no lo lee el parser.
+    let hidden = dialect.definition().executable_comments;
+    if hidden.iter().any(|mark| sql.contains(mark)) {
+        return false;
+    }
+    let statements = parse(sql, dialect).unwrap_or_default();
+    let [statement] = statements.as_slice() else {
+        return false;
+    };
+    let reads = |query: &dyn std::fmt::Display| {
+        access(&query.to_string(), dialect, options) == Ok(Access::Read)
+    };
+    match statement {
+        Statement::Insert(insert) => {
+            !insert.overwrite
+                && insert.source.as_ref().is_none_or(|source| {
+                    matches!(&*source.body, SetExpr::Values(_)) && source.with.is_none()
+                        || reads(source)
+                })
+        }
+        Statement::Update { selection, .. } | Statement::Delete(Delete { selection, .. }) => {
+            selection
+                .as_ref()
+                .is_some_and(|condition| looks_at_rows(condition, dialect))
+        }
+        Statement::CreateTable(create) => {
+            !create.or_replace && create.query.as_ref().is_none_or(|query| reads(query))
+        }
+        Statement::CreateIndex(_) => true,
+        Statement::CreateView { or_replace, .. } => !or_replace,
+        Statement::AlterTable { operations, .. } => operations.iter().all(|operation| {
+            matches!(
+                operation,
+                AlterTableOperation::AddColumn { .. }
+                    | AlterTableOperation::AddConstraint(_)
+                    | AlterTableOperation::RenameColumn { .. }
+                    | AlterTableOperation::RenameTable { .. }
+            )
+        }),
+        _ => false,
     }
 }
 
+/// `WHERE 1 = 1` o `WHERE true` valen lo mismo que no ponerlo.
+fn looks_at_rows(condition: &Expr, dialect: Dialect) -> bool {
+    let words = [
+        "TRUE", "FALSE", "NOT", "AND", "OR", "XOR", "IS", "NULL", "IN", "LIKE", "BETWEEN",
+    ];
+    Tokenizer::new(&*dialect.as_sqlparser_dialect(), &condition.to_string())
+        .tokenize()
+        .unwrap_or_default()
+        .iter()
+        .any(|token| {
+            matches!(token, Token::Word(word) if word.quote_style.is_some()
+                || !words.contains(&word.value.to_ascii_uppercase().as_str()))
+        })
+}
+
+impl Effect {
+    fn of(action: Action, table: Option<String>, column: Option<String>) -> Self {
+        Self {
+            subject: Subject {
+                action,
+                table,
+                column,
+            },
+            rows: EffectRows::Unknown,
+        }
+    }
+}
+
+/// El nombre como lo lee una persona.
+fn plain(name: &ObjectName) -> String {
+    let parts = name.0.iter().map(|part| {
+        part.as_ident()
+            .map_or_else(|| part.to_string(), |ident| ident.value.clone())
+    });
+    parts.collect::<Vec<_>>().join(".")
+}
+
+fn named(action: Action, name: &ObjectName) -> Effect {
+    Effect::of(action, Some(plain(name)), None)
+}
+
+fn count_of(count: String, dialect: Dialect, options: GuardOptions) -> EffectRows {
+    guarded(count, dialect, options)
+        // La condicion puede llamar a una funcion con efectos: contar no
+        // es una excusa para ejecutarla antes de que el usuario apruebe.
+        .filter(|count| matches!(access(count, dialect, options), Ok(Access::Read)))
+        .map_or(EffectRows::Unknown, EffectRows::Count)
+}
+
 fn counted(
+    action: Action,
     table: &TableWithJoins,
     selection: Option<&Expr>,
+    // Nada mas decide que filas alcanza (otra tabla, LIMIT).
+    alone: bool,
     dialect: Dialect,
     options: GuardOptions,
 ) -> Effect {
     let TableFactor::Table { name, .. } = &table.relation else {
-        return Effect::default();
+        return Effect::of(action, None, None);
     };
     if !table.joins.is_empty() {
-        return Effect::default();
+        return Effect::of(action, None, None);
+    }
+    if !alone {
+        return named(action, name);
     }
     let condition = selection.map_or_else(String::new, |expr| format!(" WHERE {expr}"));
     // Solo si se lee de vuelta con la misma tabla y la misma condicion.
@@ -312,19 +487,16 @@ fn counted(
                 if select.from == [table.clone()] && select.selection.as_ref() == selection))
     });
     Effect {
-        table: Some(name.to_string()),
-        rows: count
-            .and_then(|count| guarded(count, dialect, options))
-            // La condicion puede llamar a una funcion con efectos: contar no
-            // es una excusa para ejecutarla antes de que el usuario apruebe.
-            .filter(|count| matches!(access(count, dialect, options), Ok(Access::Read)))
-            .map_or(EffectRows::Unknown, EffectRows::Count),
+        rows: count.map_or(EffectRows::Unknown, |count| {
+            count_of(count, dialect, options)
+        }),
+        ..named(action, name)
     }
 }
 
 fn inserted(insert: &Insert) -> Effect {
     let TableObject::TableName(name) = &insert.table else {
-        return Effect::default();
+        return Effect::of(Action::Insert, None, None);
     };
     // Con ON CONFLICT, IGNORE o REPLACE no se sabe cuantas entran.
     let plain = insert.on.is_none() && !insert.ignore && !insert.replace_into;
@@ -333,8 +505,8 @@ fn inserted(insert: &Insert) -> Effect {
         _ => None,
     });
     Effect {
-        table: Some(name.to_string()),
         rows: rows.map_or(EffectRows::Unknown, EffectRows::Exactly),
+        ..named(Action::Insert, name)
     }
 }
 
@@ -503,7 +675,11 @@ mod tests {
         assert_eq!(
             of("UPDATE shop.orders SET paid = true WHERE id = 4821"),
             Effect {
-                table: Some("shop.orders".into()),
+                subject: Subject {
+                    action: Action::Update,
+                    table: Some("shop.orders".into()),
+                    column: None,
+                },
                 rows: EffectRows::Count("SELECT COUNT(*) FROM shop.orders WHERE id = 4821".into()),
             }
         );
@@ -519,12 +695,106 @@ mod tests {
             "INSERT INTO t SELECT * FROM u",
             "INSERT INTO t (a) VALUES (1) ON CONFLICT DO NOTHING",
             "UPDATE t SET a = 1 FROM u WHERE u.id = t.id",
-            "DROP TABLE t",
+            "DROP TABLE t, u",
+            "DROP VIEW v",
         ] {
             assert_eq!(of(unknown).rows, EffectRows::Unknown, "{unknown}");
         }
-        assert_eq!(of("DROP TABLE shop.t").table.as_deref(), Some("shop.t"));
+        assert_eq!(
+            of("DROP TABLE shop.t").rows,
+            EffectRows::Count("SELECT COUNT(*) FROM shop.t".into())
+        );
         assert_eq!(of("GRANT SELECT ON t TO ana"), Effect::default());
+    }
+
+    #[test]
+    fn the_subject_names_what_the_user_is_asked_about() {
+        for (sql, action, table, column) in [
+            ("DROP TABLE shop.\"t\"", Action::DropTable, "shop.t", None),
+            ("DROP TABLE t, u", Action::DropTable, "t, u", None),
+            ("DROP VIEW v", Action::Drop, "v", None),
+            ("TRUNCATE TABLE t", Action::Truncate, "t", None),
+            (
+                "ALTER TABLE t DROP COLUMN fax",
+                Action::DropColumn,
+                "t",
+                Some("fax"),
+            ),
+            (
+                "ALTER TABLE t ADD COLUMN tel text",
+                Action::AddColumn,
+                "t",
+                Some("tel"),
+            ),
+            (
+                "ALTER TABLE t DROP COLUMN a, DROP COLUMN b",
+                Action::AlterTable,
+                "t",
+                None,
+            ),
+            (
+                "UPDATE t SET a = 1 FROM u WHERE u.id = t.id",
+                Action::Update,
+                "t",
+                None,
+            ),
+        ] {
+            let subject = effect(sql, Dialect::Postgres, PLAIN).subject;
+            assert_eq!(subject.action, action, "{sql}");
+            assert_eq!(subject.table.as_deref(), Some(table), "{sql}");
+            assert_eq!(subject.column.as_deref(), column, "{sql}");
+        }
+    }
+
+    #[test]
+    fn the_general_permission_never_covers_what_removes_or_is_not_understood() {
+        for dialect in Dialect::ALL {
+            for sql in [
+                "INSERT INTO t (a) VALUES (1)",
+                "INSERT INTO t SELECT * FROM u",
+                "UPDATE t SET a = 1 WHERE id = 4",
+                "DELETE FROM t WHERE id = 4",
+                "CREATE TABLE t (id INT)",
+                "CREATE INDEX i ON t (a)",
+                "ALTER TABLE t ADD COLUMN b INT",
+            ] {
+                assert!(ordinary_change(sql, dialect, PLAIN), "{dialect:?}: {sql}");
+            }
+            for sql in [
+                "SELECT 1",
+                "DROP TABLE t",
+                "DROP VIEW v",
+                "DROP INDEX i",
+                "TRUNCATE TABLE t",
+                "DELETE FROM t",
+                "DELETE FROM t WHERE 1 = 1",
+                "DELETE FROM t WHERE TRUE",
+                "UPDATE t SET a = 1",
+                "UPDATE t SET a = 1 WHERE NOT FALSE",
+                "ALTER TABLE t DROP COLUMN b",
+                "ALTER TABLE t ADD COLUMN c INT, DROP COLUMN b",
+                "CREATE OR REPLACE VIEW v AS SELECT 1",
+                "GRANT SELECT ON t TO ana",
+                "CALL p()",
+                "INSERT INTO t (a) VALUES (1); DROP TABLE t",
+            ] {
+                assert!(!ordinary_change(sql, dialect, PLAIN), "{dialect:?}: {sql}");
+            }
+        }
+        for sql in [
+            "DO $$ BEGIN DELETE FROM t; END $$",
+            "WITH d AS (DELETE FROM u RETURNING *) SELECT * FROM d",
+            "INSERT INTO t WITH d AS (DELETE FROM u RETURNING *) SELECT * FROM d",
+            "UPDATE t SET a = pg_terminate_backend(4) WHERE id = 1",
+        ] {
+            assert!(!ordinary_change(sql, Dialect::Postgres, PLAIN), "{sql}");
+        }
+        for sql in [
+            "DELETE FROM t WHERE id = 4 /*! OR 1 = 1 */",
+            "CREATE OR REPLACE TABLE t (id INT)",
+        ] {
+            assert!(!ordinary_change(sql, Dialect::MariaDb, PLAIN), "{sql}");
+        }
     }
 
     #[test]

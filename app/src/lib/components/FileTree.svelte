@@ -378,9 +378,10 @@
   {@const path = pendingTrash}
   <ConfirmDialog
     tone="warning"
+    icon={Trash2}
     title={$t("workspace.files.trashTitle", { name: fileNameFromPath(path) })}
     message={$t("workspace.files.trashMessage")}
-    confirmLabel={$t("workspace.files.trash")}
+    confirmLabel={$t("workspace.files.trashConfirm")}
     onconfirm={() => void confirmTrash()}
     oncancel={() => (pendingTrash = null)}
   />

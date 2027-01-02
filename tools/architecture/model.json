@@ -1011,7 +1011,8 @@
         "entry": [
           "crates/engine/src/execution_guard.rs",
           "crates/engine/src/proposed_sql.rs",
-          "app/src/lib/components/ExecutionGuard.svelte"
+          "app/src/lib/components/ExecutionGuard.svelte",
+          "app/src/lib/workspace/guardText.ts"
         ],
         "docs": [
           "docs/ARCHITECTURE.md#how-sql-flows"
@@ -1550,8 +1551,7 @@
           "app/src/lib/stores/agentPanel.ts",
           "app/src/lib/components/AgentLogo.svelte",
           "app/src/lib/components/AgentWriteDialog.svelte",
-          "app/src/lib/components/AgentRowsDialog.svelte",
-          "app/src/lib/components/AgentFilesDialog.svelte",
+          "app/src/lib/components/AgentPermissionDialog.svelte",
           "app/src/lib/components/Loader.svelte"
         ],
         "docs": [

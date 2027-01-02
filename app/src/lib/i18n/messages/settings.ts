@@ -54,6 +54,10 @@ export default defineMessages({
     "shortcuts.resetAllAction": "Restablecer",
     "shortcuts.resetAllTitle": "¿Restablecer todos los atajos?",
     "shortcuts.resetAllMessage": "Vuelven a sus teclas por defecto.",
+    "nav.agent": "Agente de IA",
+    "agent.share": "Compartir información",
+    "agent.change": "Modificar datos",
+    "agent.changeNote": "En producción siempre pregunta.",
   },
   en: {
     sections: "Settings sections",
@@ -108,6 +112,10 @@ export default defineMessages({
     "shortcuts.resetAllAction": "Reset",
     "shortcuts.resetAllTitle": "Reset all shortcuts?",
     "shortcuts.resetAllMessage": "They go back to their default keys.",
+    "nav.agent": "AI agent",
+    "agent.share": "Share information",
+    "agent.change": "Change data",
+    "agent.changeNote": "In production it always asks.",
   },
   "pt-BR": {
     sections: "Seções de configurações",
@@ -162,6 +170,10 @@ export default defineMessages({
     "shortcuts.resetAllAction": "Redefinir",
     "shortcuts.resetAllTitle": "Redefinir todos os atalhos?",
     "shortcuts.resetAllMessage": "Eles voltam às teclas padrão.",
+    "nav.agent": "Agente de IA",
+    "agent.share": "Compartilhar informações",
+    "agent.change": "Alterar dados",
+    "agent.changeNote": "Em produção, sempre pergunta.",
   },
   fr: {
     sections: "Sections des paramètres",
@@ -216,6 +228,10 @@ export default defineMessages({
     "shortcuts.resetAllAction": "Rétablir",
     "shortcuts.resetAllTitle": "Rétablir tous les raccourcis ?",
     "shortcuts.resetAllMessage": "Ils reprennent leurs touches par défaut.",
+    "nav.agent": "Agent d’IA",
+    "agent.share": "Partager des informations",
+    "agent.change": "Modifier des données",
+    "agent.changeNote": "En production, demande toujours.",
   },
   de: {
     sections: "Einstellungsbereiche",
@@ -270,5 +286,9 @@ export default defineMessages({
     "shortcuts.resetAllAction": "Zurücksetzen",
     "shortcuts.resetAllTitle": "Alle Tastenkürzel zurücksetzen?",
     "shortcuts.resetAllMessage": "Sie erhalten wieder ihre Standardtasten.",
+    "nav.agent": "KI-Agent",
+    "agent.share": "Informationen teilen",
+    "agent.change": "Daten ändern",
+    "agent.changeNote": "In der Produktion wird immer gefragt.",
   },
 });

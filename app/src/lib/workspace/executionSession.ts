@@ -444,7 +444,7 @@ export function createExecutionFlow(
     paging: boolean,
   ) {
     if (response.type === "confirmationRequired") {
-      requireQueryConfirmation(key, { connection, sql, statement: response.statement });
+      requireQueryConfirmation(key, { connection, sql, statement: response.statement, subject: response.subject });
       return;
     }
     // Una pestaña fijada que falla al recargar o paginar conserva lo que
@@ -587,7 +587,7 @@ export function createExecutionFlow(
       const result: QueryExecutionResult =
         response.type === "completed"
           ? response.result
-          : { type: "error", message: view.text(`workspace.guard.${response.statement}` as MessageKey) };
+          : { type: "error", message: view.text("workspace.guard.stopped") };
       const page = response.type === "completed" ? (response.page ?? null) : null;
       view.markStatement(consoleId, index, result);
       appendLog(consoleId, {
