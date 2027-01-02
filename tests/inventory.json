@@ -2,17 +2,17 @@
   "format": 1,
   "about": "Inventario de tests de Rowly DB. Ver tools/inventory/tests.mjs; los campos manuales se editan aqui.",
   "summary": {
-    "files": 241,
-    "tests": 2221,
-    "ignored": 60,
+    "files": 242,
+    "tests": 2230,
+    "ignored": 62,
     "byDecision": {
-      "keep": 241,
+      "keep": 242,
       "move": 0,
       "rewrite": 0,
       "remove": 0
     },
     "byGate": {
-      "pr": 231,
+      "pr": 232,
       "engine-pr": 10,
       "manual": 0,
       "release": 0
@@ -2447,6 +2447,27 @@
       "durationMs": null
     },
     {
+      "path": "app/src/lib/objectSource/viewText.test.ts",
+      "domain": "results",
+      "owner": "app/src/lib/objectSource/viewText.ts",
+      "property": "El CREATE de una vista que llega en una línea se muestra por partes sin cambiar lo que dice",
+      "risk": "P1",
+      "gate": "pr",
+      "decision": "keep",
+      "kind": "ts",
+      "tests": 2,
+      "ignored": 0,
+      "environment": "node",
+      "dependencies": [
+        "engines/mysql",
+        "viewText"
+      ],
+      "external": [
+        "vitest"
+      ],
+      "durationMs": null
+    },
+    {
       "path": "app/src/lib/onePerFrame.test.ts",
       "domain": "platform",
       "owner": "app/src/lib/onePerFrame.ts",
@@ -4356,7 +4377,7 @@
         "S7"
       ],
       "kind": "e2e",
-      "tests": 8,
+      "tests": 9,
       "ignored": 0,
       "environment": "app+webdriver+mysql",
       "durationMs": null
@@ -4785,7 +4806,7 @@
       "decision": "keep",
       "kind": "rust",
       "crate": "crates/engine",
-      "tests": 9,
+      "tests": 13,
       "ignored": 0,
       "environment": "none",
       "env": [],
@@ -5068,8 +5089,8 @@
       ],
       "kind": "rust",
       "crate": "crates/server-tests",
-      "tests": 4,
-      "ignored": 4,
+      "tests": 6,
+      "ignored": 6,
       "environment": "real-server",
       "env": [],
       "durationMs": null

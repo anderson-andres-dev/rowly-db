@@ -1,5 +1,5 @@
-//! El codigo de una rutina o un trigger: con que consultas se lee, que se
-//! ejecuta para cambiarlo y que se conserva al hacerlo.
+//! El codigo de una rutina, un trigger o una vista: con que consultas se lee,
+//! que se ejecuta para cambiarlo y que se conserva al hacerlo.
 //!
 //! El nombre y los parametros no se cambian desde aqui: en unos motores
 //! crearian otro objeto y en otros el `DROP` borraria el original. Lo que
@@ -31,14 +31,36 @@ pub enum ObjectKind {
     Procedure,
     Function,
     Trigger,
+    View,
+    MaterializedView,
 }
 
 impl ObjectKind {
+    fn is_routine(self) -> bool {
+        matches!(self, ObjectKind::Procedure | ObjectKind::Function)
+    }
+
+    fn is_view(self) -> bool {
+        matches!(self, ObjectKind::View | ObjectKind::MaterializedView)
+    }
+
+    /// El permiso que falta cuando el servidor no deja leerlo, si siempre es
+    /// el mismo.
+    pub fn privilege(self) -> Option<&'static str> {
+        match self {
+            ObjectKind::Trigger => Some("TRIGGER"),
+            ObjectKind::View | ObjectKind::MaterializedView => Some("SHOW VIEW"),
+            ObjectKind::Procedure | ObjectKind::Function => None,
+        }
+    }
+
     fn keyword(self) -> &'static str {
         match self {
             ObjectKind::Procedure => "PROCEDURE",
             ObjectKind::Function => "FUNCTION",
             ObjectKind::Trigger => "TRIGGER",
+            ObjectKind::View => "VIEW",
+            ObjectKind::MaterializedView => "MATERIALIZED VIEW",
         }
     }
 }
@@ -72,6 +94,8 @@ pub struct ObjectSource {
     pub recreated: bool,
     /// Sus permisos no se pudieron leer: recrearlo los pierde.
     pub grants_unknown: bool,
+    /// Las vistas que la usan, donde el servidor no avisa si dejan de servir.
+    pub dependents: Vec<String>,
     /// Lo que se ejecuta antes del `CREATE`, para que valga lo mismo que antes.
     before: Vec<String>,
     /// Lo que se vuelve a poner despues.
@@ -137,6 +161,30 @@ pub fn is_denied(code: Option<&str>) -> bool {
     code.is_some_and(|code| DENIED.contains(&code))
 }
 
+/// `CREATE OR REPLACE VIEW` no quita, renombra ni cambia el tipo de columnas.
+const COLUMNS_FIXED: &str = "42P16";
+const UNDEFINED_COLUMN: &str = "42703";
+
+/// Si el servidor no reemplaza esta vista, pero si deja recrearla.
+pub fn needs_recreating(original: &ObjectSource, code: Option<&str>) -> bool {
+    original.object.kind == ObjectKind::View && !original.recreated && code == Some(COLUMNS_FIXED)
+}
+
+/// Si lo que fallo despues del `CREATE` era de una columna que ya no esta.
+pub fn lost_its_column(original: &ObjectSource, code: Option<&str>) -> bool {
+    original.object.kind.is_view() && original.recreated && code == Some(UNDEFINED_COLUMN)
+}
+
+impl ObjectSource {
+    /// El mismo, para borrarlo y volverlo a crear aunque se pueda reemplazar.
+    /// Solo donde las dos cosas van en una transaccion.
+    pub fn recreating(mut self, dialect: Dialect) -> Self {
+        self.recreated |=
+            self.object.kind == ObjectKind::View && dialect.definition().tables.transactional_ddl;
+        self
+    }
+}
+
 fn qualified(dialect: Dialect, schema: &str, name: &str) -> String {
     format!(
         "{}.{}",
@@ -184,6 +232,18 @@ pub fn source_queries(
                      WHERE t.TRIGGER_SCHEMA = {schema} AND t.TRIGGER_NAME = {name} \
                      ORDER BY o.ACTION_ORDER"
                 )));
+            } else if object.kind.is_view() {
+                // El servidor guarda cada tabla con su schema, entre `...`.
+                queries.push(SourceQuery {
+                    sql: format!(
+                        "SELECT TABLE_SCHEMA, TABLE_NAME FROM information_schema.VIEWS \
+                         WHERE LOCATE({}, VIEW_DEFINITION) > 0 \
+                           AND NOT (TABLE_SCHEMA = {schema} AND TABLE_NAME = {name}) \
+                         ORDER BY TABLE_SCHEMA <> {schema}, TABLE_SCHEMA, TABLE_NAME",
+                        text(&qualified(dialect, &object.schema, &object.name))
+                    ),
+                    optional: true,
+                });
             } else if !dialect.definition().sources.replaces {
                 queries.push(SourceQuery {
                     sql: format!(
@@ -211,6 +271,23 @@ pub fn source_queries(
                AND NOT t.tgisinternal",
             text(&object.table)
         ))],
+        Catalog::PgCatalog if object.kind.is_view() => {
+            let view = format!(
+                "WITH o AS (SELECT c.*, format('%I.%I', n.nspname, c.relname) AS named, \
+                   CASE c.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END AS word \
+                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE n.nspname = {schema} AND c.relname = {name} AND c.relkind = '{}')",
+                if object.kind == ObjectKind::View {
+                    "v"
+                } else {
+                    "m"
+                }
+            );
+            vec![
+                needed(format!("{view} {PG_VIEW}")),
+                needed(format!("{view} {PG_VIEW_BELONGINGS}")),
+            ]
+        }
         Catalog::PgCatalog => {
             let arguments = text(&object.arguments);
             vec![needed(format!(
@@ -224,6 +301,70 @@ pub fn source_queries(
         }
     }
 }
+
+/// Una vista no guarda su `CREATE`: se arma con todo lo que `OR REPLACE`
+/// quitaria si no se vuelve a escribir.
+const PG_VIEW: &str = "SELECT concat( \
+      CASE o.relkind WHEN 'm' THEN 'CREATE ' ELSE 'CREATE OR REPLACE ' END, o.word, ' ', o.named, \
+      (SELECT E'\\nUSING ' || quote_ident(am.amname) FROM pg_am am \
+        WHERE am.oid = o.relam AND am.amname <> 'heap'), \
+      (SELECT E'\\nWITH (' || string_agg(opt, ', ') || ')' FROM ( \
+         SELECT unnest(o.reloptions) AS opt UNION ALL \
+         SELECT 'toast.' || unnest(t.reloptions) FROM pg_class t WHERE t.oid = o.reltoastrelid) opts), \
+      (SELECT E'\\nTABLESPACE ' || quote_ident(s.spcname) FROM pg_tablespace s WHERE s.oid = o.reltablespace), \
+      E' AS\\n', regexp_replace(pg_get_viewdef(o.oid, true), '^\\s+|;\\s*$', '', 'g'), \
+      CASE WHEN o.relkind = 'm' AND NOT o.relispopulated THEN E'\\nWITH NO DATA' END) \
+    FROM o";
+
+/// Lo que se va con el `DROP`, como las sentencias que lo devuelven. El dueño,
+/// al final: despues ya no se podria tocar.
+const PG_VIEW_BELONGINGS: &str = "SELECT sql FROM o CROSS JOIN LATERAL ( \
+      SELECT 1 AS step, a.attnum::int AS at, format('ALTER VIEW %s ALTER COLUMN %I SET DEFAULT %s', \
+          o.named, a.attname, pg_get_expr(d.adbin, d.adrelid)) AS sql \
+        FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum \
+        WHERE d.adrelid = o.oid AND o.relkind = 'v' \
+      UNION ALL SELECT 2, i.indexrelid::int, pg_get_indexdef(i.indexrelid) \
+        FROM pg_index i WHERE i.indrelid = o.oid \
+      UNION ALL SELECT 3, i.indexrelid::int, format('ALTER %s %s CLUSTER ON %I', o.word, o.named, x.relname) \
+        FROM pg_index i JOIN pg_class x ON x.oid = i.indexrelid WHERE i.indrelid = o.oid AND i.indisclustered \
+      UNION ALL SELECT 4, i.indexrelid::int, format('COMMENT ON INDEX %I.%I IS %L', n.nspname, x.relname, \
+          obj_description(x.oid, 'pg_class')) \
+        FROM pg_index i JOIN pg_class x ON x.oid = i.indexrelid JOIN pg_namespace n ON n.oid = x.relnamespace \
+        WHERE i.indrelid = o.oid AND obj_description(x.oid, 'pg_class') IS NOT NULL \
+      UNION ALL SELECT 5, r.oid::int, rtrim(pg_get_ruledef(r.oid), ';') \
+        FROM pg_rewrite r WHERE r.ev_class = o.oid AND r.rulename <> '_RETURN' \
+      UNION ALL SELECT 6, t.oid::int, pg_get_triggerdef(t.oid) \
+        FROM pg_trigger t WHERE t.tgrelid = o.oid AND NOT t.tgisinternal \
+      UNION ALL SELECT 7, t.oid::int, format('COMMENT ON TRIGGER %I ON %s IS %L', t.tgname, o.named, \
+          obj_description(t.oid, 'pg_trigger')) \
+        FROM pg_trigger t WHERE t.tgrelid = o.oid AND NOT t.tgisinternal \
+          AND obj_description(t.oid, 'pg_trigger') IS NOT NULL \
+      UNION ALL SELECT 8, 0, format('COMMENT ON %s %s IS %L', o.word, o.named, obj_description(o.oid, 'pg_class')) \
+        WHERE obj_description(o.oid, 'pg_class') IS NOT NULL \
+      UNION ALL SELECT 9, a.attnum::int, format('COMMENT ON COLUMN %s.%I IS %L', o.named, a.attname, \
+          col_description(o.oid, a.attnum)) \
+        FROM pg_attribute a WHERE a.attrelid = o.oid AND a.attnum > 0 AND NOT a.attisdropped \
+          AND col_description(o.oid, a.attnum) IS NOT NULL \
+      UNION ALL SELECT 10, 0, format('REVOKE ALL ON %s FROM %s', o.named, string_agg(DISTINCT \
+          CASE WHEN g.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee)) END, ', ')) \
+        FROM pg_default_acl d, aclexplode(d.defaclacl) g \
+        WHERE d.defaclobjtype = 'r' AND d.defaclnamespace IN (0, o.relnamespace) \
+          AND pg_get_userbyid(d.defaclrole) = current_user AND g.grantee <> d.defaclrole \
+        HAVING count(*) > 0 \
+      UNION ALL SELECT 11, g.grantee::int, format('GRANT %s ON %s TO %s%s', \
+          string_agg(g.privilege_type, ', ' ORDER BY g.privilege_type), o.named, \
+          CASE WHEN g.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee)) END, \
+          CASE WHEN g.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END) \
+        FROM (SELECT DISTINCT grantee, privilege_type, is_grantable FROM aclexplode(o.relacl)) g \
+        WHERE g.grantee <> o.relowner GROUP BY g.grantee, g.is_grantable \
+      UNION ALL SELECT 12, a.attnum::int, format('GRANT %s (%I) ON %s TO %s%s', g.privilege_type, a.attname, o.named, \
+          CASE WHEN g.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee)) END, \
+          CASE WHEN g.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END) \
+        FROM pg_attribute a, aclexplode(a.attacl) g \
+        WHERE a.attrelid = o.oid AND a.attnum > 0 AND NOT a.attisdropped AND g.grantee <> o.relowner \
+      UNION ALL SELECT 13, 0, format('ALTER %s %s OWNER TO %I', o.word, o.named, pg_get_userbyid(o.relowner)) \
+        WHERE pg_get_userbyid(o.relowner) <> current_user \
+    ) belongings ORDER BY step, at, sql";
 
 fn cell(row: &[Option<String>], at: usize) -> String {
     row.get(at).cloned().flatten().unwrap_or_default()
@@ -243,6 +384,34 @@ pub fn read_source(
         Catalog::ShowCreate => {
             let session = results.get(1)?.as_ref()?.first()?;
             let rules = &dialect.definition().sources;
+            if object.kind.is_view() {
+                found.source = first.get(1).cloned().flatten();
+                if object.schema != cell(session, 2) {
+                    found
+                        .before
+                        .push(format!("USE {}", dialect.quote_identifier(&object.schema)));
+                }
+                // Otro juego de caracteres perderia lo que no cabe en el.
+                let (theirs, ours) = (cell(first, 3), cell(session, 1));
+                let charset = |name: &str| name.split('_').next().unwrap_or("").to_string();
+                if theirs != ours && charset(&theirs) == charset(&ours) {
+                    found.before.push(format!(
+                        "SET SESSION collation_connection = {}",
+                        dialect.string_literal_with(&theirs, backslash_escapes)
+                    ));
+                }
+                found.dependents = results
+                    .get(2)
+                    .and_then(Option::as_ref)
+                    .into_iter()
+                    .flatten()
+                    .map(|row| match cell(row, 0) {
+                        schema if schema == object.schema => cell(row, 1),
+                        schema => format!("{schema}.{}", cell(row, 1)),
+                    })
+                    .collect();
+                return Some(found);
+            }
             found.source = first.get(2).cloned().flatten();
             found.recreated = !rules.replaces;
             if found.source.is_none() {
@@ -320,6 +489,12 @@ pub fn read_source(
                 table: String::new(),
             });
         }
+        Catalog::PgCatalog if object.kind.is_view() => {
+            found.source = Some(cell(first, 0));
+            found.recreated = object.kind == ObjectKind::MaterializedView;
+            let belongings = results.get(1)?.as_ref()?;
+            found.after = belongings.iter().map(|row| cell(row, 0)).collect();
+        }
         Catalog::PgCatalog => {
             found.source = Some(cell(first, 0).trim_end().to_string());
             found.object.arguments = cell(first, 1);
@@ -337,6 +512,7 @@ pub fn unseen(object: ObjectRef, missing_privilege: Option<String>) -> ObjectSou
         function: None,
         recreated: false,
         grants_unknown: false,
+        dependents: Vec::new(),
         before: Vec::new(),
         after: Vec::new(),
         order: String::new(),
@@ -486,20 +662,24 @@ fn header(dialect: Dialect, sql: &str) -> Option<Header> {
     }
     let replaces = is(1, "OR") && is(2, "REPLACE");
     let mut at = if replaces { 3 } else { 1 };
-    // DEFINER = `quien`@`donde`, CONSTRAINT.
+    // ALGORITHM, DEFINER = `quien`@`donde`, SQL SECURITY, CONSTRAINT.
     let kind = loop {
-        if at > 12 || at >= pieces.len() {
+        if at > 20 || at >= pieces.len() {
             return None;
         }
         let kind = [
             ObjectKind::Procedure,
             ObjectKind::Function,
             ObjectKind::Trigger,
+            ObjectKind::View,
         ]
         .into_iter()
         .find(|kind| is(at, kind.keyword()));
         at += 1;
         if let Some(kind) = kind {
+            if kind == ObjectKind::View && is(at - 2, "MATERIALIZED") {
+                break ObjectKind::MaterializedView;
+            }
             break kind;
         }
     };
@@ -538,6 +718,9 @@ fn header(dialect: Dialect, sql: &str) -> Option<Header> {
         order_end: 0,
         data_use: false,
     };
+    if kind.is_view() {
+        return Some(found);
+    }
     if kind == ObjectKind::Trigger {
         let on = (next..pieces.len()).find(|at| is(*at, "ON"))?;
         found.event = canonical(&pieces[next..on]);
@@ -660,18 +843,19 @@ pub fn source_plan(
 
     // Donde el codigo leido nombra el schema, sin el iria a parar a otro.
     let qualifies = dialect.definition().tables.catalog == Catalog::PgCatalog;
-    let routine = object.kind != ObjectKind::Trigger;
+    let routine = object.kind.is_routine();
+    let trigger = object.kind == ObjectKind::Trigger;
     let mut name = vec![object.schema.clone(), object.name.clone()];
-    if qualifies && !routine {
+    if qualifies && trigger {
         name.remove(0);
     }
     let table = [object.schema.clone(), object.table.clone()];
     if written.kind != object.kind
         || !same_path(&written.name, &name, routine && !qualifies, qualifies)
         || written.parameters != known.parameters
-        || (!routine && !same_path(&written.table, &table, false, qualifies))
+        || (trigger && !same_path(&written.table, &table, false, qualifies))
     {
-        let expected = if routine {
+        let expected = if !trigger {
             known.label
         } else {
             format!("{} ON {}", known.label, object.table)
@@ -715,7 +899,8 @@ pub fn source_plan(
     };
     let ordered = kept(draft, &written, order);
     let mut inserted = (0, 0);
-    let create = if rules.replaces && !original.recreated && !written.replaces {
+    let replaces = rules.replaces || object.kind == ObjectKind::View;
+    let create = if replaces && !original.recreated && !written.replaces {
         let chars = draft[..written.create_end].chars().count();
         inserted = (leading + chars, " OR REPLACE".len());
         format!(
@@ -729,7 +914,7 @@ pub fn source_plan(
 
     let mut statements = original.before.clone();
     if original.recreated {
-        statements.push(if qualifies {
+        statements.push(if qualifies && trigger {
             format!(
                 "DROP TRIGGER {} ON {}",
                 dialect.quote_identifier(&object.name),
@@ -745,7 +930,10 @@ pub fn source_plan(
     }
     let mut create_at = statements.len();
     statements.push(create);
-    statements.extend(original.after.iter().cloned());
+    // Reemplazada, una vista no pierde nada de lo suyo.
+    if original.recreated || !object.kind.is_view() {
+        statements.extend(original.after.iter().cloned());
+    }
 
     if dialect.definition().tables.transactional_ddl {
         if statements.len() > 1 {
@@ -795,9 +983,9 @@ pub fn source_plan(
 
 /// El lugar de un error en lo que escribio el usuario (caracteres desde 1),
 /// a partir del que dio el servidor sobre el `CREATE`.
-pub fn position_in_draft(plan: &SourcePlan, draft: &str, position: u64) -> u64 {
+pub fn position_in_draft(inserted: (usize, usize), draft: &str, position: u64) -> u64 {
     let leading = draft.chars().take_while(|c| c.is_whitespace()).count() as u64;
-    let (from, length) = (plan.inserted.0 as u64, plan.inserted.1 as u64);
+    let (from, length) = (inserted.0 as u64, inserted.1 as u64);
     let position = position + leading;
     if length > 0 && position > from + length {
         position - length
@@ -1077,8 +1265,11 @@ mod tests {
         let without = plan(&draft).unwrap();
         assert_eq!(without.statements, std::slice::from_ref(&source));
         let at = |text: &str| text.find("select").unwrap() as u64 + 1;
-        assert_eq!(position_in_draft(&without, &draft, at(&source)), at(&draft));
-        assert_eq!(position_in_draft(&without, &draft, 1), 2);
+        assert_eq!(
+            position_in_draft(without.inserted, &draft, at(&source)),
+            at(&draft)
+        );
+        assert_eq!(position_in_draft(without.inserted, &draft, 1), 2);
     }
 
     fn pg_trigger(enabled: &str, constraint: &str, version: &str) -> ObjectSource {
@@ -1161,5 +1352,118 @@ mod tests {
                 "{version}"
             );
         }
+    }
+
+    const SHOWN: &str = "CREATE ALGORITHM=UNDEFINED DEFINER=`app`@`%` SQL SECURITY DEFINER VIEW `activos` AS select `c`.`id` AS `id` from `c`";
+
+    fn mysql_view(collation: &str) -> ObjectSource {
+        let results = [
+            Some(vec![row(&["activos", SHOWN, "utf8mb4", collation])]),
+            Some(vec![row(&["", "utf8mb4_0900_ai_ci", "otra"])]),
+            Some(vec![row(&["tienda", "resumen"]), row(&["ventas", "top"])]),
+        ];
+        let object = object(ObjectKind::View, "activos", "");
+        read_source(Dialect::MySql, &object, &results, true).unwrap()
+    }
+
+    fn pg_view(kind: ObjectKind, source: &str) -> ObjectSource {
+        let results = [
+            Some(vec![row(&[source])]),
+            Some(vec![row(&["GRANT SELECT ON tienda.activos TO lee"])]),
+        ];
+        read_source(
+            Dialect::Postgres,
+            &object(kind, "activos", ""),
+            &results,
+            false,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_view_is_replaced_in_place_and_names_the_views_that_use_it() {
+        let original = mysql_view("utf8mb4_bin");
+        assert_eq!(original.dependents, ["resumen", "ventas.top"]);
+        let plan = source_plan(Dialect::MySql, &original, SHOWN).unwrap();
+        assert_eq!(
+            plan.statements,
+            [
+                "USE `tienda`".to_string(),
+                "SET SESSION collation_connection = 'utf8mb4_bin'".to_string(),
+                SHOWN.replacen("CREATE", "CREATE OR REPLACE", 1),
+            ]
+        );
+        assert!(plan.rehearsal.is_none() && plan.undo.is_empty());
+        // latin1 perderia lo que no cabe en el.
+        let plan = source_plan(Dialect::MySql, &mysql_view("latin1_swedish_ci"), SHOWN).unwrap();
+        assert_eq!(plan.statements.len(), 2);
+        // En MySQL no hay transaccion que lo devuelva: no se recrea.
+        assert!(!original.recreating(Dialect::MySql).recreated);
+    }
+
+    #[test]
+    fn a_view_is_recreated_in_a_transaction_only_when_asked() {
+        let source = "CREATE OR REPLACE VIEW tienda.activos AS\nSELECT id, nombre FROM c";
+        let original = pg_view(ObjectKind::View, source);
+        assert!(needs_recreating(&original, Some("42P16")));
+        let draft = source.replace(", nombre", "");
+        let plan = source_plan(Dialect::Postgres, &original, &draft).unwrap();
+        assert_eq!(plan.statements, std::slice::from_ref(&draft));
+
+        let recreated = original.recreating(Dialect::Postgres);
+        assert!(!needs_recreating(&recreated, Some("42P16")));
+        let plan = source_plan(Dialect::Postgres, &recreated, &draft).unwrap();
+        assert_eq!(
+            plan.statements,
+            [
+                "BEGIN",
+                "DROP VIEW \"tienda\".\"activos\"",
+                &draft,
+                "GRANT SELECT ON tienda.activos TO lee",
+                "COMMIT"
+            ]
+        );
+        assert_eq!(plan.create_at, 2);
+    }
+
+    #[test]
+    fn a_materialized_view_is_always_recreated() {
+        let source = "CREATE MATERIALIZED VIEW tienda.activos AS\nSELECT 1 AS n";
+        let original = pg_view(ObjectKind::MaterializedView, source);
+        let plan = source_plan(Dialect::Postgres, &original, source).unwrap();
+        assert_eq!(
+            plan.statements[1],
+            "DROP MATERIALIZED VIEW \"tienda\".\"activos\""
+        );
+        assert_eq!(plan.statements[2], source);
+    }
+
+    #[test]
+    fn a_view_keeps_its_name_its_kind_and_a_single_statement() {
+        let source = "CREATE OR REPLACE VIEW tienda.activos AS\nSELECT 1 AS n";
+        let original = pg_view(ObjectKind::View, source);
+        for draft in [
+            source.replace("activos", "otros"),
+            source.replace("tienda.", ""),
+            source.replace("OR REPLACE", "MATERIALIZED"),
+        ] {
+            assert!(
+                matches!(
+                    source_plan(Dialect::Postgres, &original, &draft),
+                    Err(SourceProblem::Signature { .. })
+                ),
+                "{draft}"
+            );
+        }
+        let two = format!("{source}; DROP TABLE tienda.c");
+        assert!(matches!(
+            source_plan(Dialect::Postgres, &original, &two),
+            Err(SourceProblem::Incomplete)
+        ));
+        let two = format!("{SHOWN}; DROP TABLE c");
+        assert!(matches!(
+            source_plan(Dialect::MySql, &mysql_view("utf8mb4_bin"), &two),
+            Err(SourceProblem::Incomplete)
+        ));
     }
 }

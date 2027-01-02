@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildExplorerTree, expandableKeys, type ExplorerNode } from "$lib/connections/explorerTree";
+import { buildExplorerTree, codeOf, expandableKeys, type ExplorerNode } from "$lib/connections/explorerTree";
 import type { ConnectionEngineContext, DatabaseExplorer, ExplorerTable, SchemaObjects } from "$lib/types";
 
 function table(name: string, overrides: Partial<ExplorerTable> = {}): ExplorerTable {
@@ -207,5 +207,15 @@ describe("buildExplorerTree: tablas fijadas", () => {
   it("el filtro tambien aplica a las fijadas", () => {
     const tree = buildExplorerTree(explorer(core), "cust", [{ schema: "core", name: "orders" }], "Fijadas");
     expect(tree[0].label).toBe("core");
+  });
+});
+
+describe("codeOf", () => {
+  it("una vista tiene codigo; una tabla y una carpeta, no", () => {
+    const relation = { schema: "shop", name: "x" };
+    const node = (icon: ExplorerNode["icon"]): ExplorerNode => ({ key: "k", label: "x", icon, relation });
+    expect(codeOf(node("materializedView"))).toEqual({ kind: "materializedView", ...relation, arguments: "", table: "" });
+    expect(codeOf(node("table"))).toBeNull();
+    expect(codeOf({ key: "k", label: "views", icon: "folder" })).toBeNull();
   });
 });

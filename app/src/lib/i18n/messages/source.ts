@@ -31,6 +31,9 @@ export default defineMessages({
     "signature": "Debe ser {expected}.",
     "console": "Abrir en una consola",
     "grantsUnknown": "Perderá sus permisos.",
+    "recreate": "Recrear la vista",
+    "usedBy": "Usada por {names}.",
+    "recomputes": "Recalcula sus datos.",
   },
   en: {
     "view": "View code",
@@ -60,6 +63,9 @@ export default defineMessages({
     "signature": "It must be {expected}.",
     "console": "Open in a console",
     "grantsUnknown": "It will lose its privileges.",
+    "recreate": "Recreate the view",
+    "usedBy": "Used by {names}.",
+    "recomputes": "Recomputes its data.",
   },
   "pt-BR": {
     "view": "Ver código",
@@ -89,6 +95,9 @@ export default defineMessages({
     "signature": "Deve ser {expected}.",
     "console": "Abrir em um console",
     "grantsUnknown": "Perderá suas permissões.",
+    "recreate": "Recriar a view",
+    "usedBy": "Usada por {names}.",
+    "recomputes": "Recalcula seus dados.",
   },
   fr: {
     "view": "Voir le code",
@@ -118,6 +127,9 @@ export default defineMessages({
     "signature": "Ce doit être {expected}.",
     "console": "Ouvrir dans une console",
     "grantsUnknown": "Il perdra ses privilèges.",
+    "recreate": "Recréer la vue",
+    "usedBy": "Utilisée par {names}.",
+    "recomputes": "Recalcule ses données.",
   },
   de: {
     "view": "Code anzeigen",
@@ -147,5 +159,8 @@ export default defineMessages({
     "signature": "Es muss {expected} sein.",
     "console": "In einer Konsole öffnen",
     "grantsUnknown": "Seine Rechte gehen verloren.",
+    "recreate": "Sicht neu erstellen",
+    "usedBy": "Verwendet von {names}.",
+    "recomputes": "Berechnet ihre Daten neu.",
   },
 });

@@ -25,6 +25,8 @@ export function uppercaseKeywordEdit(
   to: number,
   text: string,
 ): UppercaseKeywordEdit | null {
+  // Antes de un punto es un nombre (`public.clientes`), no la palabra clave.
+  if (text === ".") return null;
   if (from !== to || text.length !== 1 || /[A-Za-z0-9_$]/.test(text) || from === 0) return null;
 
   // Una palabra no cruza lineas: basta con la linea (y no mas de 256

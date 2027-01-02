@@ -710,11 +710,11 @@
       },
       {
         "id": "object-source",
-        "summary": "Code of routines and triggers: read it from the server, review the exact SQL and apply it without losing the previous version.",
+        "summary": "Code of routines, triggers and views: read it from the server, review the exact SQL and apply it without losing the previous version.",
         "domain": "frontend",
         "terms": {
-          "es": ["ver código", "rutina", "función", "procedimiento", "trigger", "disparador", "aplicar cambios de una rutina"],
-          "en": ["view code", "routine", "function", "stored procedure", "trigger", "edit routine", "routine source"]
+          "es": ["ver código", "rutina", "función", "procedimiento", "trigger", "disparador", "aplicar cambios de una rutina", "código de una vista", "editar vista"],
+          "en": ["view code", "routine", "function", "stored procedure", "trigger", "edit routine", "routine source", "view source", "edit view"]
         },
         "entry": [
           "app/src/lib/components/objectSource/",

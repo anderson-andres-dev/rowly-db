@@ -1,4 +1,4 @@
-//! Ver y cambiar el codigo de una rutina o un trigger.
+//! Ver y cambiar el codigo de una rutina, un trigger o una vista.
 
 use crate::commands::results::production_write_allowed;
 use crate::services::object_source;
@@ -40,17 +40,28 @@ pub async fn load_object_source(
     object_source::load(connector.as_ref(), dialect, escapes, &object).await
 }
 
-/// Lo que se ejecutaria para dejar `draft`. No cambia nada.
+/// Lo que se ejecutaria para dejar `draft`. No cambia nada. `recreate`: borrar
+/// y volver a crear una vista que no se puede reemplazar.
 #[tauri::command]
 pub async fn review_object_source(
     connection: Option<u64>,
     original: ObjectSource,
     draft: String,
+    recreate: Option<bool>,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> Result<object_source::Review, Message> {
     let (connector, dialect, escapes) = target(connection, None, &window, &state)?;
-    object_source::review(connector.as_ref(), dialect, escapes, &original, &draft).await
+    let recreate = recreate.unwrap_or(false);
+    object_source::review(
+        connector.as_ref(),
+        dialect,
+        escapes,
+        &original,
+        &draft,
+        recreate,
+    )
+    .await
 }
 
 /// `reviewed`: el objeto que devolvio la revision. `confirmed`: el usuario

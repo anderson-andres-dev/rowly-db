@@ -172,6 +172,13 @@ function buildTableNode(table: ExplorerTable, parentKey: string): ExplorerNode {
   };
 }
 
+// Lo que abre «Ver codigo»: una rutina, un trigger o una vista.
+export function codeOf(node: ExplorerNode): ObjectRef | null {
+  if (node.source) return node.source;
+  if (!node.relation || (node.icon !== "view" && node.icon !== "materializedView")) return null;
+  return { kind: node.icon, ...node.relation, arguments: "", table: "" };
+}
+
 function matches(name: string, query: string): boolean {
   return query === "" || name.toLowerCase().includes(query);
 }
